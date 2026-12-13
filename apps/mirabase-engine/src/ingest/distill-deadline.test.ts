@@ -2,20 +2,22 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import type { Queryable } from "@mirabase/database"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { createHashEmbedder } from "../adapters/embedding.js"
 import type { ExtractionResult, FactExtractor } from "../adapters/llm.js"
 import { createNoopAnswerProvider } from "../adapters/llm.js"
 import { createNoopReranker } from "../adapters/rerank.js"
-import { authorizeMemoryConfirmation, KNOWLEDGE_APPEND_AUTHORIZATION } from "../authority/tier-policy.js"
+import { KNOWLEDGE_APPEND_AUTHORIZATION } from "../authority/tier-policy.js"
 import { distillWindowRepliesKey } from "../consolidation/entry-distillation.js"
-import { renderConversation } from "../conversations/transcript.js"
+import { createApiKeyFixture, keyHeaders, type ApiKeyFixture } from "../developer-api/api-key-test-support.js"
+import { TREE_ENV, TREE_SPACE } from "../developer-api/tree-test-support.js"
 import { createEntry } from "../entries/entries.js"
-import { AGENT_CONVERSATION_SOURCE_TYPE } from "../entries/source-types.js"
 import type { Engine } from "../engine.js"
 import { createEngine } from "../engine.js"
 import { processUntilIdle } from "../ingest.js"
+import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
 import { distillationReply, promptEvent, scriptedClassifier, textParsers } from "./distill-test-support.js"
 import { DEFAULT_DISTILL_JOB_TIMEOUT_SECONDS, distillJobTimeoutSeconds, MAX_DISTILL_JOB_TIMEOUT_SECONDS } from "./stage-distill.js"
 
@@ -26,14 +28,23 @@ import { DEFAULT_DISTILL_JOB_TIMEOUT_SECONDS, distillJobTimeoutSeconds, MAX_DIST
 
 let root: string | undefined
 let engine: Engine | undefined
+/** The `/v2` app of the windowed cases (`startDeveloper`); it owns `engine` and closes it. */
+let developer: { readonly fixture: ApiKeyFixture; readonly env: Readonly<Record<string, string>> } | undefined
 
 afterEach(async () => {
   vi.restoreAllMocks()
-  await engine?.db.close()
+  if (developer !== undefined) await developer.fixture.close()
+  else await engine?.db.close()
   if (root !== undefined) rmSync(root, { recursive: true, force: true })
+  developer = undefined
   engine = undefined
   root = undefined
 })
+
+/** Statements across tenants: the `/v2` cases write under the fixture's tenant. */
+function db(): Queryable {
+  return developer?.fixture.admin ?? engine!.db
+}
 
 /**
  * A model that hangs on prompts `slow` picks (until the call is aborted, then fails with the abort's reason, as
@@ -100,44 +111,62 @@ function heldDeadline(seconds: number): { readonly expire: () => void } {
   }
 }
 
-/** Twenty long messages: the evidence profile distills them in several windows. */
-function windowedConversation(): { readonly content: string; readonly occurredAt?: string } {
+/**
+ * Twenty messages of about 11,000 characters in all: a `/v2` conversation batch with evidence extraction on
+ * (`MIRABASE_MEMORY_EVIDENCE`) distills them in several windows. That is the windowed path of every build: the hosted
+ * build's evaluation profile (`MIRABASE_AML_RECALL_PROFILE`) also windows, but the open build has no evaluation tuning
+ * (`tuning/eval-tuning.ts` answers every decision with the default), and there the same text went out as one prompt.
+ */
+function windowedMessages(): readonly { readonly role: string; readonly content: string }[] {
   const pad = (text: string): string => `${text} ${"word ".repeat(100).trim()}`
-  const messages = Array.from({ length: 20 }, (_, index) => ({
+  return Array.from({ length: 20 }, (_, index) => ({
     role: index % 2 === 0 ? "user" : "assistant",
     content: pad(`needle-${index} routine status line for the weekly review.`),
-    timestamp: Date.parse("2023-06-01T10:00:00.000Z") + index * 60_000,
   }))
-  return renderConversation({ messages })
 }
 
-async function writeConversation(key: string): Promise<string> {
-  const rendered = windowedConversation()
-  const receipt = await createEntry(
-    engine!,
-    {
-      input: { kind: "content", content: rendered.content },
-      source: {
-        source_type: AGENT_CONVERSATION_SOURCE_TYPE, tier: "memory", external_id: `aml:${key}`,
-        ...(rendered.occurredAt === undefined ? {} : { occurred_at: rendered.occurredAt }),
-      },
-      options: { dedupe: false },
-      idempotency_key: key,
-    },
-    authorizeMemoryConfirmation("aml-owner"),
-  )
-  return receipt.entry_id
+/** Starts the `/v2` app with evidence extraction on; `env` adds to the variables `start` sets. */
+async function startDeveloper(distiller: FactExtractor, env: Readonly<Record<string, string>>): Promise<void> {
+  const engineEnv = {
+    ...TREE_ENV,
+    MIRABASE_MEMORY_EVIDENCE: "on",
+    MIRABASE_AUTO_SUMMARIZE: "off",
+    MIRABASE_AUTO_CLASSIFY_DELAY_SECONDS: "0",
+    MIRABASE_AUTO_DISTILL_DELAY_SECONDS: "0",
+    MIRABASE_DISTILL_CONCURRENCY: "1",
+    ...env,
+  }
+  const fixture = await createApiKeyFixture({
+    engineEnv, searchIndex: new FakeSearchIndex(), entryCentroidIndex: new FakeEntryCentroidIndex(),
+    parsers: textParsers(), classifier: scriptedClassifier(), engineOverrides: { distiller },
+  })
+  developer = { fixture, env: engineEnv }
+  engine = fixture.engine
+}
+
+/** Writes the conversation through `POST /v2/spaces/{s}/ingest` with a key holding `memory:confirm`; does not run jobs. */
+async function writeConversation(sessionId: string): Promise<string> {
+  const { fixture: opened, env } = developer!
+  await opened.admin.query("UPDATE principals SET roles = ARRAY['tenant_admin'] WHERE id = 'principal-alice'")
+  const key = await opened.seedKey({ principalId: "principal-alice" })
+  const response = await opened.appWithEnv(env).request(`/v2/spaces/${TREE_SPACE}/ingest`, {
+    method: "POST",
+    headers: keyHeaders(key.token),
+    body: JSON.stringify({ kind: "conversation", session_id: sessionId, messages: windowedMessages() }),
+  })
+  expect(response.status, await response.clone().text()).toBe(202)
+  return (await response.json() as { entry_id: string }).entry_id
 }
 
 async function savedWindowReplies(entryId: string): Promise<number | undefined> {
-  return (await engine!.db.query<{ count: number }>(
+  return (await db().query<{ count: number }>(
     "SELECT count(*)::int AS count FROM meta WHERE key = $1", [distillWindowRepliesKey(entryId)],
   )).rows[0]?.count
 }
 
 /** Runs the yielded job again at once with a fast model; it ends done and resends only the windows not saved. */
 async function resumeFrom(entryId: string, model: { readonly prompts: readonly string[] }, firstRound: number): Promise<readonly string[]> {
-  await engine!.db.query("UPDATE jobs SET run_after = now() WHERE entry_id = $1 AND status = 'queued' AND stage = 'distill'", [entryId])
+  await db().query("UPDATE jobs SET run_after = now() WHERE entry_id = $1 AND status = 'queued' AND stage = 'distill'", [entryId])
   await processUntilIdle(engine!)
   expect(await distillJob(entryId)).toMatchObject({ status: "done" })
   return model.prompts.slice(firstRound)
@@ -193,7 +222,7 @@ async function writeNote(content: string, key: string): Promise<string> {
 type DistillJob = { readonly status: string; readonly attempts: number; readonly error: string | null; readonly error_code: string | null }
 
 async function distillJob(entryId: string): Promise<DistillJob | undefined> {
-  return (await engine!.db.query<DistillJob>(
+  return (await db().query<DistillJob>(
     `SELECT status, attempts, error, error_code FROM jobs WHERE entry_id = $1 AND stage = 'distill'
       ORDER BY created_at DESC, id DESC LIMIT 1`,
     [entryId],
@@ -201,7 +230,7 @@ async function distillJob(entryId: string): Promise<DistillJob | undefined> {
 }
 
 async function liveFacts(entryId: string): Promise<number> {
-  return (await engine!.db.query<{ count: number }>(
+  return (await db().query<{ count: number }>(
     "SELECT count(*)::int AS count FROM facts WHERE strpos(id, $1) = 1 AND status <> 'deleted'",
     [`distill:${entryId}:`],
   )).rows[0]?.count ?? 0
@@ -305,7 +334,7 @@ describe("MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS", () => {
     const model = slowModel((prompt) => hang && prompt !== model.prompts[0], (call) => {
       if (hang && call === 2) deadline.expire()
     })
-    await start(model.distiller, { MIRABASE_AML_RECALL_PROFILE: "evidence-v1", MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: String(HELD_LIMIT_SECONDS) })
+    await startDeveloper(model.distiller, { MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: String(HELD_LIMIT_SECONDS) })
     const entryId = await writeConversation("deadline-windows")
     await processUntilIdle(engine!)
     expect(model.prompts).toHaveLength(2)
@@ -329,7 +358,7 @@ describe("MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS", () => {
     const model = slowModel(() => false, (call) => {
       if (late && call === 1) deadline.expire()
     })
-    await start(model.distiller, { MIRABASE_AML_RECALL_PROFILE: "evidence-v1", MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: String(HELD_LIMIT_SECONDS) })
+    await startDeveloper(model.distiller, { MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: String(HELD_LIMIT_SECONDS) })
     const entryId = await writeConversation("deadline-between-windows")
     await processUntilIdle(engine!)
     // Only the window in flight at the limit went out: the next one was not sent on the stopped run.

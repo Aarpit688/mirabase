@@ -61,7 +61,7 @@ const DeveloperSpaceSchema = z.object({
    */
   extraction: SpaceExtractionViewSchema.optional(),
   /**
-   * Whether agents must send `If-Match` to overwrite a file in this Space (`agent-if-match.ts`). Every member reads it:
+   * Whether agents must send `If-Match` to overwrite a file in this Space (`governance/policy.ts`). Every member reads it:
    * it decides how their agents must write. Defaults to false so a response recorded before the field replays.
    */
   require_if_match_for_agents: z.boolean().default(false),

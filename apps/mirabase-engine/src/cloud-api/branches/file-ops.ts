@@ -14,7 +14,7 @@ import { createSubtreeBudget, pathConflict, pathNotFound, type SubtreeBudget } f
 import { hashBytes } from "../../processing/lineage-hash.js"
 import type { AuthContext } from "../../access/auth/index.js"
 import { applyEdits, type FileEdit } from "../file-edits.js"
-import { assertAgentIfMatch } from "../agent-if-match.js"
+import { assertAgentIfMatch } from "../../governance/policy.js"
 import { assertPreconditions, baselineMoved } from "../file-precondition.js"
 import {
   FILE_PUT_MAX_BYTES, readEditableText, baselineMediaType, type FileLedger, type FilePreconditions, type PatchBaseline,

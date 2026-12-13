@@ -76,7 +76,7 @@ export const REMEDIATION_ACTIONS: Readonly<Record<string, string>> = {
   directory_is_read_root: "change_member_read_root",
   write_root_outside_read_root: "set_write_root_inside_read_root",
   precondition_failed: "reread_and_retry",
-  // An agent overwrote a file without `If-Match` in a Space that requires it (`agent-if-match.ts`): read the etag, send it.
+  // An agent overwrote a file without `If-Match` in a Space that requires it (`governance/policy.ts`): read the etag, send it.
   precondition_required: "reread_and_retry",
   edit_no_match: "reread_and_retry",
   edit_ambiguous: "add_context_or_replace_all",

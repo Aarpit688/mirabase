@@ -8,7 +8,7 @@
  *   is enforced by the request schema, not by a constraint (a constraint would not be backward compatible).
  * - `collections.require_if_match_for_agents`: a Space setting (`PATCH /v2/spaces/{id}`, owner only). When TRUE, an
  *   agent principal that replaces or edits an existing file without `If-Match` gets 428 `precondition_required`
- *   (`cloud-api/agent-if-match.ts`). NULL and FALSE both mean off.
+ *   (`governance/policy.ts`). NULL and FALSE both mean off.
  * - `space_change_events.session_id`: the `session_id` of the write that created the version of a `create` or
  *   `update` event (the same value the version's provenance records), so `GET .../changes?session_id=` and
  *   `.../activity?session_id=` can select one agent session. Only file events (with a path) carry it, and purge clears

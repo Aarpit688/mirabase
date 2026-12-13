@@ -56,7 +56,7 @@ export async function setSpaceExternalId(tx: Transaction, tenant: string, spaceI
  * What only `/v2` shows of a Space: its `external_id`, its extraction settings as stored (`extraction_settings`, core
  * migration `extraction-settings`; `space-extraction.ts` turns them into the response shape) and whether agents must
  * send `If-Match` to overwrite a file (`require_if_match_for_agents`, core migration `agent-coordination`;
- * `agent-if-match.ts`).
+ * `governance/policy.ts`).
  */
 export type SpaceExtras = { readonly externalId?: string; readonly extraction?: unknown; readonly requireIfMatchForAgents?: boolean }
 

@@ -34,7 +34,7 @@ import { entryWriteActor } from "../entries/authorized-entry-writes.js"
 import type { AuthContext } from "../access/auth/index.js"
 import { applyEntryAttributes, firstAttributeField, stampNewEntry, type EntryAttributes } from "./entry-attributes.js"
 import { applyEditsMeasured, decodeEditableText, PATCH_TEXT_MAX_BYTES, type FileEdit } from "./file-edits.js"
-import { assertAgentIfMatch } from "./agent-if-match.js"
+import { assertAgentIfMatch } from "../governance/policy.js"
 import { assertPreconditions, baselineMoved } from "./file-precondition.js"
 import { freshTextOf } from "./fresh-text.js"
 import {
@@ -149,7 +149,7 @@ export type FileTarget = {
    */
   readonly attributes?: EntryAttributes
   /**
-   * The Space's `require_if_match_for_agents` does not apply (`agent-if-match.ts`): an import with
+   * The Space's `require_if_match_for_agents` does not apply (`governance/policy.ts`): an import with
    * `on_conflict: overwrite`, where the caller asked to overwrite explicitly.
    */
   readonly ifMatchExempt?: true

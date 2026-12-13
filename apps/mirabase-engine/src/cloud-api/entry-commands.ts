@@ -25,7 +25,7 @@ import { applyEntryAttributes, normalizedInstant, OccurredAtSchema } from "./ent
 import {
   MetadataPatchSchema, MetadataSchema, metadataLabels, patchedLabels, type EntryMetadata, type EntryMetadataPatch,
 } from "../entries/entry-metadata.js"
-import { assertAgentIfMatch } from "./agent-if-match.js"
+import { assertAgentIfMatch } from "../governance/policy.js"
 import { assertPreconditions, type EntryPreconditions } from "./file-precondition.js"
 import { withSpaceWriteSlot, type DeveloperLimiter } from "./developer-limits.js"
 import {
