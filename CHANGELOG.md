@@ -68,7 +68,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   volume whose key file is missing) name the image's own steps instead of Compose commands.
 - The copy-paste MCP configs in `integrations/mcp/hosts/` read the agent's key from `AGENT_KEY`, as `docs/mcp.md` and
   `examples/mcp-setup` do, instead of `MIRABASE_API_KEY`. A config you already copied keeps working as it is. The
-  `@mirabase/mcp` installer still defaults to `MIRABASE_API_KEY`; `--key-env AGENT_KEY` matches the documentation.
+  `@mirabase/mcp` installer and `mirabase connect` still default to `MIRABASE_API_KEY`, so until you pass
+  `--key-env AGENT_KEY` (which matches the documentation) you may see both names; the 0.11.4 `@mirabase/mcp` package
+  still ships `hosts/` with `MIRABASE_API_KEY`.
 - Documentation: a self-hosted server has a local console (`mirabase web`, `./scripts/self-host.sh console`); the MCP
   READMEs and the environment variable reference no longer say it has none. `docs/api.md` says what `info.version`
   in `/v2/openapi.yaml` is on each deployment, and that merging a branch needs a `message` as well as an

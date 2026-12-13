@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { createHashEmbedder } from "../adapters/embedding.js"
 import type { ExtractionResult, FactExtractor } from "../adapters/llm.js"
@@ -28,6 +28,7 @@ let root: string | undefined
 let engine: Engine | undefined
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await engine?.db.close()
   if (root !== undefined) rmSync(root, { recursive: true, force: true })
   engine = undefined
@@ -36,9 +37,10 @@ afterEach(async () => {
 
 /**
  * A model that hangs on prompts `slow` picks (until the call is aborted, then fails with the abort's reason, as
- * `streamChatOnce` does) and answers the others at once.
+ * `streamChatOnce` does) and answers the others at once. A call sent on an already-aborted signal is refused without
+ * being sent, as `fetch` does. `onSend` runs once a call is under way (the hanging one already listens for the abort).
  */
-function slowModel(slow: (prompt: string) => boolean) {
+function slowModel(slow: (prompt: string) => boolean, onSend: (call: number) => void = () => undefined) {
   const prompts: string[] = []
   const aborted: string[] = []
   // Sends and aborts in the order they happened.
@@ -46,9 +48,17 @@ function slowModel(slow: (prompt: string) => boolean) {
   const distiller: FactExtractor = {
     configured: true,
     extractFacts: (prompt: string, signal?: AbortSignal): Promise<ExtractionResult> => {
+      if (signal?.aborted === true) {
+        events.push(`refused:${prompt}`)
+        return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"))
+      }
       prompts.push(prompt)
       events.push(`sent:${prompt}`)
-      if (!slow(prompt)) return Promise.resolve({ kind: "generated", json: distillationReply(prompt) })
+      const call = prompts.length
+      if (!slow(prompt)) {
+        onSend(call)
+        return Promise.resolve({ kind: "generated", json: distillationReply(prompt) })
+      }
       return new Promise<ExtractionResult>((resolve, reject) => {
         // A backstop so a broken limit fails the test instead of hanging it.
         const backstop = setTimeout(() => resolve({ kind: "failed", reason: "stand-in backstop: never aborted" }), 20_000)
@@ -58,11 +68,83 @@ function slowModel(slow: (prompt: string) => boolean) {
           events.push(`aborted:${prompt}`)
           reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"))
         }, { once: true })
+        onSend(call)
       })
     },
   }
   return { distiller, prompts, aborted, events }
 }
+
+/**
+ * Holds a run's time limit instead of letting the clock pass it: the deadline timer (`seconds * 1000` ms, a length no
+ * other timer in these tests has) is captured, and `expire()` fires it at the moment the test picks. With a small real
+ * limit the outcome depended on the runner's speed: on a slow CI runner the run reached the limit before the window
+ * that was meant to be in flight was sent, and the test then checked a different run.
+ * The real timer is still armed (for `dispose` to clear), at a length the test never reaches.
+ */
+function heldDeadline(seconds: number): { readonly expire: () => void } {
+  const realSetTimeout = globalThis.setTimeout
+  const held: (() => void)[] = []
+  const capture = (handler: (...args: unknown[]) => void, ms?: number, ...args: unknown[]): NodeJS.Timeout => {
+    if (ms === seconds * 1000) {
+      held.push(() => handler(...args))
+      return realSetTimeout(() => undefined, ms)
+    }
+    return realSetTimeout(handler, ms, ...args)
+  }
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(capture as typeof setTimeout)
+  return {
+    expire: () => {
+      for (const fire of held.splice(0)) fire()
+    },
+  }
+}
+
+/** Twenty long messages: the evidence profile distills them in several windows. */
+function windowedConversation(): { readonly content: string; readonly occurredAt?: string } {
+  const pad = (text: string): string => `${text} ${"word ".repeat(100).trim()}`
+  const messages = Array.from({ length: 20 }, (_, index) => ({
+    role: index % 2 === 0 ? "user" : "assistant",
+    content: pad(`needle-${index} routine status line for the weekly review.`),
+    timestamp: Date.parse("2023-06-01T10:00:00.000Z") + index * 60_000,
+  }))
+  return renderConversation({ messages })
+}
+
+async function writeConversation(key: string): Promise<string> {
+  const rendered = windowedConversation()
+  const receipt = await createEntry(
+    engine!,
+    {
+      input: { kind: "content", content: rendered.content },
+      source: {
+        source_type: AGENT_CONVERSATION_SOURCE_TYPE, tier: "memory", external_id: `aml:${key}`,
+        ...(rendered.occurredAt === undefined ? {} : { occurred_at: rendered.occurredAt }),
+      },
+      options: { dedupe: false },
+      idempotency_key: key,
+    },
+    authorizeMemoryConfirmation("aml-owner"),
+  )
+  return receipt.entry_id
+}
+
+async function savedWindowReplies(entryId: string): Promise<number | undefined> {
+  return (await engine!.db.query<{ count: number }>(
+    "SELECT count(*)::int AS count FROM meta WHERE key = $1", [distillWindowRepliesKey(entryId)],
+  )).rows[0]?.count
+}
+
+/** Runs the yielded job again at once with a fast model; it ends done and resends only the windows not saved. */
+async function resumeFrom(entryId: string, model: { readonly prompts: readonly string[] }, firstRound: number): Promise<readonly string[]> {
+  await engine!.db.query("UPDATE jobs SET run_after = now() WHERE entry_id = $1 AND status = 'queued' AND stage = 'distill'", [entryId])
+  await processUntilIdle(engine!)
+  expect(await distillJob(entryId)).toMatchObject({ status: "done" })
+  return model.prompts.slice(firstRound)
+}
+
+/** A limit no run here reaches by the clock: `heldDeadline` fires it. */
+const HELD_LIMIT_SECONDS = 777
 
 async function start(distiller: FactExtractor, env: Readonly<Record<string, string>>): Promise<void> {
   root = mkdtempSync(join(tmpdir(), "mirabase-distill-deadline-"))
@@ -217,51 +299,50 @@ describe("MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS", () => {
   })
 
   test("a windowed run stopped after some windows keeps them, gives its slot back without spending an attempt, and goes on from them", async () => {
-    const pad = (text: string): string => `${text} ${"word ".repeat(100).trim()}`
-    const messages = Array.from({ length: 20 }, (_, index) => ({
-      role: index % 2 === 0 ? "user" : "assistant",
-      content: pad(`needle-${index} routine status line for the weekly review.`),
-      timestamp: Date.parse("2023-06-01T10:00:00.000Z") + index * 60_000,
-    }))
+    const deadline = heldDeadline(HELD_LIMIT_SECONDS)
     let hang = true
-    let calls = 0
-    // The first window answers, the second hangs until the limit; after that the model is fast again.
-    const model = slowModel(() => {
-      calls += 1
-      return hang && calls === 2
+    // The first window answers; the second hangs and the limit passes while it is in flight; after that the model is fast.
+    const model = slowModel((prompt) => hang && prompt !== model.prompts[0], (call) => {
+      if (hang && call === 2) deadline.expire()
     })
-    await start(model.distiller, { MIRABASE_AML_RECALL_PROFILE: "evidence-v1", MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: "1" })
-    const rendered = renderConversation({ messages })
-    const receipt = await createEntry(
-      engine!,
-      {
-        input: { kind: "content", content: rendered.content },
-        source: {
-          source_type: AGENT_CONVERSATION_SOURCE_TYPE, tier: "memory", external_id: "aml:deadline",
-          ...(rendered.occurredAt === undefined ? {} : { occurred_at: rendered.occurredAt }),
-        },
-        options: { dedupe: false },
-        idempotency_key: "deadline-windows",
-      },
-      authorizeMemoryConfirmation("aml-owner"),
-    )
-    const entryId = receipt.entry_id
+    await start(model.distiller, { MIRABASE_AML_RECALL_PROFILE: "evidence-v1", MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: String(HELD_LIMIT_SECONDS) })
+    const entryId = await writeConversation("deadline-windows")
     await processUntilIdle(engine!)
-    expect(model.aborted).toHaveLength(1)
+    expect(model.prompts).toHaveLength(2)
+    expect(model.aborted).toEqual([model.prompts[1]])
     const yielded = await distillJob(entryId)
     expect(yielded).toMatchObject({ status: "queued", attempts: 0 })
     expect(yielded?.error_code ?? null).toBeNull()
-    const saved = await engine!.db.query<{ count: number }>("SELECT count(*)::int AS count FROM meta WHERE key = $1", [distillWindowRepliesKey(entryId)])
-    expect(saved.rows[0]?.count).toBe(1)
+    expect(await savedWindowReplies(entryId)).toBe(1)
 
     hang = false
-    const firstRound = model.prompts.length
-    await engine!.db.query("UPDATE jobs SET run_after = now() WHERE entry_id = $1 AND status = 'queued' AND stage = 'distill'", [entryId])
-    await processUntilIdle(engine!)
-    expect(await distillJob(entryId)).toMatchObject({ status: "done" })
+    const resent = await resumeFrom(entryId, model, model.prompts.length)
     // The window answered before the limit is not asked again; the aborted one is.
-    const resent = model.prompts.slice(firstRound)
     expect(resent).not.toContain(model.prompts[0])
     expect(resent[0]).toBe(model.prompts[1])
+  })
+
+  test("a limit that passes between two windows sends no further window, keeps the answered one and goes on from it", async () => {
+    // The CI case of 2026-12-13: the first window's reply came back after the limit had passed.
+    const deadline = heldDeadline(HELD_LIMIT_SECONDS)
+    let late = true
+    const model = slowModel(() => false, (call) => {
+      if (late && call === 1) deadline.expire()
+    })
+    await start(model.distiller, { MIRABASE_AML_RECALL_PROFILE: "evidence-v1", MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: String(HELD_LIMIT_SECONDS) })
+    const entryId = await writeConversation("deadline-between-windows")
+    await processUntilIdle(engine!)
+    // Only the window in flight at the limit went out: the next one was not sent on the stopped run.
+    expect(model.events.filter((event) => !event.startsWith("sent:"))).toEqual([])
+    expect(model.prompts).toHaveLength(1)
+    const yielded = await distillJob(entryId)
+    expect(yielded).toMatchObject({ status: "queued", attempts: 0 })
+    expect(yielded?.error_code ?? null).toBeNull()
+    expect(await savedWindowReplies(entryId)).toBe(1)
+
+    late = false
+    const resent = await resumeFrom(entryId, model, model.prompts.length)
+    expect(resent).not.toContain(model.prompts[0])
+    expect(resent.length).toBeGreaterThan(0)
   })
 })

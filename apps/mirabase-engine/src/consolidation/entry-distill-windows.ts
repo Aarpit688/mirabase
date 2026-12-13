@@ -368,6 +368,9 @@ export type WindowedDistillationAttempt =
  * windows are in flight at once. Absent or 1, windows are sent serially, exactly as before the setting existed. After
  * a window fails no further window is started; the ones already in flight finish and their replies are saved, since
  * the server is generating them anyway. The merged batch is in window order whatever order the replies arrive in.
+ *
+ * Once `signal` is aborted no further window is sent: the run fails with the abort's reason, and `extractedThisRun`
+ * counts the windows saved before it.
  */
 export async function distillEntryWindows(
   engine: Engine,
@@ -408,6 +411,13 @@ export async function distillEntryWindows(
       }
       if (maxCalls !== undefined && calls >= maxCalls) {
         partial = true
+        return
+      }
+      // The run was stopped (its time limit, a cancel, a lost lease) while the previous window was answered or saved:
+      // no further window is sent. Not left to the model client to refuse an already-aborted signal; the run ends as
+      // one stopped mid-call does, keeping the windows it saved.
+      if (signal?.aborted === true) {
+        stopped ??= { kind: "failed", reason: signal.reason instanceof Error ? signal.reason.message : "aborted" }
         return
       }
       calls += 1
