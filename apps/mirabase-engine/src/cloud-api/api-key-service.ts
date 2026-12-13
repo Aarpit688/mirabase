@@ -142,7 +142,7 @@ async function lockAdminPrincipals(
   )
   const issuing = principals.rows.find((row) => row.id === issuer.principal_id)
   if (issuing === undefined || !issuing.roles.includes(TENANT_ADMIN_ROLE) || issuing.roles.includes(AGENT_ROLE)) {
-    throw forbiddenIssue(`Only a tenant admin can ${action}`)
+    throw forbiddenIssue(`Only an account Owner or Admin (on a self-hosted server, an admin key) can ${action}`)
   }
   return { issuing, target: principals.rows.find((row) => row.id === targetPrincipalId) }
 }
@@ -574,7 +574,7 @@ export async function assertKeyLimitAuthority(tx: Transaction, issuer: AuthConte
 /** Tenant-level access check, the same as for `GET /v2/audit/events`. */
 export function assertTenantAdminReader(auth: AuthContext, action: string): void {
   assertNotSpaceBoundKey(auth, action)
-  if (!auth.roles.includes(TENANT_ADMIN_ROLE)) throw forbiddenIssue(`Only a tenant admin can ${action}`)
+  if (!auth.roles.includes(TENANT_ADMIN_ROLE)) throw forbiddenIssue(`Only an account Owner or Admin (on a self-hosted server, an admin key) can ${action}`)
 }
 
 async function selectApiKey(engine: Engine, auth: AuthContext, keyId: string): Promise<ApiKeyView | undefined> {

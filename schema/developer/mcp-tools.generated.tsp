@@ -2403,6 +2403,9 @@ namespace MirabaseDev {
           entry_id: #{
             type: "string",
           },
+          version_id: #{
+            type: "string",
+          },
           next_cursor: #{
             type: "string",
           },
@@ -2497,6 +2500,10 @@ namespace MirabaseDev {
             description: "Hold the reply up to 10 seconds until the content is searchable, or fully processed. The save is committed either way.",
             type: "string",
             `enum`: #["searchable", "processed"],
+          },
+          if_match: #{
+            description: "For kind file: version_id from mira_read; replaces only that version (else 412).",
+            type: "string",
           },
         },
         required: #["kind"],

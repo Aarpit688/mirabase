@@ -295,11 +295,18 @@ jobs:
           bash -n "$dir/completions/mirabase.bash"
           zsh -n "$dir/completions/mirabase.zsh"
 
+  # Split into four shards by test file (`vitest --shard`), each on its own runner with its own database, vector index
+  # and object store: one runner took 21 to 24 minutes. It does not wait for the unit tier, which only serialized the
+  # two (this job runs every engine test file, the unit tier's included). The check that branch rules require keeps
+  # its name: `integration-result` below.
   integration:
-    name: Engine integration (PostgreSQL and vector index)
+    name: Engine integration, shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
-    needs: [unit]
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       # Stock PostgreSQL without pgvector: the baseline installer must work there too (vanilla-pg-baseline.test.ts).
       vanilla-postgres:
@@ -335,12 +342,26 @@ jobs:
       - name: Media tools used by some engine tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
       - run: pnpm install --frozen-lockfile
-      - name: Engine tests on real services
-        run: pnpm --filter @mirabase/engine test --retry=2
+      - name: Engine tests on real services (shard ${{ matrix.shard }} of 4)
+        run: pnpm --filter @mirabase/engine test --retry=2 --shard=${{ matrix.shard }}/4
         env:
           CI: "1"
           # SeaweedFS does not check a signed checksum or region on presigned PUTs (docker-compose.object-store-test.yml).
           MIRABASE_TEST_S3_LENIENT_STORE: "1"
+
+  # The required check "Engine integration (PostgreSQL and vector index)": passes only when every shard passed.
+  integration-result:
+    name: Engine integration (PostgreSQL and vector index)
+    runs-on: ubuntu-latest
+    needs: [integration]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.integration.result }}
+        run: |
+          [ "$RESULT" = success ] || { echo "::error::the engine integration shards ended with '$RESULT'" >&2; exit 1; }
 
   deploy-templates:
     name: Deployment templates
@@ -429,6 +450,80 @@ jobs:
             [ "$built" = "$run" ] || { echo "docker compose up --no-start $flag did not build $image" >&2; exit 1; }
             docker compose -f "$dir/compose.yml" down
           done
+
+  # A dry run of the all-in-one image when a change touches deploy/all-in-one/: the build and the checks of its release
+  # job (release-image-all-in-one.yml, `check`: secret scan of every layer, Trivy, deploy/all-in-one/smoke.sh), on
+  # amd64, with nothing pushed. Built on the Dockerfile's default engine (the last published one, by digest). Without
+  # this, the first build of a change to that image is the release's, after the images are approved. Other changes
+  # skip every step and pass; image-cold-build.yml builds it every night anyway.
+  all-in-one:
+    name: All-in-one image dry run (when deploy/all-in-one changes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LOCAL: mirabase-all-in-one:ci
+      # The version and amd64 checksum of release-image-all-in-one.yml; move them together.
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Does this change touch deploy/all-in-one?
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # The checkout is one commit deep; fetch the base too and compare the trees. When there is no base to compare
+          # with (a manual run, a new branch) or it cannot be fetched, run.
+          run=true
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] \
+            && git fetch --no-tags --depth=1 origin "$BASE" && git diff --quiet "$BASE" HEAD -- deploy/all-in-one deploy/quickstart/initdb \
+              scripts/publish/release-scan.sh scripts/publish/release-scan-allowlist.tsv scripts/publish/install-scanners.sh \
+              .github/workflows/ci.yml; then
+            run=false
+          fi
+          echo "run=$run" >>"$GITHUB_OUTPUT"
+          echo "the image, its scanners or this workflow changed, or no base to compare with: $run"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        if: steps.changed.outputs.run == 'true'
+      - name: Build (loaded locally, not pushed)
+        if: steps.changed.outputs.run == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/all-in-one/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ env.LOCAL }}
+          provenance: false
+          sbom: false
+      - name: Install the release scanners (pinned, checksum verified)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          scripts/publish/install-scanners.sh "$RUNNER_TEMP/scanners"
+          echo "$RUNNER_TEMP/scanners" >>"$GITHUB_PATH"
+      # The public rules only: pull request code does not get the deployment-specific rules of the release scan.
+      - name: Scan every image layer for secrets and internal data
+        if: steps.changed.outputs.run == 'true'
+        run: scripts/publish/release-scan.sh --out "$RUNNER_TEMP/scan" --image "$LOCAL"
+      - name: Install Trivy (pinned, checksum verified)
+        if: steps.changed.outputs.run == 'true'
+        env:
+          ASSET: trivy_${{ env.TRIVY_VERSION }}_Linux-64bit.tar.gz
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$ASSET" "https://github.com/aquasecurity/trivy/releases/download/v$TRIVY_VERSION/$ASSET"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/$ASSET" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/trivy" && tar -xzf "$RUNNER_TEMP/$ASSET" -C "$RUNNER_TEMP/trivy" trivy
+      - name: Scan for known vulnerabilities (fixable critical or high findings fail)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$LOCAL"
+      - name: The smoke test on the built image (serve and mcp-stdio)
+        if: steps.changed.outputs.run == 'true'
+        run: deploy/all-in-one/smoke.sh "$LOCAL" 180
 
   quickstart:
     name: Starter quickstart (image built from this commit)

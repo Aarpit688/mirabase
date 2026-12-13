@@ -479,6 +479,11 @@ jobs:
           else
             echo "enabled=false" >>"$GITHUB_OUTPUT"
             echo "Docker Hub is not set up (secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN): nothing was copied there." >>"$GITHUB_STEP_SUMMARY"
+            # A release tag without the copy is allowed, but it should not pass unseen: the notes then leave out
+            # Docker Hub, and the README's docker.io line stays on an older version (docs/releasing.md, "Docker Hub").
+            case "$GITHUB_REF" in
+              refs/tags/v*) echo "::warning title=Docker Hub not set up::${GITHUB_REF#refs/tags/} was not copied to $HUB_IMAGE: the secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are missing (docs/releasing.md, One-time setup, step 12)." ;;
+            esac
           fi
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         id: buildx

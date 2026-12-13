@@ -27,7 +27,7 @@ text inside `<mirabase_context>` tags, and `mb.forget(id)` removes one memory by
 
 ## Install
 
-Python 3.11 or newer; no dependencies.
+Python 3.11 or newer; no dependencies. On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environment is refused (PEP 668): run `python3 -m venv .venv && . .venv/bin/activate` first.
 
 ```sh
 pip install mirabase
@@ -225,6 +225,14 @@ One call stores the batch as one Entry, and memories are distilled from it after
 `mb.memories` reads and edits the memories themselves. `mb.memory` is the optional machinery around them, on servers
 that turn it on: `settings`, `dreams` and `proposals` for consolidation, which proposes merges and corrections for
 review, and `graph` for the links between memories.
+
+To write a memory yourself, without a conversation to distill it from, pass the request as a dict or the same fields
+as keywords. A `project` memory goes in the client's Space unless you give `space_id`:
+
+```python
+mb.memories.create({"scope": "project", "kind": "preference", "text": "Use pnpm, not npm."})
+mb.memories.create(scope="project", kind="preference", text="Use pnpm, not npm.", pinned=True)
+```
 
 Distillation runs in the background once the conversation is searchable, and starts about half a minute later so
 that a burst of writes costs one model call; with the model's time, memories usually exist 30 to 60 seconds after the

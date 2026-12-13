@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import {
   createMediaParsers,
+  foldCjkRadicals,
   ParsingNotConfiguredError,
   PermanentProcessingError,
   type MediaParserPorts,
@@ -304,7 +305,7 @@ test('a PDF metadata title wins over the first-line guess and is marked as such'
   expect(result.meta?.title_source).toBe('metadata')
 })
 
-test.each(['', '   ', 'https://arxiv.org/pdf/2602.01313.pdf', 'Microsoft Word - draft.docx', 'untitled.pdf'])(
+test.each(['', '   ', 'https://arxiv.org/pdf/2602.01313.pdf', 'Microsoft Word - draft.docx', 'untitled.pdf', 'q4-review.html', 'notes.htm', 'README.md'])(
   'an unusable metadata title (%j) falls back to the first line',
   async (title) => {
     const { parser } = fixture({ pdf: { extract: async () => ({ text: [`Real Title Line\n${PAGE_ONE}`], totalPages: 1, title }) } })
@@ -313,6 +314,21 @@ test.each(['', '   ', 'https://arxiv.org/pdf/2602.01313.pdf', 'Microsoft Word - 
     expect(result.meta?.title_source).toBeUndefined()
   },
 )
+
+// Retest report 2026-12-12,: a font that maps glyphs to Kangxi radicals (U+2F00–U+2FD5) or to the
+// compatibility characters of the CJK Radicals Supplement gives text that search cannot match.
+test('radical code points in the PDF text layer become the unified ideographs, with page ranges unchanged', async () => {
+  const radicals = `\u2FA6\u989D\u4E0E\u2F47\u671F\uFF1A${PAGE_ONE}\u2E9F\u2EF3`
+  const { parser } = fixture({ pdf: { extract: async () => ({ text: [radicals, PAGE_THREE], totalPages: 2 }) } })
+  const result = await parser.parsePdf(file)
+  expect(result.content).toContain(`金额与日期：${PAGE_ONE}母龟`)
+  expect(result.content).not.toMatch(/[\u2E80-\u2EFF\u2F00-\u2FDF]/u)
+  expect(result.content.length).toBe(`${radicals}\n\n${PAGE_THREE}`.length)
+})
+
+test('radical folding touches only radicals: full-width letters and ligatures stay as written', () => {
+  expect(foldCjkRadicals('\u2F00\u2FD5 ＡＢ ﬁ ⺀')).toBe('\u4E00\u9FA0 ＡＢ ﬁ ⺀')
+})
 
 const PARTIAL_ASR = {
   protocol: 'mirabase.asr-partial.v1', asr: raw,

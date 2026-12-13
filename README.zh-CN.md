@@ -30,11 +30,11 @@
 
 **Mirabase 是开源的 Agentic Dropbox：用一个引擎为 AI Agent 提供文件系统、知识库和长期记忆。**
 
-**要解决的问题：上下文碎片化。** Agent 的上下文分散在文件、知识和记忆里，也分散在协作的多个 Agent 之间，各存一处，彼此渐渐对不上。Mirabase 在 Agent 之外统一、集中地管理上下文：文件、知识、记忆建在同一份数据上，所有 Agent 共用，每个 Agent 拿到的都是同一份最新、带出处的上下文。
+**要解决的问题：上下文碎片化。** Agent 的上下文分散在文件、知识和记忆里，也分散在协作的多个 Agent 之间，各存一处，彼此渐渐对不上。Mirabase 在 Agent 之外统一、集中地管理上下文：文件、知识、记忆建在同一份数据上，Claude Code、Codex 和其他 MCP 客户端读写同一个 Space。切换 Agent 或交接工作时，接手的 Agent 从同一份文件、知识和记忆开始。
 
 - **带版本的文件。** Agent 通过 REST 或 MCP 写入文件和对话，每次改动都会生成一个可对比、可回滚的版本。
 - **提取的知识。** 每个版本都会被解析并建立索引，写入后即可按语义检索。
-- **可溯源的记忆。** 每条记忆都注明来源文件的版本和原句，文件改动后，记忆也会随之更新。
+- **可溯源的记忆。** 从文件和对话中提取的记忆都注明来源的版本和原句，文件改动后，记忆也会随之更新。你直接写入的记忆可以附带来源。
 - **上下文编译器。** 一次调用即可在 token 预算内返回任务所需的片段和记忆，并附上出处：在一项 LoCoMo 测试中，输入 token 比传入整个对话少 82%，准确率达到后者的 96%（[基准评测](#基准评测)）。
 
 <img alt="短片：在“Memory and”和“for agents.”之间，蓝色的词依次换成 files、versions、branches、permissions、Spaces 和 knowledge，最后停在 more。随后架构图在四个标题下逐层点亮：Files first（带版本的文件）、Indexed history（提取的知识）、Cited memory（可溯源的记忆）和 Compiled to fit（上下文编译器）。一个箭头从编译器指回“Your agent or app”，表示编译器在 token 预算内为每个任务返回一份上下文包，每一项都带引用。结尾是“Optimal context for your agents.”和 mirabase.io。" src="docs/assets/films/00-layers-compiler.gif" width="820">
@@ -89,10 +89,10 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 
 首次启动会拉取引擎镜像（约 600 MB：网络快时约一分钟，网络慢时更久），同时下载一次小型嵌入模型（610 MiB），所以不配置密钥也能按语义检索。后续启动只需几秒。安装脚本在下载前先检查 Docker、端口和磁盘空间；启动失败时会运行 `./scripts/self-host.sh doctor --starter`，指出原因和修复方法。修复后重新运行安装脚本即可，已下载的内容不会重复下载。
 
-引擎镜像在 Docker Hub 上也有一份，摘要相同：[`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)。要用这份镜像启动 starter，请在 `mirabase` 目录中运行：
+引擎镜像在 Docker Hub 上也有一份：[`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)，但只限发布说明里写了“Also on Docker Hub”的版本，所以可能比 ghcr.io 晚一个版本。要用那里的最新版本启动 starter，请在 `mirabase` 目录中运行：
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.3' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
@@ -208,7 +208,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-从克隆的仓库启动的也是同一个已发布镜像。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.3`（做法见上文）。
+从克隆的仓库启动的也是同一个已发布镜像。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4`（做法见上文）；如果 [Docker Hub 上有更新的版本](https://hub.docker.com/r/mirabase/mirabase-engine/tags)，就用那个版本。
 
 </details>
 
@@ -300,6 +300,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
     - [可溯源的记忆](#3-可溯源的记忆)
     - [上下文编译器](#上下文编译器)
     - [为什么以文件为核心](#为什么以文件为核心)
+  - [多个 Agent 共用一个 Space](#多个-agent-共用一个-space)
   - [为什么选择 Mirabase](#为什么选择-mirabase)
   - [基准评测](#基准评测)
   - [尚未提供](#尚未提供)
@@ -329,6 +330,8 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 | Python | `pip install mirabase` | [Python SDK](docs/sdks.md#python) |
 | Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.4` | [Go SDK](docs/sdks.md#go) |
 | CLI（macOS、Linux） | `brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
+
+在 Debian、Ubuntu 或 Homebrew 的 Python 上，`pip install` 会拒绝在虚拟环境之外安装（PEP 668）。请在虚拟环境中安装：`python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`。
 
 客户端从 `MIRABASE_API_URL` 和 `MIRABASE_API_KEY` 读取地址和密钥，[快速开始](#快速开始)中的 `eval` 命令会为入门环境加载这两个变量。未设置 `MIRABASE_API_URL` 时，客户端连接 Mirabase Cloud，此时需要 Mirabase Cloud 密钥。
 
@@ -413,7 +416,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 
 在入门环境中，API 位于 `http://127.0.0.1:4010`（可通过 `MIRABASE_PORT` 修改），因此前两项分别是 `$MIRABASE_API_URL/llms.txt` 和 `$MIRABASE_API_URL/v2/openapi.yaml`。
 
-不同操作的请求体各不相同：检索接收 `query`，上下文编译器接收 `task`，回答接收 `question`。回答需要 `knowledge:answer` 能力和一个模型。合并分支需要 `Idempotency-Key` 请求头（[docs/api.md](docs/api.md#concurrency-and-retries)）。`DELETE /v2/memories/{memory_id}` 以可撤销的方式遗忘一条记忆：默认 30 天内可用 `POST /v2/memories/{memory_id}/restore` 恢复。`DELETE /v2/memories/{memory_id}?mode=erase` 则将其永久清除。字段名请以 OpenAPI 文档为准，不要根据其他操作推测。
+不同操作的请求体各不相同：检索接收 `query`，上下文编译器接收 `task`，回答接收 `question`。回答需要 `knowledge:answer` 能力和一个模型。合并分支需要 `Idempotency-Key` 请求头，请求体里还要有 `message`（[docs/api.md](docs/api.md#concurrency-and-retries)）。`DELETE /v2/memories/{memory_id}` 以可撤销的方式遗忘一条记忆：默认 30 天内可用 `POST /v2/memories/{memory_id}/restore` 恢复。`DELETE /v2/memories/{memory_id}?mode=erase` 则将其永久清除。字段名请以 OpenAPI 文档为准，不要根据其他操作推测。
 
 </details>
 
@@ -508,16 +511,40 @@ Mirabase 以源文件为唯一可信来源，版本、检索段落和记忆都�
 
 </details>
 
+## 多个 Agent 共用一个 Space
+
+每个 Agent 可以有自己的密钥和 viewer 或 editor 角色，与其他 Agent 在同一份文件、知识和记忆上工作。
+
+- **所有客户端访问同一份数据。** Claude Code、Codex、Cursor 和其他 MCP 客户端通过 `/mcp` 连接同一个 Space；SDK 和 REST API 访问的也是同一份数据。
+- **覆盖前先校验。** 读取文件以获得它的 `etag`（MCP 中为 `mira.files.read`），写入时将其作为 `If-Match` 发送（MCP 中为 `if_match`）。如果在此期间已写入其他版本，写入会以 `412 precondition_failed` 失败，不覆盖任何内容。
+  Space 所有者可以开启 `require_if_match_for_agents`：开启后，Agent 不带 `If-Match` 覆盖已有文件时会收到 `428 precondition_required`，并被提示重新读取后重试。
+- **查看谁改了什么。** 每个版本都记录写入者。变更流列出各项变更，活动（MCP 中为 `mira.activity`）按修改者汇总近期变更。
+  两者都支持 `actor_id`、`exclude_actor` 和 `session_id` 筛选，并显示每个 Agent 的显示名称（变更流中为 `actor_display_name`）。未按 `session_id` 筛选时，活动还会统计因 412 或 428 被拒绝的写入（为下限值）。
+- **将上下文带入会话。** 使用 Claude Code 插件时，会话开始时会载入 Mirabase 记住的内容和最近三天的变更，会话内容会保存到 Space。
+  在用插件的 `mirabase-team` 脚本配置过的检出目录中，Claude Code 和 Codex 会话在停止、压缩或结束时还会写入一份交接记录（任务、最后一条备注、编辑过的文件、未提交的改动、未完成事项），下一个会话开始时会载入上一份交接记录和其他 Agent 的近期交接记录。
+  在这类目录中，每个会话会为它修改的文件取得编辑租约：默认情况下，对另一个会话正在编辑的文件的首次修改会在写入前被拦下，并提示 Agent 先询问用户。租约只约束运行钩子的 Agent，不约束人。
+
+<details><summary>客户端差异</summary>
+
+`npx @mirabase/mcp install` 会为 Claude Code、Codex、Cursor、Windsurf、VS Code 和 Claude Desktop 写入配置。默认情况下，插件的钩子只在 Claude Code 中运行。没有钩子时，Codex 通过 MCP 连接并读取 `AGENTS.md` 中的一节，它的会话内容不会保存。Cursor 和其他仅支持 MCP 的客户端可以使用工具，但没有钩子，因此没有交接记录和编辑租约。
+
+`mirabase-team init` 为每个角色（lead、worker、reviewer、reader）各创建一个 Agent，每个 Agent 有自己的密钥和显示名称；worker 通过提案修改其他 Agent 的文件，reader 只能读取。`assign --codex` 为 Codex 的检出目录配置同样的钩子：交接记录和编辑租约生效，会话内容也会像 Claude Code 一样保存到 Space。具体命令见 [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)。
+
+</details>
+
+配置方法：[docs/mcp.md](docs/mcp.md#connect-a-client)。多个 Agent 共用一个 Space 的规则：[docs/api.md](docs/api.md#several-agents-in-one-space)。
+
 ## 为什么选择 Mirabase
 
 有了 Mirabase，就不必再把记忆服务、文件存储和 RAG 流水线拼接在一起（[与同类产品对比](https://mirabase.io/compare)）。
 
-<details><summary>选择 Mirabase 的四个理由</summary>
+<details><summary>选择 Mirabase 的五个理由</summary>
 
 - **文件保留完整的版本历史。** 每次变更都会生成一个不可变版本，可以列出、对比差异和回退，还支持分支、快照和回收站。Mirabase 能解析文本、Markdown、PDF、Office 文档和网页，配置 OCR 和转录后，还能解析图片和音频。
-- **记忆有出处，并随文件更新。** 从文件和对话中提取的记忆会记录来源文件的版本和对应的原句，你也可以直接写入记忆。文件修改后，引用未改动句子的记忆会立即迁移到新版本，来自被修改文本的记忆则由后台任务重新提取并替换。当事实发生变化时（先是“住在柏林”，后来“搬到了里斯本”），旧记忆会保留在历史记录中并附带 `replaced_by`，读取时优先返回当前值。
-- **没有依据就不作答，遗忘可以撤销。** `POST /v2/retrieval/answer` 的回答会引用文件版本。如果已存储的内容不足以支撑回答，它会返回 `status: "abstained"`，放弃作答而不是猜测。遗忘一条记忆后，它会立即被隐藏，默认 30 天内都可以恢复。彻底清除则无法恢复。
-- **开放、模块化、易于扩展。** 采用 Apache-2.0 许可。模型、嵌入、重排、OCR 和转录都通过类型化接口接入：可以使用任何 OpenAI 兼容端点或 Ollama，也可以自己写插件。稠密检索在 Qdrant 中运行，小规模部署也可以直接在 PostgreSQL 内完成。文件可以存放在 S3 兼容存储或本地磁盘上。SDK、CLI 和框架集成都在本仓库中，见[扩展 Mirabase](docs/architecture.md#extending-mirabase)。
+- **记忆可以核对和修正。** 从文件和对话中提取的记忆都会记录来源的版本和对应的原句，并随文件更新；你直接写入的记忆可以附带来源。Agent 通过 MCP 工具写入的文件、文本或网页，从中提炼出的记忆先作为候选，不参与检索；拥有 `memory:confirm` 权限的人可以确认它们进入检索，也可以拒绝。当事实发生变化时（先是“住在柏林”，后来“搬到了里斯本”），旧记忆会保留在历史记录中并附带 `replaced_by`，读取时优先返回当前值。你可以修正一条记忆，可以遗忘它（默认 30 天内可以恢复），也可以将其彻底清除。
+- **人和 Agent 各有一种视图。** 在控制台（Mirabase Cloud，或本机运行的 `mirabase web`）中，人可以浏览文件和版本、带出处的记忆，以及 Agent 针对某个问题会收到的内容。Agent 在 token 预算内获得一份上下文包，其中每一项都引用文件版本，并按调用方的权限重新校验。File Card 让 Agent 在读取文件之前了解文件的内容。`POST /v2/retrieval/answer` 的回答会引用文件版本；如果已存储的内容不足以支撑回答，会返回 `status: "abstained"`。
+- **可自托管，支持备份和导出。** 引擎采用 Apache-2.0 许可，不发送使用遥测数据。同一个镜像既可以在单机上运行，也可以在自己的集群上运行。在入门环境与单机部署中，`./scripts/self-host.sh backup` 和 `restore` 会复制所有数据卷（入门环境需加 `--starter`），记忆和版本历史也包含在内。Space 导出会将每个文件的最新版本（最多 10,000 个文件）打包为 tar；记忆、版本历史以及通过 `ingest` 添加的文本和对话不包含在内。
+- **开放、模块化。** 模型、嵌入、重排、OCR 和转录都通过类型化接口接入：可以使用任何 OpenAI 兼容端点或 Ollama，也可以自己写插件。稠密检索在向量索引中运行，小规模部署也可以直接在主数据库内完成。文件可以存放在对象存储或本地磁盘上。SDK、CLI 和框架集成都在本仓库中，见[扩展 Mirabase](docs/architecture.md#extending-mirabase)。
 
 </details>
 

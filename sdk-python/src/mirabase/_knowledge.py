@@ -489,8 +489,42 @@ class Memories(Resource):
             )
         )
 
-    def create(self, body: types.CreateMemoryRequest, *, options: RequestOptions | None = None) -> types.Memory:
-        """``project`` scope uses the default Space unless ``space_id`` is set."""
+    def create(
+        self,
+        body: types.CreateMemoryRequest | None = None,
+        *,
+        scope: types.MemoryScope | None = None,
+        kind: str | None = None,
+        text: str | None = None,
+        space_id: str | None = None,
+        pinned: bool | None = None,
+        applies_when: Sequence[str] | None = None,
+        options: RequestOptions | None = None,
+    ) -> types.Memory:
+        """Write one memory, as a request dict or as keywords::
+
+            mb.memories.create({"scope": "project", "kind": "preference", "text": "Use pnpm, not npm."})
+            mb.memories.create(scope="project", kind="preference", text="Use pnpm, not npm.")
+
+        ``project`` scope uses the default Space unless ``space_id`` is set."""
+        if isinstance(applies_when, str):
+            raise TypeError("memories.create() applies_when= takes a list of strings, not a string")
+        fields: dict[str, Any] = {
+            "scope": scope,
+            "kind": kind,
+            "text": text,
+            "space_id": space_id,
+            "pinned": pinned,
+            "applies_when": None if applies_when is None else list(applies_when),
+        }
+        named = {key: value for key, value in fields.items() if value is not None}
+        if body is None:
+            missing = [key for key in ("scope", "kind", "text") if key not in named]
+            if missing:
+                raise TypeError(f"memories.create() needs a request dict or {', '.join(missing)}=")
+            body = cast(types.CreateMemoryRequest, named)
+        elif named:
+            raise TypeError("memories.create() takes a request dict or keywords, not both")
         if body["scope"] == "project" and "space_id" not in body:
             body = {**body, "space_id": self._space(None)}
         return self._ops.memories_create(body=body, options=options)

@@ -105,6 +105,7 @@ type StoredChange = {
   readonly version_id: string | null
   readonly actor_principal_id: string | null
   readonly created_at: string | null
+  readonly session_id: string | null
   readonly detail?: ProcessingDetail | null
 }
 
@@ -117,7 +118,7 @@ type StoredChange = {
 const READ_CHANGES_SQL = `
   SELECT head.seq::text AS head, head.read_root, event.seq::text AS seq, event.op, event.entry_id, event.path,
          event.version_id, event.actor_principal_id, event.ancestor_ids, event.prior_ancestor_ids,
-         to_char(event.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+         to_char(event.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at, event.session_id
     FROM (SELECT COALESCE((SELECT seq FROM space_change_heads WHERE tenant = $1 AND space_id = $2), 0) AS seq,
                  (SELECT acl.read_root_node_id FROM space_acl AS acl
                     JOIN collections AS space ON space.tenant = acl.tenant AND space.id = acl.space_id
@@ -170,10 +171,32 @@ export async function readChanges(
   return (await readChangeWindow(db, scope, { ...input, principalId: undefined })).page
 }
 
+/**
+ * Filters on who made a change and in which session (`actor_id`, `exclude_actor`, `session_id`). Applied after the read
+ * root, like `ops`: a page still reads by raw sequence, so it may be shorter or empty and its cursor still advances.
+ * Events without an actor (background jobs) match no `actorId` and pass every `excludeActor`; events without a session
+ * match no `sessionId`.
+ */
+export type ChangeFilter = {
+  readonly actorId?: string
+  readonly excludeActor?: string
+  readonly sessionId?: string
+}
+
+function matchesFilter(change: ChangeRow, row: StoredChange, filter: ChangeFilter | undefined): boolean {
+  if (filter === undefined) return true
+  if (filter.actorId !== undefined && change.actor_principal_id !== filter.actorId) return false
+  if (filter.excludeActor !== undefined && change.actor_principal_id === filter.excludeActor) return false
+  if (filter.sessionId !== undefined && row.session_id !== filter.sessionId) return false
+  return true
+}
+
 export type ScopedChangePage = {
   readonly page: ChangePage
   /** The last raw sequence number read for this page; `cursor` points at it. */
   readonly last: bigint
+  /** The caller has a read root in this Space, so the page was rewritten and filtered by it. */
+  readonly rooted: boolean
 }
 
 /**
@@ -184,7 +207,10 @@ export type ScopedChangePage = {
 export async function readScopedChanges(
   db: Queryable,
   scope: ChangeScope,
-  input: { readonly after: bigint; readonly limit: number; readonly principalId: string; readonly ops?: ReadonlySet<ChangeOp> },
+  input: {
+    readonly after: bigint; readonly limit: number; readonly principalId: string; readonly ops?: ReadonlySet<ChangeOp>
+    readonly filter?: ChangeFilter
+  },
 ): Promise<ScopedChangePage> {
   return readChangeWindow(db, scope, input)
 }
@@ -192,7 +218,10 @@ export async function readScopedChanges(
 async function readChangeWindow(
   db: Queryable,
   scope: ChangeScope,
-  input: { readonly after: bigint; readonly limit: number; readonly principalId: string | undefined; readonly ops?: ReadonlySet<ChangeOp> },
+  input: {
+    readonly after: bigint; readonly limit: number; readonly principalId: string | undefined; readonly ops?: ReadonlySet<ChangeOp>
+    readonly filter?: ChangeFilter
+  },
 ): Promise<ScopedChangePage> {
   const { after, limit } = input
   // Processing events go only to callers that request them. As with the read root, a page is read by raw sequence and
@@ -215,10 +244,10 @@ async function readChangeWindow(
     read += 1
     last += 1n
     const visible = readRoot === null ? change : scopedChange(change, row, readRoot)
-    if (visible !== undefined && ops.has(visible.op)) data.push(visible)
+    if (visible !== undefined && ops.has(visible.op) && matchesFilter(visible, row, input.filter)) data.push(visible)
   }
   if (read === 0 && after < head) throw cursorExpired()
-  return { page: { data, cursor: changeCursor(scope, last), has_more: last < head }, last }
+  return { page: { data, cursor: changeCursor(scope, last), has_more: last < head }, last, rooted: readRoot !== null }
 }
 
 /**

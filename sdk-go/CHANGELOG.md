@@ -2,6 +2,10 @@
 
 All notable changes to the Mirabase Go SDK. The version follows the TypeScript and Python SDKs of the same release.
 
+## Unreleased
+
+- `Memories.Restore` brings back a forgotten memory and what was forgotten with it (`MemoryRestoreReceipt`).
+
 ## 0.11.4
 
 - No changes in the Go SDK; released with Mirabase 0.11.4.

@@ -46,13 +46,17 @@ from mirabase import Mirabase
 mb = Mirabase()  # reads MIRABASE_API_KEY and MIRABASE_API_URL
 mb.files.write("/notes/plan.md", "# Plan\n\nWe ship on Friday.\n")
 hits = mb.search("when do we ship?")
+
+# A memory: pass the request as a dict, or the same fields as keywords
+mb.memories.create({"scope": "project", "kind": "preference", "text": "Use pnpm, not npm."})
+mb.memories.create(scope="project", kind="preference", text="Use pnpm, not npm.")
 ```
 
 The full guide is [sdk-python/README.md](../sdk-python/README.md).
 
 ## Go
 
-Source in `sdk-go/`; Go 1.23 or newer, standard library only. It covers files, Spaces, entries, retrieval, conversations and memories, but not yet branches, versions or proposals. Installation and the list of what it covers are in [sdk-go/README.md](../sdk-go/README.md).
+Source in `sdk-go/`; Go 1.23 or newer, standard library only. It covers files, Spaces, entries, retrieval, conversations and memories, but not yet branches or proposals. Installation and the list of what it covers are in [sdk-go/README.md](../sdk-go/README.md).
 
 ## CLI
 
@@ -68,7 +72,7 @@ Install it one of these ways:
 
 There is no Windows build; on Windows, `npx @mirabase/mcp install` connects agent hosts, and the SDKs work.
 
-It reads `MIRABASE_API_KEY` (required, except for `connect` and `completion`), `MIRABASE_API_URL` (Mirabase Cloud unless set), `MIRABASE_SPACE` and `MIRABASE_STATE_DIR`. With the engine's address and key loaded as above, sync a directory with the `default` Space. `sync` needs nothing else: it pulls the Space, then watches the directory and pushes your changes (`--once` stops after the first pass). It pushes to a branch, which it opens unless you pass `--branch`; the changes reach main when you merge that branch (below). Until then, reads and search on main, `context` and `answer` do not see them:
+It reads `MIRABASE_API_KEY` (required, except for `connect` and `completion`), `MIRABASE_API_URL` (Mirabase Cloud unless set), `MIRABASE_SPACE` and `MIRABASE_STATE_DIR`. With the engine's address and key loaded as above, sync a directory with the `default` Space. `sync` needs nothing else: it pulls the Space, then watches the directory and pushes your changes (`--once` stops after the first pass). The directory is the root (`/`) of the Space: `~/mirabase/a/b.md` is `/a/b.md`, for `sync` and for a mount. It pushes to a branch, which it opens unless you pass `--branch`; the changes reach main when you merge that branch (below). Until then, reads and search on main, `context` and `answer` do not see them:
 
 ```bash
 mirabase sync ~/mirabase --space default

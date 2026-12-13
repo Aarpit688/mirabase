@@ -77,6 +77,14 @@ const RATE_LIMITED_REASON = /\bstatus\s*(?:[:=]\s*)?429\b|\bHTTP(?:\/[\d.]+)?\s+
 export function sideStageProviderFailure(stage: SideStagePolicyStage, reason: string, attempts: number): Error {
   const message = `${stage} provider failed: ${reason}`
   if (RATE_LIMITED_REASON.test(reason)) return new ProviderRateLimitError(message, undefined)
+  return sideStageRetry(message, attempts)
+}
+
+/**
+ * A failure retried on the same schedule, with `message` stored as it is: a message of the form `code: text` gives the
+ * job its error code (`processing-contracts/error-code.ts`), as `distill_deadline_exceeded` does.
+ */
+export function sideStageRetry(message: string, attempts: number): DeferredRetryError {
   const delay = SIDE_STAGE_RETRY_DELAYS_SECONDS[Math.min(attempts, SIDE_STAGE_RETRY_DELAYS_SECONDS.length - 1)]
   return new DeferredRetryError(message, delay ?? SIDE_STAGE_RETRY_DELAYS_SECONDS[0])
 }

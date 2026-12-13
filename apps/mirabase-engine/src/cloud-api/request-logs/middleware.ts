@@ -55,7 +55,10 @@ async function errorCodeOf(context: Context<CloudHonoEnv>): Promise<string | und
 function spaceIdOf(context: Context<CloudHonoEnv>): string | undefined {
   const resolved = context.get("defaultSpaceId")
   if (resolved !== undefined) return resolved
-  if (context.res.status >= 400) return undefined
+  // A 412 or 428 comes from a precondition checked after the Space was resolved and found visible, so the segment is the
+  // caller's own Space; the activity summary counts these conflicts per Space (`conflicts`).
+  const status = context.res.status
+  if (status >= 400 && status !== 412 && status !== 428) return undefined
   try {
     const raw = context.req.param("space_id")
     return typeof raw === "string" && raw !== "" && raw.length <= 256 && !raw.startsWith("ext:") ? raw : undefined

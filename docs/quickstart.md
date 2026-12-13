@@ -111,6 +111,8 @@ npm install @mirabase/sdk
 ```
 
 ```python
+# Debian, Ubuntu and Homebrew Python refuse pip outside a virtual environment (PEP 668): create one first.
+python3 -m venv .venv && . .venv/bin/activate
 pip install mirabase
 ```
 
@@ -435,6 +437,7 @@ Failed requests return an `error` object containing `code`, `status`, `message`,
 | 401 `unauthorized` | The API key is missing, invalid, expired, or revoked. | Check that `MIRABASE_API_KEY` is set and sent as `Authorization: Bearer ...` without extra whitespace, or create a new key in the console. |
 | 403 `forbidden` | The key's capabilities or the principal's Space role do not permit this operation, for example an answer without `knowledge:answer`. | Call `GET /v2/whoami` to inspect `effective_capabilities`, then use a key or role with the required permission. See [Permissions](https://mirabase.io/developers/permissions). |
 | No search hits, or the answer's status is `abstained` | The file is still being processed, or the file does not cover the question. | Check `entry.knowledge.state` in the write response. If a response includes `pending_processing`, retry shortly. See [Processing](https://mirabase.io/developers/processing). |
+| 428 `precondition_required` | The Space has `require_if_match_for_agents` on, and an agent overwrote an existing file without `If-Match`. | Read the file, send its `ETag` as `If-Match`, and write again; to overwrite whatever is there, send `If-Match: *`. |
 | 422 `validation_error` | A query parameter, header, or field in the request body is invalid or unknown. | Read `field` and `errors` in the error body, fix the request, and send it again. |
 | 429 `rate_limited` | The per-minute request rate (`limit` is `request_rate`) or the concurrent operation limit (`limit` is `concurrency`) was reached. | Wait the number of seconds in the `Retry-After` header before retrying (1 second when `limit` is `concurrency`). When `limit` is `concurrency`, send fewer requests at the same time. |
 | 429 `quota_exceeded` | A plan quota is exceeded; the `quota` field says which one. | Retrying does not help. Check `GET /v2/usage`; the monthly quotas reset at the start of the month, UTC. |

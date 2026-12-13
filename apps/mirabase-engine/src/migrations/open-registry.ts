@@ -4,6 +4,7 @@
  * The core track starts at the baseline (`core-baseline.ts`). Append only: a released migration never changes, and the
  * next one takes the next number. Rules: `README.md` in this directory.
  */
+import { AGENT_COORDINATION_MIGRATION } from "./core-agent-coordination.js"
 import { CORE_BASELINE_MIGRATION } from "./core-baseline.js"
 import { BRANCH_NODE_OCCURRED_AT_MIGRATION } from "./core-branch-node-occurred-at.js"
 import { CAPTURE_SIZE_COLUMNS_MIGRATION } from "./core-capture-size-columns.js"
@@ -13,6 +14,7 @@ import { EXTRACTION_SETTINGS_MIGRATION } from "./core-extraction-settings.js"
 import { FACT_LIFECYCLE_COLUMNS_MIGRATION } from "./core-fact-lifecycle-columns.js"
 import { HISTORY_RETENTION_MIGRATION } from "./core-history-retention.js"
 import { JOB_RUN_RETENTION_MIGRATION } from "./core-job-run-retention.js"
+import { KNOWLEDGE_ONTOLOGY_MIGRATION } from "./core-knowledge-ontology.js"
 import { MEMORY_TRANSITIONS_MIGRATION } from "./core-memory-transitions.js"
 import { MEMORY_CUE_EMBEDDINGS_MIGRATION } from "./core-memory-cue-embeddings.js"
 import { PATH_NODE_ENTRY_SPACE_MIGRATION } from "./core-path-node-entry-space.js"
@@ -39,6 +41,8 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
   STORAGE_USAGE_DRIFT_MIGRATION,
   X6_LINEAGE_MIGRATION,
   MEMORY_TRANSITIONS_MIGRATION,
+  AGENT_COORDINATION_MIGRATION,
+  KNOWLEDGE_ONTOLOGY_MIGRATION,
 ]
 
 /** The open-source build adds nothing to the general schema. */

@@ -29,6 +29,7 @@ function fixture(options: { readonly projectionFailure?: Error } = {}) {
   const resetClassification = vi.fn<EntrySpaceMoveDomain["resetClassification"]>(async () => undefined)
   const resetDistillation = vi.fn<EntrySpaceMoveDomain["resetDistillation"]>(async () => undefined)
 
+  const ontologyMoves: unknown[][] = []
   const db = {
     query: vi.fn(async () => ({ rows: [] })),
     exec: vi.fn(async () => []),
@@ -45,6 +46,11 @@ function fixture(options: { readonly projectionFailure?: Error } = {}) {
               source_type: working.sourceType,
             }],
           }
+        }
+        // Typed knowledge moves with the entry (`moveOntologyRows`, one statement).
+        if (sql.includes("UPDATE knowledge_entities")) {
+          ontologyMoves.push([params[1], params[2]])
+          return { rows: [] }
         }
         if (sql.includes("UPDATE entries")) {
           working.collectionId = String(params[0])
@@ -78,7 +84,7 @@ function fixture(options: { readonly projectionFailure?: Error } = {}) {
   }, domain)
 
   return {
-    move, state: () => state, clearBindings, scheduleProjection, detachSupersession, resetClassification, resetDistillation,
+    move, state: () => state, ontologyMoves, clearBindings, scheduleProjection, detachSupersession, resetClassification, resetDistillation,
   }
 }
 
@@ -93,6 +99,7 @@ test("moves the entry, clears Space-scoped bindings, and queues projection atomi
     tagBound: false,
     projectionQueued: true,
   })
+  expect(subject.ontologyMoves).toEqual([["space-new", ["entry-a"]]])
 })
 
 test("rolls the Space update and binding deletes back when projection scheduling fails", async () => {
@@ -118,4 +125,5 @@ test("treats a replay after a committed move as unchanged without repeating side
   expect(subject.detachSupersession).toHaveBeenCalledTimes(1)
   expect(subject.resetClassification).toHaveBeenCalledTimes(1)
   expect(subject.resetDistillation).toHaveBeenCalledTimes(1)
+  expect(subject.ontologyMoves).toHaveLength(1)
 })

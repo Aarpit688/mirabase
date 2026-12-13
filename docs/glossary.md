@@ -55,6 +55,6 @@ The terms used in the API, the SDKs, MCP and these docs. API names are in `code`
 | Tier | How hard a context request searches: `fast` (lexical search only, no embedding or reranking model), `standard` (the default: lexical and dense search with reranking) or `deep` (as `standard`, over twice as many candidates). |
 | Tokens | Units of model text. Context packs and memory files are sized in tokens. |
 | Toolset | A named group of MCP tools (`core`, `history`, `memory`, `ingest`, `answer`, `knowledge`). `/mcp?toolsets=` lists only the ones named. See [MCP](mcp.md#toolsets). |
-| Trash | Where deleted files go. They can be restored until they are purged. |
+| Trash | Where deleted files go. They can be restored until they are purged: `GET /v2/entries?trashed=true` lists the trash, `POST /v2/entries/{entry_id}/restore` brings an item back at its path. |
 | Version | An immutable state of an entry's content. Writing new content creates one; writing identical bytes returns the existing one (`version_created: false`). |
 | Webhook | An HTTPS endpoint that receives signed change events from a Space. |

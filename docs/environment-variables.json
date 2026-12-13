@@ -720,7 +720,17 @@
       "tier": "advanced"
     },
     "MIRABASE_CONSOLE_ORIGIN": {
-      "description": "Origin of the Mirabase Cloud developer console. This build has no console: it refuses to start while the variable is set.",
+      "description": "Origin of the Mirabase Cloud console. This build does not serve that console and refuses to start while the variable is set; the local console (`mirabase web`, `./scripts/self-host.sh console`) does not need it.",
+      "tier": "advanced"
+    },
+    "MIRABASE_CONTEXT_ENTITY_BUDGET_MS": {
+      "description": "With the typed knowledge `on`: the time budget in milliseconds for the entity cards of one context pack, 20 to 2000. Past it the pack is built without cards (rule `entity:skipped:deadline`). Read at startup; a bad value stops it.",
+      "default": "150",
+      "tier": "advanced"
+    },
+    "MIRABASE_CONTEXT_ENTITY_CONCURRENCY": {
+      "description": "With the typed knowledge `on`: how many context packs of one process read entity cards at the same time, 1 to 64; the others are built without cards (rule `entity:skipped:busy`). Read at startup; a bad value stops it.",
+      "default": "4",
       "tier": "advanced"
     },
     "MIRABASE_CONTEXT_ENTRY_SHARE_LIFT": {
@@ -842,7 +852,8 @@
       "tier": "advanced"
     },
     "MIRABASE_DB_JIT": {
-      "description": "`off` or `on` sets PostgreSQL's `jit` on the runtime connections (startup packet); unset sends nothing and the server's setting applies. JIT compiles a statement on every execution once its estimated cost passes `jit_above_cost`; the retrieval statements are estimated high and run in milliseconds, so `off` usually removes most of their time. Other values stop startup. Migrations are not affected.",
+      "description": "`off` (the default) or `on` sets PostgreSQL's `jit` on the runtime connections (startup packet). JIT compiles a statement on every execution once its estimated cost passes `jit_above_cost`; the retrieval statements are estimated high but run in milliseconds, so JIT costs most of their time (a context request: 2.8 s with it, 0.5 s without). Other values stop startup. Migrations are not affected.",
+      "default": "off",
       "tier": "advanced"
     },
     "MIRABASE_DB_PIPELINE": {
@@ -957,11 +968,11 @@
       "tier": "advanced"
     },
     "MIRABASE_DEVELOPER_CONSOLE_READ_RPM": {
-      "description": "Read requests per minute of a console session; this build has no console, so it has no effect here. If set, it must be a positive integer, or startup fails.",
+      "description": "Read requests per minute of a Mirabase Cloud console session. This build has no console sessions (the local console uses an API key), so it has no effect here. If set, it must be a positive integer, or startup fails.",
       "tier": "advanced"
     },
     "MIRABASE_DEVELOPER_CONSOLE_WRITE_RPM": {
-      "description": "Other requests per minute of a console session; this build has no console, so it has no effect here. If set, it must be a positive integer, or startup fails.",
+      "description": "Other requests per minute of a Mirabase Cloud console session. This build has no console sessions (the local console uses an API key), so it has no effect here. If set, it must be a positive integer, or startup fails.",
       "tier": "advanced"
     },
     "MIRABASE_DEVELOPER_CONTEXT_DEFAULT_RENDER": {
@@ -1130,6 +1141,11 @@
       "default": "LLM_MAX_INFLIGHT, else 2 or MIRABASE_LLM_BACKGROUND_RPM / 20",
       "tier": "advanced"
     },
+    "MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS": {
+      "description": "Longest one memory-distillation run may take, in seconds, including waits for a model slot (LLM_MAX_INFLIGHT). A run that reaches it frees its slot and is retried later as `distill_deadline_exceeded`, keeping windows already answered. 0 turns it off; values above 2147483 are capped; invalid values use the default. Raise it, or use a faster model, when a slow local model cannot finish a long file.",
+      "default": "1800",
+      "tier": "advanced"
+    },
     "MIRABASE_DISTILL_PAID_RATE_PER_HOUR": {
       "description": "Memory-distillation model calls per tenant per sliding hour (each window of a long text is one); a job that finds the hour used up books the next free slot. Invalid values fall back to the default.",
       "default": "2400",
@@ -1238,6 +1254,11 @@
     "MIRABASE_JOB_NOTIFY_DATABASE_URL": {
       "description": "Direct (session-mode) PostgreSQL URL for the runtime role. Used for the LISTEN connection that wakes workers and the change feed (when unset the engine falls back to polling) and, with `MIRABASE_LEXICAL_INDEX=on`, for the worker's side-index vacuum round (when unset that round does not run and Spaces with removed rows keep reading without the index).",
       "tier": "common"
+    },
+    "MIRABASE_KNOWLEDGE_ONTOLOGY": {
+      "description": "Typed knowledge (the ontology layer): `off`, `shadow` (store typed entities and claims, serve nothing) or `on` (also serve them: entity cards in Context Compiler packs; no API route, spec or SDK change). Extraction is not wired to the worker yet, so `shadow` behaves as `off`. Read only when the Developer API is on, and takes effect only when `MIRABASE_KNOWLEDGE_MAP` is `on` too.",
+      "default": "\"off\"",
+      "tier": "advanced"
     },
     "MIRABASE_KNOWLEDGE_REPOS": {
       "description": "`on` serves the curated public knowledge repos at `/mcp/@{owner}/{slug}`: read-only MCP without credentials, listed in `MIRABASE_KNOWLEDGE_REPOS_FILE`. Read only when the Developer API is on.",
@@ -1412,6 +1433,14 @@
     "MIRABASE_MEMORY_LINKING": {
       "description": "`on` enables the read-only relations between memories (`GET /v2/memories/{id}/related`, `POST /v2/spaces/{id}/memory/graph`, the MCP tool `mira.memory.related`); no model call; read only when the Developer API is on, and accepts only `on` or `off`.",
       "default": "\"off\"",
+      "tier": "advanced"
+    },
+    "MIRABASE_ONTOLOGY_EXTRACT_MODEL": {
+      "description": "The model of the typed-knowledge extraction (contracts and responsibility documents) and its one-field classification, on the primary endpoint of the `distill` role. Unset: that endpoint's own model. Every call runs at temperature 0, with thinking off where the endpoint accepts the switch and at most 3,000 output tokens. Nothing calls it yet in this release.",
+      "tier": "advanced"
+    },
+    "MIRABASE_ONTOLOGY_REPAIR_MODEL": {
+      "description": "The model that repairs typed-knowledge relations that broke a rule of the ontology, called at most once per document. Unset: the extraction model. Set a larger model only when it measures better on the held-out evaluation.",
       "tier": "advanced"
     },
     "MIRABASE_ROTATION_REBINDS_WORK": {
@@ -1620,6 +1649,21 @@
       "default": "\"mirabase_projection\"",
       "tier": "common"
     },
+    "MIRABASE_QDRANT_OVERSAMPLING": {
+      "description": "How many candidates each vector search rescores with the original vectors, as a multiple of the limit; a number from 1 to 8. Searches always ask for rescoring; Qdrant ignores it on a collection that is not quantized.",
+      "default": "2",
+      "tier": "advanced"
+    },
+    "MIRABASE_QDRANT_QUANTIZATION": {
+      "description": "Layout of new vector collections. `int8` (default): an int8 copy of the vectors in RAM, the original vectors and the sparse index on disk. `off`: the old all-in-RAM layout. Searches rescore with the originals either way. Does not change an existing collection (see MIRABASE_QDRANT_STORAGE_MIGRATION); to undo int8, send the `revert_patch` that the qdrant-storage command prints.",
+      "default": "\"int8\"",
+      "tier": "advanced"
+    },
+    "MIRABASE_QDRANT_STORAGE_MIGRATION": {
+      "description": "For an existing collection whose layout differs from MIRABASE_QDRANT_QUANTIZATION: `report` (default) logs `search_projection.collection_storage_outdated` once per process; `apply` sends one PATCH (segments rebuild in the background; a failure is logged and does not block writes). For production, run the qdrant-storage command (`--apply --wait`) instead.",
+      "default": "\"report\"",
+      "tier": "advanced"
+    },
     "MIRABASE_QDRANT_URL": {
       "description": "Base URL of the Qdrant server; required when MIRABASE_SEARCH_PROJECTION_STORE is `qdrant`, and must be https unless it is a loopback address.",
       "tier": "common"
@@ -1781,6 +1825,10 @@
     },
     "MIRABASE_SOURCE_REVISION": {
       "description": "The commit the engine image was built from, set by the image build (`--build-arg MIRABASE_SOURCE_REVISION=<sha>`; the release workflow passes it). The starter prints it next to the engine version; empty means not recorded. Not a setting to change at run time.",
+      "tier": "advanced"
+    },
+    "MIRABASE_STARTER_FORM": {
+      "description": "Set to `all-in-one` by the all-in-one image (`deploy/all-in-one/start.sh`) so that the starter prints that image's commands (`docker exec <container> /opt/mirabase/all-in-one/start.sh env`) instead of the Compose quickstart's. Not a setting to change.",
       "tier": "advanced"
     },
     "MIRABASE_STARTER_TENANT": {

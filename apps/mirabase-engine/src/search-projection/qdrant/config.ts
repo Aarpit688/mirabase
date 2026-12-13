@@ -2,6 +2,8 @@ import { resolveEmbeddingDimension } from "../../adapters/embedding.js"
 import { developerApiEnabled } from "../../developer-api/config.js"
 import type { QdrantTransport } from "./transport.js"
 import { createQdrantTransport } from "./transport.js"
+import type { QdrantVectorStorage } from "./vector-storage.js"
+import { resolveQdrantVectorStorage } from "./vector-storage.js"
 
 type EnvMap = Record<string, string | undefined>
 
@@ -115,6 +117,8 @@ export type QdrantRuntime = {
   readonly developerFilters: boolean
   /** Vector dimensions (`MIRABASE_EMBED_DIM`), used to create a collection and to verify an existing one. */
   readonly dimensions: number
+  /** Vector placement, quantization and the search parameters that go with it (`vector-storage.ts`). */
+  readonly storage: QdrantVectorStorage
 }
 
 export function createQdrantRuntime(env: EnvMap): QdrantRuntime {
@@ -125,5 +129,6 @@ export function createQdrantRuntime(env: EnvMap): QdrantRuntime {
     centroidCollection: config.centroidCollection,
     developerFilters: developerApiEnabled(env),
     dimensions: resolveEmbeddingDimension(env),
+    storage: resolveQdrantVectorStorage(env),
   }
 }

@@ -34,6 +34,7 @@ import { entryWriteActor } from "../entries/authorized-entry-writes.js"
 import type { AuthContext } from "../access/auth/index.js"
 import { applyEntryAttributes, firstAttributeField, stampNewEntry, type EntryAttributes } from "./entry-attributes.js"
 import { applyEditsMeasured, decodeEditableText, PATCH_TEXT_MAX_BYTES, type FileEdit } from "./file-edits.js"
+import { assertAgentIfMatch } from "./agent-if-match.js"
 import { assertPreconditions, baselineMoved } from "./file-precondition.js"
 import { freshTextOf } from "./fresh-text.js"
 import {
@@ -147,6 +148,11 @@ export type FileTarget = {
    * a write that becomes a proposal: a proposal carries content only, and the entry belongs to someone else.
    */
   readonly attributes?: EntryAttributes
+  /**
+   * The Space's `require_if_match_for_agents` does not apply (`agent-if-match.ts`): an import with
+   * `on_conflict: overwrite`, where the caller asked to overwrite explicitly.
+   */
+  readonly ifMatchExempt?: true
 }
 
 /**
@@ -237,6 +243,11 @@ async function lockFileTarget<T>(
   }
   // `If-Match` is still checked: a failure is a 412 and no proposal is created.
   assertPreconditions(entry?.latest_version_id ?? undefined, target.preconditions)
+  // An agent overwriting an existing file in a Space that requires `If-Match` (428). Deleting is exempt: the file goes
+  // to the trash and nothing is lost.
+  if (input.access === "write" && target.ifMatchExempt !== true) {
+    await assertAgentIfMatch(tx, auth, { spaceId: target.spaceId, exists: entry !== undefined, ifMatch: target.preconditions.ifMatch })
+  }
   return {
     kind: "open", policy, writer, decision, ownerBoundary, entry,
     stale: node !== undefined && live === undefined ? node : undefined,
@@ -594,6 +605,7 @@ function importedFilePlan(file: ImportedFile): VersionPlan {
     spaceId: file.spaceId, path: file.path, field: file.field,
     preconditions: file.createOnly ? { ifNoneMatch: true } : {},
     ledger: { key: undefined, operation: "", input: null },
+    ifMatchExempt: true,
   }, file)
 }
 

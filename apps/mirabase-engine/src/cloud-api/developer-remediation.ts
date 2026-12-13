@@ -76,6 +76,8 @@ export const REMEDIATION_ACTIONS: Readonly<Record<string, string>> = {
   directory_is_read_root: "change_member_read_root",
   write_root_outside_read_root: "set_write_root_inside_read_root",
   precondition_failed: "reread_and_retry",
+  // An agent overwrote a file without `If-Match` in a Space that requires it (`agent-if-match.ts`): read the etag, send it.
+  precondition_required: "reread_and_retry",
   edit_no_match: "reread_and_retry",
   edit_ambiguous: "add_context_or_replace_all",
   unsupported_media_type: "use_put",
@@ -372,8 +374,8 @@ function bearerToken(authorization: string | undefined): string {
 }
 
 /**
- * Says which of the usual mistakes it was: no header, the key in `X-Api-Key`, a
- * scheme other than Bearer, a token that is not an API key at all, or a key that is not valid. An MCP OAuth access
+ * Says which of the usual mistakes it was: no header, the key in `X-Api-Key`, an
+ * empty key after `Bearer`, a scheme other than Bearer, a token that is not an API key at all, or a key that is not valid. An MCP OAuth access
  * token that no longer verifies says so. Only `/v2` and its `/mcp`: `/v1` keeps the one message.
  *
  * A token that is neither an API key nor an OIDC token is most often the server's own `MIRABASE_API_KEY`: on a server
@@ -385,13 +387,27 @@ function bearerToken(authorization: string | undefined): string {
 export function unauthorizedMessage(
   authorization: string | undefined,
   apiKeyHeader: string | undefined,
-  options: { readonly hosted?: boolean } = {},
+  options: { readonly hosted?: boolean; readonly mcpOAuth?: boolean } = {},
 ): string {
   const value = authorization?.trim() ?? ""
   if (value === "") {
-    return apiKeyHeader === undefined
-      ? "the Authorization header is missing; send Authorization: Bearer <API key>"
-      : "the X-Api-Key header is not read; send the key as Authorization: Bearer <API key>"
+    if (apiKeyHeader !== undefined) return "the X-Api-Key header is not read; send the key as Authorization: Bearer <API key>"
+    // On an MCP path with MCP OAuth on, the client signs in through OAuth (discovered from `WWW-Authenticate`); an API
+    // key still works.
+    return options.mcpOAuth === true
+      ? "the Authorization header is missing; sign in through your MCP client (it starts OAuth from the WWW-Authenticate "
+        + "header), or send Authorization: Bearer <API key>"
+      : "the Authorization header is missing; send Authorization: Bearer <API key>"
+  }
+  // `Bearer` and nothing after it: almost always a config that sends `Bearer ${MIRABASE_API_KEY}` from an environment
+  // where the variable is unset (the plugin's .mcp.json does), which "must use the Bearer scheme" misdescribes.
+  if (/^Bearer$/iu.test(value)) {
+    const empty = "the API key after Bearer is empty; check that MIRABASE_API_KEY (or the variable your config reads) is set "
+      + "in the environment that started the client"
+    return options.mcpOAuth === true
+      ? `${empty}, or remove the Authorization header and sign in through your MCP client (it starts OAuth from the `
+        + "WWW-Authenticate header)"
+      : empty
   }
   if (!/^Bearer\s+\S/iu.test(value)) return "Authorization must use the Bearer scheme: Authorization: Bearer <API key>"
   const token = bearerToken(value)
@@ -433,7 +449,9 @@ function bearerChallengeFor(authorization: string | undefined): string {
  * Must be the first middleware on `/v2`. Unrecognized responses pass through as is; the error path never creates new
  * errors.
  */
-export function developerErrorRemediation(options: { readonly hosted?: boolean } = {}): MiddlewareHandler<CloudHonoEnv> {
+export function developerErrorRemediation(
+  options: { readonly hosted?: boolean; readonly mcpOAuth?: boolean } = {},
+): MiddlewareHandler<CloudHonoEnv> {
   return async (context, next) => {
     await next()
     const response = context.res
@@ -465,7 +483,10 @@ export function developerErrorRemediation(options: { readonly hosted?: boolean }
       headers.set("www-authenticate", bearerChallengeFor(context.req.header("authorization")))
     }
     const unauthenticated = code === "unauthorized" && message === GENERIC_UNAUTHORIZED
-      ? { message: unauthorizedMessage(context.req.header("authorization"), context.req.header("x-api-key"), { hosted: options.hosted === true }) }
+      ? { message: unauthorizedMessage(context.req.header("authorization"), context.req.header("x-api-key"), {
+        hosted: options.hosted === true,
+        mcpOAuth: options.mcpOAuth === true,
+      }) }
       : {}
     const capability = code === "forbidden" && context.error instanceof AuthBoundaryError ? context.error.requiredCapability : undefined
     const missing = capability === undefined ? {} : {

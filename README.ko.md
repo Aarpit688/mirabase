@@ -30,11 +30,11 @@
 
 **Mirabase는 오픈 소스 Agentic Dropbox입니다. AI 에이전트에게 파일 시스템, 지식 베이스, 장기 메모리를 제공하는 하나의 엔진입니다.**
 
-**문제: 컨텍스트 파편화.** 에이전트의 컨텍스트는 파일, 지식, 메모리에 흩어져 있고, 작업을 분담하는 에이전트들 사이에도 분산되어 있습니다. 각 부분이 저마다의 저장소에 놓여 시간이 지나면서 최신 상태와 어긋납니다. Mirabase는 에이전트 바깥의 한곳에서 컨텍스트를 관리합니다. 파일, 지식, 메모리를 같은 데이터 위에 구축하고 모든 에이전트가 공유하므로, 각 에이전트는 최신 상태이면서 출처가 명시된 동일한 컨텍스트를 바탕으로 작업합니다.
+**문제: 컨텍스트 파편화.** 에이전트의 컨텍스트는 파일, 지식, 메모리에 흩어져 있고, 작업을 분담하는 에이전트들 사이에도 분산되어 있습니다. 각 부분이 저마다의 저장소에 놓여 시간이 지나면서 최신 상태와 어긋납니다. Mirabase는 에이전트 바깥의 한곳에서 컨텍스트를 관리합니다. 파일, 지식, 메모리를 같은 데이터 위에 구축하고 Claude Code, Codex 및 기타 MCP 클라이언트가 같은 Space를 읽고 씁니다. 에이전트를 바꾸거나 작업을 넘겨도 다음 에이전트는 같은 파일, 지식, 메모리에서 시작합니다.
 
 - **버전 관리 파일.** 에이전트는 REST 또는 MCP로 파일과 대화를 씁니다. 바꿀 때마다 비교하고 되돌릴 수 있는 버전이 생깁니다.
 - **추출된 지식.** 모든 버전이 파싱되고 색인되므로, 쓰자마자 의미로 검색할 수 있습니다.
-- **출처가 있는 메모리.** 각 메모리는 근거가 된 파일 버전과 문장을 인용하고, 파일이 바뀌면 그에 맞춰 바뀝니다.
+- **출처가 있는 메모리.** 파일과 대화에서 추출한 메모리는 근거가 된 버전과 문장을 인용하고, 파일이 바뀌면 그에 맞춰 바뀝니다. 직접 쓰는 메모리에는 출처를 붙일 수 있습니다.
 - **컨텍스트 컴파일러.** 한 번의 호출로 작업에 필요한 구절과 메모리를 출처와 함께 토큰 예산 안에서 돌려줍니다. LoCoMo 테스트에서는 전체 대화를 보낼 때보다 입력 토큰이 82% 적었고, 정확도는 그 96%였습니다([벤치마크](#벤치마크)).
 
 <img alt="영상: 'Memory and'와 'for agents.' 사이의 파란색 단어가 files, versions, branches, permissions, Spaces, knowledge로 차례로 바뀌고 마지막에 more에서 멈춥니다. 이어서 네 개의 제목에 맞춰 아키텍처 다이어그램의 각 부분이 차례로 강조됩니다. Files first(버전 관리 파일), Indexed history(추출된 지식), Cited memory(출처가 있는 메모리), Compiled to fit(컨텍스트 컴파일러) 순입니다. 컴파일러에서 'Your agent or app'으로 돌아가는 화살표는 작업마다 토큰 예산 안에서 컨텍스트 팩 하나가 반환되고, 팩의 모든 항목에 출처가 표시된다는 뜻입니다. 마지막에 'Optimal context for your agents.'와 mirabase.io가 나옵니다." src="docs/assets/films/00-layers-compiler.gif" width="820">
@@ -93,10 +93,10 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 
 처음 실행할 때 엔진 이미지를 가져오고(약 600 MB: 빠른 연결에서는 약 1분, 느린 연결에서는 더 오래 걸림) 작은 임베딩 모델(610 MiB)을 한 번 내려받으므로 키 없이도 의미 기반 검색이 됩니다. 이후 실행은 몇 초면 됩니다. 설치 스크립트는 무엇이든 내려받기 전에 Docker, 포트, 여유 디스크를 확인합니다. 시작에 실패하면 `./scripts/self-host.sh doctor --starter`를 실행해 원인과 해결 방법을 알려 줍니다. 문제를 고친 뒤 설치 스크립트를 다시 실행하세요. 이미 내려받은 것은 그대로 유지됩니다.
 
-엔진 이미지는 같은 다이제스트로 Docker Hub에도 있습니다: [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine). 이 이미지로 스타터를 시작하려면 `mirabase` 디렉터리에서 다음을 실행하세요.
+엔진 이미지는 Docker Hub에도 있습니다: [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine). 다만 릴리스 노트에 "Also on Docker Hub"라고 적힌 릴리스만 있으므로 ghcr.io보다 한 릴리스 늦을 수 있습니다. 그곳의 최신 버전으로 스타터를 시작하려면 `mirabase` 디렉터리에서 다음을 실행하세요.
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.3' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
@@ -213,7 +213,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-클론에서 시작해도 같은 게시된 이미지를 사용합니다. 현재 체크아웃에서 빌드한 엔진을 실행하려면 `MIRABASE_IMAGE=mirabase-engine:local`을 설정하고 `up` 명령에 `--build`를 붙이세요. 빌드는 머신과 네트워크에 따라 약 6~15분 걸립니다. 대신 Docker Hub에서 이미지를 받으려면 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.3`을 설정하세요(방법은 위와 같습니다).
+클론에서 시작해도 같은 게시된 이미지를 사용합니다. 현재 체크아웃에서 빌드한 엔진을 실행하려면 `MIRABASE_IMAGE=mirabase-engine:local`을 설정하고 `up` 명령에 `--build`를 붙이세요. 빌드는 머신과 네트워크에 따라 약 6~15분 걸립니다. 대신 Docker Hub에서 이미지를 받으려면 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4`을 설정하세요(방법은 위와 같습니다). [Docker Hub에 더 새로운 버전이 있으면](https://hub.docker.com/r/mirabase/mirabase-engine/tags) 그 버전을 쓰세요.
 
 </details>
 
@@ -305,6 +305,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
     - [출처가 있는 메모리](#3-출처가-있는-메모리)
     - [컨텍스트 컴파일러](#컨텍스트-컴파일러)
     - [왜 파일 중심인가](#왜-파일-중심인가)
+  - [여러 에이전트가 Space 공유하기](#여러-에이전트가-space-공유하기)
   - [왜 Mirabase인가](#왜-mirabase인가)
   - [벤치마크](#벤치마크)
   - [아직 준비되지 않은 것](#아직-준비되지-않은-것)
@@ -334,6 +335,8 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 | Python | `pip install mirabase` | [Python SDK](docs/sdks.md#python) |
 | Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.4` | [Go SDK](docs/sdks.md#go) |
 | CLI(macOS, Linux) | `brew install mirabase/tap/mirabase` 또는 `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
+
+Debian, Ubuntu, Homebrew Python에서는 가상 환경 밖의 `pip install`이 거부됩니다(PEP 668). 가상 환경 안에서 설치하세요: `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.
 
 클라이언트는 `MIRABASE_API_URL`과 `MIRABASE_API_KEY`에서 주소와 키를 읽습니다. 스타터의 값은 [빠른 시작](#빠른-시작)의 `eval` 줄로 불러옵니다. `MIRABASE_API_URL`이 없으면 Mirabase Cloud에 연결하며, 이때 Mirabase Cloud 키가 필요합니다.
 
@@ -418,7 +421,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 
 스타터에서는 API가 `http://127.0.0.1:4010`에 있으므로(`MIRABASE_PORT`로 바꿀 수 있습니다) 앞의 두 자료는 `$MIRABASE_API_URL/llms.txt`와 `$MIRABASE_API_URL/v2/openapi.yaml`입니다.
 
-요청 본문은 작업마다 다릅니다. 검색은 `query`, 컨텍스트 컴파일러는 `task`, 답변은 `question`을 받습니다. 답변에는 `knowledge:answer` 권한과 모델이 필요합니다. 브랜치를 병합하려면 `Idempotency-Key` 헤더가 필요합니다([docs/api.md](docs/api.md#concurrency-and-retries)). `DELETE /v2/memories/{memory_id}`는 되돌릴 수 있는 방식으로 메모리를 잊기 처리하며, `POST /v2/memories/{memory_id}/restore`로 기본적으로 30일 이내에 되살릴 수 있습니다. `DELETE /v2/memories/{memory_id}?mode=erase`는 메모리를 영구적으로 지웁니다. 필드 이름은 다른 작업에서 추측하지 말고 OpenAPI 문서에서 확인하세요.
+요청 본문은 작업마다 다릅니다. 검색은 `query`, 컨텍스트 컴파일러는 `task`, 답변은 `question`을 받습니다. 답변에는 `knowledge:answer` 권한과 모델이 필요합니다. 브랜치를 병합하려면 `Idempotency-Key` 헤더와 본문의 `message`가 필요합니다([docs/api.md](docs/api.md#concurrency-and-retries)). `DELETE /v2/memories/{memory_id}`는 되돌릴 수 있는 방식으로 메모리를 잊기 처리하며, `POST /v2/memories/{memory_id}/restore`로 기본적으로 30일 이내에 되살릴 수 있습니다. `DELETE /v2/memories/{memory_id}?mode=erase`는 메모리를 영구적으로 지웁니다. 필드 이름은 다른 작업에서 추측하지 말고 OpenAPI 문서에서 확인하세요.
 
 </details>
 
@@ -513,16 +516,40 @@ Mirabase는 원본 파일을 단일 진실 공급원으로 삼아 거기서 버�
 
 </details>
 
+## 여러 에이전트가 Space 공유하기
+
+각 에이전트는 자체 키와 viewer 또는 editor 역할을 가질 수 있으며, 다른 에이전트와 같은 파일, 지식, 메모리로 작업합니다.
+
+- **모든 클라이언트에 같은 데이터.** Claude Code, Codex, Cursor 및 기타 MCP 클라이언트는 `/mcp`에서 같은 Space에 연결하며, SDK와 REST API도 같은 데이터에 접근합니다.
+- **덮어쓰기 전에 확인하기.** 파일을 읽어 `etag`를 받고(MCP에서는 `mira.files.read`), 쓸 때 `If-Match`(MCP에서는 `if_match`)로 보냅니다. 그 사이에 다른 버전이 기록되었다면 쓰기는 `412 precondition_failed`로 실패하고 아무것도 덮어쓰지 않습니다.
+  Space 소유자는 `require_if_match_for_agents`를 켤 수 있습니다. 켜면 `If-Match` 없이 기존 파일을 덮어쓰는 에이전트는 `428 precondition_required`를 받고, 다시 읽은 뒤 재시도하라는 안내를 받습니다.
+- **누가 무엇을 바꿨는지 확인하기.** 모든 버전에는 작성자가 기록됩니다. 변경 피드는 변경 사항을 나열하고, 활동(MCP에서는 `mira.activity`)은 최근 변경을 변경한 주체별로 묶어 보여 줍니다.
+  두 기능 모두 `actor_id`, `exclude_actor`, `session_id` 필터를 지원하고 각 에이전트의 표시 이름을 보여 줍니다(변경 피드에서는 `actor_display_name`). `session_id`를 지정하지 않으면 활동은 412 또는 428로 거부된 쓰기도 집계합니다(하한값).
+- **세션에 컨텍스트 가져오기.** Claude Code 플러그인을 사용하면 세션이 Mirabase가 기억하는 내용과 최근 3일 동안의 변경을 불러온 상태로 시작하고, 대화는 Space에 저장됩니다.
+  플러그인의 `mirabase-team` 스크립트로 설정한 체크아웃에서는 Claude Code와 Codex 세션이 중지, 압축, 종료될 때 인계 기록(작업, 마지막 메모, 편집한 파일, 커밋되지 않은 변경, 남은 항목)도 작성하며, 다음 세션은 직전 인계 기록과 다른 에이전트의 최근 인계 기록을 불러온 상태로 시작합니다.
+  이 체크아웃에서는 각 세션이 변경하는 파일에 편집 임대를 잡습니다. 기본적으로, 다른 세션이 편집 중인 파일에 대한 첫 변경이 기록되기 전에 중단되고, 에이전트는 사용자에게 확인하라는 안내를 받습니다. 임대는 훅을 실행하는 에이전트에만 적용되며 사람의 편집은 막지 않습니다.
+
+<details><summary>클라이언트별 차이</summary>
+
+`npx @mirabase/mcp install`은 Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop용 설정을 작성합니다. 기본적으로 플러그인의 훅은 Claude Code에서만 실행됩니다. 훅이 없으면 Codex는 MCP로 연결하고 `AGENTS.md`의 한 섹션을 읽으며, 대화는 저장되지 않습니다. Cursor 및 기타 MCP 전용 클라이언트는 훅 없이 도구만 사용하므로 인계 기록과 편집 임대가 없습니다.
+
+`mirabase-team init`은 역할(lead, worker, reviewer, reader)마다 에이전트를 하나씩 만들고, 각각 자체 키와 표시 이름을 가집니다. worker는 다른 에이전트의 파일을 제안을 통해 변경하고, reader는 읽기만 합니다. `assign --codex`는 Codex 체크아웃에 같은 훅을 설정합니다. 인계 기록과 편집 임대가 작동하고, 대화도 Claude Code처럼 Space에 저장됩니다. 명령은 [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)에 있습니다.
+
+</details>
+
+설정: [docs/mcp.md](docs/mcp.md#connect-a-client). 한 Space에서 여러 에이전트를 쓸 때의 규칙: [docs/api.md](docs/api.md#several-agents-in-one-space).
+
 ## 왜 Mirabase인가
 
 Mirabase는 메모리 서비스, 파일 스토리지, RAG 파이프라인을 따로 엮어 쓰던 구성을 대신합니다([다른 제품과 비교](https://mirabase.io/compare)).
 
-<details><summary>Mirabase를 선택하는 네 가지 이유</summary>
+<details><summary>Mirabase를 선택하는 다섯 가지 이유</summary>
 
 - **이력이 남는 파일.** 변경할 때마다 조회, 차이 비교, 복원이 가능한 불변 버전이 생성되며 브랜치, 스냅샷, 휴지통도 함께 지원합니다. Mirabase는 텍스트, Markdown, PDF, Office 문서, 웹 페이지를 파싱하며, OCR 및 전사를 설정하면 이미지와 오디오도 파싱합니다.
-- **출처를 인용하고 수정을 따라가는 메모리.** 파일과 대화에서 추출된 메모리는 근거가 되는 파일 버전과 문장을 인용하며, 메모리를 직접 기록할 수도 있습니다. 파일이 바뀌면 변경되지 않은 문장과 연결된 메모리는 즉시 새 버전으로 이동하고, 수정된 텍스트에서 나온 메모리는 백그라운드 작업이 교체합니다. 사실이 바뀌면("베를린에 거주" 이후 "리스본으로 이사") 기존 메모리는 `replaced_by`와 함께 이력에 남고, 조회 시에는 현재 값이 먼저 반환됩니다.
-- **근거가 없으면 기권하는 답변, 되돌릴 수 있는 잊기.** `POST /v2/retrieval/answer`는 파일 버전을 인용하며, 저장된 내용 중 답변을 뒷받침할 근거가 없으면 `status: "abstained"`를 반환합니다. 메모리를 잊기 처리하면 즉시 숨겨지며, 기본적으로 30일 이내에 복원할 수 있지만, 지우면 영구적으로 삭제됩니다.
-- **개방적이고 모듈식이며 확장하기 쉽습니다.** Apache-2.0. 모델, 임베딩, 리랭커, OCR, 전사는 타입이 지정된 포트 뒤에 있어 OpenAI 호환 엔드포인트나 Ollama를 쓰거나 플러그인을 추가할 수 있습니다. 밀집 검색은 Qdrant에서 실행하거나, 소규모 배포에서는 PostgreSQL 안에서 실행합니다. 파일은 S3 호환 스토리지 또는 로컬 디스크에 저장하며, SDK, CLI, 프레임워크 통합도 이 저장소에 있습니다. [Mirabase 확장하기](docs/architecture.md#extending-mirabase)를 참고하세요.
+- **확인하고 수정할 수 있는 메모리.** 파일과 대화에서 추출한 메모리는 근거가 되는 버전과 문장을 인용하며, 파일이 바뀌면 따라갑니다. 직접 쓰는 메모리에는 출처를 붙일 수 있습니다. 에이전트가 MCP 도구로 쓴 파일, 텍스트, 웹 페이지에서 추출한 메모리는 후보로 시작해 검색 대상에서 제외되며, `memory:confirm` 권한이 있는 사람이 확인하면 검색 대상이 되고 거부할 수도 있습니다. 사실이 바뀌면("베를린에 거주" 이후 "리스본으로 이사") 기존 메모리는 `replaced_by`와 함께 이력에 남고, 조회 시에는 현재 값이 먼저 반환됩니다. 메모리는 수정하거나, 잊기 처리하거나(기본적으로 30일 이내에 복원 가능), 영구적으로 지울 수 있습니다.
+- **사람을 위한 화면과 에이전트를 위한 화면.** 콘솔(Mirabase Cloud 또는 로컬 머신의 `mirabase web`)에서 사람은 파일과 버전, 출처가 있는 메모리, 질문에 대해 에이전트가 받는 내용을 살펴볼 수 있습니다. 에이전트는 토큰 예산 안의 컨텍스트 팩을 받으며, 각 항목은 파일 버전을 인용하고 호출자의 접근 권한에 따라 다시 확인됩니다. File Card는 에이전트가 파일을 읽기 전에 파일에 무엇이 들어 있는지 알려 줍니다. `POST /v2/retrieval/answer`는 파일 버전을 인용하며, 저장된 내용 중 답변을 뒷받침할 근거가 없으면 `status: "abstained"`를 반환합니다.
+- **셀프 호스팅, 백업과 내보내기 지원.** 엔진은 Apache-2.0이며 사용 텔레메트리를 보내지 않습니다. 같은 이미지로 단일 머신이나 자체 클러스터에서 실행합니다. 스타터와 단일 머신 스택에서는 `./scripts/self-host.sh backup`과 `restore`가 모든 데이터 볼륨을 복사하므로(스타터에서는 `--starter`를 붙입니다) 메모리와 버전 이력도 포함됩니다. Space 내보내기는 각 파일의 최신 버전(최대 10,000개 파일)을 tar로 묶습니다. 메모리, 버전 이력, `ingest`로 추가한 텍스트와 대화는 포함되지 않습니다.
+- **개방적이고 모듈식입니다.** 모델, 임베딩, 리랭커, OCR, 전사는 타입이 지정된 포트 뒤에 있어 OpenAI 호환 엔드포인트나 Ollama를 쓰거나 플러그인을 추가할 수 있습니다. 밀집 검색은 벡터 인덱스에서 실행하거나, 소규모 배포에서는 메인 데이터베이스 안에서 실행합니다. 파일은 객체 스토리지 또는 로컬 디스크에 저장하며, SDK, CLI, 프레임워크 통합도 이 저장소에 있습니다. [Mirabase 확장하기](docs/architecture.md#extending-mirabase)를 참고하세요.
 
 </details>
 

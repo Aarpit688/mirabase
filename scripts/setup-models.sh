@@ -117,11 +117,47 @@ esac
 docker_daemon_check || die "$DOCKER_ADVICE"
 docker_compose_check || die "$DOCKER_ADVICE"
 
+STARTER_ELSEWHERE=""
+if [ -z "${COMPOSE_PROJECT_NAME:-}" ] && ! grep -Eq '^[[:space:]]*COMPOSE_PROJECT_NAME[[:space:]]*=[[:space:]]*[^[:space:]]' "$ROOT/.env" 2>/dev/null; then
+  # No project named (-p, the shell, .env) and nothing running under the default name: the one Mirabase project that
+  # runs from this checkout, as self-host.sh does. With several, -p decides. A starter started from another directory
+  # is not used: this script writes this checkout's settings and restarts the stack with this checkout's files, which
+  # would recreate that checkout's stack with them; when the starter is the stack to set up, it stops and asks for -p.
+  running_stack_project() {
+    local file=$1 name=$2 found
+    [ -z "$(cd "$ROOT" && docker compose -f "$file" ps -q engine 2>/dev/null </dev/null)" ] || return 0
+    found=$(compose_running_projects "$file" "$ROOT")
+    [ -n "$found" ] || [ "$name" != starter ] || STARTER_ELSEWHERE=$(compose_running_projects "$file")
+    [ -n "$found" ] || return 0
+    if [ "$(printf '%s\n' "$found" | wc -l | tr -d ' ')" -gt 1 ]; then
+      say "several Mirabase projects run: $(printf '%s' "$found" | tr '\n' ' ' | sed 's/ $//; s/ /, /g'). Pass -p NAME to pick one"
+      return 0
+    fi
+    export COMPOSE_PROJECT_NAME=$found
+    say "using Compose project '$found', the one Mirabase $name running (-p NAME for another)"
+  }
+  case "$STACK" in
+    starter) running_stack_project compose.quickstart.yml starter ;;
+    self-host) running_stack_project docker-compose.yml self-host ;;
+    *) running_stack_project compose.quickstart.yml starter
+       if [ -z "${COMPOSE_PROJECT_NAME:-}" ] && [ -f "$ROOT/.self-host/engine.env" ]; then
+         running_stack_project docker-compose.yml self-host
+         # Its engine would also answer the starter's check below, under the same project name.
+         [ -z "${COMPOSE_PROJECT_NAME:-}" ] || STACK=self-host
+       fi ;;
+  esac
+fi
 if [ -z "$STACK" ]; then
   # A checkout can hold both: the one whose engine runs wins, then the one-machine stack if it was ever initialised.
   if [ -n "$(cd "$ROOT" && docker compose -f compose.quickstart.yml ps -q engine 2>/dev/null)" ]; then STACK=starter
   elif [ -f "$ROOT/.self-host/engine.env" ]; then STACK=self-host
   else STACK=starter; fi
+fi
+if [ "$STACK" = starter ] && [ -z "${COMPOSE_PROJECT_NAME:-}" ] && [ -n "$STARTER_ELSEWHERE" ]; then
+  die "no starter runs from this checkout; one started from another directory runs as \
+$(printf '%s' "$STARTER_ELSEWHERE" | tr '\n' ' ' | sed 's/ $//; s/ /, /g'). This script writes this checkout's settings and \
+restarts the stack with this checkout's files, so it does not pick that one: run it in the checkout that started it, or \
+pass -p NAME"
 fi
 case "$STACK" in
   starter) FILE="$ROOT/.env"; FILE_NAME=".env"; COMPOSE=(docker compose -f compose.quickstart.yml) ;;
@@ -138,6 +174,18 @@ compose() { (cd "$ROOT" && "${COMPOSE[@]}" "$@"); }
 API_PORT=${MIRABASE_PORT:-}
 if [ -z "$API_PORT" ] && [ -f "$ROOT/.env" ]; then
   API_PORT=$(sed -n 's/^[[:space:]]*MIRABASE_PORT[[:space:]]*=[[:space:]]*//p' "$ROOT/.env" | tail -n 1 | tr -d "\"'\r")
+fi
+if [ -z "$API_PORT" ]; then
+  # Neither sets it, but the running engine may publish another port (the stack was started with MIRABASE_PORT in
+  # another shell): keep that one, so the restart below does not move the API back to 4010.
+  RUNNING_ENGINE=$(compose ps -q engine 2>/dev/null </dev/null | head -n 1) || RUNNING_ENGINE=""
+  if [ -n "$RUNNING_ENGINE" ]; then
+    RUNNING_PORT=$(docker port "$RUNNING_ENGINE" 4010/tcp 2>/dev/null </dev/null | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p' | head -n 1) || RUNNING_PORT=""
+    if [ -n "$RUNNING_PORT" ] && [ "$RUNNING_PORT" != 4010 ]; then
+      export MIRABASE_PORT=$RUNNING_PORT; API_PORT=$RUNNING_PORT
+      say "keeping API port $RUNNING_PORT, which the running engine publishes (MIRABASE_PORT is not set in this shell or in .env)"
+    fi
+  fi
 fi
 if [ -n "$API_PORT" ] && fetch_blocked_port "$API_PORT"; then say "warning: $(fetch_blocked_port_advice "$API_PORT" MIRABASE_PORT)"; fi
 

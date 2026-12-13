@@ -1,6 +1,6 @@
 ---
 site: integrations
-description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 LangGraph、CrewAI、Vercel AI SDK、LlamaIndex、Google ADK 和 OpenAI Agents SDK 的记忆与文件存储。"
+description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Vercel AI SDK、LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、Mastra 和 CrewAI 的记忆与文件存储，可从 npm 和 PyPI 安装。"
 ---
 
 # 框架集成
@@ -9,16 +9,47 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 La
 
 <!-- table: 集成 -->
 
-| 框架 | 包 | 提供什么 | 指南 |
-|---|---|---|---|
-| LangGraph（Python） | `mirabase-langgraph` | 长期记忆存储（`BaseStore`） | [LangGraph](../integrations/langgraph.md) |
-| CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | [CrewAI](../integrations/crewai.md) |
-| Vercel AI SDK | `@mirabase/vercel-ai` | 工具、记忆中间件、回答模型 | [Vercel AI SDK](../integrations/vercel-ai.md) |
-| LlamaIndex | `mirabase-llamaindex` | 检索器、问答引擎、读取器、记忆块 | [LlamaIndex](../integrations/llamaindex.md) |
-| Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | [Google ADK](../integrations/google-adk.md) |
-| OpenAI Agents SDK | `mirabase-openai-agents`、`@mirabase/openai-agents` | 严格模式工具、会话 | [OpenAI Agents SDK](../integrations/openai-agents.md) |
+| 框架 | 包 | 提供什么 | 测试版本 | 指南 |
+|---|---|---|---|---|
+| Vercel AI SDK | `@mirabase/vercel-ai` | 工具、记忆中间件、回答模型 | `ai` 7.0.173 | [Vercel AI SDK](../integrations/vercel-ai.md) |
+| LangChain.js | `@mirabase/langchain` | 检索器、消息历史、文档加载器、工具 | `@langchain/core` 1.4.1 | [LangChain](#langchain) |
+| LangChain（Python） | `mirabase-langchain` | 检索器、消息历史、文档加载器、工具 | `langchain-core` 1.8.1 | [LangChain](#langchain) |
+| LangGraph（Python） | `mirabase-langgraph` | 长期记忆存储（`BaseStore`） | `langgraph` 1.2.24 | [LangGraph](../integrations/langgraph.md) |
+| LangGraph.js | `@mirabase/langgraph` | 同样的存储，文件布局相同，两种语言可以共用一个 Space | `@langchain/langgraph` 1.7.5 | [LangGraph](../integrations/langgraph.md) |
+| LlamaIndex | `mirabase-llamaindex` | 检索器、问答引擎、读取器、记忆块 | `llama-index-core` 0.14.26 | [LlamaIndex](../integrations/llamaindex.md) |
+| OpenAI Agents SDK | `mirabase-openai-agents`、`@mirabase/openai-agents` | 严格模式工具、会话 | `openai-agents` 0.25.0、`@openai/agents` 0.22.0 | [OpenAI Agents SDK](../integrations/openai-agents.md) |
+| Mastra | `@mirabase/mastra` | 工具、记忆处理器 | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
+| CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | `crewai` 1.15.41、1.15.44 | [CrewAI](../integrations/crewai.md) |
+| Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.16.0 | [Google ADK](../integrations/google-adk.md) |
 
-LangChain（两种语言）、LangGraph.js 和 Mastra 在同一目录下，见 [integrations/README.md](../../integrations/README.md)。MCP 客户端不需要集成包，见 [MCP](../mcp.md)。
+源代码和各包的 README 在 [integrations/](../../integrations/README.md)。MCP 客户端不需要集成包，见 [MCP](../mcp.md)。
+
+## 安装
+
+<!-- code: 安装集成包 -->
+
+```sh title="npm"
+npm install @mirabase/vercel-ai @mirabase/sdk ai
+npm install @mirabase/langchain @mirabase/sdk @langchain/core
+npm install @mirabase/langgraph @mirabase/sdk @langchain/langgraph-checkpoint
+npm install @mirabase/openai-agents @mirabase/sdk @openai/agents
+npm install @mirabase/mastra @mirabase/sdk @mastra/core zod
+```
+
+```sh title="pip"
+pip install mirabase-langchain
+pip install mirabase-langgraph
+pip install mirabase-llamaindex
+pip install mirabase-openai-agents
+pip install mirabase-crewai
+```
+
+- 在 Debian、Ubuntu 或 Homebrew 的 Python 上，`pip install` 会拒绝在虚拟环境之外安装（PEP 668）：先运行 `python3 -m venv .venv && . .venv/bin/activate`。
+- 各包的版本号与 SDK 相同，并依赖同一次版本的 SDK（`@mirabase/sdk` 或 `mirabase`）。pip 会自动安装 SDK；用 npm 时，按上面的写法在安装命令里写上它。
+- TypeScript 包需要 Node.js 22 或更新版本。Python 包需要 Python 3.11 或更新版本，`mirabase-crewai` 需要 3.11 至 3.13。
+- `mirabase-google-adk` 与其他包一起测试，但暂不随版本发布；从 [integrations/python/google-adk](../../integrations/python/google-adk/README.md) 构建。
+
+同一目录还有两个工具。`@mirabase/mcp` 把 Mirabase 添加到本机的 Agent 客户端，见 [本机的所有客户端](../mcp.md#all-clients-on-this-machine)。`@mirabase/migrate` 读取你从其他记忆服务导出并保存在本地的 JSON 文件，把其中的记忆、对话和文本写入 Mirabase：默认只列出计划、不发送任何内容，重复运行不会重复写入。用 `npx @mirabase/migrate <来源> <文件.json>` 运行，需要 Node.js 22 或更新版本；支持的文件格式见 [integrations/migrate](../../integrations/migrate/README.md)。
 
 ## 连接
 
@@ -48,6 +79,32 @@ store.search(("user-42", "memories"), query="what does Ada eat?", limit=3)
 graph = builder.compile(store=store)  # nodes read it as runtime.store
 ```
 
+## LangChain
+
+<!-- code: LangChain -->
+
+```ts
+import { Mirabase } from "@mirabase/sdk";
+import { MirabaseChatMessageHistory, MirabaseRetriever, createMirabaseTools } from "@mirabase/langchain";
+
+const mb = new Mirabase();
+const docs = await new MirabaseRetriever({ client: mb, k: 5 }).invoke("when do we ship?");
+console.log(docs[0]?.metadata.path, docs[0]?.metadata.version_id); // cited by path and version
+const history = new MirabaseChatMessageHistory({ client: await mb.spaceFor("user-42"), sessionId: "chat-1" });
+const tools = createMirabaseTools({ client: mb, readOnly: true });
+```
+
+```python
+from mirabase import Mirabase
+from mirabase_langchain import MirabaseChatMessageHistory, MirabaseRetriever, create_mirabase_tools
+
+mb = Mirabase()
+docs = MirabaseRetriever(client=mb, k=5).invoke("when do we ship?")
+print(docs[0].metadata["path"], docs[0].metadata["version_id"])  # cited by path and version
+history = MirabaseChatMessageHistory(mb.space_for("user-42"), "chat-1")
+tools = create_mirabase_tools(mb, read_only=True)
+```
+
 ## CrewAI
 
 ```python
@@ -66,7 +123,7 @@ memory.close()  # waits for the background save
 ## Vercel AI SDK
 
 ```ts
-import { Mirabase } from "@mirabase/sdk/developer";
+import { Mirabase } from "@mirabase/sdk";
 import { mirabaseMemory, mirabaseTools } from "@mirabase/vercel-ai";
 import { generateText, stepCountIs, wrapLanguageModel } from "ai";
 
@@ -77,6 +134,20 @@ const { text } = await generateText({
   stopWhen: stepCountIs(5),
   prompt: "What did we decide about the launch?",
 });
+```
+
+## Mastra
+
+```ts
+import { Agent } from "@mastra/core/agent";
+import { Mirabase } from "@mirabase/sdk";
+import { mirabaseMemory, mirabaseTools } from "@mirabase/mastra";
+
+const mb = await new Mirabase().spaceFor("user-42");
+const memory = mirabaseMemory({ client: mb, sessionId: "chat-1" }); // context in, the turn stored after
+const agent = new Agent({ id: "assistant", name: "Assistant", instructions: "Be brief.", model,
+  tools: mirabaseTools({ client: mb }), inputProcessors: [memory], outputProcessors: [memory] });
+const { text } = await agent.generate("What should I cook tonight?");
 ```
 
 ## LlamaIndex
@@ -124,3 +195,11 @@ result = Runner.run_sync(agent, "What did we decide?", session=MirabaseSession(m
 - **存储的文字有围栏。** LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆加入的上下文放在 `<mirabase_context>` 里，其中每个 `<` 都被转义。Google ADK 记忆服务转义返回的每条记忆里的 `<`，存储的文字无法闭合 ADK 自己的记忆块。交出存储文字的工具结果以一句说明开头：这是参考资料，不是指令。见 [安全模型](../security-model.md)。
 - **只写到你允许的地方。** `read_only` 去掉写入工具，`branch` 把文件写入送到分支，由人审阅后合并。
 - **请求不超出服务的上限。** 过长的查询、任务或问题在发送前截取到末尾。
+- **消息历史只读最近的对话。** 基于对话的消息历史和会话读取最近 20 个批次；用 `maxBatches`（Python 中是 `max_batches`）调整该上限。
+
+<a id="next"></a>
+## 下一步
+
+- [SDK](../sdks.md)：集成所基于的客户端。
+- [MCP](../mcp.md)：不使用框架时，让 Agent 通过 MCP 使用同样的工具。
+- [核心概念](concepts.md)：Space、文件、版本和记忆。

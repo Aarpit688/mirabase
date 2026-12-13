@@ -7,6 +7,8 @@ import { resolveEntryTimeMicros } from "./entry-time.js"
 import type { EntryTimeBoundsMicros } from "./filter.js"
 import { buildQdrantFilter } from "./filter.js"
 import type { QdrantTransport } from "./transport.js"
+import type { QdrantVectorStorage } from "./vector-storage.js"
+import { denseSearchParams } from "./vector-storage.js"
 import { qdrantCall, qdrantResult } from "./transport.js"
 
 /**
@@ -24,16 +26,23 @@ export class QdrantCandidateIndex implements DenseCandidateIndex {
   readonly #transport: QdrantTransport
   readonly #collection: string
   readonly #db: Queryable
+  readonly #storage: QdrantVectorStorage | undefined
 
   constructor(deps: {
     readonly transport: QdrantTransport
     readonly collection: string
     /** Used only to convert time-window boundaries; see `entry-time.ts`. */
     readonly db: Queryable
+    /**
+     * Sets the oversampling of the rescore every search asks for (`vector-storage.ts`): the top `limit × oversampling`
+     * are rescored with the original vectors, so scores stay exact cosine similarities. Absent means the default (2).
+     */
+    readonly storage?: QdrantVectorStorage
   }) {
     this.#transport = deps.transport
     this.#collection = deps.collection
     this.#db = deps.db
+    this.#storage = deps.storage
   }
 
   /**
@@ -41,7 +50,10 @@ export class QdrantCandidateIndex implements DenseCandidateIndex {
    * caches stay shared.
    */
   withDb(db: Queryable): QdrantCandidateIndex {
-    return new QdrantCandidateIndex({ transport: this.#transport, collection: this.#collection, db })
+    return new QdrantCandidateIndex({
+      transport: this.#transport, collection: this.#collection, db,
+      ...(this.#storage === undefined ? {} : { storage: this.#storage }),
+    })
   }
 
   async searchDense(query: DenseCandidateQuery): Promise<readonly DenseCandidate[]> {
@@ -62,6 +74,8 @@ export class QdrantCandidateIndex implements DenseCandidateIndex {
         limit: query.limit,
         with_payload: [FIELD.chunkId, FIELD.entryId],
         with_vector: false,
+        // Always: the collection may be quantized whatever this process's switch says (`vector-storage.ts`).
+        ...denseSearchParams(this.#storage),
       },
     }
     // Not caught: in the port contract an empty array means no candidates and an exception means failure. The caller's
@@ -111,6 +125,7 @@ export function createQdrantCandidateIndex(deps: {
   readonly transport: QdrantTransport
   readonly collection: string
   readonly db: Queryable
+  readonly storage?: QdrantVectorStorage
 }): QdrantCandidateIndex {
   return new QdrantCandidateIndex(deps)
 }

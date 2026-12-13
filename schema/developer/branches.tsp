@@ -344,6 +344,10 @@ namespace MirabaseDev {
     entry_id?: DevId;
     version_id?: DevId;
     actor_principal_id?: DevId;
+
+    /** The `display_name` of `actor_principal_id`, or `null` when that principal has none. Present with `actor_principal_id`. */
+    actor_display_name?: string | null;
+
     /** When the change was made. */
     created_at: utcDateTime;
   }

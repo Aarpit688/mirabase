@@ -11,7 +11,6 @@ namespace MirabaseDev {
     "agent",
   }
 
-  /** There is no display name: the directory stores none. Keep your own label against `id`. */
   model DevPrincipal {
     /** Starts with `prn_` for principals created through the API. */
     id: DevId;
@@ -24,6 +23,12 @@ namespace MirabaseDev {
 
     /** What keys issued to this principal can be granted at most. */
     capabilities: DevCapability[];
+
+    /**
+     * A label for the principal, such as `reviewer@wt-a`, set by an admin. Shown wherever the principal's id is: in
+     * `whoami`, in the actors of a Space's activity and as `actor_display_name` on its changes. `null` when unset.
+     */
+    display_name: string | null;
 
     /** When the principal was created. */
     created_at: utcDateTime;
@@ -38,14 +43,31 @@ namespace MirabaseDev {
      * human.
      */
     grant_capabilities?: DevCapability[];
+
+    /**
+     * A label for the principal, 1 to 64 characters after trimming; no control or format characters. Other agents
+     * see it in the activity and changes of Spaces they share. Not unique.
+     */
+    @minLength(1)
+    @maxLength(64)
+    display_name?: string;
   }
 
+  /** Give `grant_capabilities`, `display_name`, or both. */
   model DevUpdatePrincipalRequest {
     /**
      * Replaces the principal's capabilities. You must hold every capability in this list and every capability the
      * principal has now.
      */
-    grant_capabilities: DevCapability[];
+    grant_capabilities?: DevCapability[];
+
+    /**
+     * Sets the principal's label, 1 to 64 characters after trimming; `null` clears it. Changing it needs the same
+     * authority as changing the principal's capabilities: every capability the principal has now.
+     */
+    @minLength(1)
+    @maxLength(64)
+    display_name?: string | null;
   }
 
   /** A credential, not a principal. It can only narrow what its principal may do. */
@@ -199,6 +221,12 @@ namespace MirabaseDev {
 
     /** Absent when the request was not authenticated with an API key. */
     key?: DevWhoamiKey;
+
+    /** The principal's label (`principal.display_name`): `null` when it has none. */
+    display_name: string | null;
+
+    /** The name of the key in use, as given when it was issued. Absent when the request was not authenticated with an API key. */
+    key_name?: string;
 
     /** Principal capabilities intersected with key capabilities. */
     effective_capabilities: DevCapability[];
@@ -599,8 +627,8 @@ namespace MirabaseDev {
     @route("/{principal_id}")
     @extension("x-mirabase-stage", "live")
     @extension("x-mirabase-capability", "none")
-    @doc("Replace a principal's capabilities with `grant_capabilities`: what is not in the list is taken away. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.")
-    @summary("Update a principal's capabilities")
+    @doc("Replace a principal's capabilities with `grant_capabilities` (what is not in the list is taken away), set or clear its `display_name`, or both; at least one is required. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.")
+    @summary("Update a principal")
     update(@path principal_id: DevId, @body body: DevUpdatePrincipalRequest, ...DevWriteHeaders):
       { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevPrincipal; } | DevWriteErrors;
   }

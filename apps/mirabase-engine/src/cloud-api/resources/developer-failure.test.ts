@@ -61,6 +61,8 @@ test("internal wording is replaced by the fixed English message of its code", ()
     ["cancelled", "cancelled: processing was cancelled", "Processing was cancelled."],
     ["quota_exceeded", "quota_exceeded: this account's monthly model tokens on the free plan cannot cover this step, so it was not run. ",
       "This account's monthly model quota cannot cover this step, so it was not run. The file is stored; reprocess it next month or after the limit is raised."],
+    ["distill_deadline_exceeded", "distill_deadline_exceeded: the distillation ran longer than 1800 seconds (MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS); the model is too slow for this text: use a faster or smaller model, or raise the limit",
+      "Extracting memories from this content took longer than its time limit, so it was stopped. The content is stored and searchable. The extraction is retried a few times; after that, reprocess the content."],
     ["document_too_large", "document_too_large: PDF has more pages than the page-slicing limit (Error: Invalid PDF structure at /Root)",
       "This content is larger than the processing limit. Split it and ingest the parts."],
   ]

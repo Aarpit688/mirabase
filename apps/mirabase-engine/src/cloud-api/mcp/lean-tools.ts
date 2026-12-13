@@ -277,7 +277,13 @@ async function read(context: DeveloperToolContext, input: z.output<typeof READ>)
   // The first line marks what follows as stored content (`STORED_CONTENT_NOTICE`). It is in the text only:
   // `structuredContent.text` stays the content itself.
   const marked = (content: string): string => `${STORED_CONTENT_NOTICE} Source: ${byPath ? input.ref : uri?.entryId ?? input.ref}\n\n${content}`
-  const refFields = byPath ? { path: input.ref } : { entry_id: uri?.entryId ?? input.ref, ...(uri?.versionId === undefined ? {} : { version_id: uri.versionId }) }
+  // A file read by path names the version it read, so the caller can replace the file only if nobody changed it since
+  // (mira_save's if_match; a Space may require it of agents).
+  const readVersion = byPath ? text(loaded.meta["version_id"]) : undefined
+  const refFields = byPath
+    ? { path: input.ref, ...(readVersion === undefined ? {} : { version_id: readVersion, etag: `"${readVersion}"` }) }
+    : { entry_id: uri?.entryId ?? input.ref, ...(uri?.versionId === undefined ? {} : { version_id: uri.versionId }) }
+  const versionNote = readVersion === undefined ? "" : `\n[Version ${readVersion}: to replace this file, call mira_save with if_match "${readVersion}".]`
   if (input.range !== undefined) {
     const lines = loaded.text.split("\n")
     const end = Math.min(input.range.end_line, lines.length)
@@ -285,7 +291,7 @@ async function read(context: DeveloperToolContext, input: z.output<typeof READ>)
     const window = windowContent(slice, 0, READ_DEFAULT_MAX_CHARS)
     return {
       ok: true,
-      text: marked(window.window.truncated ? `${window.text}\n[Truncated: ask for fewer lines.]` : window.text),
+      text: marked(`${window.window.truncated ? `${window.text}\n[Truncated: ask for fewer lines.]` : window.text}${versionNote}`),
       structured: { ...refFields, text: window.text, range: { start_line: input.range.start_line, end_line: end, total_lines: lines.length }, truncated: window.window.truncated },
     }
   }
@@ -293,7 +299,7 @@ async function read(context: DeveloperToolContext, input: z.output<typeof READ>)
   const next = window.window.next_offset === undefined ? undefined : String(window.window.next_offset)
   return {
     ok: true,
-    text: marked(next === undefined ? window.text : `${window.text}\n[More follows: call mira_read again with cursor "${next}".]`),
+    text: marked(next === undefined ? `${window.text}${versionNote}` : `${window.text}\n[More follows: call mira_read again with cursor "${next}".]`),
     structured: {
       ...refFields, text: window.text, total_chars: window.window.total_chars, truncated: window.window.truncated,
       ...(next === undefined ? {} : { next_cursor: next }),
@@ -315,7 +321,13 @@ const SAVE = z.object({
   space: Space,
   metadata: MetadataSchema.optional().describe(`For kind note: labels to filter by later, such as {"customer": "acme"}. ${RESERVED_METADATA_KEYS_NOTE}`),
   wait: z.enum(["searchable", "processed"]).optional().describe("Hold the reply up to 10 seconds until the content is searchable, or fully processed. The save is committed either way."),
+  if_match: z.string().min(1).max(256).optional().describe("For kind file: version_id from mira_read; replaces only that version (else 412)."),
 }).strict()
+
+/** `if_match` as an If-Match header: an etag as given (quoted, weak or `*`), a bare version id quoted. */
+function ifMatchHeader(value: string): string {
+  return /^(\*|"[^"]*"|W\/"[^"]*")$/u.test(value) ? value : `"${value.replace(/"/gu, "")}"`
+}
 
 const PROPOSAL_PREFERENCE = "handling=proposal"
 
@@ -354,13 +366,17 @@ async function save(context: DeveloperToolContext, input: z.output<typeof SAVE>)
   if ((input.kind === "file") !== (input.path !== undefined)) return invalidCombination(context, "mira_save", "path", input.kind === "file" ? "required for kind file" : "only for kind file")
   if (input.memory_kind !== undefined && input.kind !== "memory") return invalidCombination(context, "mira_save", "memory_kind", "only for kind memory")
   if (input.metadata !== undefined && input.kind !== "note") return invalidCombination(context, "mira_save", "metadata", "only for kind note")
+  if (input.if_match !== undefined && input.kind !== "file") return invalidCombination(context, "mira_save", "if_match", "only for kind file")
   const content = input.content ?? ""
   const space = input.space ?? "default"
   if (input.kind === "file") {
     const result = await call(context, {
       method: "PUT", path: `${spacePath(input.space, "files")}?path=${encodeURIComponent(input.path ?? "")}`, body: content,
       // As in the full list: a write that would be 403 `proposal_required` becomes a proposal for a reviewer.
-      headers: { "content-type": "text/markdown", prefer: [PROPOSAL_PREFERENCE, ...waitPreference(input.wait)].join(", ") },
+      headers: {
+        "content-type": "text/markdown", prefer: [PROPOSAL_PREFERENCE, ...waitPreference(input.wait)].join(", "),
+        ...(input.if_match === undefined ? {} : { "if-match": ifMatchHeader(input.if_match) }),
+      },
     })
     if (!result.ok) return result
     if (result.body["applied"] === false) {
@@ -548,7 +564,7 @@ export const LEAN_MCP_TOOLS: readonly DeveloperMcpTool<LeanMcpToolName>[] = [
     description: "Reads a file by path, or an item from mira_search by its uri or Entry id, in windows: when the reply says more follows, call again with next_cursor. range reads only some lines. /.mirabase/memory/MEMORY.md is a summary of what is remembered.",
     requiredCapability: "knowledge:read", lane: "read",
     input: READ,
-    output: { type: "object", properties: { text: STRING, path: STRING, entry_id: STRING, next_cursor: STRING, truncated: BOOLEAN, total_chars: INTEGER, range: OBJECT }, required: ["text", "truncated"] },
+    output: { type: "object", properties: { text: STRING, path: STRING, entry_id: STRING, version_id: STRING, next_cursor: STRING, truncated: BOOLEAN, total_chars: INTEGER, range: OBJECT }, required: ["text", "truncated"] },
     run: read,
   }),
   leanTool({

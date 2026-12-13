@@ -26,6 +26,7 @@ import {
   createPrincipal,
   listPrincipals,
   readOwnPrincipal,
+  PrincipalDisplayNameSchema,
   readPrincipal,
   updatePrincipal,
 } from "../principal-service.js"
@@ -57,11 +58,17 @@ const GrantCapabilitiesSchema = z.array(CapabilitySchema)
 const CreatePrincipalRequestSchema = z.object({
   kind: z.enum(["human", "agent"]),
   grant_capabilities: GrantCapabilitiesSchema.optional(),
+  display_name: PrincipalDisplayNameSchema.optional(),
 }).strict()
 
+// Either field, or both; `display_name: null` clears the name.
 const UpdatePrincipalRequestSchema = z.object({
-  grant_capabilities: GrantCapabilitiesSchema,
-}).strict()
+  grant_capabilities: GrantCapabilitiesSchema.optional(),
+  display_name: PrincipalDisplayNameSchema.nullable().optional(),
+}).strict().refine(
+  (input) => input.grant_capabilities !== undefined || input.display_name !== undefined,
+  { message: "grant_capabilities or display_name is required", path: ["grant_capabilities"] },
+)
 
 const SpaceIdSchema = cloudInputString(256, "trim", "nonempty")
 
@@ -108,6 +115,7 @@ function registerPrincipalRoutes(
       const view = await createPrincipal(engine, auth, {
         kind: input.kind,
         ...(input.grant_capabilities === undefined ? {} : { capabilities: input.grant_capabilities }),
+        ...(input.display_name === undefined ? {} : { displayName: input.display_name }),
       }, idempotencyKeyOf(context), limits)
       return context.json(view, 201)
     })
@@ -117,8 +125,10 @@ function registerPrincipalRoutes(
       const auth = await authenticateCloudRequest(context, authServices, raw)
       const input = parseCloudInput(UpdatePrincipalRequestSchema, raw)
       const principalId = parseCloudResourceId(context.req.param("principal_id"), "principal_id")
-      const view = await updatePrincipal(engine, auth, principalId, { capabilities: input.grant_capabilities },
-        idempotencyKeyOf(context))
+      const view = await updatePrincipal(engine, auth, principalId, {
+        ...(input.grant_capabilities === undefined ? {} : { capabilities: input.grant_capabilities }),
+        ...(input.display_name === undefined ? {} : { displayName: input.display_name }),
+      }, idempotencyKeyOf(context))
       return context.json(view)
     })
   }
@@ -328,6 +338,9 @@ function registerAccountReadRoutes(
     return context.json({
       tenant_id: auth.tenant_id,
       principal,
+      // The caller's own name and the name of the key it called with, so an agent can tell others who it is.
+      display_name: principal.display_name,
+      ...(key === undefined ? {} : { key_name: key.name }),
       ...(key === undefined ? {} : {
         key: {
           id: key.id,

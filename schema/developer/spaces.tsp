@@ -111,6 +111,7 @@ namespace MirabaseDev {
     external_id: "user-42",
     is_default: false,
     access_role: "owner",
+    require_if_match_for_agents: false,
     created_at: utcDateTime.fromISO("2026-11-17T08:00:00Z"),
     updated_at: utcDateTime.fromISO("2026-11-17T08:00:00Z"),
   })
@@ -154,6 +155,14 @@ namespace MirabaseDev {
      * there is nothing for you to read; nothing is set by default. Set with `PATCH /v2/spaces/{space_id}` (owner only).
      */
     extraction?: DevExtractionSettings;
+
+    /**
+     * When true, an Agent that overwrites an existing file in this Space (`PUT` or `PATCH` files, a batch `put`, an
+     * upload's completion, a revert, a branch write) without `If-Match` gets 428 `precondition_required`. Creating a
+     * file is not affected, nor are people and account Owners and Admins. `If-Match: *` still overwrites whatever is
+     * there. False by default; set with `PATCH /v2/spaces/{space_id}` (owner only).
+     */
+    require_if_match_for_agents: boolean;
 
     /** When the Space was created. */
     created_at: utcDateTime;
@@ -335,6 +344,12 @@ namespace MirabaseDev {
      * else gets 403 `forbidden`. A value outside the limits returns 422 `validation_error`.
      */
     extraction?: DevExtractionSettingsUpdate | null;
+
+    /**
+     * Whether Agents must send `If-Match` to overwrite a file in this Space. Only the Space's owner can send this key:
+     * anyone else gets 403 `forbidden`.
+     */
+    require_if_match_for_agents?: boolean;
   }
 
   /** Only applies to Agents, and only to files they do not own. The Space owner is always `direct`. */
@@ -435,7 +450,7 @@ namespace MirabaseDev {
     @route("/{space_id}")
     @extension("x-mirabase-stage", "live")
     @extension("x-mirabase-capability", "knowledge:manage")
-    @doc("Change a Space's name, description, `external_id`, or extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log.")
+    @doc("Change a Space's name, description, `external_id`, extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise), or `require_if_match_for_agents` (owner only); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log.")
     @summary("Update a Space")
     update(@path space_id: DevSpaceRef, @body body: DevUpdateSpaceRequest, ...DevWriteHeaders):
       { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevSpace; } | DevWriteErrors;

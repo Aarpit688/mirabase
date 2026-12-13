@@ -17,6 +17,10 @@
 # Both replace the default of MIRABASE_IMAGE and remove `pull_policy: never`, so `docker compose up` pulls the image.
 # The second also moves the default engine of the all-in-one image (ARG ENGINE_IMAGE in deploy/all-in-one/Dockerfile),
 # which must stay pinned by digest; the release itself always builds that image on its own engine digest.
+# The second also moves the Docker Hub lines (`docker.io/mirabase/mirabase-engine:X.Y.Z` in the README files and
+# docs/troubleshooting.md), but only when Docker Hub, asked without credentials, serves the version at the same digest:
+# the Docker Hub copy is optional and can be missing or late (docs/releasing.md, "Docker Hub"). Otherwise those lines
+# keep the version they name, which Docker Hub has, and the script says so; it never fails on Docker Hub.
 # To run an image built from the checkout instead, set MIRABASE_IMAGE=mirabase-engine:local and use `up -d --build`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -31,6 +35,8 @@ VERSION=${1:-}
 DIGEST=${2:-}
 REPOSITORY=${MIRABASE_IMAGE_REPOSITORY:-ghcr.io/mirabase/mirabase-engine}
 FILES=(compose.quickstart.yml docker-compose.yml)
+HUB_REPOSITORY=${MIRABASE_HUB_REPOSITORY:-docker.io/mirabase/mirabase-engine}
+HUB_FILES=(README*.md docs/troubleshooting.md)
 
 usage() {
   echo "usage: scripts/publish/pin-image.sh --tag-only <X.Y.Z>" >&2
@@ -66,6 +72,30 @@ if [ "$VERIFY" = 1 ]; then
   fi
 fi
 
+# Docker Hub, asked the same way: HUB is 1 only when it serves this version at this digest. Never a reason to stop.
+HUB=0
+HUB_NOTE=
+if [ "$TAG_ONLY" = 1 ]; then
+  :
+elif [ "$VERIFY" = 0 ]; then
+  HUB_NOTE="not checked (--no-verify)"
+elif [ "${VERSION#*-}" != "$VERSION" ]; then
+  HUB_NOTE="$VERSION is a release candidate, and they name final releases only"
+elif [ "${HUB_REPOSITORY#docker.io/}" = "$HUB_REPOSITORY" ]; then
+  HUB_NOTE="only docker.io images can be checked, not $HUB_REPOSITORY"
+else
+  hub_name=${HUB_REPOSITORY#docker.io/}
+  hub_token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$hub_name:pull" | sed -n 's/.*"token": *"\([^"]*\)".*/\1/p') || true
+  hub_have=$(curl -fsI "https://registry-1.docker.io/v2/$hub_name/manifests/$VERSION" -H "Authorization: Bearer $hub_token" \
+    -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+    | tr -d '\r' | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: *//p') || true
+  if [ "$hub_have" = "$DIGEST" ]; then
+    HUB=1
+  else
+    HUB_NOTE="Docker Hub serves $HUB_REPOSITORY:$VERSION at ${hub_have:-nothing}, not at $DIGEST"
+  fi
+fi
+
 # Every file is checked before any is changed, so that a refusal leaves the tree as it was.
 ALL_IN_ONE=deploy/all-in-one/Dockerfile
 for file in "${FILES[@]}"; do
@@ -92,6 +122,24 @@ sed -e "s|^ARG ENGINE_IMAGE=.*\$|ARG ENGINE_IMAGE=$IMAGE|" "$ALL_IN_ONE" >"$next
 cat "$next" >"$ALL_IN_ONE"
 rm -f "$next"
 echo "$ALL_IN_ONE: default engine image is $IMAGE"
+
+hub_re=$(printf '%s' "$HUB_REPOSITORY" | sed 's/[.]/\\./g')
+if [ "$HUB" = 1 ]; then
+  for file in "${HUB_FILES[@]}"; do
+    grep -Eq "$hub_re:[0-9]+\.[0-9]+\.[0-9]+" "$file" || continue
+    next=$(mktemp)
+    sed -E "s|($hub_re):[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?|\1:$VERSION|g" "$file" >"$next"
+    cat "$next" >"$file"
+    rm -f "$next"
+    echo "$file: Docker Hub image is $HUB_REPOSITORY:$VERSION"
+  done
+else
+  echo
+  echo "Docker Hub lines left as they are: $HUB_NOTE."
+  echo "Once Docker Hub serves $VERSION at this digest (docs/releasing.md, \"Docker Hub\"), run this script again to"
+  echo "move them. Lines:"
+  grep -n -E "$hub_re:[0-9]+\.[0-9]+\.[0-9]+" "${HUB_FILES[@]}" 2>/dev/null || true
+fi
 
 echo
 echo "Still to edit by hand, in the same commit (first release only): the comment above each image line, and every"

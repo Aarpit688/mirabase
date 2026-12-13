@@ -3,7 +3,7 @@ import type { FilePayload, ParsedDocument } from '../domain/document.js'
 import type { ParserAdapters } from '../ports/parsers.js'
 import type { OcrLine } from '../domain/recognition.js'
 import { assembleAudio, assembleOcr, audioSegmentsMeta, ocrRegionsMeta, toPagedBlock, type OcrBlock } from '../domain/recognition-assembly.js'
-import { firstLineTitle, normalizeDocumentText, joinPages } from '../domain/document-text.js'
+import { firstLineTitle, foldCjkRadicals, normalizeDocumentText, joinPages } from '../domain/document-text.js'
 import { PermanentProcessingError } from '../domain/permanent.js'
 import { ParsingNotConfiguredError } from '../domain/not-configured.js'
 import { createRecognitionReader } from './recognition-reader.js'
@@ -91,7 +91,7 @@ const URL_LIKE_TITLE = /^(?:https?:(?:\/\/|::)|www\.)/iu
 /**
  * File names that editors often write into Title on export: `draft.docx`, `Microsoft Word - report.doc`, `untitled`.
  */
-const FILENAME_LIKE_TITLE = /\.(?:pdf|docx?|pptx?|xlsx?|tex|dvi|ps|indd|pages|key|numbers|rtf|txt)$|^microsoft (?:word|powerpoint|excel) - |^untitled\b/iu
+const FILENAME_LIKE_TITLE = /\.(?:pdf|docx?|pptx?|xlsx?|html?|xhtml|md|csv|odt|odp|ods|tex|dvi|ps|indd|pages|key|numbers|rtf|txt)$|^microsoft (?:word|powerpoint|excel) - |^untitled\b/iu
 const MAX_METADATA_TITLE_CHARS = 300
 
 /**
@@ -326,7 +326,8 @@ async function recognizePdfSlice(
     file: FilePayload,
     { text, totalPages }: { readonly text: string | string[]; readonly totalPages: number },
   ): Promise<ParsedDocument> {
-    const pageTexts = (Array.isArray(text) ? text : [String(text)]).map(normalizeDocumentText)
+    // The text layer only: a font that maps glyphs to radical code points is an artifact of the PDF, not of OCR.
+    const pageTexts = (Array.isArray(text) ? text : [String(text)]).map((page) => normalizeDocumentText(foldCjkRadicals(page)))
     const pageCount = Math.max(totalPages, pageTexts.length)
     const boilerplate = boilerplateLines(pageTexts)
     const meaningful = pageTexts.map((pageText) => withoutBoilerplate(pageText, boilerplate))

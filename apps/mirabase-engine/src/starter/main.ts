@@ -17,7 +17,7 @@ import { resolveStorageLayout } from "../bootstrap/runtime-boundary.js"
 import { safeErrorText } from "../observability/redaction.js"
 import { runStarterDemo } from "./starter-demo.js"
 import { parseRedistillArgs, runStarterRedistill } from "./starter-redistill.js"
-import { prepareStarter, STAND_IN_NOTICE, starterApiUrl, starterBanner, usesStandInModel } from "./starter-serve.js"
+import { prepareStarter, STAND_IN_NOTICE, starterApiUrl, starterBanner, starterForm, usesStandInModel } from "./starter-serve.js"
 import { compareWithCheckout, readEngineBuild, STARTER_CHECKOUT_DIR, staleImageWarning } from "./starter-build.js"
 import { readCredentials, starterStateDir } from "./starter-state.js"
 
@@ -33,7 +33,10 @@ async function starterEngine() {
 async function credentialsOrExit() {
   const credentials = await readCredentials(starterStateDir(resolveStorageLayout(process.env).root))
   if (credentials === undefined) {
-    console.error("no starter credentials yet: start the engine first (docker compose -f compose.quickstart.yml up -d)")
+    // The all-in-one image writes them on its first start; `docker logs` says when it is ready.
+    console.error(starterForm(process.env) === "all-in-one"
+      ? "no starter credentials yet: start the engine first, and wait until `docker logs <container>` says \"Mirabase is ready\""
+      : "no starter credentials yet: start the engine first (docker compose -f compose.quickstart.yml up -d)")
     process.exit(1)
   }
   return credentials

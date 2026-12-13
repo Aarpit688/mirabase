@@ -117,3 +117,14 @@ test("purge erases the entry's title, file name, correction reason and checksum 
   expect(sql).toMatch(/target_entry_id\s*=\s*\$2/)
   expect(scrub?.params).toEqual(["tenant-customer", "ent_purged"])
 })
+
+test("purge deletes the entry's typed knowledge also with the developer API off (rows written while it was on)", async () => {
+  const statements: Statement[] = []
+  await completeRelationalPurge(fakeEngine(statements), PURGE)
+  const typed = statements.filter((statement) => statement.sql.includes("DELETE FROM knowledge_entities"))
+  expect(typed).toHaveLength(1)
+  expect(typed[0]?.params).toEqual(["tenant-customer", "ent_purged"])
+  for (const table of ["ontology_tasks", "knowledge_table_mappings", "knowledge_claim_evidence", "knowledge_claims"]) {
+    expect(typed[0]?.sql).toContain(`DELETE FROM ${table} WHERE tenant = $1 AND entry_id = $2`)
+  }
+})

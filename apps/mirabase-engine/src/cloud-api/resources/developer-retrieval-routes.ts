@@ -1,3 +1,4 @@
+import { contextEntityRouteConfig, knowledgeOntologyMode } from "../../developer-api/knowledge-ontology-config.js"
 import type { Context, Hono } from "hono"
 import { readPendingProcessing } from "../processing-progress.js"
 
@@ -581,6 +582,9 @@ async function runContext(
       // Knowledge items (`MIRABASE_CONTEXT_KNOWLEDGE`): document facts with the knowledge layer's visibility and counts.
       ...(contextKnowledgeEnabled(engine.env) ? { knowledgeFacts: (facts: Parameters<KnowledgeFactReader>[0]) => readContextKnowledgeFacts(engine, auth, facts) } : {}),
     } : {}),
+    // Entity cards from typed knowledge (`MIRABASE_KNOWLEDGE_ONTOLOGY=on`); unverified values are served, marked
+    //.
+    ...(knowledgeOntologyMode(engine.env) === "on" ? { entityRoute: { includeUnverified: true, config: contextEntityRouteConfig(engine.env) } } : {}),
   }, spaces, traceId, signal)
   const { context, plan } = routed
   await persistContextTrace(engine, auth, {

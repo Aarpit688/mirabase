@@ -77,6 +77,15 @@ export type ContextPackSlice = {
    * `/v1` does not pass it.
    */
   readonly entryShareOf?: (entryId: string) => number | undefined
+  /**
+   * Current-state tasks ("who is the owner now"): a passage merged from several chunks of one document that does not
+   * fit whole is packed as two of its chunks instead of one window from the best chunk on: the best chunk, then the one
+   * that comes last in the document (each trimmed like any passage). In a long document a later passage on the same subject
+   * (errata, an appended update) supersedes an earlier one, and the window from the best chunk on ran out of room long
+   * before it. `/v1` does
+   * not pass it.
+   */
+  readonly latestPartOfMerged?: boolean
 }
 
 export function packContext(input: ContextRequest, hits: readonly ChunkHit[], partial = false, ledger?: EvidenceLedger,
@@ -157,8 +166,18 @@ export function packContext(input: ContextRequest, hits: readonly ChunkHit[], pa
   const inputRank = new Map<string, number>()
   if (slice !== undefined) hits.forEach((hit, index) => { if (!inputRank.has(hit.chunk_id)) inputRank.set(hit.chunk_id, index) })
   const rankOf = (passage: ContextPassage): number => Math.min(...(passage.chunkIds ?? [passage.hit.chunk_id]).map((id) => inputRank.get(id) ?? hits.length))
-  const passages = deduplicateContext(contextPassages(visibleHits), conflictPairs,
+  const unmerged = contextPassages(visibleHits)
+  const passages = deduplicateContext(unmerged, conflictPairs,
     slice === undefined ? undefined : (a, b) => rankOf(a) - rankOf(b))
+  /** The best and the last chunk a merged passage was built from (`latestPartOfMerged`); none when they are one chunk. */
+  const partsOf = (passage: ContextPassage): readonly ContextPassage[] => {
+    const ids = new Set(passage.chunkIds ?? [])
+    const parts = unmerged.filter((part) => ids.has(part.hit.chunk_id) && part.start !== undefined)
+    if (parts.length < 2) return []
+    const best = parts.find((part) => part.hit.chunk_id === passage.hit.chunk_id) ?? parts[0]!
+    const latest = parts.reduce((last, part) => (part.start ?? 0) > (last.start ?? 0) ? part : last)
+    return best === latest ? [] : [best, latest]
+  }
   const memory = passages.filter(p => p.hit.context?.memoryKind != null).sort((a, b) => priority(a.hit) - priority(b.hit) || b.hit.score - a.hit.score)
   const ordinary = passages.filter(p => p.hit.context?.memoryKind == null)
   /** Terms of the query, computed on first use, once per pack. */
@@ -220,6 +239,16 @@ export function packContext(input: ContextRequest, hits: readonly ChunkHit[], pa
     // its best chunk lies anywhere in it). So the part before the best chunk is dropped and the rest is packed as any
     // passage: it starts with the best chunk's first sentence, which is also what a carried memory is matched back by
     // (`keepHead`). Still one item per merged passage. Only in per-source packing; memories and profiles as before.
+    if (slice?.latestPartOfMerged === true && !table && (passage.chunkIds?.length ?? 0) > 1 && hit.context?.memoryKind == null
+        && hit.source_type !== "agent_profile" && ends.length > 0 && attempt(ends.length - 1) === undefined) {
+      const parts = partsOf(passage)
+      if (parts.length > 1) {
+        tight = true
+        let any = false
+        for (const part of parts) if (add(part, maxTokens)) any = true
+        return any
+      }
+    }
     if (slice !== undefined && !table && passage.anchorStart !== undefined && passage.start !== undefined && passage.anchorStart > passage.start
         && hit.context?.memoryKind == null && hit.source_type !== "agent_profile" && ends.length > 0 && attempt(ends.length - 1) === undefined) {
       tight = true

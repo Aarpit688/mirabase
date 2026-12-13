@@ -346,7 +346,11 @@ export type WindowedDistillationAttempt =
   /** `maxCalls` model calls were sent and windows remain; their replies are saved, and the next run goes on from them. */
   | { readonly kind: "partial"; readonly usage?: ModelUsage }
   | { readonly kind: "not_configured" }
-  | { readonly kind: "failed"; readonly reason: string; readonly usage?: ModelUsage }
+  /**
+   * `extractedThisRun`: windows this run extracted and saved before the failure. A run stopped by its time limit
+   * (`MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS`) after some of them gives its slot back and goes on later, like `partial`.
+   */
+  | { readonly kind: "failed"; readonly reason: string; readonly usage?: ModelUsage; readonly extractedThisRun?: number }
 
 /**
  * Runs all windows, one after another unless `concurrency` says otherwise. If any window fails the entry fails and no
@@ -384,6 +388,7 @@ export async function distillEntryWindows(
   const batches: (DurableExtractionBatch | undefined)[] = keyed.map(() => undefined)
   let usage: ModelUsage | undefined
   let calls = 0
+  let extracted = 0
   let next = 0
   let partial = false
   let stopped: { readonly kind: "not_configured" } | { readonly kind: "failed"; readonly reason: string } | undefined
@@ -420,6 +425,7 @@ export async function distillEntryWindows(
       replies.set(item.key, attempt.reply)
       saving = saving.then(() => saveWindowReplies(engine, entryId, replies))
       await saving
+      extracted += 1
     }
   }
   const lanes = Math.max(1, Math.min(concurrency ?? 1, keyed.length))
@@ -428,7 +434,11 @@ export async function distillEntryWindows(
     if (result.status === "rejected") throw result.reason
   }
   if (stopped?.kind === "not_configured") return stopped
-  if (stopped !== undefined) return { kind: "failed", reason: stopped.reason, ...(usage === undefined ? {} : { usage }) }
+  if (stopped !== undefined) {
+    return {
+      kind: "failed", reason: stopped.reason, ...(usage === undefined ? {} : { usage }), ...(extracted === 0 ? {} : { extractedThisRun: extracted }),
+    }
+  }
   if (partial) return { kind: "partial", ...(usage === undefined ? {} : { usage }) }
   const merged = batches.filter((batch): batch is DurableExtractionBatch => batch !== undefined)
   return {

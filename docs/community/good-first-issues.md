@@ -11,19 +11,18 @@ To work on one, claim it in the issue and follow [CONTRIBUTING.md](../../CONTRIB
 | 3 | [CLI: no empty `(request )` in error messages, and trim the API key](#3-cli-no-empty-request--in-error-messages-and-trim-the-api-key) | cli | S |
 | 4 | [CLI: unit tests for the local content cache](#4-cli-unit-tests-for-the-local-content-cache) | cli | S |
 | 5 | [Docs: the Git checkpoint flow in the CLI README](#5-docs-the-git-checkpoint-flow-in-the-cli-readme) | cli, docs | S |
-| 6 | [Docs: a values table for the Helm chart](#6-docs-a-values-table-for-the-helm-chart) | deploy | S |
-| 7 | [SDKs: an empty path parameter calls the wrong URL instead of failing](#7-sdks-an-empty-path-parameter-calls-the-wrong-url-instead-of-failing) | sdk-ts, sdk-python | S |
-| 8 | [SDKs: `mb.space("")` does not fail](#8-sdks-mbspace-does-not-fail) | sdk-ts, sdk-python | S |
-| 9 | [Python SDK: limit the size of one streamed answer event, as the TypeScript and Go SDKs do](#9-python-sdk-limit-the-size-of-one-streamed-answer-event-as-the-typescript-and-go-sdks-do) | sdk-python | S |
-| 10 | [Go SDK: `output: "memories"` for search and `weights` for context and answer](#10-go-sdk-output-memories-for-search-and-weights-for-context-and-answer) | sdk-go | M |
-| 11 | [Go SDK: add `Entries.Restore` and `Spaces.Update`](#11-go-sdk-add-entriesrestore-and-spacesupdate) | sdk-go | S |
-| 12 | [Go SDK: tests for `Memories.Create` and `Spaces.FindByExternalID` / `Delete`](#12-go-sdk-tests-for-memoriescreate-and-spacesfindbyexternalid--delete) | sdk-go | S |
-| 13 | [Examples: `quickstart.mjs` should do what `quickstart.sh` does](#13-examples-quickstartmjs-should-do-what-quickstartsh-does) | examples | S |
-| 14 | [Examples: the same for `quickstart.py`, and use the SDK's defaults for the address](#14-examples-the-same-for-quickstartpy-and-use-the-sdks-defaults-for-the-address) | examples | S |
-| 15 | [Go SDK: list a file's versions with `Files.Versions`](#15-go-sdk-list-a-files-versions-with-filesversions) | sdk-go | S |
-| 16 | [Integrations: a runnable example for the Python OpenAI Agents session](#16-integrations-a-runnable-example-for-the-python-openai-agents-session) | integrations | S |
-| 17 | [Starter: a `help` command, and a test for the quoting of `env`](#17-starter-a-help-command-and-a-test-for-the-quoting-of-env) | deploy | S |
-| 18 | [Docs: add common failures to the troubleshooting page](#18-docs-add-common-failures-to-the-troubleshooting-page) | docs | S |
+| 6 | [SDKs: an empty path parameter calls the wrong URL instead of failing](#6-sdks-an-empty-path-parameter-calls-the-wrong-url-instead-of-failing) | sdk-ts, sdk-python | S |
+| 7 | [SDKs: `mb.space("")` does not fail](#7-sdks-mbspace-does-not-fail) | sdk-ts, sdk-python | S |
+| 8 | [Python SDK: limit the size of one streamed answer event, as the TypeScript and Go SDKs do](#8-python-sdk-limit-the-size-of-one-streamed-answer-event-as-the-typescript-and-go-sdks-do) | sdk-python | S |
+| 9 | [Go SDK: `output: "memories"` for search and `weights` for context and answer](#9-go-sdk-output-memories-for-search-and-weights-for-context-and-answer) | sdk-go | M |
+| 10 | [Go SDK: add `Spaces.Update`](#10-go-sdk-add-spacesupdate) | sdk-go | S |
+| 11 | [Go SDK: tests for `Memories.Create` and `Spaces.FindByExternalID` / `Delete`](#11-go-sdk-tests-for-memoriescreate-and-spacesfindbyexternalid--delete) | sdk-go | S |
+| 12 | [Examples: `quickstart.mjs` should do what `quickstart.sh` does](#12-examples-quickstartmjs-should-do-what-quickstartsh-does) | examples | S |
+| 13 | [Examples: the same for `quickstart.py`, and use the SDK's defaults for the address](#13-examples-the-same-for-quickstartpy-and-use-the-sdks-defaults-for-the-address) | examples | S |
+| 14 | [Go SDK: list a file's versions with `Files.Versions`](#14-go-sdk-list-a-files-versions-with-filesversions) | sdk-go | S |
+| 15 | [Integrations: a runnable example for the Python OpenAI Agents session](#15-integrations-a-runnable-example-for-the-python-openai-agents-session) | integrations | S |
+| 16 | [Starter: a `help` command, and a test for the quoting of `env`](#16-starter-a-help-command-and-a-test-for-the-quoting-of-env) | deploy | S |
+| 17 | [Docs: add common failures to the troubleshooting page](#17-docs-add-common-failures-to-the-troubleshooting-page) | docs | S |
 
 S: a few hours. M: one or two days.
 
@@ -107,22 +106,7 @@ Labels: `good first issue`, `type/docs`, `area/cli`, `area/docs`
 
 **Hint.** Run each command against the starter (`docker compose -f compose.quickstart.yml up -d --wait`) while you write.
 
-## 6. Docs: a values table for the Helm chart
-
-Labels: `good first issue`, `type/docs`, `area/deploy`
-
-**Background.** `deploy/helm/mirabase/` has `Chart.yaml`, `values.yaml` and templates, but no README. `docs/self-hosting.md` explains installing the chart, not what each value does.
-
-**Done when**
-
-- A new deploy/helm/mirabase/README.md has a table with every key in `values.yaml`: name, default and a one-line description, and links back to `docs/self-hosting.md`.
-- `helm lint deploy/helm/mirabase` still passes.
-
-**Where to look:** `deploy/helm/mirabase/values.yaml`, `docs/self-hosting.md`
-
-**Hint.** `helm-docs` output is fine if it is committed as plain Markdown. Documentation only: do not change how secrets or roles are handled.
-
-## 7. SDKs: an empty path parameter calls the wrong URL instead of failing
+## 6. SDKs: an empty path parameter calls the wrong URL instead of failing
 
 Labels: `good first issue`, `type/bug`, `area/sdk-ts`, `area/sdk-python`
 
@@ -137,7 +121,7 @@ Labels: `good first issue`, `type/bug`, `area/sdk-ts`, `area/sdk-python`
 
 **Hint.** One line in each `expandPath`; most of the work is the two tests.
 
-## 8. SDKs: `mb.space("")` does not fail
+## 7. SDKs: `mb.space("")` does not fail
 
 Labels: `good first issue`, `type/bug`, `area/sdk-ts`, `area/sdk-python`
 
@@ -153,7 +137,7 @@ Labels: `good first issue`, `type/bug`, `area/sdk-ts`, `area/sdk-python`
 
 **Hint.** Check what the `space` constructor option does with an empty string too, and make both behave the same.
 
-## 9. Python SDK: limit the size of one streamed answer event, as the TypeScript and Go SDKs do
+## 8. Python SDK: limit the size of one streamed answer event, as the TypeScript and Go SDKs do
 
 Labels: `good first issue`, `type/bug`, `area/sdk-python`
 
@@ -169,7 +153,7 @@ Labels: `good first issue`, `type/bug`, `area/sdk-python`
 
 **Hint.** Raise a `MirabaseConnectionError`, the error that `AnswerStream._ended` in the same file builds for a stream that ends early.
 
-## 10. Go SDK: `output: "memories"` for search and `weights` for context and answer
+## 9. Go SDK: `output: "memories"` for search and `weights` for context and answer
 
 Labels: `good first issue`, `type/feature`, `area/sdk-go`
 
@@ -185,23 +169,23 @@ Labels: `good first issue`, `type/feature`, `area/sdk-go`
 
 **Hint.** Search the public OpenAPI document for `DevSearchRequest` and `DevContextWeights` for the exact shapes.
 
-## 11. Go SDK: add `Entries.Restore` and `Spaces.Update`
+## 10. Go SDK: add `Spaces.Update`
 
 Labels: `good first issue`, `type/feature`, `area/sdk-go`
 
-**Background.** The API has `POST /v2/entries/{entry_id}/restore` (Entries_restore) and `PATCH /v2/spaces/{space_id}` (Spaces_update). The TypeScript and Python SDKs have both; `sdk-go/operations.go` defines neither.
+**Background.** The API has `PATCH /v2/spaces/{space_id}` (Spaces_update): rename a Space, set its `external_id` or its settings. The TypeScript and Python SDKs have it; `sdk-go/operations.go` does not define it.
 
 **Done when**
 
-- Both operations are in `sdk-go/operations.go` (the spec test checks method, path and idempotency against the API document).
-- The methods are in `sdk-go/README.md`.
-- Tests run them against the fake server; `(cd sdk-go && go test ./...)` passes.
+- The operation is in `sdk-go/operations.go` (the spec test checks method, path and idempotency against the API document).
+- `Spaces.Update` is in the table of `sdk-go/README.md`.
+- A test runs it against the fake server; `(cd sdk-go && go test ./...)` passes.
 
-**Where to look:** `sdk-go/operations.go`, `sdk-go/README.md`
+**Where to look:** `sdk-go/operations.go`, `sdk-go/spaces.go`, `sdk-go/README.md`
 
-**Hint.** Copy the shape of an existing pair, for example `Entries.Get` and `Spaces.Create`.
+**Hint.** Copy the shape of `Spaces.Create`, and of `Entries.Restore` for a method added recently.
 
-## 12. Go SDK: tests for `Memories.Create` and `Spaces.FindByExternalID` / `Delete`
+## 11. Go SDK: tests for `Memories.Create` and `Spaces.FindByExternalID` / `Delete`
 
 Labels: `good first issue`, `type/test`, `area/sdk-go`
 
@@ -217,7 +201,7 @@ Labels: `good first issue`, `type/test`, `area/sdk-go`
 
 **Hint.** The existing tests in `sdk-go` show how to start the fake server and read the request it got.
 
-## 13. Examples: `quickstart.mjs` should do what `quickstart.sh` does
+## 12. Examples: `quickstart.mjs` should do what `quickstart.sh` does
 
 Labels: `good first issue`, `type/feature`, `area/examples`
 
@@ -233,7 +217,7 @@ Labels: `good first issue`, `type/feature`, `area/examples`
 
 **Hint.** The shell script is the reference: follow its steps in the same order.
 
-## 14. Examples: the same for `quickstart.py`, and use the SDK's defaults for the address
+## 13. Examples: the same for `quickstart.py`, and use the SDK's defaults for the address
 
 Labels: `good first issue`, `type/feature`, `area/examples`
 
@@ -249,24 +233,24 @@ Labels: `good first issue`, `type/feature`, `area/examples`
 
 **Hint.** Do this after, or together with, the `quickstart.mjs` issue so the two print the same steps.
 
-## 15. Go SDK: list a file's versions with `Files.Versions`
+## 14. Go SDK: list a file's versions with `Files.Versions`
 
 Labels: `good first issue`, `type/feature`, `area/sdk-go`
 
-**Background.** The Go SDK cannot list versions yet (`sdk-go/README.md`, "Not in the Go SDK yet"). The TypeScript SDK has `mb.files.versions(path)` and the HTTP API has `GET /v2/spaces/{space_id}/files/versions?path=…` (operation `Files_versions` in `schema/tsp-output/developer/openapi.public.yaml`): a file's versions, newest first, as a paginated list.
+**Background.** The Go SDK lists versions by Entry id (`Entries.ListVersions`), but not by path. The TypeScript SDK has `mb.files.versions(path)` and the HTTP API has `GET /v2/spaces/{space_id}/files/versions?path=…` (operation `Files_versions` in `schema/tsp-output/developer/openapi.public.yaml`): a file's versions, newest first, as a paginated list.
 
 **Done when**
 
 - `FilesService.Versions(path, params, opts...)` returns a `*Pager` of versions, like `EntriesService.List`.
 - The operation is declared in `sdk-go/operations.go`, so `spec_test.go` checks it against the specification.
 - A test with the fake server checks the path, the `path` query parameter and the cursor of the second page.
-- `sdk-go/README.md` no longer lists versions as missing (diffs stay listed). `(cd sdk-go && go test ./...)` passes.
+- `Files.Versions` is in the table of `sdk-go/README.md`. `(cd sdk-go && go test ./...)` passes.
 
 **Where to look:** `sdk-go/files.go`, `sdk-go/operations.go`, `sdk-go/pagination.go`, `sdk-go/README.md`
 
-**Hint.** `EntriesService.List` in `sdk-go/entries.go` is a paginated list over `getPage`; copy its shape.
+**Hint.** `EntriesService.ListVersions` in `sdk-go/entries.go` is the same list by Entry id; copy its shape.
 
-## 16. Integrations: a runnable example for the Python OpenAI Agents session
+## 15. Integrations: a runnable example for the Python OpenAI Agents session
 
 Labels: `good first issue`, `type/docs`, `area/integrations`
 
@@ -282,7 +266,7 @@ Labels: `good first issue`, `type/docs`, `area/integrations`
 
 **Hint.** Run it against the starter; the LlamaIndex example shows the expected layout.
 
-## 17. Starter: a `help` command, and a test for the quoting of `env`
+## 16. Starter: a `help` command, and a test for the quoting of `env`
 
 Labels: `good first issue`, `type/feature`, `area/deploy`
 
@@ -298,7 +282,7 @@ Labels: `good first issue`, `type/feature`, `area/deploy`
 
 **Hint.** The header comment of `main.ts` already describes the three commands.
 
-## 18. Docs: add common failures to the troubleshooting page
+## 17. Docs: add common failures to the troubleshooting page
 
 Labels: `good first issue`, `type/docs`, `area/docs`
 

@@ -15,14 +15,17 @@ export type DeveloperFailure = { readonly code: string; readonly message: string
 
 const STANDARD_MESSAGES: Readonly<Record<string, string>> = {
   cancelled: "Processing was cancelled.",
+  // One memory distillation ran past MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS (`ingest/stage-distill.ts`): retried on the
+  // side-stage schedule; the setting is the deployer's, so it is not named here.
+  distill_deadline_exceeded: "Extracting memories from this content took longer than its time limit, so it was stopped. The content is stored and searchable. The extraction is retried a few times; after that, reprocess the content.",
   document_too_large: "This content is larger than the processing limit. Split it and ingest the parts.",
-  // Extraction exceeded its time budget and was stopped (`adapters/extraction-pool.ts`). A rerun gives the same result,
-  // so the failure is permanent.
   // A plugin of this deployment (`adapters/registry/hooks.ts`, `adapters/plugin-parser.ts`). `hook_failed` is the
   // hook's own fault and may pass on a retry; the other two are decisions about this content.
   hook_failed: "A processing hook of this deployment failed, so this content was not processed. The file is stored; reprocess it after the hook is fixed.",
   ingest_rejected: "This deployment's ingest policy rejected this content, so it was not processed.",
   parser_plugin_failed: "The parser plugin this deployment uses for this file type could not read the file.",
+  // Extraction exceeded its time budget and was stopped (`adapters/extraction-pool.ts`). A rerun gives the same result,
+  // so the failure is permanent.
   extraction_timeout: "Reading this file took longer than its time budget, so it was stopped. The file is stored; convert it to PDF or plain text, or split it, and ingest it again.",
   no_chunks: "No searchable text could be extracted from this content.",
   // The account's monthly model quota cannot cover this step (`processing-contracts/quota-exceeded.ts`). The stored

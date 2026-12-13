@@ -111,6 +111,8 @@ npm install @mirabase/sdk
 ```
 
 ```python
+# Debian、Ubuntu 和 Homebrew 的 Python 不允许在虚拟环境之外用 pip 安装（PEP 668），先建一个虚拟环境。
+python3 -m venv .venv && . .venv/bin/activate
 pip install mirabase
 ```
 
@@ -436,6 +438,7 @@ claude mcp add --transport http --scope user mirabase "$MIRABASE_API_URL/mcp?too
 | 401 `unauthorized` | API Key 缺失、无效、已过期或已吊销。 | 确认已设置 `MIRABASE_API_KEY` 并以 `Authorization: Bearer ...` 发送，且没有多余空格，或在控制台创建新的 API Key。 |
 | 403 `forbidden` | API Key 的能力或主体在 Space 中的角色不足以执行此操作，例如回答缺少 `knowledge:answer`。 | 调用 `GET /v2/whoami` 查看 `effective_capabilities`，然后改用具备所需权限的 API Key 或角色，见 [权限](https://mirabase.io/zh/developers/permissions)。 |
 | 检索没有命中，或回答为 `abstained` | 文件仍在处理，或问题与文件内容无关。 | 查看写入响应的 `entry.knowledge.state`；响应中出现 `pending_processing` 时稍后重试，见 [处理进度](https://mirabase.io/zh/developers/processing)。 |
+| 428 `precondition_required` | 该 Space 开启了 `require_if_match_for_agents`，Agent 覆盖已有文件时必须带 `If-Match`。 | 先读取文件，取其 `ETag` 作为 `If-Match` 重新发送；要覆盖当前内容可发送 `If-Match: *`。 |
 | 422 `validation_error` | 查询参数、请求头或请求体中的字段无效或不被识别。 | 查看错误响应体中的 `field` 和 `errors`，修正请求后重新发送。 |
 | 429 `rate_limited` | 达到每分钟请求速率上限（`limit` 为 `request_rate`）或并发操作上限（`limit` 为 `concurrency`）。 | 等待 `Retry-After` 响应头指定的秒数后重试（`limit` 为 `concurrency` 时为 1 秒）。当 `limit` 为 `concurrency` 时，减少同时发出的请求数。 |
 | 429 `quota_exceeded` | 套餐的某项额度已用尽，`quota` 字段指明是哪一项。 | 重试无效。用 `GET /v2/usage` 查看用量，按月重置的额度在下月初（UTC）恢复。 |

@@ -4,6 +4,11 @@
 #
 # release.yml calls it after the `cli` job for a final version once the tap is set up (release candidates do not
 # update the tap). Run it by hand for the version the tap holds now: Actions → homebrew-verify → Run workflow.
+#
+# The Intel leg (macos-15-intel) runs but does not decide the result: Homebrew no longer supports macOS on Intel (its
+# runs warn so), and a failure there that Apple silicon and Linux do not share says more about Homebrew on Intel than
+# about the cask. It shows as a failed leg with an annotation; the release's install notes key on the job's result,
+# which then comes from the two supported legs.
 name: homebrew-verify
 
 on:
@@ -30,7 +35,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, macos-15-intel, ubuntu-latest]
+        include:
+          - os: macos-15-intel
+            unsupported: true
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.unsupported == true }}
     timeout-minutes: 20
     env:
       HOMEBREW_NO_ANALYTICS: "1"

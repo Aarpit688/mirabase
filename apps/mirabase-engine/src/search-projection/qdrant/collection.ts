@@ -1,6 +1,17 @@
 import { EMBED_DIM } from "../../db/db.js"
+import { log } from "../../observability/logger.js"
 import type { QdrantTransport } from "./transport.js"
 import { qdrantCall, qdrantResult } from "./transport.js"
+import type { CollectionStorageInfo, QdrantVectorStorage } from "./vector-storage.js"
+import {
+  DEFAULT_VECTOR_STORAGE,
+  QUANTIZATION_ENV,
+  STORAGE_MIGRATION_ENV,
+  collectionQuantizationRevert,
+  collectionStorageDrift,
+  denseStorageParams,
+  sparseStorageParams,
+} from "./vector-storage.js"
 
 /**
  * Collection shape and payload field names. This is a wire format: renaming a field makes every existing point fail to
@@ -80,7 +91,11 @@ const DEVELOPER_PAYLOAD_INDEXES: readonly PayloadIndex[] = [
   { field: FIELD.labels, schema: "keyword" },
 ]
 
-function collectionBody(sparse: boolean, dimensions: number): unknown {
+/**
+ * The body of `PUT /collections/{name}`. Vector placement and quantization come from `vector-storage.ts`; with
+ * quantization off the body is exactly the one used before quantization existed.
+ */
+export function collectionBody(sparse: boolean, dimensions: number, storage: QdrantVectorStorage = DEFAULT_VECTOR_STORAGE): unknown {
   return {
     vectors: {
       [DENSE_VECTOR]: {
@@ -89,11 +104,12 @@ function collectionBody(sparse: boolean, dimensions: number): unknown {
         // exactly that. Dot or Euclid would silently change the meaning of the score.
         distance: "Cosine",
         hnsw_config: { m: 0, payload_m: 16 },
+        ...denseStorageParams(storage),
       },
     },
     // The centroid collection has no lexical channel: sparse vectors are tokenized from chunk text, and a centroid is a
     // mean of chunk vectors with no text.
-    ...(sparse ? { sparse_vectors: { [SPARSE_VECTOR]: {} } } : {}),
+    ...(sparse ? { sparse_vectors: { [SPARSE_VECTOR]: sparseStorageParams(storage) } } : {}),
     // Also set at the collection level. A named vector's `hnsw_config` overrides it, but keeping both equal prevents a
     // future second dense channel from falling back to the global graph, which would ruin tenant-isolated search
     // performance.
@@ -131,18 +147,23 @@ export async function ensureQdrantCollection(
      * rejected.
      */
     readonly dimensions?: number
+    /** Vector placement and quantization (`vector-storage.ts`); the default quantizes new collections. */
+    readonly storage?: QdrantVectorStorage
   } = {},
 ): Promise<void> {
   const sparse = options.sparse ?? true
   const dimensions = options.dimensions ?? EMBED_DIM
+  const storage = options.storage ?? DEFAULT_VECTOR_STORAGE
   const indexes = options.developerFilters === true ? [...PAYLOAD_INDEXES, ...DEVELOPER_PAYLOAD_INDEXES] : PAYLOAD_INDEXES
   const path = `/collections/${encodeURIComponent(collection)}`
   const existing = await qdrantCall(transport, { method: "GET", path }, [404])
   if (existing.status === 404) {
     // The loser of a concurrent create gets a 409; the desired state already exists.
-    await qdrantCall(transport, { method: "PUT", path, body: collectionBody(sparse, dimensions) }, [409])
+    await qdrantCall(transport, { method: "PUT", path, body: collectionBody(sparse, dimensions, storage) }, [409])
   } else {
-    assertCollectionShape(collection, qdrantResult({ method: "GET", path }, existing), dimensions)
+    const info = qdrantResult({ method: "GET", path }, existing)
+    assertCollectionShape(collection, info, dimensions)
+    await reconcileCollectionStorage(transport, collection, info as CollectionStorageInfo, storage, sparse)
   }
 
   for (const index of indexes) {
@@ -152,6 +173,60 @@ export async function ensureQdrantCollection(
       body: { field_name: index.field, field_schema: index.schema },
     })
   }
+}
+
+/**
+ * An existing collection whose vector placement differs from `storage`: logged, or changed in place when
+ * `MIRABASE_QDRANT_STORAGE_MIGRATION=apply`. Changing it is one `PATCH`; Qdrant rebuilds the segments in the background
+ * and keeps answering searches meanwhile. Idempotent: a matching collection gets no request, so every process runs it
+ * once (at startup for server processes, otherwise on the first projection write).
+ *
+ * Never fails the caller: a failed PATCH is logged as `search_projection.collection_storage_migration_failed` and the
+ * next process (or the operator command) tries again. Placement is an optimisation; projection writes must not wait
+ * for it, and a rejected PATCH (a 4xx) must not read as a misconfigured collection and stop startup (`startup.ts`).
+ *
+ * With quantization off nothing is changed, but a collection that is still quantized is logged: searches stay exact
+ * (they always rescore), and going back fully needs the `PATCH` in the hint.
+ */
+async function reconcileCollectionStorage(
+  transport: QdrantTransport,
+  collection: string,
+  info: CollectionStorageInfo,
+  storage: QdrantVectorStorage,
+  sparse: boolean,
+): Promise<void> {
+  if (storage.quantization === "off") {
+    const revert = collectionQuantizationRevert(info, DENSE_VECTOR)
+    if (revert.patch === undefined) return
+    log.warn("search_projection.collection_quantized_while_off", {
+      collection,
+      differences: revert.differences.join("; "),
+      hint: `${QUANTIZATION_ENV}=off only affects new collections; searches still rescore. To turn quantization off on this one, send PATCH /collections/${collection} with ${JSON.stringify(revert.patch)}`,
+    })
+    return
+  }
+  const drift = collectionStorageDrift(info, storage, { dense: DENSE_VECTOR, sparse: sparse ? SPARSE_VECTOR : undefined })
+  if (drift.patch === undefined) return
+  const differences = drift.differences.join("; ")
+  if (storage.migration !== "apply") {
+    log.warn("search_projection.collection_storage_outdated", {
+      collection,
+      differences,
+      hint: `run the qdrant-storage command with --apply, or set ${STORAGE_MIGRATION_ENV}=apply`,
+    })
+    return
+  }
+  try {
+    await qdrantCall(transport, { method: "PATCH", path: `/collections/${encodeURIComponent(collection)}`, body: drift.patch })
+  } catch (error) {
+    log.error("search_projection.collection_storage_migration_failed", {
+      collection,
+      differences,
+      hint: "projection writes continue on the current layout; run the qdrant-storage command with --apply",
+    }, error)
+    return
+  }
+  log.info("search_projection.collection_storage_migrated", { collection, differences })
 }
 
 /**

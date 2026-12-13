@@ -90,6 +90,10 @@ describe("Zep", () => {
     expect(plan.items.map((item) => item.type)).toEqual(["conversation", "memory"]);
     expect(plan.items[0]).toMatchObject({ sessionId: "zep-s1", messages: [{ role: "user", content: "hi" }] });
     expect(() => planZep({ messages: [{ role: "user", content: "hi" }] })).toThrow(/no id/u);
+    expect(planZep({ id: "t-7", messages: [{ role: "user", content: "hi" }] }).items[0]).toMatchObject({ sessionId: "zep-t-7" });
+    expect(planZep({ uuid: "u-1", id: "t-7", messages: [{ role: "user", content: "hi" }] }).items[0]).toMatchObject({ sessionId: "zep-u-1" });
+    const threads = planZep({ threads: [{ id: "a", messages: [{ role: "user", content: "one" }] }, { id: "b", messages: [{ role: "assistant", content: "two" }] }] });
+    expect(threads.items.map((item) => (item.type === "conversation" ? item.sessionId : item.type))).toEqual(["zep-a", "zep-b"]);
     expect(() => planZep({ nothing: true })).toThrow(/Not a Zep response/u);
   });
 
@@ -126,6 +130,41 @@ describe("Letta", () => {
       ],
     });
     expect(skippedOf(plan)).toEqual({ message_system: 1, event_login: 1, message_tool: 1, agent_file_tools: 1 });
+  });
+
+  test("an agent file in the current export layout: every block in block_ids becomes a file", () => {
+    const plan = planLetta(fixture("letta-agent-file-v2.json"));
+    expect(plan.items.map((item) => (item.type === "file" ? item.path : item.type))).toEqual([
+      "/imports/letta/support-bot/persona.md",
+      "/imports/letta/support-bot/human.md",
+      "conversation",
+    ]);
+    expect(plan.items[1]).toMatchObject({ text: "Customer: Ana. Order 1042, shipped by courier.\n", sourceId: "block-1" });
+    expect(skippedOf(plan)).toEqual({ message_system: 1, agent_file_tools: 1 });
+  });
+
+  test("blocks and archival memory written inside the agent are read too", () => {
+    const plan = planLetta({
+      agents: [
+        {
+          id: "agent-1",
+          name: "helper",
+          memory_blocks: [
+            { label: "persona", value: "Helpful." },
+            { label: "human", value: "Ana" },
+          ],
+          archival_memory: [{ id: "p-1", text: "Ana's order is 1042." }],
+          passages: [{ id: "p-2", text: "Ana prefers email." }],
+        },
+      ],
+    });
+    expect(plan.items.map((item) => (item.type === "file" ? item.path : `${item.type}:${item.type === "memory" ? item.text : ""}`))).toEqual([
+      "/imports/letta/helper/persona.md",
+      "/imports/letta/helper/human.md",
+      "memory:Ana prefers email.",
+      "memory:Ana's order is 1042.",
+    ]);
+    expect(planLetta({ archival_memory: [{ id: "p-1", text: "Kept." }] }).items).toMatchObject([{ type: "memory", text: "Kept." }]);
   });
 
   test("archival passages become memories; deleted ones are left out", () => {

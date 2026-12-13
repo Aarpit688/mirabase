@@ -134,12 +134,12 @@ export const CORE_STEPS = {
   },
   // ---- Space move -----------------------------------------------------------------------------------------------
   "entry.spaceMove": {
-    modules: ["entries/entry-space-move.ts", "organization/organization.ts", "ingest/stage-classify.ts", "ingest/stage-distill.ts"],
-    does: "Moves an entry to another Space: organization bindings cleared, classification reset, memories retired and distilled again, projection refreshed.",
+    modules: ["entries/entry-space-move.ts", "organization/organization.ts", "ingest/stage-classify.ts", "ingest/stage-distill.ts", "ontology/claims-store.ts"],
+    does: "Moves an entry to another Space: organization bindings cleared, classification reset, memories retired and distilled again, projection refreshed, typed knowledge moved with it (`moveOntologyRows`).",
   },
   "space.relocate": {
-    modules: ["spaces/space-lifecycle.ts"],
-    does: "App line: moves the whole content of a Space to another one (`relocate`).",
+    modules: ["spaces/space-lifecycle.ts", "ontology/claims-store.ts"],
+    does: "App line: moves the whole content of a Space to another one (`relocate`), typed knowledge included (`moveOntologyRows`).",
   },
   // ---- Space delete ---------------------------------------------------------------------------------------------
   "space.deleteV2": {

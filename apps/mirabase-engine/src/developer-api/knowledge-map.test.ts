@@ -7,7 +7,7 @@ import { countContextTokens } from "../adapters/context-tokenizer.js"
 import { processUntilIdle } from "../ingest.js"
 import { promptEvent, scriptedClassifier, textParsers } from "../ingest/distill-test-support.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
-import { recordRoundTrips, statementsOf } from "../testing/round-trips.js"
+import { recordRoundTrips, requestStatementsOf } from "../testing/round-trips.js"
 import { resolveDeveloperApiConfig } from "./config.js"
 import { mapRequestBudget } from "../cloud-api/mcp/developer-tools.js"
 import { LLMS_TXT_KNOWLEDGE } from "../cloud-api/resources/developer-llms-knowledge.js"
@@ -31,13 +31,14 @@ const MAP = `${SPACE}/knowledge`
 const ITEMS = `${SPACE}/knowledge/items`
 const INDEX = `${SPACE}/files?path=${encodeURIComponent("/.mirabase/knowledge/INDEX.md")}`
 /**
- * Statements per request (key lookup and access event included), pinned so a change shows up in review. Each read that
+ * Statements per request (key lookup and access event included, the test connection's session-scope switches not:
+ * `requestStatementsOf`), pinned so a change shows up in review. Each read that
  * covers a whole Space (documents, fact groups, sheets, the members of a fact) is a transaction of two statements: the
  * settings (timeout, no JIT) and the read. On the production pool that is one round trip more than a plain statement.
  * `get` with `view=evidence` and a window reads the Space's forget requests (one statement) to mask the windows; with
- * `window=0` it is 12.
+ * `window=0` it is 10.
  */
-const STATEMENT_BUDGET = { map: 12, items: 11, get: 13, aggregate: 9, index: 12 }
+const STATEMENT_BUDGET = { map: 10, items: 9, get: 11, aggregate: 7, index: 10 }
 
 type Scripted = { readonly id: string; readonly kind: string; readonly statement: string; readonly validFrom?: string }
 
@@ -411,11 +412,16 @@ describe("cost", () => {
     const calls = modelCalls
     const recorder = recordRoundTrips()
     try {
+      // On a mismatch the failure lists every statement each read ran, so a stray one can be named.
+      const seen: Record<string, readonly string[]> = {}
       const measure = async (method: string, route: string, body?: unknown): Promise<number> => {
         expect((await send(at, method, route, body)).status).toBe(200)
-        recorder.take()
-        expect((await send(at, method, route, body)).status).toBe(200)
-        return statementsOf(recorder.take()).length
+        // Only this request's own statements: the request log writes the previous request's row on a one-second timer.
+        const { result: response, trips } = await recorder.during(async () => send(at, method, route, body))
+        expect(response.status).toBe(200)
+        const statements = requestStatementsOf(trips)
+        seen[`${method} ${route}`] = statements
+        return statements.length
       }
       const budget = {
         map: await measure("GET", MAP),
@@ -425,7 +431,7 @@ describe("cost", () => {
         index: await measure("GET", INDEX),
       }
       report("statement_budget", budget)
-      expect(budget).toEqual(STATEMENT_BUDGET)
+      expect(budget, JSON.stringify(seen, null, 2)).toEqual(STATEMENT_BUDGET)
     } finally {
       recorder.stop()
     }

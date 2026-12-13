@@ -29,6 +29,8 @@ test("principal directory migration creates the identity → principal → tenan
       "updated_at:NO",
       // The principal that created it, nullable (a team Admin manages only the agents it created).
       "created_by:YES",
+      // The agent's display name (migration agent-coordination), nullable.
+      "display_name:YES",
     ])
     expect(identities.rows.map((row) => `${row.column_name}:${row.is_nullable}`)).toEqual([
       "issuer:NO",

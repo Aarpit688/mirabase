@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { kindLabel } from "./board.tsx"
 import { onColorSchemeChange } from "./color-scheme.ts"
 import type { GraphMode, LayoutRequest, LayoutResult } from "./graph-layout.ts"
-import { GraphScene, scanSequence, type ScanProgress, type SceneModel, type SceneNode } from "./graph-scene.ts"
+import { GraphScene, graphCounts, scanSequence, type ScanProgress, type SceneModel, type SceneNode } from "./graph-scene.ts"
 import { GestureTracker, hitMargin } from "./graph-gesture.ts"
 import { fillHeight, quantizeAspect, wheelZoomFactor } from "./graph-shape.ts"
 import { stepFocus } from "./graph-focus.ts"
@@ -522,12 +522,7 @@ export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey
   const pickRef = useRef(pick)
   pickRef.current = pick
 
-  const counts: readonly (readonly [MessageKey, string])[] = [
-    ["graph.count.memories", progress.memories.toLocaleString("en-US")],
-    ["graph.count.sources", progress.sources.toLocaleString("en-US")],
-    ["graph.count.links", progress.links.toLocaleString("en-US")],
-    ["graph.count.indexed", `${progress.indexed.toLocaleString("en-US")}/${progress.sources.toLocaleString("en-US")}`],
-  ]
+  const counts = graphCounts(progress)
   const cursorNode = progress.cursor === undefined ? undefined : byId.get(progress.cursor)
   const summary = t("graph.summary", { m: progress.memories, s: progress.sources, l: progress.links })
   // 有数据、画布还一个节点都没有：Worker 还在排版。

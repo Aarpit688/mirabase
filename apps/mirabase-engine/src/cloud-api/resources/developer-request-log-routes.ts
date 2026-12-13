@@ -22,7 +22,7 @@ import { scopeEngine } from "../../access/tenant-scope.js"
 function assertObservabilityReader(auth: AuthContext, action: string): void {
   assertNotSpaceBoundKey(auth, action)
   requireCapability(auth, "knowledge:manage")
-  if (!auth.roles.includes(TENANT_ADMIN_ROLE)) throw new EngineError("forbidden", 403, `Only a tenant admin can ${action}`)
+  if (!auth.roles.includes(TENANT_ADMIN_ROLE)) throw new EngineError("forbidden", 403, `Only an account Owner or Admin (on a self-hosted server, an admin key) can ${action}`)
 }
 
 export function registerDeveloperRequestLogRoutes(app: Hono<CloudHonoEnv>, engine: Engine, authServices: AuthServices): void {

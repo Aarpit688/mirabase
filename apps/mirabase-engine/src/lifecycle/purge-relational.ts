@@ -232,6 +232,19 @@ async function deleteEntryScopedRows(
   await dropEntryProvenance(tx, purge.tenant, purge.entryId)
   // Earlier wordings of the facts this entry distilled (`memory/transitions.ts`); only the developer API line writes them.
   if (options.developerApi) await dropEntryTransitions(tx, purge.tenant, purge.entryId)
+  // Typed knowledge of the entry (core migration `knowledge-ontology`). Deleting the entry's local entities cascades to
+  // their names, keys, mentions, the owner's identity assertions that name them, the claims about them and their
+  // evidence; claims and mappings are deleted by entry as well, so nothing keyed by the purged entry survives a missing
+  // cascade. Per-Space token counters are not keyed by an entry and stay. Not gated on the developer API: rows written
+  // while it was on must still go when a purge runs after it was turned off (one statement on the App line, no rows).
+  await tx.query(
+    `WITH tasks AS (DELETE FROM ontology_tasks WHERE tenant = $1 AND entry_id = $2),
+          mappings AS (DELETE FROM knowledge_table_mappings WHERE tenant = $1 AND entry_id = $2),
+          evidence AS (DELETE FROM knowledge_claim_evidence WHERE tenant = $1 AND entry_id = $2),
+          claims AS (DELETE FROM knowledge_claims WHERE tenant = $1 AND entry_id = $2)
+     DELETE FROM knowledge_entities WHERE tenant = $1 AND entry_id = $2`,
+    [purge.tenant, purge.entryId],
+  )
   await tx.query(
     `DELETE FROM recall_traces
       WHERE id = ANY($2::text[])

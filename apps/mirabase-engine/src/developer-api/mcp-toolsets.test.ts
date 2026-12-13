@@ -209,6 +209,22 @@ describe("lean toolset", () => {
     expect(errorOf(await call("mira_read", { ref: "mirabase://spaces/x" }))["field"]).toBe("ref")
   })
 
+  test("mira_read gives the version of a file read by path; mira_save replaces it only while it is still that version", async () => {
+    const first = await ok("mira_save", { kind: "file", path: "/notes/guarded.md", content: "one\n", space: TREE_SPACE })
+    const read = await ok("mira_read", { ref: "/notes/guarded.md", space: TREE_SPACE })
+    const version = String(first.structuredContent["version_id"])
+    expect(read.structuredContent).toMatchObject({ version_id: version, etag: `"${version}"` })
+    expect(read.content[0]?.text).toContain(`if_match "${version}"`)
+    const replaced = await ok("mira_save", { kind: "file", path: "/notes/guarded.md", content: "two\n", space: TREE_SPACE, if_match: version })
+    expect(replaced.structuredContent["version_id"]).not.toBe(version)
+    // The same stale version again: someone (this call) changed it since, so 412.
+    expect(errorOf(await call("mira_save", { kind: "file", path: "/notes/guarded.md", content: "three\n", space: TREE_SPACE, if_match: version }))["code"]).toBe("precondition_failed")
+    // A quoted etag is passed as it is.
+    const quoted = String(replaced.structuredContent["version_id"])
+    await ok("mira_save", { kind: "file", path: "/notes/guarded.md", content: "three\n", space: TREE_SPACE, if_match: `"${quoted}"` })
+    expect(errorOf(await call("mira_save", { kind: "note", content: "x", if_match: version }))["field"]).toBe("if_match")
+  })
+
   test("mira_save kind memory stores a confirmed memory with memory:confirm and a candidate through distillation without it", async () => {
     const confirmed = await ok("mira_save", { kind: "memory", content: "The team ships on Thursdays.", space: TREE_SPACE })
     expect(confirmed.structuredContent).toMatchObject({ saved_as: "memory", memory_state: "confirmed", memory_id: expect.any(String) })

@@ -85,6 +85,21 @@ export type PlannerInput = {
   /** `YYYY-MM-DD`, computed from the caller's reference time and time zone. */
   readonly today: string
   readonly timeZone: string
+  /**
+   * Entity routing is on for this request (`entity-route.ts`): the system prompt also asks for the names of the
+   * people, companies, contracts and departments the task mentions (`plannerSystemPrompt`). When omitted, the prompt
+   * and the cache key are unchanged.
+   */
+  readonly entities?: true
+}
+
+/** The line added to the system prompt when entity routing is on. */
+export const CONTEXT_PLANNER_ENTITIES_LINE =
+  "Also add \"entities\":[E] when the task names specific people, companies, contracts or departments: each E is one such name exactly as written in the task (at most 8). Omit when there are none."
+
+/** The system prompt for this input: unchanged unless entity routing is on. */
+export function plannerSystemPrompt(input: Pick<PlannerInput, "entities">): string {
+  return input.entities === true ? `${CONTEXT_PLANNER_SYSTEM_PROMPT}\n${CONTEXT_PLANNER_ENTITIES_LINE}` : CONTEXT_PLANNER_SYSTEM_PROMPT
 }
 
 /** The user prompt: the task text, the enabled sources and today's date. No retrieved content. */
@@ -245,6 +260,7 @@ export function plannerCacheKey(input: PlannerInput & {
   return createHash("sha256").update(JSON.stringify([
     CONTEXT_PLANNER_PROMPT_VERSION, input.model, input.tenant, input.principal, input.credential, input.tier,
     [...input.sources].sort(), input.today, input.timeZone, input.task,
+    ...(input.entities === true ? ["entities"] : []),
   ]), "utf8").digest("hex")
 }
 

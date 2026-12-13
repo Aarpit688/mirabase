@@ -1,6 +1,6 @@
 /**
  * Core migration `x6-lineage` (`X6_LINEAGE_VERSION`): the columns that tie the three lineage models together
- * (architecture review 2026-12-11, X6; design `arch-midterm-1211/x6-DESIGN.md`, phase A).
+ *.
  *
  * - `memory_provenance.document_hash`: the content hash of the document the byte range belongs to, equal to the
  *   `content_hash` of that document's lineage artifact (`artifacts(kind = 'document')`). Before it, a range named only

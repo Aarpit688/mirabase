@@ -11,7 +11,7 @@ export type { StructuredOutcome } from "./application/recognition-reader.js"
 export type { OutputValidator, RecognitionValidators } from "./ports/recognition-validation.js"
 export { createMediaParsers } from './application/media-parsers.js'
 export { ParsingNotConfiguredError } from './domain/not-configured.js'
-export { firstLineTitle, normalizeDocumentText, type PageRange } from './domain/document-text.js'
+export { firstLineTitle, foldCjkRadicals, normalizeDocumentText, type PageRange } from './domain/document-text.js'
 export type { RecognitionResult, OcrRecognizer, AudioRecognizer, VisionRecognizer, PdfTextExtractor, MediaParserPorts, MediaParserOptions, PdfOcrSlice } from './ports/media.js'
 export { runHostCommand } from './adapters/host-command.js'
 export { createPdfTextExtractor } from './adapters/pdf-text.js'

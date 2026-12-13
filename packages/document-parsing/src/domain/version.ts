@@ -7,5 +7,8 @@
  * joining, title rules, OCR and speech assembly, and the engine-side parse rules that build on them. The golden test
  * (`tests/parser-version.test.ts`) pins the output of a fixture together with it. Lineage used the literal "1" before
  * the registry and the reprocess fingerprint used "2"; this starts at "3" so neither is mistaken for it.
+ *
+ * "4": radical code points in the PDF text layer are folded to the unified ideographs, and a PDF metadata
+ * title that is the file name of another format (`q4-review.html`) gives way to the first line.
  */
-export const PARSER_VERSION = "3"
+export const PARSER_VERSION = "4"

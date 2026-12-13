@@ -108,8 +108,8 @@ function episodes(list: readonly unknown[], owner: string | undefined, skipped: 
 
 function thread(holder: Fields, list: readonly unknown[], fallbackId: string | undefined, owner: string | undefined, skipped: SkipLog, items: PlanItem[]): void {
   const first = list.find(isObject);
-  const id = text(holder.thread_id) ?? text(holder.session_id) ?? text(holder.thread_uuid) ?? text(holder.uuid) ?? (first === undefined ? undefined : text(first.thread_uuid)) ?? fallbackId;
-  if (id === undefined) throw new Error("A Zep thread in the file has no id: give it `thread_id`, or import the file on its own so its name is used.");
+  const id = text(holder.thread_id) ?? text(holder.session_id) ?? text(holder.thread_uuid) ?? text(holder.uuid) ?? text(holder.id) ?? (first === undefined ? undefined : text(first.thread_uuid)) ?? fallbackId;
+  if (id === undefined) throw new Error("A Zep thread in the file has no id: give it `thread_id` (or `session_id`, `thread_uuid`, `uuid`, `id`), or import the file on its own so its name is used.");
   const messages = messagesOf(list, skipped);
   if (messages.length === 0) return;
   items.push(...conversation("zep", `zep-${id}`, messages, { owner: ownerOf(holder) ?? owner, title: `Zep thread ${id}` }));

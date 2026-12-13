@@ -93,6 +93,12 @@ export type IdPrefix =
   | "dca"
   // Storage usage drift episodes (core migration `storage-usage-drift`).
   | "sud"
+  // Ontology layer (core migration `knowledge-ontology`): entity mentions, manual identity assertions, table mappings,
+  // tasks. Entity ids (`ent_` + 32 hex) and claim ids (`kcl_`) are made in `ontology/ids.ts`.
+  | "kmn"
+  | "kas"
+  | "ktm"
+  | "otk"
 
 export function newId(prefix: IdPrefix): string {
   return `${prefix}_${randomBytes(8).toString("hex")}`

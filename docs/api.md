@@ -7,7 +7,7 @@ How to authenticate `/v2` requests, handle errors and retry writes safely. The d
 | Group | Paths | What it is for | OpenAPI tag |
 |---|---|---|---|
 | Spaces and members | `/v2/spaces`, `/v2/spaces/{id}/members` | Containers for files and memories, and who may use them; a Space's [extraction settings](concepts.md#extraction-settings) (`extraction` on `PATCH /v2/spaces/{id}`: standing instructions and custom memory types) | Spaces |
-| Files and tree | `/v2/spaces/{id}/files`, `.../tree` | Files by path, versions, diff, revert, the file card (`.../files/card`: summary, outline, memories, table shape, related files); directory operations | Files, Tree |
+| Files and tree | `/v2/spaces/{id}/files`, `.../tree` | Files by path, versions, diff, revert, the file card (`.../files/card`: summary, outline, memories, table shape, related files); directory operations. Trash and restore: `DELETE` moves a file to the trash; bring it back with `POST /v2/entries/{entry_id}/restore`, or `POST .../tree/operations` with the body `{"operations":[{"op":"restore","path":"/a.md"}]}` (use `delete_batch_id` in place of `path` to restore everything one delete removed). There is no path-based `/files/restore` | Files, Tree |
 | Branches and snapshots | `.../branches`, `/v2/snapshots` | Work apart from main, review the diff, merge; read-only views | Branches, Snapshots |
 | Proposals | `.../proposals`, `/v2/proposals` | Changes that wait for a reviewer | Proposals |
 | Ingest and uploads | `.../ingest`, `.../uploads`, `/v2/uploads` | Texts, URLs and conversations; files over 16 MiB | Ingest, Uploads |
@@ -15,7 +15,7 @@ How to authenticate `/v2` requests, handle errors and retry writes safely. The d
 | Retrieval | `/v2/retrieval/search`, `.../context`, `.../answer`, `.../context/{pack_id}/feedback` | Ranked passages, context packs, cited answers; all three take `as_of` to read as of an earlier time | Retrieval |
 | Memories | `/v2/memories`, `.../{id}/restore`, `.../{id}/undo`, `.../{id}/provenance`, `/v2/forget-requests`; optional: `.../{id}/related` and `/v2/spaces/{id}/memory/graph` (`MIRABASE_MEMORY_LINKING=on`), `/v2/spaces/{id}/profile` (`MIRABASE_MEMORY_PROFILE=on`) | Remember, list, review, correct, forget and restore; where a memory came from; with the switches on, links between memories and a Space's profile | Memories |
 | Memory dreaming (optional) | `/v2/spaces/{id}/memory/settings`, `.../memory/dreams`, `.../memory/proposals`, `/v2/memory/dreams/{id}`, `/v2/memory/proposals/{id}` | Background consolidation that proposes merges and corrections to memories, for review. Served with `MIRABASE_MEMORY_DREAMING=on`. Not to be confused with `/v2/memories` (the memories themselves) or `/v2/proposals` (file changes awaiting review) | Memory dreaming |
-| Entries | `/v2/entries`, `.../{id}/card` | Any stored item by id, including texts and conversations without a path; the file card by id | Entries |
+| Entries | `/v2/entries`, `.../{id}/card`, `.../{id}/restore` | Any stored item by id, including texts and conversations without a path; the file card by id. Trash and restore: `DELETE /v2/entries/{entry_id}` moves an item to the trash, `GET /v2/entries?trashed=true` lists the trash, `POST /v2/entries/{entry_id}/restore` brings an item back (a file with its path) | Entries |
 | Knowledge (optional) | `/v2/spaces/{id}/knowledge`, `.../knowledge/items`, `/v2/knowledge/items/{id}` | A map of what a Space holds, knowledge items with their evidence, table aggregates. Served with `MIRABASE_KNOWLEDGE_MAP=on` | Knowledge |
 | Principals and keys | `/v2/principals`, `/v2/api-keys`, `/v2/whoami` | People and agents, and their keys | Principals, API keys, Identity |
 | Changes and webhooks | `.../changes`, `.../activity`, `.../webhooks`, `/v2/webhooks` | What changed, and signed notifications of it | Changes, Webhooks |
@@ -24,7 +24,7 @@ How to authenticate `/v2` requests, handle errors and retry writes safely. The d
 
 ## Authentication
 
-Send the key as a bearer token: `Authorization: Bearer <key>`. `GET /v2/whoami` shows the principal, capabilities and Spaces of the key. Each operation lists the capability it needs under `x-mirabase-capability`.
+Send the key as a bearer token: `Authorization: Bearer <key>`. `GET /v2/whoami` shows the principal, capabilities and Spaces of the key, the principal's `display_name` and the key's `key_name`. Each operation lists the capability it needs under `x-mirabase-capability`.
 
 ## Errors
 
@@ -39,12 +39,22 @@ Errors share one envelope:
 ## Concurrency and retries
 
 - Reads of a file return an `ETag` (the version id in quotes). Send it back as `If-Match` on a write to make the write conditional; a mismatch is `412 precondition_failed`. `If-Match: *` requires the file to exist; `If-None-Match: *` creates only.
-- On writes that declare the `Idempotency-Key` header, sending the same `Idempotency-Key` again with the same principal, API key and input replays the original result for 24 hours; the same `Idempotency-Key` with different input gets `409 conflict`. Merging a branch requires an `Idempotency-Key`.
+- A Space can require agents to send `If-Match` when they overwrite a file: see [Several agents in one Space](#several-agents-in-one-space). Without it such a write is `428 precondition_required`.
+- On writes that declare the `Idempotency-Key` header, sending the same `Idempotency-Key` again with the same principal, API key and input replays the original result for 24 hours; the same `Idempotency-Key` with different input gets `409 conflict`. Merging a branch requires an `Idempotency-Key` and a `message` in the body (1 to 1000 characters, recorded on every version the merge writes to main); without either it is `422 validation_error`.
 - `search`, `context` and `answer` read the header too, bound to the input: a retry with the same key and input is charged once where requests are metered, and an answer is replayed for 24 hours while everything it cited is still visible. For retrieval, different input is a new request, not a `409`.
 - Authenticated `/v2` responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the bucket is full again); a `429 rate_limited` names the limit that was hit in `limit` (`request_rate` or `concurrency`); `ingest_backlog` and `quota_exceeded` are separate codes.
 - A write that meets an Entry still held by background processing (a correction seconds after a conversation was stored, an edit right after a write) is retried by the server for up to 600 ms. If the Entry is still held, the response is `409 space_busy` with `Retry-After: 1` and `remediation.action: "wait_and_retry"`: nothing was written, so send the same request again.
 - `POST /v2/jobs/{job_id}/cancel` stops a job and returns it. It is safe to repeat: a finished job comes back unchanged. A queued job ends at once; a running tree job stops before its next chunk, so poll `GET /v2/jobs/{job_id}`; while a chunk is committing the call can return `409 space_busy` with `Retry-After`, so retry it. For a version that already finished, its summary, classification, memory, and cue steps still queued or running stop too; the version itself stays as it is. A cancelled job ends `failed` with `error.code: "cancelled"`, and work already done stays done. Maintenance jobs (`cleanup`, `purge`, `projection`) and dreams return `409 conflict`. It needs `knowledge:write`.
 - Every response carries `X-Request-Id`.
+
+## Several agents in one Space
+
+Agents that share a Space can name themselves to each other, see what the others changed, and stop overwriting each other.
+
+- **Display names.** An admin gives a principal a label with `display_name` on `POST /v2/principals` or `PATCH /v2/principals/{principal_id}` (1 to 64 characters after trimming, no control characters; `null` clears it). Renaming needs the same authority as changing the principal's capabilities, so an agent cannot rename itself and a read-only key cannot rename anyone. The name appears in `GET /v2/whoami`, on the actors of `GET /v2/spaces/{space_id}/activity` (`display_name`) and on change events (`actor_display_name`, `null` when unset). It is a label, not an identity: it is not unique, and permissions follow the principal id.
+- **Filters.** `GET /v2/spaces/{space_id}/changes` and `GET /v2/spaces/{space_id}/activity` take `actor_id` (only changes by this principal), `exclude_actor` (leave this principal out) and `session_id` (only writes sent with this `session_id`; only creates and updates carry a session, so deletes and moves are not listed: filter those by actor). Both actor parameters take a principal id or `me`. They combine; `actor_id` equal to `exclude_actor` is `422 validation_error`. An id that does not exist, or belongs to another account, matches nothing. On `changes` they apply to the main line only: with `branch` they are `422`.
+- **Requiring `If-Match`.** The Space's owner sets `require_if_match_for_agents: true` with `PATCH /v2/spaces/{space_id}`. From then on an agent that overwrites an existing file without `If-Match` gets `428 precondition_required` (`remediation.action: "reread_and_retry"`): read the file, take its `ETag`, and send it as `If-Match`; `If-Match: *` overwrites whatever is there. Over MCP, `mira_read` of a file by path returns its `version_id`, which `mira_save` (kind `file`) takes as `if_match`. It covers `PUT` and `PATCH` of a file, `put` items of `files/batch` (per item), upload completion, revert by id or by path, and writes on a branch. Creating a file, deleting one, imports (only `on_conflict: "overwrite"` overwrites, which the caller asks for as with `If-Match: *`), branch merges, people and account Owners and Admins are not affected. Every member sees the setting on the Space; only the owner can change it.
+- **Conflicts.** `activity` counts the requests in the Space answered `412 precondition_failed` or `428 precondition_required` in the period: `conflicts` overall and per actor. An agent whose writes all failed is listed with `change_count: 0`. The count comes from the request log, so it is a lower bound: a failed item inside `files/batch` is not counted, nor are requests the log dropped under its limits. A member with a `read_root` counts only its own. With `session_id` there is no `conflicts`, because the request log does not record sessions.
 
 ## Waiting for processing
 
@@ -56,7 +66,7 @@ A write returns once it is committed; processing continues in the background. To
 
 A request is validated before the resource it names is looked up, so a malformed request is `422` even for a Space you cannot see; a well-formed request for a Space you cannot see is `404`, the same as for one that does not exist.
 
-`info.version` in `/v2/openapi.yaml` is the version of the `/v2` contract (2.x). The server's release is `service_version` in `GET /.well-known/mirabase`.
+`info.version` in `/v2/openapi.yaml` depends on the deployment. A server built from this repository gives its release version, the same as `service_version` in `GET /.well-known/mirabase`. Mirabase Cloud gives the version of its `/v2` contract (`2.x`) and its release only in `service_version`. [Versioning](versioning.md) says which changes count as breaking.
 
 ## Retrieval request fields
 

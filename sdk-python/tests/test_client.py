@@ -1011,6 +1011,27 @@ class NotLive(Base):
         self.client().memories.create({"scope": "project", "kind": "fact", "text": "x"})
         self.assertEqual(json.loads(self.server.to("POST", "/v2/memories")[0].body)["space_id"], "spc_default")
 
+    def test_memory_create_takes_keywords(self) -> None:
+        self.server.with_default_space().route("POST", "/v2/memories", {"status": 201, "json": {"id": "m"}})
+        mb = self.client()
+        mb.memories.create(scope="project", kind="preference", text="Use pnpm.", pinned=True)
+        mb.memories.create(scope="account", kind="preference", text="Answer in English.", applies_when=["writing"])
+        first, second = (json.loads(call.body) for call in self.server.to("POST", "/v2/memories"))
+        self.assertEqual(
+            first,
+            {"scope": "project", "kind": "preference", "text": "Use pnpm.", "pinned": True, "space_id": "spc_default"},
+        )
+        self.assertEqual(
+            second, {"scope": "account", "kind": "preference", "text": "Answer in English.", "applies_when": ["writing"]}
+        )
+        with self.assertRaisesRegex(TypeError, "text="):
+            mb.memories.create(scope="project", kind="preference")
+        with self.assertRaisesRegex(TypeError, "not both"):
+            mb.memories.create({"scope": "project", "kind": "fact", "text": "x"}, text="y")
+        with self.assertRaisesRegex(TypeError, "list of strings"):
+            mb.memories.create(scope="account", kind="preference", text="x", applies_when="writing")
+        self.assertEqual(len(self.server.to("POST", "/v2/memories")), 2)
+
     def test_branches_use_the_default_space(self) -> None:
         merge = "/v2/spaces/spc_default/branches/brn_1/merge"
         self.server.with_default_space()

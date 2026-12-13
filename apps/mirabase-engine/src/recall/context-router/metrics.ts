@@ -94,3 +94,27 @@ export function observeContextPack(pack: ContextPackObservation): void {
     recorded.highScoreOmissions.inc()
   }
 }
+
+/**
+ * Metrics of the entity route (`entity-route.ts`, ontology design P0b, section 11). They are not request
+ * phases (`observability/request-phases.ts`): the route runs beside the late retrieval passes and its time is not added
+ * to `Server-Timing`. `phase` is link / cards / pack / total; `reason` is a closed set (`ENTITY_SKIP_REASONS`).
+ */
+export type ContextEntityMetrics = {
+  readonly phases: Histogram
+  readonly skips: Counter
+  readonly cards: Counter
+}
+
+let entityMetrics: ContextEntityMetrics | undefined
+
+const ENTITY_BUCKETS_SECONDS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.25, 0.5, 1] as const
+
+export function contextEntityMetrics(): ContextEntityMetrics {
+  entityMetrics ??= {
+    phases: histogram("mirabase_context_entity_phase_seconds", "Entity route time in a context request, by phase.", ["phase"], ENTITY_BUCKETS_SECONDS),
+    skips: counter("mirabase_context_entity_skips_total", "Context requests the entity route added nothing to, by reason.", ["reason"]),
+    cards: counter("mirabase_context_entity_cards_total", "Entity cards the entity route prepared."),
+  }
+  return entityMetrics
+}

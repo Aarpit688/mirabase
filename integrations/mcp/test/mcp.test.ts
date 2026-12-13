@@ -127,10 +127,11 @@ describe("lean by default, full on request", () => {
 
 test("the committed hosts/ files match what the code generates, and every host has a README", () => {
   const dir = mkdtempSync(join(tmpdir(), "mirabase-mcp-"));
-  writeConfigs(dir);
+  // The agent's key in AGENT_KEY, as in docs/mcp.md and examples/mcp-setup (`pnpm hosts` writes them this way).
+  writeConfigs(dir, { keyEnv: "AGENT_KEY" });
   const committed = fileURLToPath(new URL("../hosts", import.meta.url));
   expect(readdirSync(dir).sort()).toEqual([...HOSTS].sort());
-  for (const [host, files] of Object.entries(hostFiles())) {
+  for (const [host, files] of Object.entries(hostFiles({ keyEnv: "AGENT_KEY" }))) {
     for (const file of Object.keys(files)) {
       expect(readFileSync(join(committed, host, file), "utf8"), `${host}/${file}`).toBe(readFileSync(join(dir, host, file), "utf8"));
     }
@@ -139,5 +140,6 @@ test("the committed hosts/ files match what the code generates, and every host h
     for (const file of Object.keys(files)) expect(readme, `${host}/README.md mentions ${file}`).toContain(file);
     expect(readme).toContain("/mcp/lean");
     expect(readme).not.toMatch(/mb_(live|test)_/u);
+    expect(readme, `${host}/README.md names the variable the files use`).not.toContain("MIRABASE_API_KEY");
   }
 });

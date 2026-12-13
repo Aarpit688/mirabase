@@ -48,8 +48,9 @@ describe("runtime connection pool config", () => {
     expect(resolveRuntimePgConfig({ [RUNTIME_URL_ENV]: LOCAL, MIRABASE_DB_CLIENT_TIMEOUT_GRACE_MS: "0" }).clientTimeoutGraceMs).toBe(0)
   })
 
-  test("MIRABASE_DB_JIT sets jit in the startup packet; unset sends nothing, and another value stops startup", () => {
-    expect(resolveRuntimePgConfig({ [RUNTIME_URL_ENV]: LOCAL }).options).not.toContain("jit")
+  test("MIRABASE_DB_JIT sets jit in the startup packet; unset means off, and another value stops startup", () => {
+    expect(resolveRuntimePgConfig({ [RUNTIME_URL_ENV]: LOCAL }).options).toContain("-c jit=off")
+    expect(resolveRuntimePgConfig({ [RUNTIME_URL_ENV]: LOCAL, MIRABASE_DB_JIT: " " }).options).toContain("-c jit=off")
     expect(resolveRuntimePgConfig({ [RUNTIME_URL_ENV]: LOCAL, MIRABASE_DB_JIT: "off" }).options).toContain("-c jit=off")
     expect(resolveRuntimePgConfig({ [RUNTIME_URL_ENV]: LOCAL, MIRABASE_DB_JIT: "on" }).options).toContain("-c jit=on")
     expect(() => resolveRuntimePgConfig({ [RUNTIME_URL_ENV]: LOCAL, MIRABASE_DB_JIT: "false" })).toThrow(/MIRABASE_DB_JIT=false is invalid/u)

@@ -7,6 +7,7 @@ import { resetDistillationForMove } from "../ingest/stage-distill.js"
 import { scheduleProjectionRefresh, scheduleProjectionRestore } from "../search-projection/refresh.js"
 import { requiredSpaceId } from "../db/space-truth.js"
 import { guardTenantLifecycleWrite } from "../db/tenant-lifecycle-fence.js"
+import { moveOntologyRows } from "../ontology/claims-store.js"
 
 export type EntrySpaceMoveOutcome =
   | { readonly kind: "moved" }
@@ -136,6 +137,9 @@ export async function moveEntryAcrossSpacesInTransaction(
       WHERE id = $3 AND tenant = $4`,
     [input.targetCollectionId, input.sourceType ?? row.source_type, input.entryId, engine.tenant],
   )
+  // Typed knowledge of the entry follows it (`ontology/claims-store.ts`); a moved entry has no rows unless the developer
+  // API line extracted them.
+  if (input.targetCollectionId !== null) await moveOntologyRows(tx, engine.tenant, { entryIds: [input.entryId] }, input.targetCollectionId)
   if (row.collection_id !== null) recordChange(tx, { entryId: input.entryId, op: "delete", spaceId: row.collection_id })
   if (input.targetCollectionId !== null) recordChange(tx, { entryId: input.entryId, op: "create", spaceId: input.targetCollectionId })
   await domain.clearBindings(tx, engine.tenant, input.entryId)

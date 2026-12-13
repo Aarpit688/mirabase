@@ -75,9 +75,13 @@ async function openLocalTenant(env: NodeJS.ProcessEnv, stateDir: string): Promis
     // The tenant exists but its key file does not: the volume was replaced while the database was kept. The key cannot
     // be reissued from the hash; say how to get one rather than open a second tenant.
     if (error instanceof EngineError && error.code === "tenant_not_empty") {
+      // The all-in-one image has no Compose file: starting over there is a new volume.
+      const startOver = starterForm(env) === "all-in-one"
+        ? "remove the container and its volume (`docker rm -f <container> && docker volume rm <volume>`)"
+        : "`docker compose -f compose.quickstart.yml down -v`"
       console.warn(
         `[starter] tenant ${tenantId} already exists but ${stateDir}/credentials.json is missing. Issue a new key with `
-          + "POST /v2/api-keys using an existing key, or start over with `docker compose -f compose.quickstart.yml down -v`.",
+          + `POST /v2/api-keys using an existing key, or start over: ${startOver}.`,
       )
       return undefined
     }
@@ -153,26 +157,47 @@ export function starterBanner(prepared: StarterPrepared, env: NodeJS.ProcessEnv,
       lines.push(`  API key:    ${prepared.credentials.api_key.slice(0, 12)}… (created; print it with the env command below)`)
     }
   }
+  const allInOne = starterForm(env) === "all-in-one"
+  // The all-in-one image has no checkout and no setup script: a model is chosen with the container's environment.
+  const chooseModel = allInOne
+    ? "set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY on docker run (docs/configuration.md)"
+    : "./scripts/setup-models.sh"
   const llm = env["LLM_BASE_URL"]?.trim()
   const model = env["LLM_MODEL"]?.trim()
   if (llm === undefined || llm === "") {
     lines.push("  Answers:    no model yet. Files, versions, branches, search and context packs work; answers return 503 and no")
-    lines.push("              memories are extracted. Choose a model (a provider key, or Ollama on this machine):")
-    lines.push("              ./scripts/setup-models.sh")
+    lines.push(`              memories are extracted. Choose a model${allInOne ? "" : " (a provider key, or Ollama on this machine)"}:`)
+    lines.push(`              ${chooseModel}`)
   } else if (model === STAND_IN_MODEL) {
     lines.push("  Answers:    the stand-in (examples/stub-model). NOT a language model: an answer is a quoted sentence and")
     lines.push("              a memory is a sentence copied from the file. Citations, versions and provenance are real.")
-    lines.push("              Choose a real model before you import your own files: ./scripts/setup-models.sh")
+    lines.push(`              Choose a real model before you import your own files: ${chooseModel}`)
   } else {
     lines.push(`  Answers:    ${model ?? "(LLM_MODEL unset)"}`)
   }
   lines.push(`  Embeddings: ${embeddingLine(env)}`)
-  lines.push("  Models:     ./scripts/setup-models.sh finds a provider key or a local Ollama, asks, writes .env and checks each model")
+  if (!allInOne) {
+    lines.push("  Models:     ./scripts/setup-models.sh finds a provider key or a local Ollama, asks, writes .env and checks each model")
+  }
   lines.push("  Not for real data: fixed database passwords and plain HTTP. Keep it on this machine (docs/self-hosting.md)")
-  // `-T`: no pseudo-terminal. With one, the output that `eval` reads ends its lines with carriage returns, which some
-  // shells keep in the values.
-  lines.push("  Next:       eval \"$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)\"")
-  lines.push("              docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo")
+  if (allInOne) {
+    // The image's own `env` command (deploy/all-in-one/start.sh), run in the container; `docker exec` without `-t`
+    // gives `eval` no carriage returns.
+    lines.push("  Next:       eval \"$(docker exec <container> /opt/mirabase/all-in-one/start.sh env)\"")
+  } else {
+    // `-T`: no pseudo-terminal. With one, the output that `eval` reads ends its lines with carriage returns, which some
+    // shells keep in the values.
+    lines.push("  Next:       eval \"$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)\"")
+    lines.push("              docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo")
+  }
   lines.push("")
   return lines.join("\n")
+}
+
+/** Set by the all-in-one image (`deploy/all-in-one/start.sh`), whose commands differ from the Compose starter's. */
+export const STARTER_FORM_ENV = "MIRABASE_STARTER_FORM"
+
+/** How the starter was started: the Compose quickstart (the default) or the all-in-one image. */
+export function starterForm(env: NodeJS.ProcessEnv): "compose" | "all-in-one" {
+  return env[STARTER_FORM_ENV]?.trim() === "all-in-one" ? "all-in-one" : "compose"
 }

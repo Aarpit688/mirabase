@@ -1,0 +1,34 @@
+{
+  "agents": [
+    {
+      "id": "agent-0",
+      "name": "support-bot",
+      "agent_type": "memgpt_v2_agent",
+      "system": "You are a support agent.",
+      "memory_blocks": [],
+      "block_ids": ["block-0", "block-1"],
+      "tool_ids": ["tool-0"],
+      "source_ids": [],
+      "tags": [],
+      "in_context_message_ids": ["message-0", "message-1", "message-2"],
+      "messages": [
+        { "id": "message-0", "role": "system", "content": [{ "type": "text", "text": "You are a support agent." }], "created_at": "2026-08-01T10:00:00Z" },
+        { "id": "message-1", "role": "user", "content": [{ "type": "text", "text": "My order 1042 has not arrived." }], "created_at": "2026-08-01T10:01:00Z" },
+        { "id": "message-2", "role": "assistant", "content": [{ "type": "text", "text": "I am sorry. I have opened a ticket for order 1042." }], "created_at": "2026-08-01T10:01:05Z" }
+      ],
+      "files_agents": [],
+      "group_ids": []
+    }
+  ],
+  "groups": [],
+  "blocks": [
+    { "id": "block-0", "label": "persona", "value": "I am a patient support agent for an online shop.", "limit": 5000, "description": "The persona block", "metadata": {}, "is_template": false },
+    { "id": "block-1", "label": "human", "value": "Customer: Ana. Order 1042, shipped by courier.", "limit": 5000, "description": "The human block", "metadata": {}, "is_template": false }
+  ],
+  "files": [],
+  "sources": [],
+  "tools": [{ "id": "tool-0", "name": "send_message", "tool_type": "letta_core" }],
+  "mcp_servers": [],
+  "metadata": { "revision_id": "made-up" },
+  "created_at": "2026-08-01T10:05:00Z"
+}

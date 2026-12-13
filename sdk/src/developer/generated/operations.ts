@@ -1,5 +1,5 @@
 // Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-// spec sha256 2306247c73ccbf7306b24f59ad0bbd1ad9d0dbff8afbff7785e4b4300a9a8c9c
+// spec sha256 97fe89cdb9486f544d8543a77435a0664ebbe0228548caf07fee76e1871c4ebf
 // overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 import type { RawResponse, RequestOptions, SendOperation } from "../http.js";
 import type { components, operations as Ops } from "./schema.js";
@@ -1488,7 +1488,7 @@ export class DeveloperOperations {
   }
 
   /**
-   * Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (tenant admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`.
+   * Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (account Owners and Admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`.
    * `POST /v2/memories/{memory_id}/restore`
    */
   memoriesRestore(input: { pathParams: NonNullable<Ops["Memories_restore"]["parameters"]["path"]>; headers?: NonNullable<Ops["Memories_restore"]["parameters"]["header"]> }, options?: RequestOptions): Promise<Ops["Memories_restore"]["responses"][200]["content"]["application/json"]> {
@@ -1725,7 +1725,7 @@ export class DeveloperOperations {
   }
 
   /**
-   * Replace a principal's capabilities with `grant_capabilities`: what is not in the list is taken away. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.
+   * Replace a principal's capabilities with `grant_capabilities` (what is not in the list is taken away), set or clear its `display_name`, or both; at least one is required. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.
    * `PATCH /v2/principals/{principal_id}`
    */
   principalsUpdate(input: { pathParams: NonNullable<Ops["Principals_update"]["parameters"]["path"]>; headers?: NonNullable<Ops["Principals_update"]["parameters"]["header"]>; body: NonNullable<Ops["Principals_update"]["requestBody"]> extends { content: { "application/json": infer B } } ? B : never }, options?: RequestOptions): Promise<Ops["Principals_update"]["responses"][200]["content"]["application/json"]> {
@@ -1986,7 +1986,7 @@ export class DeveloperOperations {
   }
 
   /**
-   * Change a Space's name, description, `external_id`, or extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log.
+   * Change a Space's name, description, `external_id`, extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise), or `require_if_match_for_agents` (owner only); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log.
    * `PATCH /v2/spaces/{space_id}`
    */
   spacesUpdate(input: { pathParams: NonNullable<Ops["Spaces_update"]["parameters"]["path"]>; headers?: NonNullable<Ops["Spaces_update"]["parameters"]["header"]>; body: NonNullable<Ops["Spaces_update"]["requestBody"]> extends { content: { "application/json": infer B } } ? B : never }, options?: RequestOptions): Promise<Ops["Spaces_update"]["responses"][200]["content"]["application/json"]> {

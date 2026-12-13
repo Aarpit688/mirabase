@@ -384,3 +384,31 @@ test("进度条：状态行说处理中几个、一共几个、已可检索几�
   assert.match(text(host), /All 2 sources processed · 1 ready · 1 failed/u)
   assert.equal(host.querySelector(".progress-bar"), null)
 })
+
+test("进度条：Space 汇总只剩后台步骤时，一句话说已索引，不画“排队 0 · 已就绪 0”的进度条；有排队时那一格叫“已索引，后台处理中”", async () => {
+  const space = (counts: Record<string, number>) => ({
+    summary: { counts: { queued: 0, processing: 0, searchable: 0, ready: 0, failed: 0, ...counts }, merged: false, source: "space" },
+    etaSeconds: undefined, kick: () => undefined, refreshing: false,
+  })
+  let host = await mount("en", pages.ProgressStrip, { state: space({ searchable: 2 }), onRefresh: () => undefined })
+  assert.match(text(host), /2 of 2 sources indexed · background processing still running for 2/u)
+  assert.doesNotMatch(text(host), /Processing 2 of 2/u)
+  assert.doesNotMatch(text(host), /failed/u)
+  assert.equal(host.querySelector(".progress-bar"), null)
+  assert.doesNotMatch(text(host), /Ready0/u)
+  assert.ok(host.querySelector(".progress-refresh") !== null, "the refresh button stays")
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  // A failed source stays visible: the bar and its "Failed 1" legend are hidden in this state, so the line says it.
+  host = await mount("en", pages.ProgressStrip, { state: space({ searchable: 2, failed: 1 }) })
+  assert.match(text(host), /2 of 3 sources indexed · background processing still running for 2 · 1 failed/u)
+  assert.ok(host.querySelector(".progress-failed") !== null)
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  host = await mount("en", pages.ProgressStrip, { state: space({ queued: 1, searchable: 2, ready: 1 }) })
+  assert.match(text(host), /Processing 3 of 4 sources · 3 searchable/u)
+  assert.match(text(host), /Indexed, finishing2/u)
+  assert.match(text(host), /Ready1/u)
+})

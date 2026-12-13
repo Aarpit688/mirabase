@@ -25,6 +25,7 @@ import { applyEntryAttributes, normalizedInstant, OccurredAtSchema } from "./ent
 import {
   MetadataPatchSchema, MetadataSchema, metadataLabels, patchedLabels, type EntryMetadata, type EntryMetadataPatch,
 } from "../entries/entry-metadata.js"
+import { assertAgentIfMatch } from "./agent-if-match.js"
 import { assertPreconditions, type EntryPreconditions } from "./file-precondition.js"
 import { withSpaceWriteSlot, type DeveloperLimiter } from "./developer-limits.js"
 import {
@@ -329,6 +330,8 @@ export async function revertEntry(
     if (decision?.kind === "replay") return decision.body
     const locked = await lockOwnedEntry(write, entryId)
     assertPreconditions(locked.latestVersionId, preconditions)
+    // A revert overwrites the latest version: held to the Space's `require_if_match_for_agents` like `PUT`.
+    await assertAgentIfMatch(tx, auth, { spaceId: current.space_id, exists: true, ifMatch: preconditions.ifMatch })
     const target = await readVisibleVersion(tx, auth, entryId, versionId)
     if (target === undefined) throw new EngineError("not_found", 404, "Version not found", "version_id")
     if (target.index_state === "held") throw new EngineError("conflict", 409, "Accept the proposal before reverting to it", "version_id")

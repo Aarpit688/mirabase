@@ -26,14 +26,22 @@ MODE=${1:-serve}
 log() { echo "mirabase: $*" >&2; }
 
 # run_as USER COMMAND…: as USER when started as root, else as the current user.
+# exec_as USER COMMAND…: the same, replacing the calling (sub)shell. Background processes start as `( exec_as … ) &`,
+# so that `$!` is the process itself and a TERM sent to it reaches it (a function run with `&` is a subshell of its own).
 # mkdirs OWNER MODE DIR…: creates the folders, owned by OWNER when started as root.
 if [ "$(id -u)" = 0 ]; then
   run_as() { u=$1; shift; su-exec "$u" "$@"; }
+  exec_as() { u=$1; shift; exec su-exec "$u" "$@"; }
   mkdirs() { o=$1; m=$2; shift 2; install -d -o "$o" -g "$o" -m "$m" "$@"; }
 else
   run_as() { shift; "$@"; }
+  exec_as() { shift; exec "$@"; }
   mkdirs() { m=$2; shift 2; install -d -m "$m" "$@"; }
 fi
+
+# The starter prints this image's commands (docker exec … start.sh env) instead of the Compose quickstart's. Set before
+# `env`, which runs in its own `docker exec` and does not see what the serving process exported.
+export MIRABASE_STARTER_FORM=all-in-one
 
 case "$MODE" in
   serve | mcp-stdio) ;;
@@ -65,23 +73,92 @@ fi
 # shellcheck disable=SC1091 # written above, on the first start
 . "$STATE/db.env"
 
+# Stops what has started, in order: the engine (and waits for it), the model server, then PostgreSQL. Every step
+# tolerates failure: under `set -e` a nonzero `wait` (143 after TERM) or a `kill` of a process that already exited would
+# otherwise end the script here and skip the clean PostgreSQL shutdown. A nonzero engine status other than the TERM it
+# was just sent is kept in `status`.
+engine_pid=""
+ollama_pid=""
+fetch_pid=""
+pg_started=0
+stopping=0
+stop() {
+  if [ -n "$fetch_pid" ]; then
+    kill -TERM "$fetch_pid" 2> /dev/null || true
+    wait "$fetch_pid" 2> /dev/null || true
+    fetch_pid=""
+  fi
+  if [ -n "$engine_pid" ]; then
+    kill -TERM "$engine_pid" 2> /dev/null || true
+    engine_status=0
+    wait "$engine_pid" 2> /dev/null || engine_status=$?
+    engine_pid=""
+    # During a TERM or INT the engine's own status says nothing about a failure (Ctrl-C under `docker run -it` also
+    # reaches it directly and it may exit 130).
+    if [ "$stopping" = 0 ]; then
+      case "$engine_status" in 0 | 127 | 143) ;; *) status=${status:-$engine_status} ;; esac
+    fi
+  fi
+  if [ -n "$ollama_pid" ]; then
+    kill -TERM "$ollama_pid" 2> /dev/null || true
+    wait "$ollama_pid" 2> /dev/null || true
+    ollama_pid=""
+  fi
+  if [ "$pg_started" = 1 ]; then
+    run_as postgres pg_ctl -D "$PGDATA" -m fast -w stop > /dev/null 2>&1 || true
+    pg_started=0
+  fi
+}
+# A TERM or INT (docker stop, Ctrl-C) stops everything and exits with the status recorded so far, 0 if none. Any other
+# exit (an error under `set -e`, an explicit `exit 1`) still stops PostgreSQL cleanly; `stop` is safe to run twice.
+trap 'stopping=1; stop; exit "${status:-0}"' TERM INT
+trap 'stop' EXIT
+
 # PostgreSQL, on 127.0.0.1 only. The roles are the starter's (deploy/quickstart/initdb/01-roles.sh): the engine refuses
 # to run as a superuser.
-fresh=0
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
   run_as postgres initdb -D "$PGDATA" -U postgres -E UTF8 --locale=C --auth-local=trust --auth-host=scram-sha-256 \
     > "$PGROOT/init.log" 2>&1 || { log "could not create the database:"; cat "$PGROOT/init.log" >&2; exit 1; }
-  fresh=1
 fi
+pg_started=1
 run_as postgres pg_ctl -D "$PGDATA" -l "$PGROOT/postgres.log" -w -t 60 \
   -o "-c listen_addresses=127.0.0.1 -c port=5432 -c unix_socket_directories=$PGSOCKET" start > /dev/null \
-  || { log "PostgreSQL did not start:"; tail -20 "$PGROOT/postgres.log" >&2; exit 1; }
-if [ "$fresh" = 1 ]; then
-  run_as postgres createdb -U postgres mirabase
-  run_as postgres env POSTGRES_USER=postgres POSTGRES_DB=mirabase \
-    MIRABASE_OWNER_PASSWORD="$OWNER_PASSWORD" MIRABASE_RUNTIME_PASSWORD="$RUNTIME_PASSWORD" \
-    sh "$HERE/01-roles.sh" > /dev/null
-  log "created the database in $PGDATA"
+  || { log "PostgreSQL did not start:"; tail -20 "$PGROOT/postgres.log" >&2; pg_started=0; exit 1; }
+# The database and roles are set up once; $PGROOT/setup-done records that it finished. A volume without the marker (a
+# first start that stopped partway, or one made before the marker existed) is inspected. The setup counts as complete
+# when the last step of 01-roles.sh took effect; otherwise the database is made again, but only when PostgreSQL
+# positively reports that it holds no tables. Any query that fails, or a database with tables, stops the start without
+# touching anything.
+pgq() { run_as postgres psql -X -U postgres -d "$1" -tAq -v ON_ERROR_STOP=1 -c "$2"; }
+if [ ! -e "$PGROOT/setup-done" ]; then
+  inspect_failed() { log "could not inspect the database in $PGDATA; not changing it"; exit 1; }
+  have_db=$(pgq postgres "SELECT count(*) FROM pg_database WHERE datname = 'mirabase'") || inspect_failed
+  case "$have_db" in 0 | 1) ;; *) inspect_failed ;; esac
+  complete=0
+  if [ "$have_db" = 1 ]; then
+    complete=$(pgq mirabase "SELECT count(*) FROM pg_namespace n JOIN pg_roles o ON o.oid = n.nspowner
+      WHERE n.nspname = 'public' AND o.rolname = 'mirabase_owner'
+        AND EXISTS (SELECT FROM pg_roles WHERE rolname = 'mirabase_runtime')") || inspect_failed
+    if [ "$complete" != 1 ]; then
+      tables=$(pgq mirabase "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')") \
+        || inspect_failed
+      if [ "$tables" != 0 ]; then
+        log "the database in $PGDATA holds tables but its setup looks incomplete; not changing it"
+        exit 1
+      fi
+    fi
+  fi
+  if [ "$complete" != 1 ]; then
+    run_as postgres psql -X -U postgres -d postgres -q -v ON_ERROR_STOP=1 -c "SET client_min_messages = warning" \
+      -c "DROP DATABASE IF EXISTS mirabase" -c "DROP ROLE IF EXISTS mirabase_runtime" -c "DROP ROLE IF EXISTS mirabase_owner" > /dev/null
+    run_as postgres createdb -U postgres mirabase
+    run_as postgres env POSTGRES_USER=postgres POSTGRES_DB=mirabase \
+      MIRABASE_OWNER_PASSWORD="$OWNER_PASSWORD" MIRABASE_RUNTIME_PASSWORD="$RUNTIME_PASSWORD" \
+      sh "$HERE/01-roles.sh" > /dev/null
+    log "created the database in $PGDATA"
+  fi
+  run_as postgres touch "$PGROOT/setup-done"
 fi
 
 DB="127.0.0.1:5432/mirabase?sslmode=disable"
@@ -116,34 +193,26 @@ set_default MIRABASE_MEMORY_DREAMING on
 
 # The embedding model. By default the image runs one itself (Ollama, on 127.0.0.1); MIRABASE_EMBED_URL or another
 # MIRABASE_EMBEDDING uses yours instead, and `hash` uses none (word matches only, for checks and demos).
-ollama_pid=""
 if [ "${MIRABASE_EMBEDDING:-local}" = local ] && [ -z "${MIRABASE_EMBED_URL:-}" ]; then
   . "$HERE/embeddings.sh"
   start_bundled_embeddings
 fi
 
-engine_pid=""
-stop() {
-  [ -n "$engine_pid" ] && kill -TERM "$engine_pid" 2> /dev/null && wait "$engine_pid" 2> /dev/null
-  [ -n "$ollama_pid" ] && kill -TERM "$ollama_pid" 2> /dev/null
-  run_as postgres pg_ctl -D "$PGDATA" -m fast -w stop > /dev/null 2>&1 || true
-}
-trap 'stop; exit 0' TERM INT
-
 if [ "$MODE" = serve ]; then
-  run_as node node /app/dist/starter/main.js serve &
+  ( exec_as node node /app/dist/starter/main.js serve ) &
   engine_pid=$!
   "$HERE/notice.sh" &
   wait "$engine_pid" || status=$?
+  engine_pid=""
   stop
   exit "${status:-0}"
 fi
 
 # mcp-stdio: the engine's own output goes to standard error, so that standard output carries MCP messages only.
-run_as node node /app/dist/starter/main.js serve 1>&2 &
+( exec_as node node /app/dist/starter/main.js serve ) 1>&2 &
 engine_pid=$!
 i=0
-until node -e "fetch('http://127.0.0.1:${MIRABASE_PORT:-4010}/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; do
+until node -e "fetch('http://127.0.0.1:${MIRABASE_PORT:-4010}/ready', { signal: AbortSignal.timeout(2000) }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; do
   i=$((i + 1))
   if [ "$i" -ge 180 ] || ! kill -0 "$engine_pid" 2> /dev/null; then
     log "the engine did not become ready"
@@ -152,6 +221,13 @@ until node -e "fetch('http://127.0.0.1:${MIRABASE_PORT:-4010}/ready').then((r) =
   fi
   sleep 1
 done
-run_as node node "$HERE/mcp-stdio-bridge.mjs" || status=$?
+# The bridge runs in the background so that a TERM reaches the trap while it runs (a foreground command would hold the
+# trap until it returned). An asynchronous command's standard input is /dev/null before its own redirections apply, so
+# the real one goes through descriptor 3.
+exec 3<&0
+( exec 0<&3 3<&-; exec_as node node "$HERE/mcp-stdio-bridge.mjs" ) &
+bridge_pid=$!
+exec 3<&-
+wait "$bridge_pid" || status=$?
 stop
 exit "${status:-0}"

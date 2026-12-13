@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 2306247c73ccbf7306b24f59ad0bbd1ad9d0dbff8afbff7785e4b4300a9a8c9c
+# spec sha256 97fe89cdb9486f544d8543a77435a0664ebbe0228548caf07fee76e1871c4ebf
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -38,8 +38,10 @@ class ActivityActor(TypedDict):
     """What one principal changed in the period.
     """
     principal_id: NotRequired[Id]
+    display_name: NotRequired[str | None]
     last_changed_at: Required[str]
     change_count: Required[int]
+    conflicts: NotRequired[int]
     files: Required[list[ActivityFile]]
     files_truncated: NotRequired[Literal[True]]
 
@@ -392,6 +394,7 @@ class BranchChange(TypedDict):
     entry_id: NotRequired[Id]
     version_id: NotRequired[Id]
     actor_principal_id: NotRequired[Id]
+    actor_display_name: NotRequired[str | None]
     created_at: Required[str]
 
 
@@ -496,6 +499,7 @@ class Change(TypedDict):
     path: NotRequired[Path]
     version_id: NotRequired[Id]
     actor_principal_id: NotRequired[Id]
+    actor_display_name: NotRequired[str | None]
     created_at: Required[str]
     event_id: NotRequired[str]
     state: NotRequired[Literal["searchable", "processed", "no_content", "failed", "discarded"]]
@@ -826,6 +830,7 @@ class CreateMemoryRequest(TypedDict):
 class CreatePrincipalRequest(TypedDict):
     kind: Required[PrincipalKind]
     grant_capabilities: NotRequired[list[Capability]]
+    display_name: NotRequired[str]
 
 
 class CreateSnapshotRequest(TypedDict):
@@ -2925,12 +2930,11 @@ class PriceSheet(TypedDict):
 
 
 class Principal(TypedDict):
-    """There is no display name: the directory stores none. Keep your own label against `id`.
-    """
     id: Required[Id]
     kind: Required[PrincipalKind]
     roles: Required[list[str]]
     capabilities: Required[list[Capability]]
+    display_name: Required[str | None]
     created_at: Required[str]
 
 
@@ -2948,8 +2952,11 @@ class ProcessingFailure(TypedDict):
     deployment has no image or speech recognition, or another step the content needs: the file is stored and readable,
     and can be reprocessed once that step is enabled), `quota_exceeded` (the account's monthly model quota on the
     `free` plan cannot cover this step, for example transcribing a long recording, so it was not run: the file is stored;
-    reprocess it next month or after the plan is upgraded). Other failures are `job_failed` or a code of their own; treat a
-    code you do not know as a failed job.
+    reprocess it next month or after the plan is upgraded). A deployment that runs its own plugins can also return
+    `hook_failed` (a processing hook failed, so the content was not processed: the file is stored; reprocess it after
+    the hook is fixed), `ingest_rejected` (the deployment's ingest policy rejected the content) and
+    `parser_plugin_failed` (the parser plugin the deployment uses for this file type could not read the file). Other
+    failures are `job_failed` or a code of their own; treat a code you do not know as a failed job.
     
     `upload_type_mismatch` is a processing failure: the bytes do not look like the media type the file declared. It is
     not the request error `upload_media_type_mismatch`, which `POST /v2/uploads/{upload_id}/complete` returns when the
@@ -3428,6 +3435,7 @@ class Space(TypedDict):
     read_root: NotRequired[Path]
     write_root: NotRequired[Path]
     extraction: NotRequired[ExtractionSettings]
+    require_if_match_for_agents: Required[bool]
     created_at: Required[str]
     updated_at: Required[str]
 
@@ -3437,6 +3445,7 @@ class SpaceActivity(TypedDict):
     """
     since: Required[str]
     truncated: Required[bool]
+    conflicts: NotRequired[int]
     data: Required[list[ActivityActor]]
 
 
@@ -3857,7 +3866,10 @@ class UpdateMemorySettingsRequest(TypedDict):
 
 
 class UpdatePrincipalRequest(TypedDict):
-    grant_capabilities: Required[list[Capability]]
+    """Give `grant_capabilities`, `display_name`, or both.
+    """
+    grant_capabilities: NotRequired[list[Capability]]
+    display_name: NotRequired[str | None]
 
 
 class UpdateSpaceRequest(TypedDict):
@@ -3867,6 +3879,7 @@ class UpdateSpaceRequest(TypedDict):
     description: NotRequired[str | None]
     external_id: NotRequired[str | None]
     extraction: NotRequired[ExtractionSettingsUpdate | None]
+    require_if_match_for_agents: NotRequired[bool]
 
 
 class UpdateVersionMessageRequest(TypedDict):
@@ -4081,6 +4094,8 @@ class Whoami(TypedDict):
     tenant_id: Required[Id]
     principal: Required[Principal]
     key: NotRequired[WhoamiKey]
+    display_name: Required[str | None]
+    key_name: NotRequired[str]
     effective_capabilities: Required[list[Capability]]
 
 

@@ -636,6 +636,13 @@ namespace MirabaseDev {
     path?: DevPath;
     version_id?: DevId;
     actor_principal_id?: DevId;
+
+    /**
+     * The `display_name` of `actor_principal_id`, or `null` when that principal has none. Present with
+     * `actor_principal_id` on `GET .../changes`; webhook deliveries do not carry it.
+     */
+    actor_display_name?: string | null;
+
     /** When the change was committed. */
     created_at: utcDateTime;
 
@@ -1110,11 +1117,23 @@ namespace MirabaseDev {
     /** Who made the changes. Absent for changes the service made itself. */
     principal_id?: DevId;
 
-    /** When this principal last changed something. */
+    /** The principal's `display_name`, or `null` when it has none. Present with `principal_id`. */
+    display_name?: string | null;
+
+    /**
+     * When this principal last changed something. For a principal listed only for its conflicts (`change_count` 0),
+     * when its latest conflict happened.
+     */
     last_changed_at: utcDateTime;
 
     /** How many changes this principal made in the period. */
     change_count: int32;
+
+    /**
+     * How many of this principal's requests in the Space were answered 412 `precondition_failed` or 428
+     * `precondition_required` in the period. Absent with `session_id`.
+     */
+    conflicts?: int32;
 
     /** The Entries changed, most recently changed first, at most 50. */
     files: DevActivityFile[];
@@ -1131,8 +1150,37 @@ namespace MirabaseDev {
     /** True when the period held more than the 1000 changes this looks back over: older ones are not counted. */
     truncated: boolean;
 
-    /** One item per principal that changed something. */
+    /**
+     * Requests in this Space answered 412 `precondition_failed` or 428 `precondition_required` in the period, counted
+     * from the request log: a sign that agents are writing over each other. A lower bound: a failed item inside
+     * `files/batch` is not counted, nor are requests the log dropped. A member with a `read_root` counts only its own.
+     * Absent with `session_id`, which the request log does not record.
+     */
+    conflicts?: int32;
+
+    /**
+     * One item per principal that changed something, and per principal whose writes met only conflicts (listed with
+     * `change_count` 0 and no files).
+     */
     data: DevActivityActor[];
+  }
+
+  /** Selects changes by who made them and in which session. The three combine: every one given must hold. */
+  model DevChangeFilterQuery {
+    /** Only changes made by this principal (its id, or `me` for the caller). Changes made by the service match no actor. */
+    @query actor_id?: string;
+
+    /**
+     * Leave out changes made by this principal (its id, or `me` for the caller). The same principal as `actor_id`
+     * returns 422 `validation_error`.
+     */
+    @query exclude_actor?: string;
+
+    /**
+     * Only changes written with this `session_id` (`PUT` and `PATCH` files, `files/batch`, `uploads/{id}/complete`), 1 to
+     * 256 characters. Only `create` and `update` carry a session.
+     */
+    @query session_id?: string;
   }
 
   @tag("Changes")
@@ -1175,6 +1223,9 @@ namespace MirabaseDev {
        */
       @query ops?: string,
 
+      /** Main only: with `branch` any of them returns 422. Filtering comes after reading, as with `ops`. */
+      ...DevChangeFilterQuery,
+
       ...DevRequestHeaders,
     ):
       | { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevChangeFeed | DevBranchChangeFeed; }
@@ -1201,6 +1252,8 @@ namespace MirabaseDev {
       @maxValue(30)
       @query
       days?: int32 = 7,
+
+      ...DevChangeFilterQuery,
 
       ...DevRequestHeaders,
     ): { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevSpaceActivity; } | DevReadErrors;

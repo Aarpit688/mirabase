@@ -23,7 +23,10 @@
 # instead. Every command also takes these two options (setup-models.sh reads the same project name and port):
 #   -p, --project-name NAME   the Compose project, when the stack runs under another name than mirabase (the starter:
 #                             mirabase-quickstart); as `docker compose -p NAME`, and COMPOSE_PROJECT_NAME in the shell
-#                             or in .env works too
+#                             or in .env works too. When no name is set and nothing runs under the default one,
+#                             `doctor`, `models`, `reindex` and the starter's `agent` and `console` use the one
+#                             Mirabase project that runs from this checkout (a starter from another directory: only
+#                             `doctor`, `agent` and `console`)
 #   --port PORT               the API port published on this machine, as MIRABASE_PORT in the shell or in .env; `agent`
 #                             and `console` then use http://127.0.0.1:PORT
 #
@@ -74,6 +77,12 @@ dotenv_value() {
 # when the two differ, because the next `docker compose up` from a shell without the variable moves the API.
 SHELL_PORT=${MIRABASE_PORT:-}
 DOTENV_PORT=$(dotenv_value MIRABASE_PORT)
+# The same for the Compose project, which names the volumes, the database's included. A name left in the shell by
+# another stack (the starter's mirabase-quickstart, say) points this one at that stack's database, whose passwords
+# differ: `migrate` then fails with 28P01. `up` and `doctor` say where the name comes from; -p sets PROJECT_FROM=flag.
+SHELL_PROJECT=${COMPOSE_PROJECT_NAME:-}
+DOTENV_PROJECT=$(dotenv_value COMPOSE_PROJECT_NAME)
+PROJECT_FROM=""
 for name in MIRABASE_PORT MIRABASE_OBJECTS_PORT MIRABASE_TENANT MIRABASE_IMAGE COMPOSE_PROJECT_NAME MIRABASE_DOMAIN \
   MIRABASE_OBJECTS_DOMAIN MIRABASE_EMBEDDING MIRABASE_CURL_IMAGE MIRABASE_EMBED_MODEL_URL; do from_dotenv "$name"; done
 API_PORT=${MIRABASE_PORT:-4010}
@@ -581,9 +590,15 @@ up() {
   # A renewed certificate is read only when the services that hold it start.
   # shellcheck disable=SC2046  # a list of service names
   [ "$CERT_RENEWED" = no ] || [ -z "$(compose ps -q objects 2>/dev/null)" ] || compose up -d --force-recreate $(cert_readers "$AUTHORITY_RENEWED")
-  compose up -d --wait || die "the stack did not start. Read the lines above first (a build error, or a port \
+  if [ "$PROJECT_FROM" = shell ]; then
+    say "Compose project '$(project)', from COMPOSE_PROJECT_NAME in this shell: its volumes are used ('unset COMPOSE_PROJECT_NAME' or -p NAME for another)"
+  fi
+  if ! compose up -d --wait; then
+    migrate_password_refused && die "the stack did not start: $(project_password_hint)"
+    die "the stack did not start. Read the lines above first (a build error, or a port \
 that is already allocated); if the engine started but never became ready, 'docker compose logs migrate engine' says \
 why, and './scripts/self-host.sh doctor' checks the rest, the network between the containers included"
+  fi
   local keyfile="$DIR/root-key.json" tenant=${MIRABASE_TENANT:-my-org}
   if [ ! -s "$keyfile" ]; then
     say "creating tenant '$tenant' and its root API key"
@@ -879,6 +894,44 @@ private_file() {
   case "$mode" in *00) ok ".self-host/$1 is private (mode $mode)" ;; *) bad ".self-host/$1 has mode $mode: chmod go-rwx .self-host/$1" ;; esac
 }
 
+project_source() {
+  # Which setting the Compose project of this run comes from; a warning when it is only in the shell.
+  case "$PROJECT_FROM" in
+    flag) ok "Compose project $(project) (-p)" ;;
+    shell)
+      if [ -n "$DOTENV_PROJECT" ] && [ "$DOTENV_PROJECT" != "$SHELL_PROJECT" ]; then
+        warn "Compose project $(project), from COMPOSE_PROJECT_NAME exported in this shell; .env says $DOTENV_PROJECT. \
+Its volumes, the database's included, are the ones used: 'unset COMPOSE_PROJECT_NAME' to use .env"
+      elif [ -z "$DOTENV_PROJECT" ]; then
+        warn "Compose project $(project), from COMPOSE_PROJECT_NAME exported in this shell (another stack may have left \
+it there). Its volumes, the database's included, are the ones used: 'unset COMPOSE_PROJECT_NAME' for the default, \
+or pass -p NAME"
+      else ok "Compose project $(project) (COMPOSE_PROJECT_NAME in .env)"; fi
+      ;;
+    dotenv) ok "Compose project $(project) (COMPOSE_PROJECT_NAME in .env)" ;;
+    running) ok "Compose project $(project) (the one Mirabase project running; nothing runs under the default name, -p NAME for another)" ;;
+    *) ok "Compose project $(project) (the default)" ;;
+  esac
+}
+
+migrate_password_refused() {
+  # Whether the last `migrate` was refused by the database with a wrong password (SQLSTATE 28P01).
+  compose logs --no-color migrate 2>/dev/null | grep -Eq '28P01|password authentication failed'
+}
+
+project_password_hint() {
+  local name
+  name=$(project)
+  printf '%s' "the database refused the migration's password (28P01). The stack runs as Compose project '$name'"
+  case "$PROJECT_FROM" in
+    shell) printf '%s' ", from COMPOSE_PROJECT_NAME in this shell: that project's database volume was made with other passwords. \
+Run 'unset COMPOSE_PROJECT_NAME' (or pass -p with the project this checkout's stack uses) and run 'up' again" ;;
+    *) printf '%s' ": its database volume was made with other passwords than .self-host/ holds (a .self-host/ from \
+another setup, or a volume of another stack under this name). Restore the matching .self-host/, or pass -p with this \
+stack's own project" ;;
+  esac
+}
+
 port_source() {
   # Which setting the API port of this run comes from, and a warning when the shell and `.env` disagree.
   if [ -n "$SHELL_PORT" ] && [ -n "$DOTENV_PORT" ] && [ "$SHELL_PORT" != "$DOTENV_PORT" ]; then
@@ -888,6 +941,7 @@ for Compose, but only in a shell that has it: 'unset MIRABASE_PORT' to use .env,
     warn "checking port $API_PORT, from MIRABASE_PORT exported in this shell; .env does not set it, so a \
 'docker compose up' from another shell moves the API back to 4010. Put MIRABASE_PORT=$SHELL_PORT in .env to keep it"
   elif [ -n "$DOTENV_PORT" ]; then ok "port $API_PORT (MIRABASE_PORT in .env)"
+  elif [ "$PORT_FROM" = running ]; then ok "port $API_PORT (published by the running Compose project $(project))"
   else ok "port $API_PORT (the default; MIRABASE_PORT is not set)"; fi
 }
 
@@ -938,6 +992,8 @@ doctor() {
   echo "API port"
   port_source
   if fetch_blocked_port "$API_PORT"; then warn "$(fetch_blocked_port_advice "$API_PORT" MIRABASE_PORT)"; fi
+  echo "Compose project"
+  project_source
 
   echo "Services"
   if [ "$STACK" = self-host ] && [ ! -f "$DIR/engine.env" ]; then
@@ -955,7 +1011,9 @@ doctor() {
             embed-model/*) bad "embed-model, the download of the embedding model, failed (exit $code): '$logs embed-model' says why. \
 Starting again continues the partial file; a mirror of the file in MIRABASE_EMBED_MODEL_URL in .env, or MIRABASE_EMBEDDING=hash \
 (no model, search by shared words), avoids the download (docs/troubleshooting.md)" ;;
-            bucket/*|migrate/*|bootstrap/*) bad "$service failed (exit $code): $logs $service" ;;
+            migrate/*) if migrate_password_refused; then bad "migrate failed (exit $code): $(project_password_hint)"
+              else bad "migrate failed (exit $code): $logs migrate"; fi ;;
+            bucket/*|bootstrap/*) bad "$service failed (exit $code): $logs $service" ;;
             *) bad "$service has exited (exit $code): $logs $service" ;;
           esac
           ;;
@@ -1282,7 +1340,7 @@ while [ $# -gt 0 ]; do
     --starter) STACK=starter; shift ;;
     -p|--project-name)
       [ -n "${2:-}" ] || die "$1 takes the Compose project's name"
-      export COMPOSE_PROJECT_NAME=$2; OPTIONS_TEXT="$OPTIONS_TEXT -p $2"; shift 2 ;;
+      export COMPOSE_PROJECT_NAME=$2; PROJECT_FROM=flag; OPTIONS_TEXT="$OPTIONS_TEXT -p $2"; shift 2 ;;
     --port)
       case "${2:-}" in ''|*[!0-9]*) die "--port takes a port number, not '${2:-}'" ;; esac
       [ "$2" -ge 1 ] && [ "$2" -le 65535 ] || die "--port takes a port number from 1 to 65535, not '$2'"
@@ -1293,6 +1351,57 @@ while [ $# -gt 0 ]; do
       shift ;;
   esac
 done
+
+if [ -z "$PROJECT_FROM" ]; then
+  if [ -n "$SHELL_PROJECT" ]; then PROJECT_FROM=shell
+  elif [ -n "$DOTENV_PROJECT" ]; then PROJECT_FROM=dotenv
+  else PROJECT_FROM=default; fi
+fi
+
+# With no project named anywhere (-p, COMPOSE_PROJECT_NAME in the shell or in .env) and nothing running under the
+# default name, the commands that act on a running stack use the one Mirabase project Docker reports as running, from
+# this checkout. A starter started from another directory is used only by the commands that read from it (`doctor`,
+# `agent`, `console`): `models` writes this checkout's settings and recreates the stack with this checkout's files, so
+# for it such a starter stops the command with a -p hint. With several, nothing is chosen and the command says to pass -p.
+PORT_FROM=""
+running_project() {
+  local file=docker-compose.yml found count port elsewhere
+  command -v docker >/dev/null 2>&1 || return 0
+  [ "$STACK" = starter ] && file=compose.quickstart.yml
+  [ -z "$(compose ps -q engine 2>/dev/null </dev/null)" ] || return 0
+  found=$(compose_running_projects "$file" "$ROOT")
+  if [ -z "$found" ] && [ "$STACK" = starter ]; then
+    elsewhere=$(compose_running_projects "$file")
+    if [ -n "$elsewhere" ] && [ "$COMMAND" = models ]; then
+      die "nothing runs as Compose project '$(project)' from this checkout; a Mirabase starter started from another \
+directory runs as $(printf '%s' "$elsewhere" | tr '\n' ' ' | sed 's/ $//; s/ /, /g'). 'models' writes this checkout's settings and \
+restarts the stack with this checkout's files, so it does not pick that one: run it in the checkout that started it, \
+or pass -p NAME"
+    fi
+    found=$elsewhere
+  fi
+  [ -n "$found" ] || return 0
+  count=$(printf '%s\n' "$found" | wc -l | tr -d ' ')
+  if [ "$count" -gt 1 ]; then
+    say "nothing runs as Compose project '$(project)', and $count Mirabase projects do: $(printf '%s' "$found" | tr '\n' ' ' | sed 's/ $//; s/ /, /g'). Pass -p NAME to pick one"
+    return 0
+  fi
+  export COMPOSE_PROJECT_NAME=$found
+  PROJECT_FROM=running
+  OPTIONS_TEXT="$OPTIONS_TEXT -p $found"
+  # The port it publishes, unless one is named (--port, MIRABASE_PORT in the shell or in .env).
+  if [ -z "$PORT_ARG" ] && [ -z "$SHELL_PORT" ] && [ -z "$DOTENV_PORT" ]; then
+    port=$(compose_published_port "$found" 4010)
+    if [ -n "$port" ] && [ "$port" != "$API_PORT" ]; then
+      PORT_ARG=$port; export MIRABASE_PORT=$port; API_PORT=$port; PORT_FROM=running; OPTIONS_TEXT="$OPTIONS_TEXT --port $port"
+    fi
+  fi
+  [ "$COMMAND" = doctor ] || say "using Compose project '$found', the one Mirabase stack running$([ "$PORT_FROM" != running ] || echo " (API port $API_PORT)") (-p NAME for another)"
+}
+# `agent` and `console` on the one-machine stack read .self-host/client.env and ask Compose nothing.
+if [ "$PROJECT_FROM" = default ]; then
+  case "$COMMAND/$STACK" in agent/starter|console/starter|doctor/*|models/*|reindex/self-host) running_project ;; esac
+fi
 
 case "$COMMAND" in
   up) up ;;
@@ -1308,6 +1417,6 @@ case "$COMMAND" in
   console) console ${ARGS[@]+"${ARGS[@]}"} ;;
   agent) agent ;;
   upgrade-env) upgrade_env ;;
-  -h|--help|"") sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|"") sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "usage: scripts/self-host.sh [up|console|agent|models|doctor|backup|restore|reindex|init|upgrade-env|rotate-certs|env|client-env]" ;;
 esac

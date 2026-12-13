@@ -53,26 +53,37 @@ export async function setSpaceExternalId(tx: Transaction, tenant: string, spaceI
 }
 
 /**
- * What only `/v2` shows of a Space: its `external_id` and its extraction settings as stored (`extraction_settings`, core
- * migration `extraction-settings`; `space-extraction.ts` turns them into the response shape).
+ * What only `/v2` shows of a Space: its `external_id`, its extraction settings as stored (`extraction_settings`, core
+ * migration `extraction-settings`; `space-extraction.ts` turns them into the response shape) and whether agents must
+ * send `If-Match` to overwrite a file (`require_if_match_for_agents`, core migration `agent-coordination`;
+ * `agent-if-match.ts`).
  */
-export type SpaceExtras = { readonly externalId?: string; readonly extraction?: unknown }
+export type SpaceExtras = { readonly externalId?: string; readonly extraction?: unknown; readonly requireIfMatchForAgents?: boolean }
 
 /**
- * Returns the `/v2`-only columns of each of these Spaces in one statement. Spaces that have neither are absent from the
- * map.
+ * Returns the `/v2`-only columns of each of these Spaces in one statement. Spaces that have none of them are absent from
+ * the map.
  */
 export async function readSpaceExtras(db: Queryable, tenant: string, spaceIds: readonly string[]): Promise<ReadonlyMap<string, SpaceExtras>> {
   if (spaceIds.length === 0) return new Map()
-  const rows = (await db.query<{ readonly id: string; readonly external_id: string | null; readonly extraction_settings: unknown }>(
-    `SELECT id, external_id, extraction_settings FROM collections
-      WHERE tenant = $1 AND id = ANY($2::text[]) AND (external_id IS NOT NULL OR extraction_settings IS NOT NULL)`,
+  const rows = (await db.query<{
+    readonly id: string; readonly external_id: string | null; readonly extraction_settings: unknown; readonly require_if_match_for_agents: boolean | null
+  }>(
+    `SELECT id, external_id, extraction_settings, require_if_match_for_agents FROM collections
+      WHERE tenant = $1 AND id = ANY($2::text[])
+        AND (external_id IS NOT NULL OR extraction_settings IS NOT NULL OR require_if_match_for_agents IS NOT NULL)`,
     [tenant, [...spaceIds]],
   )).rows
   return new Map(rows.map((row) => [row.id, {
     ...(row.external_id === null ? {} : { externalId: row.external_id }),
     ...(row.extraction_settings === null ? {} : { extraction: row.extraction_settings }),
+    ...(row.require_if_match_for_agents === null ? {} : { requireIfMatchForAgents: row.require_if_match_for_agents }),
   }]))
+}
+
+/** Writes the setting on a Space the caller has locked. `false` is stored as `false`, not NULL: both read as off. */
+export async function setRequireIfMatchForAgents(tx: Transaction, tenant: string, spaceId: string, required: boolean): Promise<void> {
+  await tx.query("UPDATE collections SET require_if_match_for_agents = $3 WHERE tenant = $1 AND id = $2", [tenant, spaceId, required])
 }
 
 /**

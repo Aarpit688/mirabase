@@ -45,7 +45,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsc -p tsconfig.build.json && vitest run",
-    "hosts": "node dist/cli.js write-configs hosts"
+    "hosts": "node dist/cli.js write-configs hosts --key-env AGENT_KEY"
   },
   "author": "Mirabase",
   "repository": {

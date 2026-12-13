@@ -8,7 +8,7 @@
 
 import { upstreamRequestOptions } from "../../adapters/upstream-connections.js"
 
-export type QdrantMethod = "GET" | "PUT" | "POST" | "DELETE"
+export type QdrantMethod = "GET" | "PUT" | "POST" | "PATCH" | "DELETE"
 
 export type QdrantRequest = {
   readonly method: QdrantMethod

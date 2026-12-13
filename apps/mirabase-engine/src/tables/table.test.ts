@@ -101,3 +101,34 @@ test("a sheet over the limit is not given whole", () => {
   expect(wholeSheetSnippet(sheet, grid, (snippet) => snippet.length <= 20)).toBeUndefined()
   expect(wholeSheetSnippet(sheet, grid, () => true)?.snippet).toBe("2 rows, complete table:\nrow,地区,销售额,备注\n2,北京,1234,热销\n3,上海,456,待补")
 })
+
+/** A ledger whose first rows share the warehouse and category words of the question; row `target + 2` is the one asked for. */
+function ledgerSheet(count: number, target: number) {
+  const warehouses = ["Shanghai", "Zurich", "Singapore", "Austin"], categories = ["Humidor", "Cutter", "Lighter", "Case", "Relay"]
+  const rows = Array.from({ length: count }, (_, index) => {
+    const category = categories[index % 5]!
+    return [`CC-${category.slice(0, 3).toUpperCase()}-${String(100 + index)}`, index === target ? "Failover Relay" : `${category} model ${String(index)}`,
+      category, index === target ? "Shanghai" : warehouses[index % 4]!, String(3 + (index % 9)), index === target ? "NB-200" : `A-${String(index)}`].join(",")
+  })
+  const parsed = parseTextFile({ filename: "inventory.csv", mime: "text/csv", bytes: Buffer.from(["sku,name,category,warehouse,qty_on_hand,bin", ...rows].join("\n")) })
+  return { sheet: TableMetadataSchema.parse(parsed.meta?.["table"]).sheets[0]!, grid: parsed.tableGrids![0]! }
+}
+
+test.each([
+  "inventory.csv 里上海仓的 Failover Relay 有多少，在哪个货位？",
+  "In inventory.csv, what is the bin of the Failover Relay in the Shanghai warehouse?",
+])("a whole-file hit shows the sheet's best row even when its own rows match the question weakly: %s", (query) => {
+  const { sheet, grid } = ledgerSheet(120, 97)
+  const window = { sheet: null, sheet_index: 0, row_start: 1, row_end: 30, col_start: 1, col_end: 6 }
+  // Without the wider range, a weak match inside the window ("Relay" category, "Shanghai" warehouse) is shown.
+  expect(narrowTableLocator(query, sheet, grid, window).row).toBeLessThanOrEqual(30)
+  const locator = narrowTableLocator(query, sheet, grid, window, { ...window, row_end: 121 })
+  expect(locator.row).toBe(99)
+  expect(tableSnippet(sheet, grid, locator)).toContain("NB-200")
+})
+
+test("a whole-file hit keeps its own row when the wider range matches no more strongly", () => {
+  const { sheet, grid } = ledgerSheet(120, 5)
+  const window = { sheet: null, sheet_index: 0, row_start: 1, row_end: 30, col_start: 1, col_end: 6 }
+  expect(narrowTableLocator("Failover Relay bin", sheet, grid, window, { ...window, row_end: 121 }).row).toBe(7)
+})

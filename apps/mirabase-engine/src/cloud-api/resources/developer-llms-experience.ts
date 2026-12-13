@@ -29,7 +29,7 @@ its path. Task records (files at \`.mirabase/tasks/<yyyy-mm>/task_<id>.md\` whos
 \`mirabase: task/1\`) are not used as knowledge by \`POST /v2/retrieval/context\` and are not distilled into memories
 unless written with \`memory_exclude=false\`; search still finds them. Other files in those directories are ordinary
 files. The record's \`author\` is the caller; a file written at a record's path that names another author is 403
-\`forbidden\` unless written by the Space's owner or a tenant admin. A key with a \`metadata_scope\` gets 403
+\`forbidden\` unless written by the Space's owner or an account Owner or Admin. A key with a \`metadata_scope\` gets 403
 \`scoped_key_route_unavailable\`. A record is at most 262,144 bytes (413 \`payload_too_large\`: send fewer or shorter
 tool calls; the attempt still counts). A key writes at most 200 records an hour and an account at most 1,000; beyond
 that, 429 \`rate_limited\` with \`limit: "task_records"\` and \`Retry-After\`.

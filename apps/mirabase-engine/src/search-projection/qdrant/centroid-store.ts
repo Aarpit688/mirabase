@@ -6,6 +6,7 @@ import type { SearchProjectionApplyResult } from "../search-index.js"
 import type { EntryCentroidPoint, EntryCentroidPointState } from "./centroid-point.js"
 import { CENTROID_STATE_PAYLOAD_FIELDS, fromQdrantCentroidPayload, toQdrantCentroidPoint } from "./centroid-point.js"
 import { ensureQdrantCollection } from "./collection.js"
+import type { QdrantVectorStorage } from "./vector-storage.js"
 import { resolveEntryTimeMicros } from "./entry-time.js"
 import { entryScopeFilter, tenantScopeFilter } from "./filter.js"
 import type { QdrantTransport } from "./transport.js"
@@ -58,6 +59,7 @@ export class QdrantEntryCentroidStore implements EntryCentroidIndex {
   readonly #db: Db
   readonly #developerFilters: boolean
   readonly #dimensions: number | undefined
+  readonly #storage: QdrantVectorStorage | undefined
   // Shared with the views made by `withDb`: one creation per process.
   readonly #collectionState: { ensured: Promise<void> | undefined }
 
@@ -67,6 +69,7 @@ export class QdrantEntryCentroidStore implements EntryCentroidIndex {
     readonly db: Db
     readonly developerFilters?: boolean
     readonly dimensions?: number
+    readonly storage?: QdrantVectorStorage
     readonly collectionState?: { ensured: Promise<void> | undefined }
   }) {
     this.#transport = deps.transport
@@ -74,6 +77,7 @@ export class QdrantEntryCentroidStore implements EntryCentroidIndex {
     this.#db = deps.db
     this.#developerFilters = deps.developerFilters ?? false
     this.#dimensions = deps.dimensions
+    this.#storage = deps.storage
     this.#collectionState = deps.collectionState ?? { ensured: undefined }
   }
 
@@ -84,7 +88,8 @@ export class QdrantEntryCentroidStore implements EntryCentroidIndex {
   withDb(db: Db): QdrantEntryCentroidStore {
     return new QdrantEntryCentroidStore({
       transport: this.#transport, collection: this.#collection, db, developerFilters: this.#developerFilters,
-      ...(this.#dimensions === undefined ? {} : { dimensions: this.#dimensions }), collectionState: this.#collectionState,
+      ...(this.#dimensions === undefined ? {} : { dimensions: this.#dimensions }),
+      ...(this.#storage === undefined ? {} : { storage: this.#storage }), collectionState: this.#collectionState,
     })
   }
 
@@ -101,6 +106,7 @@ export class QdrantEntryCentroidStore implements EntryCentroidIndex {
     if (this.#collectionState.ensured === undefined) {
       this.#collectionState.ensured = ensureQdrantCollection(this.#transport, this.#collection, {
         sparse: false, developerFilters: this.#developerFilters, ...(this.#dimensions === undefined ? {} : { dimensions: this.#dimensions }),
+        ...(this.#storage === undefined ? {} : { storage: this.#storage }),
       }).catch((error: unknown) => {
         this.#collectionState.ensured = undefined
         throw error
@@ -220,6 +226,7 @@ export function createQdrantEntryCentroidStore(deps: {
   readonly db: Db
   readonly developerFilters?: boolean
   readonly dimensions?: number
+  readonly storage?: QdrantVectorStorage
 }): QdrantEntryCentroidStore {
   return new QdrantEntryCentroidStore(deps)
 }

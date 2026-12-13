@@ -186,7 +186,8 @@ namespace MirabaseDev {
   model DevFileIfMatchHeader {
     /**
      * One ETag (the version id in quotes): returns 412 unless it matches the latest version. Or `*`: returns 412 unless
-     * the file or Entry exists. Omit for last-write-wins.
+     * the file or Entry exists. Omit for last-write-wins, except for an agent overwriting an existing file in a Space
+     * with `require_if_match_for_agents`, which returns 428 `precondition_required`.
      */
     @header("If-Match") ifMatch?: string;
   }
@@ -710,6 +711,10 @@ namespace MirabaseDev {
         status: #[412],
         description: "`If-Match` or `If-None-Match` failed. With `field: \"If-None-Match\"` a file already exists at the path: choose another path, or send `If-Match` with its version to replace it."
       },
+      precondition_required: #{
+        status: #[428],
+        description: "The Space requires agents to send `If-Match` when overwriting a file (`require_if_match_for_agents`). Read the file's `etag` and send it as `If-Match`; `If-Match: *` overwrites whatever is there."
+      },
       payload_too_large: #{
         status: #[413],
         description: "The request body is too large. A file write whose `Content-Length` is over 16 MiB is refused before the body is read; a `text/plain` or `text/markdown` file over 2,000,000 characters, the processing limit of one document, is refused at write time."
@@ -964,6 +969,7 @@ namespace MirabaseDev {
         payment_provider_unavailable: "retry_later",
         payload_too_large: "reduce_payload",
         precondition_failed: "reread_and_retry",
+        precondition_required: "reread_and_retry",
         proposal_closed: "stop_retrying",
         proposal_conflict: "resubmit_proposal",
         proposal_required: "request_direct_write_mode",
@@ -1224,7 +1230,12 @@ namespace MirabaseDev {
     }
     | { @statusCode _: 412; @body body: DevErrorResponse; }
     | { @statusCode _: 413; @body body: DevErrorResponse; }
-    | { @statusCode _: 415; @body body: DevErrorResponse; };
+    | { @statusCode _: 415; @body body: DevErrorResponse; }
+    | {
+      /** `precondition_required`: an agent overwrote a file without `If-Match` in a Space that requires it. */
+      @statusCode _: 428;
+      @body body: DevErrorResponse;
+    };
 
   /**
    * A branch id, or the name of an active branch. An id starts with `brn_`. Prefer the id in anything

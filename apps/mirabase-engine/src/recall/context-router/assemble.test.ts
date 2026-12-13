@@ -95,6 +95,26 @@ describe("source partition", () => {
     expect(result.items[5]?.change).toEqual({ op: "update", at: "2026-11-06T00:00:00.000000Z" })
   })
 
+  test("a named file's task passage that files cannot hold is offered to knowledge, not lost", () => {
+    const long = Array.from({ length: 40 }, (_, index) => `第 ${String(index)} 行：上海仓的 Failover Relay 在货位 NB-200，数量 3。`).join("")
+    const others = Array.from({ length: 24 }, (_, index) => hit(`other-${String(index)}`, `别的资料 ${String(index)}：预算的说明。`.repeat(20), { score: 0.8 }))
+    const named = hit("named", long, { score: 0.95 })
+    const hits = [named, ...others]
+    const input = {
+      hits, plan: plan({ budgetTokens: 2_500, weights: { files: 0.02, knowledge: 1, memory: 0, agent_profile: 0, skills: 0, changes: 0 } }),
+      taskChunkIds: new Set(hits.map((value) => value.chunk_id)), pinnedChunkIds: new Set(["chk-named"]), namedEntryIds: new Set(["ent-named"]),
+    }
+    const result = assemble(input)
+    const files = result.route.sources.find((report) => report.source === "files")
+    expect(files).toMatchObject({ picked: 0, omitted: 1, why: "budget_too_small" })
+    const spilled = result.items.filter((item) => item.entry_id === "ent-named")
+    expect(spilled.map((item) => item.source)).toEqual(["knowledge"])
+    expect(spilled[0]?.text).toContain("NB-200")
+    // A named chunk that retrieval did not find for the task is not moved: it was nominated by name only.
+    const nameOnly = assemble({ ...input, taskChunkIds: new Set(others.map((value) => value.chunk_id)) })
+    expect(nameOnly.items.filter((item) => item.entry_id === "ent-named")).toEqual([])
+  })
+
   test("changes with equal scores are packed in input order, newest first, regardless of entry id, and a tight budget keeps the newest", () => {
     // Ids are deliberately in the reverse of recency order: sorting by id would keep the oldest.
     const ids = ["z-newest", "w-newer", "m-middle", "f-older", "a-oldest"]

@@ -301,17 +301,23 @@ export function ProgressStrip({ state, onRefresh }: { readonly state: Processing
   if (all === 0) return null
   const line = statusLine(summary)
   const buckets = BUCKETS.filter((bucket) => !(summary.merged && bucket === "queued"))
-  const busy = inFlight(summary.counts) > 0
+  // Only background steps left (every row reads Indexed): one line, no bar with "Queued 0 · Ready 0" beside it. Polling
+  // goes on, so the line turns into "All processed" when they finish.
+  const background = line.key === "progress.line.background"
+  const busy = inFlight(summary.counts) > 0 && !background
+  // From the Space summary the searchable bucket is indexed entries with background steps running, not text-only ones.
+  const label = (bucket: Bucket): MessageKey => summary.merged && bucket === "processing" ? "progress.pending"
+    : summary.source === "space" && bucket === "searchable" ? "progress.enriching" : BUCKET_LABEL[bucket]
   const eta = busy && etaSeconds !== undefined ? etaParts(etaSeconds) : undefined
   return (
     <section className={busy ? "progress" : "progress progress-idle"} aria-label={t("progress.title")}>
       <p className="progress-line" role="status" aria-live="polite">
         {t(line.key, line.values)}
-        {line.key === "progress.line.done" && summary.counts.failed > 0 && <span className="progress-failed">{t("progress.line.failed", { n: summary.counts.failed })}</span>}
+        {(line.key === "progress.line.done" || background) && summary.counts.failed > 0 && <span className="progress-failed">{t("progress.line.failed", { n: summary.counts.failed })}</span>}
         {eta !== undefined && <span className="muted">{eta.key === "progress.eta.lessMinute" ? t("progress.etaSoon") : t("progress.eta", { time: t(eta.key, eta.values) })}</span>}
         {summary.partial === true && <span className="muted">{t("progress.partial", { n: all })}</span>}
       </p>
-      {busy && onRefresh !== undefined && (
+      {(busy || background) && onRefresh !== undefined && (
         <button type="button" className="button button-small button-quiet progress-refresh" disabled={state.refreshing} aria-busy={state.refreshing} onClick={onRefresh}>
           {t("process.refresh")}
         </button>
@@ -323,12 +329,12 @@ export function ProgressStrip({ state, onRefresh }: { readonly state: Processing
             {buckets.map((bucket) => (
               <li key={bucket} className={`progress-${bucket}`}>
                 <span className="progress-swatch" aria-hidden="true" />
-                {t(summary.merged && bucket === "processing" ? "progress.pending" : BUCKET_LABEL[bucket])}
+                {t(label(bucket))}
                 <span className="progress-count">{tallyText(tallyOf(summary.counts[bucket], summary.partial !== true))}</span>
               </li>
             ))}
           </ul>
-          <p className="muted small">{t("progress.hint")}</p>
+          <p className="muted small">{t(summary.source === "space" ? "progress.hint.space" : "progress.hint")}</p>
         </>
       )}
     </section>

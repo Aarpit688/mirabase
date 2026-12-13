@@ -58,6 +58,11 @@ export type ChangeDraft = {
   /** Only for a move across Spaces: the same entry is recorded once in each Space. */
   readonly spaceId?: string
   readonly detail?: ProcessingDetail
+  /**
+   * The caller's session the change came from (`session_id` on a `/v2` write, migration `agent-coordination`), so the
+   * feed and the activity summary can be read per session. Only content writes that carry one set it.
+   */
+  readonly sessionId?: string
 }
 
 export type ChangeEvent = {
@@ -76,6 +81,8 @@ export type ChangeEvent = {
   /** Only for `move`: the ancestors before the move. */
   readonly priorAncestorIds?: readonly string[] | null
   readonly detail?: ProcessingDetail
+  /** Caller text: erased with the path on purge. */
+  readonly sessionId?: string | null
 }
 
 type OpenTransaction = {
@@ -291,6 +298,7 @@ async function resolveEvents(tx: Transaction, open: OpenTransaction): Promise<re
       ancestorIds: (live ? entry.node_ancestor_ids : null) ?? open.retiredAncestors.get(draft.entryId) ?? null,
       priorAncestorIds: draft.op === "move" ? open.priorAncestors.get(draft.entryId) ?? null : null,
       ...(draft.detail === undefined ? {} : { detail: draft.detail }),
+      ...(draft.sessionId === undefined ? {} : { sessionId: draft.sessionId }),
     }]
   })
 }
@@ -337,15 +345,16 @@ export async function appendChangeEvents(
          RETURNING seq
        ), written AS (
          INSERT INTO space_change_events
-           (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids)
+           (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids, session_id)
          SELECT $1::text, $2::text, head.seq - $3::bigint + item.position, item.entry_id, item.op, item.path,
                 item.version_id, $9::text, clock_timestamp(),
                 CASE WHEN item.ancestors IS NULL THEN NULL
                      ELSE ARRAY(SELECT jsonb_array_elements_text(item.ancestors::jsonb)) END,
                 CASE WHEN item.prior IS NULL THEN NULL
-                     ELSE ARRAY(SELECT jsonb_array_elements_text(item.prior::jsonb)) END
-           FROM head, unnest($4::text[], $5::text[], $6::text[], $7::text[], $11::text[], $12::text[])
-             WITH ORDINALITY AS item(entry_id, op, path, version_id, ancestors, prior, position)
+                     ELSE ARRAY(SELECT jsonb_array_elements_text(item.prior::jsonb)) END,
+                item.session_id
+           FROM head, unnest($4::text[], $5::text[], $6::text[], $7::text[], $11::text[], $12::text[], $13::text[])
+             WITH ORDINALITY AS item(entry_id, op, path, version_id, ancestors, prior, session_id, position)
        )
        SELECT pg_notify($10, $8) FROM head`,
       [
@@ -361,6 +370,7 @@ export async function appendChangeEvents(
         // expanded in SQL.
         group.map((event) => ancestorsJson(event.ancestorIds)),
         group.map((event) => ancestorsJson(event.priorAncestorIds)),
+        group.map((event) => event.sessionId ?? null),
       ],
     )
   }
@@ -377,16 +387,16 @@ async function appendWithDetail(tx: Transaction, group: readonly ChangeEvent[], 
        RETURNING seq
      ), written AS (
        INSERT INTO space_change_events
-         (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids, detail)
+         (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids, detail, session_id)
        SELECT $1::text, $2::text, head.seq - $3::bigint + item.position, item.entry_id, item.op, item.path,
               item.version_id, $9::text, clock_timestamp(),
               CASE WHEN item.ancestors IS NULL THEN NULL
                    ELSE ARRAY(SELECT jsonb_array_elements_text(item.ancestors::jsonb)) END,
               CASE WHEN item.prior IS NULL THEN NULL
                    ELSE ARRAY(SELECT jsonb_array_elements_text(item.prior::jsonb)) END,
-              item.detail::jsonb
-         FROM head, unnest($4::text[], $5::text[], $6::text[], $7::text[], $11::text[], $12::text[], $13::text[])
-           WITH ORDINALITY AS item(entry_id, op, path, version_id, ancestors, prior, detail, position)
+              item.detail::jsonb, item.session_id
+         FROM head, unnest($4::text[], $5::text[], $6::text[], $7::text[], $11::text[], $12::text[], $13::text[], $14::text[])
+           WITH ORDINALITY AS item(entry_id, op, path, version_id, ancestors, prior, detail, session_id, position)
      )
      SELECT pg_notify($10, $8) FROM head`,
     [
@@ -401,6 +411,7 @@ async function appendWithDetail(tx: Transaction, group: readonly ChangeEvent[], 
       group.map((event) => ancestorsJson(event.ancestorIds)),
       group.map((event) => ancestorsJson(event.priorAncestorIds)),
       group.map((event) => (event.detail === undefined ? null : JSON.stringify(event.detail))),
+      group.map((event) => event.sessionId ?? null),
     ],
   )
 }
@@ -425,10 +436,14 @@ async function notifySettled(tx: Transaction, entryIds: ReadonlySet<string>, top
   return digests
 }
 
-/** A purge step. Events cannot be deleted, which would leave a gap, but the path is user text and must not remain. */
+/**
+ * A purge step. Events cannot be deleted, which would leave a gap, but the path and the caller's session id are user
+ * text and must not remain.
+ */
 export async function eraseChangePathsOfEntry(tx: Queryable, tenantId: string, entryId: string): Promise<void> {
   await tx.query(
-    "UPDATE space_change_events SET path = NULL WHERE tenant = $1 AND entry_id = $2 AND path IS NOT NULL",
+    `UPDATE space_change_events SET path = NULL, session_id = NULL
+      WHERE tenant = $1 AND entry_id = $2 AND (path IS NOT NULL OR session_id IS NOT NULL)`,
     [tenantId, entryId],
   )
 }

@@ -45,6 +45,21 @@ export type ScanProgress = {
   readonly zoom: number
 }
 
+/**
+ * The counts beside the graph, as label and value. Memories written directly have no source file: "Indexed 0/0" beside
+ * "Memories 1" read as nothing indexed, so the share of indexed sources is shown only when there are
+ * sources.
+ */
+export function graphCounts(progress: Pick<ScanProgress, "memories" | "sources" | "links" | "indexed">): readonly (readonly ["graph.count.memories" | "graph.count.sources" | "graph.count.links" | "graph.count.indexed", string])[] {
+  const n = (value: number): string => value.toLocaleString("en-US")
+  return [
+    ["graph.count.memories", n(progress.memories)],
+    ["graph.count.sources", n(progress.sources)],
+    ["graph.count.links", n(progress.links)],
+    ...(progress.sources === 0 ? [] : [["graph.count.indexed", `${n(progress.indexed)}/${n(progress.sources)}`] as const]),
+  ]
+}
+
 type Theme = { readonly ink: string; readonly muted: string; readonly accent: string; readonly surface: string; readonly danger: string; readonly font: string }
 type Rgb = readonly [number, number, number]
 type View = { k: number; x: number; y: number }
@@ -932,9 +947,13 @@ export class GraphScene {
 
     const zoom = this.view.k / this.baseK
     // 平时写的名字有上限：看全图时 8 到 14 个（按画布面积），放大以后按倍数多写。
-    // 有聚焦时（指着、选中、搜索），不相关的名字在放大到 1.8 倍以前一个都不写，之后写一半。
+    // 指着或选中时，不相关的名字在放大到 1.8 倍以前一个都不写，之后写一半。搜索（没指着东西）不算，见下。
     const full = Math.min(120, Math.round(Math.max(4, Math.min(9, (this.width * this.height) / 48000)) * Math.max(1, Math.pow(zoom, 1.5))))
-    const budget = lit === undefined ? full : zoom < 1.8 ? 0 : Math.round(full / 2)
+    // A search with nothing pointed at: the matches are what the user asked for, so their names come first (up to 10)
+    // and their sources follow at the usual budget; the dimmed rest get none. Before this the search counted as a focus
+    // with no centre, so below 1.8x zoom not one name was written (retest 2026-12-13: labels gone after a search).
+    const searched = hovered === undefined ? this.matches : undefined
+    const budget = lit === undefined || searched !== undefined ? full : zoom < 1.8 ? 0 : Math.round(full / 2)
     const centre = hovered ?? (this.matches === undefined ? this.selected : undefined)
     const visible: number[] = []
     for (let at = 0; at < this.items.length; at += 1) {
@@ -951,9 +970,11 @@ export class GraphScene {
     }
     // 先写聚焦的邻居（指着时最多 6 个，选中时最多 10 个：选中的记忆的出处要全写出来，和详情一一对上），
     // 再写枢纽（被引得最多的先），再两类轮流：被引得多的资料、最近进来的记忆。
-    const near = lit === undefined || centre === undefined ? [] : visible.filter((at) => lit.has(at))
-      .sort((a, b) => this.items[b]!.node.degree - this.items[a]!.node.degree).slice(0, hovered !== undefined ? 6 : 10)
-    const quiet = visible.filter((at) => lit === undefined || !lit.has(at) || centre === undefined)
+    const byDegreeDesc = (a: number, b: number): number => this.items[b]!.node.degree - this.items[a]!.node.degree
+    const near = searched !== undefined ? visible.filter((at) => searched.has(at)).sort(byDegreeDesc).slice(0, 10)
+      : lit === undefined || centre === undefined ? [] : visible.filter((at) => lit.has(at)).sort(byDegreeDesc).slice(0, hovered !== undefined ? 6 : 10)
+    const quiet = searched !== undefined ? visible.filter((at) => lit?.has(at) === true && !near.includes(at))
+      : visible.filter((at) => lit === undefined || !lit.has(at) || centre === undefined)
     const hubFirst = quiet.filter((at) => this.items[at]!.hub).sort((a, b) => this.items[b]!.node.degree - this.items[a]!.node.degree)
     const byDegree = quiet.filter((at) => !this.items[at]!.hub).sort((a, b) => this.items[b]!.node.degree - this.items[a]!.node.degree || this.items[a]!.order - this.items[b]!.order)
     const recent = byDegree.filter((at) => this.items[at]!.node.kind === "memory").sort((a, b) => this.items[b]!.order - this.items[a]!.order)

@@ -113,12 +113,26 @@ export function searchableNow(counts: Counts): number {
   return counts.searchable + counts.ready
 }
 
+/**
+ * 只剩后台步骤：汇总来自 Space 接口、没有排队和抽取的，`searchable` 那一格是已经索引好（列表里每行写“已索引”）、只有摘要、
+ * 分类、关系、记忆提炼还在跑的。这时不能说“正在处理 2 / 2”：行上写着已索引，横幅却说在处理、已就绪 0。
+ * 按列表数的 `searchable` 是还没索引好的（行上写“已解析”），不算。
+ */
+export function onlyBackgroundSteps(summary: ProcessingSummary): boolean {
+  const { counts } = summary
+  return summary.source === "space" && counts.queued + counts.processing === 0 && counts.searchable > 0
+}
+
 /** 状态行要的几个数，文字在 i18n：“正在处理 37 / 120，已可检索 80”。 */
-export function statusLine(summary: ProcessingSummary): { readonly key: "progress.line.busy" | "progress.line.done" | "progress.line.empty"; readonly values: Readonly<Record<string, number>> } {
+export function statusLine(summary: ProcessingSummary): {
+  readonly key: "progress.line.busy" | "progress.line.background" | "progress.line.done" | "progress.line.empty"
+  readonly values: Readonly<Record<string, number>>
+} {
   const { counts } = summary
   const all = total(counts)
   if (all === 0) return { key: "progress.line.empty", values: {} }
   if (inFlight(counts) === 0) return { key: "progress.line.done", values: { total: all, ready: counts.ready, failed: counts.failed } }
+  if (onlyBackgroundSteps(summary)) return { key: "progress.line.background", values: { indexed: searchableNow(counts), total: all, n: counts.searchable, failed: counts.failed } }
   return { key: "progress.line.busy", values: { busy: inFlight(counts), total: all, searchable: searchableNow(counts) } }
 }
 

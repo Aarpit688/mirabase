@@ -16,7 +16,7 @@ On the starter and the one-machine Compose stack, one command does everything th
 
 Leave out `--starter` for the one-machine stack. The steps below are the same by hand, for any deployment.
 
-Run this with the root key loaded; it needs `curl` and `jq`. For the starter:
+Run this with the root key loaded; it needs `curl` and `jq`. Only a principal with `tenant_admin` can create principals or issue keys. Creating a principal needs a key of that principal that is not limited to Spaces or to a metadata scope. Issuing keys for another principal needs a key that is not narrowed in any way (Spaces, metadata scope, or fewer capabilities than its principal): the root key, or an unrestricted key of a `tenant_admin` principal. A narrowed key of a `tenant_admin` principal can issue keys only for its own principal, no wider than itself, and gets `403` for any other principal; a key limited to Spaces also gets `403` when it creates a principal; a key with a metadata scope cannot issue keys. For the starter:
 
 ```bash
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"   # http://127.0.0.1:4010
@@ -107,7 +107,7 @@ The console's **Connected agents** page shows every agent that has an API key, o
 - **Keys**, each with the Spaces it is limited to, and whether it is revoked.
 - **Client**: the client named by the agent's most recent request, or "Not used yet".
 
-An agent has no name of its own, so the page shows the name of its newest key that is not revoked. What an agent reaches is the Spaces where it is a member, cut down to the Spaces its keys allow. Where the two disagree, the Space is marked: a key that allows a Space where the agent is not a member cannot reach it, and neither can an agent that is a member of a Space none of its keys allows.
+The page shows the name of the agent's newest key that is not revoked. An admin can also give the agent a display name (`display_name` on `PATCH /v2/principals/{principal_id}`): other agents then see it in a Space's activity and on its changes ([Several agents in one Space](api.md#several-agents-in-one-space)). What an agent reaches is the Spaces where it is a member, cut down to the Spaces its keys allow. Where the two disagree, the Space is marked: a key that allows a Space where the agent is not a member cannot reach it, and neither can an agent that is a member of a Space none of its keys allows.
 
 Each action asks for confirmation. If one of its requests fails, the page names that request and still completes the others.
 
@@ -394,7 +394,7 @@ With no optional feature on, a deployment lists 33 tools to a root key; a key wi
 - **Without the parameter** every toolset is listed, unless the deployment sets `MIRABASE_MCP_DEFAULT_TOOLSETS` (for example `core,memory`), which then applies to `/mcp` for API keys.
 - **A connection that [signed in](#sign-in-on-mirabase-cloud)** (Mirabase Cloud) gets the tools of the address it signed in at: the lean set at `/mcp` and `/mcp/lean`, every toolset at `/mcp/full` (where `?toolsets=` still narrows the list).
 - **`/mcp/full`** ignores that default and lists every toolset; `?toolsets=` still narrows it.
-- **A tool that is not listed can still be called**, and permissions do not depend on toolsets. When a connection leaves toolsets out, the `instructions` the server returns from the MCP `initialize` call end with one line that names the toolsets left out, so the agent can tell the user which ones to add to `?toolsets=`.
+- **A tool that is not listed is not available to your agent** unless it calls the server directly: agent hosts such as Claude Code and Codex call only the tools the server listed. The server still answers a call by name, and permissions do not depend on toolsets. The plugin's skills each name the toolsets they need. When a connection leaves toolsets out, the `instructions` the server returns from the MCP `initialize` call end with one line that names the toolsets left out, so the agent can tell the user which ones to add to `?toolsets=`.
 - **`/mcp/lean`** is a separate, fixed set of six simpler tools for agents with little context to spare (`mira_search`, `mira_read`, `mira_save`, `mira_forget`, `mira_list_spaces`, `mira_history`); `?toolsets=` does not change it.
 - **`MIRABASE_MCP_TOOLSETS=off`** serves only `/mcp`, with every toolset; `/mcp/lean` and `/mcp/full` are then not served, and `MIRABASE_MCP_DEFAULT_TOOLSETS` cannot be set.
 - **Rate limits.** Each MCP tool call counts as two requests against the key's rate limit.

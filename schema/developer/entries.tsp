@@ -716,8 +716,11 @@ namespace MirabaseDev {
    * deployment has no image or speech recognition, or another step the content needs: the file is stored and readable,
    * and can be reprocessed once that step is enabled), `quota_exceeded` (the account's monthly model quota on the
    * `free` plan cannot cover this step, for example transcribing a long recording, so it was not run: the file is stored;
-   * reprocess it next month or after the plan is upgraded). Other failures are `job_failed` or a code of their own; treat a
-   * code you do not know as a failed job.
+   * reprocess it next month or after the plan is upgraded). A deployment that runs its own plugins can also return
+   * `hook_failed` (a processing hook failed, so the content was not processed: the file is stored; reprocess it after
+   * the hook is fixed), `ingest_rejected` (the deployment's ingest policy rejected the content) and
+   * `parser_plugin_failed` (the parser plugin the deployment uses for this file type could not read the file). Other
+   * failures are `job_failed` or a code of their own; treat a code you do not know as a failed job.
    *
    * `upload_type_mismatch` is a processing failure: the bytes do not look like the media type the file declared. It is
    * not the request error `upload_media_type_mismatch`, which `POST /v2/uploads/{upload_id}/complete` returns when the

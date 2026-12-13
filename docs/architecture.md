@@ -142,7 +142,7 @@ flowchart TB
   D["delivery: cloud-api (HTTP /v2 and MCP), bootstrap, ops, starter"]
   G["application: governance (keys, principals, memberships, Space ownership)"]
   P["pipelines: jobs, ingest, processing, consolidation, dreaming, knowledge, recall"]
-  M["domain: tenancy, access, authority, spaces, paths, entries, branches, organization,<br/>memory, memory-store, tables, snapshots, change-feed, fresh-text, webhooks, imports, lifecycle, tree-jobs, experience"]
+  M["domain: tenancy, access, authority, spaces, paths, entries, branches, organization,<br/>memory, memory-store, tables, snapshots, change-feed, fresh-text, webhooks, imports, lifecycle, tree-jobs, experience, ontology"]
   E["engine container: engine.ts (createEngine, the Engine type)"]
   A["providers: adapters (models, parsers, the plugin registry), search-projection (vector index), recognition"]
   L["platform: db, migrations, observability, object-store, costs, request-logs, requests, developer-api (configuration), hosted-seam"]

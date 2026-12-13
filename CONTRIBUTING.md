@@ -6,16 +6,16 @@ Thank you for helping. This guide covers how to report problems, how to propose 
 
 - **Report a bug.** [Open a bug report](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml) with the smallest steps that reproduce it.
 - **Ask for a feature.** [Open a feature request](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml). Describe the problem first, then the API you would like.
-- **Pick up an issue.** Issues labeled [`good first issue`](https://github.com/mirabase/mirabase/labels/good%20first%20issue) are small and well described ([docs/community/good-first-issues.md](docs/community/good-first-issues.md) lists the first batch); [`help wanted`](https://github.com/mirabase/mirabase/labels/help%20wanted) ones are larger. See [Your first contribution](#your-first-contribution).
+- **Pick up a first task.** [docs/community/good-first-issues.md](docs/community/good-first-issues.md) lists small, well-described tasks for new contributors; issues labeled [`help wanted`](https://github.com/mirabase/mirabase/labels/help%20wanted) are larger. See [Your first contribution](#your-first-contribution).
 - **Fix the docs.** Small fixes can go straight to a pull request.
 - **Ask a question.** Use [Discussions](https://github.com/mirabase/mirabase/discussions), or chat with users and maintainers on [Discord](https://discord.gg/6ABG3vbdn5). [SUPPORT.md](SUPPORT.md) lists where each kind of question goes.
 - **Report a vulnerability.** Follow [SECURITY.md](SECURITY.md). Do not open a public issue.
 
 ## Your first contribution
 
-1. Find an issue labeled [`good first issue`](https://github.com/mirabase/mirabase/labels/good%20first%20issue). Each one says what is wrong, where to look, and how to tell it is done. [docs/community/good-first-issues.md](docs/community/good-first-issues.md) lists the first batch.
+1. Pick a task from [docs/community/good-first-issues.md](docs/community/good-first-issues.md). Each one says what is wrong, where to look, and how to tell it is done. If it has an issue on GitHub (labeled `good first issue`), claim it there; if not, say which one you take in [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a).
 2. Claim it (next section), then set up your environment and run the tests for the area you change ([Which tests to run](#which-tests-to-run)).
-3. Open a pull request that says `Closes #<issue>`. A draft pull request is a good way to ask early questions.
+3. Open a pull request that says `Closes #<issue>` when the task has an issue. A draft pull request is a good way to ask early questions.
 
 Good places to start: the SDKs and the CLI (`sdk/`, `sdk-python/`, `sdk-go/`, `clients/mirabase-cli/`), the examples and integrations, document parsing (`packages/document-parsing/`) and the docs. Changes to authentication, permissions, tenancy or migrations are not first issues: they need a maintainer from the start.
 

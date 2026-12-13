@@ -61,7 +61,7 @@ import { resolveLlmBackgroundRpm } from "../adapters/llm-call-budget.js"
 import type { ConversationReview } from "../entries/entry-create.js"
 import { AGENT_CONVERSATION_SOURCE_TYPE } from "../entries/source-types.js"
 import { assertActiveLease } from "../jobs/lease-guard.js"
-import { currentJobSignal } from "../jobs/job-signal.js"
+import { currentJobSignal, runWithJobSignal } from "../jobs/job-signal.js"
 import { signalJobReadyOnce } from "../jobs/wakeup.js"
 import { log } from "../observability/logger.js"
 import { hashParts } from "../processing/lineage-hash.js"
@@ -84,7 +84,7 @@ import {
   type LockedSideStageEntry,
   type SideStageFollowUp,
 } from "./side-stage-finish.js"
-import { sideStageProviderFailure, sideStageSkipReason } from "./side-stage-policy.js"
+import { sideStageProviderFailure, sideStageRetry, sideStageSkipReason } from "./side-stage-policy.js"
 import { rawEvent, type RawEventSourceRow } from "./stage-classify.js"
 
 /**
@@ -274,6 +274,70 @@ function nonNegativeInteger(raw: string | undefined, fallback: number): number {
   const value = Number(trimmed)
   if (!Number.isFinite(value) || value < 0) return fallback
   return Math.floor(value)
+}
+
+/**
+ * Time limit of one distillation run (one claim of the job): `MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS`, 1,800 seconds by
+ * default, 0 for none. A run with a fast model takes seconds to a few minutes. Without a limit, a model too slow for
+ * the text (a small CPU model writing a token every few seconds) kept one run going for hours: every call streams, so
+ * the idle timeout never fires, and the 30-minute cap of one call (`STREAM_HARD_CAP_MS`) applied to each of three
+ * rounds and each window. The run held an enrichment lane and a distillation slot all that time, and the files written
+ * after it waited behind it (field retest of 0.11.4, 2026-12-13).
+ *
+ * At the limit the model call in flight is aborted. A windowed run that extracted windows before the limit keeps them
+ * (their replies are saved) and gives its slot back like a run that reached its call budget (`yielded`). Any other
+ * run fails with `distill_deadline_exceeded` and is retried on the side-stage schedule (`sideStageRetry`),
+ * spending an attempt, so a model that cannot finish one call in time ends in a failed job that names the cause
+ * instead of running on. An invalid value falls back to the default. The clock includes time the calls wait for a
+ * free model slot (`withLlmInflight`), since that is time the run holds its distillation slot.
+ */
+export const DEFAULT_DISTILL_JOB_TIMEOUT_SECONDS = 1_800
+
+/**
+ * The largest limit a timer can hold: `setTimeout` takes at most 2^31 - 1 milliseconds and fires after 1 ms above it
+ * (`TimeoutOverflowWarning`), which would stop every run at once. A larger value (someone meaning "no real limit")
+ * is clamped to it, about 24.8 days.
+ */
+export const MAX_DISTILL_JOB_TIMEOUT_SECONDS = 2_147_483
+
+export function distillJobTimeoutSeconds(env: EnvMap): number {
+  return Math.min(
+    nonNegativeInteger(env["MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS"], DEFAULT_DISTILL_JOB_TIMEOUT_SECONDS),
+    MAX_DISTILL_JOB_TIMEOUT_SECONDS,
+  )
+}
+
+/** The abort reason of a run stopped by its time limit; the error code is the prefix of the message. */
+export class DistillDeadlineError extends Error {
+  override readonly name = "DistillDeadlineError"
+
+  constructor(readonly seconds: number) {
+    super(`distill_deadline_exceeded: the distillation ran longer than ${String(seconds)} seconds `
+      + "(MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS); the model is too slow for this text: use a faster or smaller model, "
+      + "or raise the limit")
+  }
+}
+
+type DistillDeadline = { readonly signal: AbortSignal; readonly expired: () => boolean; readonly dispose: () => void }
+
+/**
+ * A signal that aborts when the job's own signal does (cancel, delete, lease loss) or when the time limit passes. The
+ * timer is ref'd like the stream timers of `llm.ts`, and `dispose` clears it.
+ */
+function startDistillDeadline(parent: AbortSignal | undefined, seconds: number): DistillDeadline {
+  const controller = new AbortController()
+  const onParentAbort = (): void => controller.abort(parent?.reason)
+  parent?.addEventListener("abort", onParentAbort, { once: true })
+  if (parent?.aborted === true) onParentAbort()
+  const timer = setTimeout(() => controller.abort(new DistillDeadlineError(seconds)), seconds * 1000)
+  return {
+    signal: controller.signal,
+    expired: () => controller.signal.aborted && controller.signal.reason instanceof DistillDeadlineError,
+    dispose: () => {
+      clearTimeout(timer)
+      parent?.removeEventListener("abort", onParentAbort)
+    },
+  }
 }
 
 /**
@@ -847,7 +911,9 @@ export function distillSystemPrompt(
  * failLeasedJob: a 429 takes the rate limit path, anything else backs off 60 / 600 seconds, bounded by
  * MAX_JOB_ATTEMPTS.
  */
-async function planDistill(engine: Engine, scoped: Engine, job: JobRow, row: DistillTargetRow): Promise<DistillPlan> {
+async function planDistill(
+  engine: Engine, scoped: Engine, job: JobRow, row: DistillTargetRow, deadline: DistillDeadline | undefined,
+): Promise<DistillPlan> {
   const skipReason = sideStageSkipReason("distill", { sourceType: row.source_type, content: row.content ?? "" })
   if (skipReason !== undefined) return { outcome: "skipped", skipReason, write: RETIRE }
   const tuning = evalDistillSwitches(engine.env, row)
@@ -995,6 +1061,19 @@ async function planDistill(engine: Engine, scoped: Engine, job: JobRow, row: Dis
     return { outcome: "yielded", pace: { waitSeconds: 1, slotSeconds } }
   }
   if (attempt.kind === "failed") {
+    if (deadline?.expired() === true) {
+      // The time limit stopped the run. Windows it finished are saved: it goes on from them later, behind the other
+      // distillations, without spending an attempt. Without that progress it fails with the limit as its reason.
+      const extracted = "extractedThisRun" in attempt ? attempt.extractedThisRun ?? 0 : 0
+      log.warn("distill.deadline_exceeded", {
+        entry_id: row.entry_id, timeout_seconds: distillJobTimeoutSeconds(engine.env), windows_extracted: extracted,
+      })
+      if (extracted > 0) {
+        const slotSeconds = pace?.slotSeconds ?? 3600 / Math.max(1, Math.floor(await distillRatePerHourFor(scoped.db, engine.env, job.tenant)))
+        return { outcome: "yielded", pace: { waitSeconds: 1, slotSeconds } }
+      }
+      throw sideStageRetry(new DistillDeadlineError(distillJobTimeoutSeconds(engine.env)).message, job.attempts)
+    }
     log.warn("distill.provider_failed", { entry_id: row.entry_id, reason: attempt.reason })
     throw sideStageProviderFailure("distill", attempt.reason, job.attempts)
   }
@@ -1160,8 +1239,14 @@ export async function runDistill(engine: Engine, job: JobRow): Promise<void> {
   const row = enabled ? await loadDistillTarget(scoped, job.entry_id) : undefined
   let plan: DistillPlan = { outcome: !enabled ? "disabled" : paused ? "paused" : "not_applicable" }
   if (row !== undefined && !paused) {
+    const timeoutSeconds = distillJobTimeoutSeconds(engine.env)
+    const deadline = timeoutSeconds > 0 ? startDistillDeadline(currentJobSignal(), timeoutSeconds) : undefined
     try {
-      plan = await planDistill(engine, scoped, job, row)
+      // The extraction reads the job's signal (`currentJobSignal`): under the limit it is the one that also aborts at
+      // the deadline.
+      plan = deadline === undefined
+        ? await planDistill(engine, scoped, job, row, undefined)
+        : await runWithJobSignal(deadline.signal, () => planDistill(engine, scoped, job, row, deadline))
     } catch (error) {
       // The free plan's model quota cannot cover the next call partway through a distillation (reserved before each
       // call, `model-budget.ts`): handled like running out beforehand, paused until the start of next month and
@@ -1169,6 +1254,8 @@ export async function runDistill(engine: Engine, job: JobRow): Promise<void> {
       if (!isModelQuotaExceeded(error)) throw error
       await pauseForModelQuota(scoped, job.tenant, error)
       plan = { outcome: "paused" }
+    } finally {
+      deadline?.dispose()
     }
   }
   const committed = await engine.db.transaction(async (tx): Promise<DistillCommit & { readonly deferred?: true }> => {

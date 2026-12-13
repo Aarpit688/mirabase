@@ -57,11 +57,20 @@ export type ContextRouteTableOptions = {
   readonly aggregateQuestion?: string
   /** Prefixes the narrowed rows with "N of M rows" so a caller adding them up knows they are not the whole sheet. */
   readonly subsetNote?: boolean
+  /**
+   * Chunks that stand for their whole file: the first chunk of a file the task names (`namedFileCandidates`). When a row
+   * elsewhere in the sheet matches the question more strongly than any of their own rows, they are narrowed to that row
+   * instead (`narrowTableLocator`'s `matchWithin`).
+   */
+  readonly wholeFileChunkIds?: ReadonlySet<string>
 }
 
 /** Narrows table hits to the rows matching the question. The only form `/v1` retrieval, context and answer use. */
-export async function tableEvidenceProjections(engine: Engine, auth: AuthContext, query: string, hits: readonly ChunkHit[]): Promise<ReadonlyMap<string, TableEvidenceProjection>> {
-  return (await readTableEvidence(engine, auth, query, hits)).projections
+export async function tableEvidenceProjections(
+  engine: Engine, auth: AuthContext, query: string, hits: readonly ChunkHit[],
+  options: Pick<ContextRouteTableOptions, "wholeFileChunkIds"> = {},
+): Promise<ReadonlyMap<string, TableEvidenceProjection>> {
+  return (await readTableEvidence(engine, auth, query, hits, options)).projections
 }
 
 /**
@@ -123,7 +132,11 @@ async function readTableEvidence(engine: Engine, auth: AuthContext, query: strin
     }
     const start = cellAddress(broad.range?.start ?? broad.a1), end = cellAddress(broad.range?.end ?? broad.a1)
     if (start === undefined || end === undefined) throw new Error("invalid stored table range")
-    const locator = narrowTableLocator(query, data.sheet, data.grid, { sheet: broad.sheet, sheet_index: data.sheet.index, row_start: start.row, row_end: end.row, col_start: start.column, col_end: end.column })
+    const window = { sheet: broad.sheet, sheet_index: data.sheet.index, row_start: start.row, row_end: end.row, col_start: start.column, col_end: end.column }
+    const wholeFile = options.wholeFileChunkIds?.has(hit.chunk_id) === true
+      ? { ...window, row_start: 1, row_end: Math.max(end.row, data.sheet.row_count) }
+      : undefined
+    const locator = narrowTableLocator(query, data.sheet, data.grid, window, wholeFile)
     const snippet = tableSnippet(data.sheet, data.grid, locator)
     projections.set(hit.chunk_id, {
       locator,

@@ -240,8 +240,7 @@ export function resolveRuntimePgConfig(env: Readonly<Record<string, string | und
   settings.set("statement_timeout", String(statementTimeoutMs))
   const idleInTransaction = idleInTransactionTimeoutOf(env)
   if (idleInTransaction > 0) settings.set("idle_in_transaction_session_timeout", String(idleInTransaction))
-  const jit = jitOf(env)
-  if (jit !== undefined) settings.set("jit", jit)
+  settings.set("jit", jitOf(env))
 
   return {
     url,
@@ -296,19 +295,20 @@ function portOf(url: string): string | undefined {
 }
 
 /**
- * `MIRABASE_DB_JIT`: `off` or `on` sets PostgreSQL's `jit` for the runtime connections; unset sends nothing and the
- * server's setting applies (on by default since PostgreSQL 12).
+ * `MIRABASE_DB_JIT`: `off` (the default when unset) or `on` sets PostgreSQL's `jit` for the runtime connections. `on`
+ * is an explicit opt-in to the server's JIT, which PostgreSQL turns on by default since version 12.
  *
  * JIT compiles a statement's expressions when its estimated cost passes `jit_above_cost`, on every execution, and pays
  * off only for statements that run for seconds. The retrieval statements here are estimated high (row-level-security
  * subplans multiply the estimate) and run in tens of milliseconds, so compilation is most of their time: measured on a
  * local stack on 2026-11-25, the statement that finds passages through distilled facts took about 2,500 ms with JIT and
  * 75 ms of that executing, and a `/v2` context request went from 2.8 s to 0.5 s with it off, with identical packs.
- * Migrations use their own connection and are not affected.
+ * Migrations use their own connection and are not affected. Unset used to send nothing, which left every self-hosted
+ * stack on the server's default of JIT on; off is now the default so it holds without a per-deployment setting.
  */
-function jitOf(env: Readonly<Record<string, string | undefined>>): "on" | "off" | undefined {
+function jitOf(env: Readonly<Record<string, string | undefined>>): "on" | "off" {
   const raw = env["MIRABASE_DB_JIT"]?.trim() ?? ""
-  if (raw === "") return undefined
+  if (raw === "") return "off"
   if (raw === "on" || raw === "off") return raw
   throw new Error(`MIRABASE_DB_JIT=${raw} is invalid; expected on or off`)
 }

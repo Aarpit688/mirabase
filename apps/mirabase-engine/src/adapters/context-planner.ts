@@ -1,7 +1,7 @@
 import { isSpendRefused } from "../processing-contracts/balance-insufficient.js"
 import { providerOfUrl } from "../observability/provider-calls.js"
 import {
-  CONTEXT_PLANNER_SYSTEM_PROMPT,
+  plannerSystemPrompt,
   NOOP_CONTEXT_PLANNER,
   PlannerCache,
   plannerUserPrompt,
@@ -111,7 +111,7 @@ export function createContextPlannerFromEnv(env: Env, telemetry: LlmTelemetryOpt
     cache: new PlannerCache(),
     plan: async (input, signal): Promise<PlannerCallResult> => {
       try {
-        const result = await jsonChatOnce(endpoint, CONTEXT_PLANNER_SYSTEM_PROMPT, plannerUserPrompt(input), signal, telemetry, "context_plan")
+        const result = await jsonChatOnce(endpoint, plannerSystemPrompt(input), plannerUserPrompt(input), signal, telemetry, "context_plan")
         return result.ok ? { kind: "generated", json: plannerJsonText(result.text) } : { kind: "failed", reason: "error" }
       } catch (error) {
         // The free plan's quota (429) and, with prepaid tokens on, the balance, a key's token limit or the monthly budget (402).

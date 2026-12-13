@@ -1255,6 +1255,63 @@ export function createJsonExtractorFromEnv(
   return { extractFacts: chat }
 }
 
+/** Output cap of one ontology extraction or repair call (ontology design P0b, sections 7.4 and 15). */
+export const ONTOLOGY_MAX_OUTPUT_TOKENS = 3_000
+
+/** One ontology call's reply and the tokens it used (reported by the provider, or counted from the text when not). */
+export type OntologyModelReply =
+  | { readonly ok: true; readonly text: string; readonly model: string; readonly inputTokens: number; readonly outputTokens: number }
+  | { readonly ok: false; readonly reason: string; readonly model: string; readonly inputTokens: number; readonly outputTokens: number }
+
+export type OntologyModelCall = {
+  readonly model: string
+  complete(systemPrompt: string, userPrompt: string, signal?: AbortSignal): Promise<OntologyModelReply>
+}
+
+export type OntologyModels = {
+  readonly extract: OntologyModelCall
+  /** The model that repairs constraint violations; the extraction model unless `MIRABASE_ONTOLOGY_REPAIR_MODEL` names another. */
+  readonly repair: OntologyModelCall
+}
+
+/**
+ * The models of the ontology extraction (ontology design P0b, sections 7.4 and 7.6): the primary
+ * endpoint of the `distill` role (`LLM_DISTILL_*`, else `LLM_*`), with its model replaced by
+ * `MIRABASE_ONTOLOGY_EXTRACT_MODEL` (default: the endpoint's own model, the flash model in production) and, for repair,
+ * `MIRABASE_ONTOLOGY_REPAIR_MODEL` (default: the extraction model). Every call: temperature 0, JSON mode where the
+ * endpoint declares it, thinking off where the endpoint accepts the switch, and at most `ONTOLOGY_MAX_OUTPUT_TOKENS`
+ * output tokens. One endpoint and no retry round: a failed call fails the task, and the task runner backs off.
+ * Undefined when no endpoint is configured or a plugin implements the `distill` role (a plugin has no per-call model).
+ */
+export function createOntologyModelsFromEnv(env: EnvMap = process.env, telemetryOptions?: LlmTelemetryOptions): OntologyModels | undefined {
+  if (roleImplementation("distill", env) !== "endpoint") return undefined
+  const base = endpointsFromEnv(env, "distill")[0]
+  if (base === undefined) return undefined
+  const extractModel = env["MIRABASE_ONTOLOGY_EXTRACT_MODEL"]?.trim() || base.model
+  const repairModel = env["MIRABASE_ONTOLOGY_REPAIR_MODEL"]?.trim() || extractModel
+  const thinkingSwitch = base.enableThinking !== undefined || providerOfUrl(base.baseUrl, "other") === "dashscope"
+  const telemetry = telemetryOf(telemetryOptions, "consolidation")
+  const call = (model: string): OntologyModelCall => {
+    const endpoint: LlmEndpoint = {
+      ...base, model, temperature: 0, maxTokens: Math.min(base.maxTokens ?? ONTOLOGY_MAX_OUTPUT_TOKENS, ONTOLOGY_MAX_OUTPUT_TOKENS),
+      ...(thinkingSwitch ? { enableThinking: false } : {}),
+    }
+    return {
+      model,
+      async complete(systemPrompt, userPrompt, signal) {
+        const messages = [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }]
+        const result = await streamChatOnce(endpoint, messages, undefined, { jsonMode: true }, signal, telemetry)
+        const inputTokens = result.usage?.inputTokens ?? countContextTokens(`${systemPrompt}\n${userPrompt}`)
+        const outputTokens = result.usage?.outputTokens ?? (result.ok ? countContextTokens(result.text) : 0)
+        return result.ok
+          ? { ok: true, text: result.text, model, inputTokens, outputTokens }
+          : { ok: false, reason: result.reason, model, inputTokens: result.completionChars === undefined ? 0 : inputTokens, outputTokens }
+      },
+    }
+  }
+  return { extract: call(extractModel), repair: call(repairModel) }
+}
+
 // Version of the classification prompt. Bump it whenever the prompt changes.
 //
 // An entry marked classified is never sent to the model again (the mark is invalidated only when the content is edited

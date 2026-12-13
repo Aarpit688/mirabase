@@ -22,6 +22,7 @@ import { createContextPlannerFromEnv } from "./adapters/context-planner.js"
 import { NOOP_CONTEXT_PLANNER, type ContextPlanner } from "./recall/context-router/planner.js"
 import { CONTEXT_ENTRY_SHARE_LIFT_ENV, contextEntryShareLiftEnabled } from "./recall/context-router/entry-share-lift.js"
 import { CONTEXT_KNOWLEDGE_ENV, contextKnowledgeEnabled } from "./recall/context-router/knowledge-facts.js"
+import { CONTEXT_ENTITY_BUDGET_ENV, CONTEXT_ENTITY_CONCURRENCY_ENV, contextEntityRouteConfig, KNOWLEDGE_ONTOLOGY_ENV, knowledgeOntologyMode } from "./developer-api/knowledge-ontology-config.js"
 import { CONTEXT_FEEDBACK_WEIGHTS_ENV, contextFeedbackWeightsEnabled } from "./recall/context-router/feedback-weights.js"
 import type { Embedder } from "./adapters/embedding.js"
 import { createEmbedderFromEnv } from "./adapters/embedding.js"
@@ -274,7 +275,7 @@ function createEntryCentroidIndex(
   if (qdrant === undefined) throw new TypeError("the qdrant projection backend is selected but there is no Qdrant runtime")
   return createQdrantEntryCentroidStore({
     transport: qdrant.transport, collection: qdrant.centroidCollection, db, developerFilters: qdrant.developerFilters,
-    dimensions: qdrant.dimensions,
+    dimensions: qdrant.dimensions, storage: qdrant.storage,
   })
 }
 
@@ -313,7 +314,9 @@ function createEntryCentroidCandidateIndex(
   }
   if (choice !== "qdrant") return developerApiEnabled(env) ? DISABLED_ENTRY_CENTROID_CANDIDATE_INDEX : undefined
   if (qdrant === undefined) throw new TypeError("the qdrant projection backend is selected but there is no Qdrant runtime")
-  return createQdrantEntryCentroidIndex({ transport: qdrant.transport, collection: qdrant.centroidCollection, db })
+  return createQdrantEntryCentroidIndex({
+    transport: qdrant.transport, collection: qdrant.centroidCollection, db, storage: qdrant.storage,
+  })
 }
 
 export type EngineOverrides = Partial<Omit<Engine, "db" | "l0" | "footprints">>
@@ -399,6 +402,11 @@ const CONFIG_KEYS = [
   "MIRABASE_MEMORY_PROFILE",
   // Knowledge layer, phase 1 (`developer-api/knowledge-map-config.ts`): map, items, evidence, aggregate, INDEX.md.
   "MIRABASE_KNOWLEDGE_MAP",
+  // The ontology layer, P0b (`developer-api/knowledge-ontology-config.ts`): off, shadow or on.
+  KNOWLEDGE_ONTOLOGY_ENV,
+  // Its entity route in the Context Compiler: time budget and concurrency, read per request by the context route.
+  CONTEXT_ENTITY_BUDGET_ENV,
+  CONTEXT_ENTITY_CONCURRENCY_ENV,
   // Provider and model names in the source dossier (`developer-api/dossier-config.ts`); off by default.
   "MIRABASE_DOSSIER_PROVIDER_NAMES",
   // The experience layer, phase 0 (`developer-api/experience-config.ts`): task records and the `/.mirabase/tasks/` prefix.
@@ -496,6 +504,8 @@ const CONFIG_KEYS = [
   "MIRABASE_AUTO_DISTILL",
   "MIRABASE_AUTO_DISTILL_DELAY_SECONDS",
   "MIRABASE_DISTILL_CONCURRENCY",
+  // Time limit of one distillation run (default 1,800 s, 0 for none).
+  "MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS",
   "MIRABASE_DISTILL_TENANT_RATE_PER_HOUR",
   "MIRABASE_DISTILL_PAID_RATE_PER_HOUR",
   // Windows one developer-API distillation may send (`ingest/distill-window-limit.ts`).
@@ -591,6 +601,7 @@ export async function createEngine(
   if (developerApiEnabled(env)) contextFeedbackWeightsEnabled(env)
   if (developerApiEnabled(env)) contextEntryShareLiftEnabled(env)
   if (developerApiEnabled(env)) contextKnowledgeEnabled(env)
+  if (developerApiEnabled(env) && knowledgeOntologyMode(env) === "on") contextEntityRouteConfig(env)
   // A misspelt contract fails at startup, not on the first read at a moment.
   if (developerApiEnabled(env)) asOfContract(env)
   const budgeted = <T extends { readonly configured?: boolean }>(inner: T, wrap: (inner: T, budget: CallBudget) => T): T =>

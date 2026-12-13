@@ -9,7 +9,14 @@ export function tableRangeLocator(sheet: TableSheet, window: TableWindow): Table
     a1: a1(window.row_start, window.col_start), range: { start: a1(window.row_start, window.col_start), end: a1(window.row_end, window.col_end) }, header_row: sheet.header_row }
 }
 
-export function narrowTableLocator(query: string, sheet: TableSheet, grid: TableGrid, window: TableWindow): TableCellLocator {
+/**
+ * Narrows a table hit to the cell the query points at. `matchWithin`: a wider range searched as well; its best cell is
+ * taken when it matches the query's words more strongly than the best cell of the hit's own window. Only for a hit that
+ * stands for its whole file (a file the task names, whose first chunk is nominated by name, not by content): the file is
+ * the evidence, so the row that best matches the task is shown instead of a weaker match among the window's first rows. Explicit addresses and row numbers
+ * still narrow the hit's own window only.
+ */
+export function narrowTableLocator(query: string, sheet: TableSheet, grid: TableGrid, window: TableWindow, matchWithin?: TableWindow): TableCellLocator {
   const broad = tableRangeLocator(sheet, window)
   const select = (row: number, column: number, range?: TableCellLocator["range"]): TableCellLocator => ({
     type: "table-cell", sheet: sheet.name, row, column, column_letter: columnLetter(column), column_name: sheet.header_row === null ? null : sheet.columns.find((item) => item.index === column)?.name ?? null,
@@ -37,15 +44,23 @@ export function narrowTableLocator(query: string, sheet: TableSheet, grid: Table
       namedColumn === undefined ? { start: a1(row, window.col_start), end: a1(row, window.col_end) } : undefined)
   }
   const words = [...new Intl.Segmenter("zh", { granularity: "word" }).segment(query)].filter((word) => word.isWordLike && word.segment.trim().length > 0).map((word) => normalize(word.segment))
-  let best: { row: TableRow; cell: TableCell; score: number } | undefined
-  for (const row of grid.rows) {
-    if (row[0] < window.row_start || row[0] > window.row_end || row[0] === sheet.header_row) continue
-    for (const cell of row[1]) {
-      const values = [normalize(cell[2]), normalize(String(cell[1] ?? ""))].filter(Boolean)
-      const score = Math.max(0, ...values.map((value) => (normalized.includes(value) ? value.length + 2 : 0) + words.filter((word) => value.includes(word)).length))
-      if (score > (best?.score ?? 0)) best = { row, cell, score }
+  const bestIn = (within: TableWindow): { row: TableRow; cell: TableCell; score: number } | undefined => {
+    let best: { row: TableRow; cell: TableCell; score: number } | undefined
+    for (const row of grid.rows) {
+      if (row[0] < within.row_start || row[0] > within.row_end || row[0] === sheet.header_row) continue
+      for (const cell of row[1]) {
+        const values = [normalize(cell[2]), normalize(String(cell[1] ?? ""))].filter(Boolean)
+        const score = Math.max(0, ...values.map((value) => (normalized.includes(value) ? value.length + 2 : 0) + words.filter((word) => value.includes(word)).length))
+        if (score > (best?.score ?? 0)) best = { row, cell, score }
+      }
     }
+    return best
   }
+  // The whole sheet wins only with a stronger match: a weak overlap in the window (same warehouse, same SKU prefix) must
+  // not hide the row the task names; on a tie the hit's own window is kept.
+  const inside = bestIn(window)
+  const across = matchWithin === undefined ? undefined : bestIn(matchWithin)
+  const best = across !== undefined && across.score > (inside?.score ?? 0) ? across : inside
   return best === undefined ? broad : select(best.row[0], namedColumn?.index ?? best.cell[0])
 }
 

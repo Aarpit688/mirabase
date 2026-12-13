@@ -235,12 +235,17 @@ func cmdUnmount(args []string) error {
 	return unmount(args[0])
 }
 
+// workspaceDirHelp says how a local directory maps to a Space and when its changes reach main; sync and mount share it.
+const workspaceDirHelp = "<dir> is the root (/) of the Space: <dir>/a/b.md is /a/b.md. Changes go to the branch; main changes\nonly after mirabase branch merge."
+
+const syncUsage = "Usage: mirabase sync <dir> --space s [--branch b] [--once]\n\nPull the branch into <dir>, then watch both sides and push local changes.\n" + workspaceDirHelp + "\nWith --once, upload, report what was uploaded, left unchanged and deleted, and print the command that merges the\nbranch. Example:\n  mirabase sync ./notes --space default --once"
+
 func cmdSync(ctx context.Context, args []string) (int, error) {
 	fs := flag.NewFlagSet("sync", flag.ExitOnError)
 	space := fs.String("space", envDefault("MIRABASE_SPACE"), "Space id, ext:<id> or default (env MIRABASE_SPACE)")
 	branch := fs.String("branch", "", "branch id to sync with; without it a new branch is created and remembered for <dir>")
 	once := fs.Bool("once", false, "sync once and exit when everything is uploaded; exit codes as for drain")
-	setUsage(fs, "Usage: mirabase sync <dir> --space s [--branch b] [--once]\n\nPull the branch into <dir>, then watch both sides and push local changes. With --once, upload, report what was\nuploaded, left unchanged and deleted, and print the command that merges the branch. Example:\n  mirabase sync ./notes --space default --once")
+	setUsage(fs, syncUsage)
 	pos := parseFlags(fs, args)
 	if len(pos) != 1 || *space == "" {
 		return 2, errors.New("usage: mirabase sync <dir> --space s [--branch b] [--once]")

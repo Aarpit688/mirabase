@@ -58,6 +58,9 @@ import { cachedFeedbackMultipliers, contextFeedbackWeightsEnabled } from "./feed
 import { contextPlannerMetrics } from "./metrics.js"
 import { MAX_HITS_PER_NEED, plannerCredential, type ContextNeedsPlan } from "./planner.js"
 import { plannerRule, runContextPlanner, type PlannerOutcome } from "./planner-run.js"
+import { entityCardSourcesHeld, routeEntities, skippedEntityRoute, type EntityRouteOutcome } from "./entity-route.js"
+import { ENTITY_CARD, maskEntityCard } from "./entity-card-item.js"
+import type { ContextEntityRouteConfig } from "../../developer-api/knowledge-ontology-config.js"
 import { capPerEntry, knobsRerank, type RetrievalKnobs } from "../retrieval-profiles.js"
 import { summarizeSkill, type SkillSummary } from "./skill-index.js"
 import {
@@ -152,6 +155,13 @@ export type ContextRouteRequest = Pick<ContextPlanInput, "task" | "purpose" | "w
    * view.
    */
   readonly asOf?: string
+  /**
+   * The entity route (`entity-route.ts`): passed by the developer context route only when the ontology layer is `on`
+   * (`MIRABASE_KNOWLEDGE_ONTOLOGY`). The planner is then also asked for the names the task mentions, and typed entities
+   * of those names the caller can read are given as cards. When omitted, planning, packing and the response are
+   * unchanged.
+   */
+  readonly entityRoute?: { readonly includeUnverified: boolean; readonly config: ContextEntityRouteConfig }
 }
 
 /**
@@ -176,7 +186,7 @@ export type ContextRouteResult = {
    */
   readonly servedFactIds: (items: readonly { readonly entry_id: string; readonly version_id: string; readonly text: string; readonly freshness?: string; readonly [WHOLE_TEXT]?: string; readonly [ITEM_ORIGIN]?: ItemOrigin }[]) => readonly string[]
   /** Present only when the request set `explain`: how each returned item came about, in the order of the input. */
-  readonly explainItems?: (items: readonly Pick<RoutedItem, "entry_id" | "version_id" | "text" | "freshness" | typeof WHOLE_TEXT | typeof ITEM_ORIGIN>[]) => readonly HitExplain[]
+  readonly explainItems?: (items: readonly Pick<RoutedItem, "entry_id" | "version_id" | "text" | "freshness" | typeof ENTITY_CARD | typeof WHOLE_TEXT | typeof ITEM_ORIGIN>[]) => readonly HitExplain[]
 }
 
 /**
@@ -195,6 +205,8 @@ export function explainRoutedItems(
   const passages = contextPassages(hits).map(({ hit, text }) => ({ hit, sentence: firstSentence(text) }))
   const freshRank = new Map(fresh.map((hit, index) => [entryKey(hit.entryId, hit.versionId), index + 1]))
   return (items) => items.map((item): HitExplain => {
+    // An entity card is not a retrieved passage: `selected_by` says why it is here.
+    if (item[ENTITY_CARD] !== undefined) return { found_by: [] }
     if (item.freshness !== undefined) {
       const rank = freshRank.get(entryKey(item.entry_id, item.version_id))
       return { found_by: rank === undefined ? [] : [{ branch: "fresh_buffer", rank }] }
@@ -671,7 +683,10 @@ export async function routeContext(
         ...(auth.api_key?.metadata_scope === undefined ? {} : { metadataScope: auth.api_key.metadata_scope }),
         requestSpaces: allowedSpaces,
       }),
-      input: { task, sources: CONTEXT_SOURCES.filter((source) => rulePlan.sources.has(source)), ...plannerClock(engine, request) },
+      input: {
+        task, sources: CONTEXT_SOURCES.filter((source) => rulePlan.sources.has(source)), ...plannerClock(engine, request),
+        ...(request.entityRoute === undefined ? {} : { entities: true as const }),
+      },
     })
     : undefined
   // A sentence with several subjects: without planning, tiers that use a model retrieve once per clause
@@ -738,6 +753,8 @@ export async function routeContext(
   })
   const plannerRules = outcome !== undefined ? [plannerRule(outcome), ...(singleNeedRule(outcome, planned))]
     : plannerOn && !rerankOn ? ["planner:skipped:rerank_off"] : []
+  // The entity route starts once the plan has named the entities and runs beside the late passes; packing waits for it.
+  const entityRead = entityRouteRead({ engine, auth, request, allowedSpaces, tier, planned, ...cancellation })
   // A planned time window applies only to the per-need passes (the whole-task pass is already running), and only when
   // the evidence read path is on: it follows the same flag as the reading of time words.
   const windowEvidence = planned?.window !== undefined && request.evidence !== undefined
@@ -881,6 +898,7 @@ export async function routeContext(
     ...(memoryRead === undefined ? {} : { memoryRead }),
     ...(visibleRead === undefined ? {} : { visibleRead }),
     ...(taskMemoryRead === undefined ? {} : { taskMemoryRead }),
+    ...(entityRead === undefined ? {} : { entityRead }),
   })
   let finished = await finish(taskHits, [], taskChunkIds)
   let coverage: NonNullable<ExplainPlan["coverage"]> | undefined
@@ -1043,6 +1061,8 @@ async function finishContextPack(input: {
   readonly visibleRead?: Promise<VisibleMemories>
   /** The memories that apply to the task, started with retrieval. */
   readonly taskMemoryRead?: Promise<TaskMemoryRead>
+  /** The entity route, started when the plan resolved (`entityRouteRead`). Never rejects. */
+  readonly entityRead?: Promise<EntityRouteOutcome>
 }): Promise<FinishedPack> {
   const { engine, auth, request, allowedSpaces, traceId, signal, plan, task, taskHits, skills, profiles, changes, fresh, explain, rerankApplied } = input
   const refs = [...new Map([...taskHits.map(toCandidateRef), ...skills.refs, ...profiles].map((ref) => [ref.chunkId, ref])).values()]
@@ -1056,6 +1076,8 @@ async function finishContextPack(input: {
   // cases the narrowed rows state that they are partial. A plan that recognizes an aggregate also prepares the whole
   // table.
   const summing = AGGREGATE_TASK.test(task) || input.effects.aggregate
+  // A named file's first chunk stands for the file; its table rows are narrowed over the whole sheet.
+  const namedChunkIds = new Set(input.named.map((ref) => ref.chunkId))
   const tableQuestion = request.tableQuestion ?? task
   const computing = aggregateIntent(tableQuestion)
   // The four side reads depend only on `final` (the memory view not even on that) and not on each other, so they run
@@ -1065,13 +1087,17 @@ async function finishContextPack(input: {
     timePhase("context.tables", async (): Promise<TableEvidence> => summing || computing
       ? tableEvidenceForContextRoute(engine, auth, task, final, {
         ...(summing ? { wholeSheetFits: (snippet: string) => countContextTokens(snippet) <= plan.budgetTokens } : {}),
-        ...(computing ? { aggregateQuestion: tableQuestion } : {}), subsetNote: true,
+        ...(computing ? { aggregateQuestion: tableQuestion } : {}), subsetNote: true, wholeFileChunkIds: namedChunkIds,
       })
-      : { projections: await tableEvidenceProjections(engine, auth, task, final), wholeSheets: new Map(), aggregates: new Map(), aggregateSkips: [] }),
+      : { projections: await tableEvidenceProjections(engine, auth, task, final, { wholeFileChunkIds: namedChunkIds }), wholeSheets: new Map(), aggregates: new Map(), aggregateSkips: [] }),
     timePhase("context.ledger", () => buildEvidenceLedger(engine.db, engine.tenant, parseQueryIntent(task), final)),
     // User directives in effect (`MIRABASE_MEMORY_DIRECTIVES=apply`): sentences they cover are masked in the packed text.
     directiveMode(engine.env) === "apply"
-      ? timePhase("context.directives", () => readDirectives(engine, input.filter, [...final.map((hit) => hit.entry_id), ...fresh.map((hit) => hit.entryId)]))
+      ? timePhase("context.directives", async () => readDirectives(engine, input.filter, [
+        ...final.map((hit) => hit.entry_id), ...fresh.map((hit) => hit.entryId),
+        // Entity card lines and heads come from their own entries: name them so each one's reach is known.
+        ...(input.entityRead === undefined ? [] : (await input.entityRead).cards.flatMap((card) => card.sources.map((source) => source.entry_id))),
+      ]))
       : Promise.resolve([]),
     plan.sources.has("memory") && request.memoryView !== false && request.asOf === undefined
       ? input.memoryRead ?? (input.visibleRead ?? timePhase("context.memory", () => readVisibleMemories(engine, auth, allowedSpaces, { limit: contextMemoryReadLimit(engine.env) })))
@@ -1188,6 +1214,7 @@ async function finishContextPack(input: {
     })
   }
   const itemOrigin = contextItemOriginMode(engine.env)
+  const entities = input.entityRead === undefined ? undefined : await input.entityRead
   const assembleInput: AssembleInput = {
     plan, task, packId: traceId, hits: ordered, statedDates, itemOrigin,
     taskChunkIds: taskChunks,
@@ -1211,22 +1238,72 @@ async function finishContextPack(input: {
     ...(contextEntryShareLiftEnabled(engine.env) ? { entryShareLift: true } : {}),
     ...(duplicates === undefined || duplicates.size === 0 ? {} : { duplicates }),
     ...(cards === undefined ? {} : { cards }),
+    ...(entities === undefined || entities.cards.length === 0 ? {} : {
+      // Directives are applied per line, by each line's own Space and reach, before packing (`maskEntityCard`).
+      entityCards: entities.cards.flatMap((card) => maskEntityCard(card.item, directives) ?? []),
+    }),
   }
   // Packs the same input again with a few more fixed rules (the outcome of the `deep` coverage check). Packing is pure
   // and `tokens_used` must include the rule strings, so they cannot be appended to a finished pack.
   const packed = (packPlan: ContextPlan): FinishedPack => {
     const assembled = assembleContextPack({ ...assembleInput, plan: packPlan })
-    const context = directives.length === 0 ? assembled : { ...assembled, items: withoutMaskedKnowledge(assembled.items, maskItemsByDirectives(assembled.items, directives)) }
+    // Entity cards were masked line by line already; the item's own Space is only that of its first line.
+    const masked = directives.length === 0 ? assembled.items
+      : maskItemsByDirectives(assembled.items, directives).map((item, index) => assembled.items[index]?.[ENTITY_CARD] === undefined ? item : assembled.items[index] ?? item)
+    const context = directives.length === 0 ? assembled : { ...assembled, items: withoutMaskedKnowledge(assembled.items, masked) }
     return {
       plan: packPlan, packId: traceId, context,
-      finalCheck: () => confirmStillAuthorized({ engine, auth, request, allowedSpaces, filter, authority, boundary, refs, context, fresh, memoryView, plan: packPlan }),
+      finalCheck: () => confirmStillAuthorized({
+        engine, auth, request, allowedSpaces, filter, authority, boundary, refs, context, fresh, memoryView, plan: packPlan,
+        entitySources: entitySourcesOf(context.items, entities),
+      }),
       standingEntries: input.standingEntries,
       servedFactIds: servedFactsOf(knowledgeProjected, factMemories === undefined ? undefined : new Map([...factMemories].map(([chunkId, memory]) => [chunkId, memory.id])), itemOrigin),
       ...(explain === undefined ? {} : { explainItems: explainRoutedItems(explain, ordered, fresh, itemOrigin) }),
       repack: (rules) => packed(planWithRules(packPlan, rules)),
     }
   }
-  return packed(knowledge.rules.length === 0 ? plan : planWithRules(plan, knowledge.rules))
+  const packRules = [...knowledge.rules, ...(entities?.rules ?? [])]
+  return packed(packRules.length === 0 ? plan : planWithRules(plan, packRules))
+}
+
+/** The entry versions behind the entity cards that are in the pack. */
+function entitySourcesOf(items: readonly RoutedItem[], entities: EntityRouteOutcome | undefined): readonly { readonly entry_id: string; readonly version_id: string }[] {
+  if (entities === undefined) return []
+  const packed = new Set(items.flatMap((item) => item[ENTITY_CARD]?.id ?? []))
+  return entities.cards.flatMap((card) => {
+    const id = card.item[ENTITY_CARD]?.id
+    return id !== undefined && packed.has(id) ? card.sources : []
+  })
+}
+
+/**
+ * Starts the entity route for this request, or says why it adds nothing (design section 11.2). Only on the developer
+ * context route with the ontology on, for tiers that plan; not at a moment (cards describe the present) nor with a
+ * caller filter or metadata scope (cards are not narrowed by labels, source types or times). Without a plan (planner
+ * off, failed or skipped) the route reads candidate names from the task alone (`taskNameSources`); with one, the
+ * planner's names are an extra source. Undefined when the request has no entity route at all: no rule, no metric.
+ */
+function entityRouteRead(input: {
+  readonly engine: Engine
+  readonly auth: AuthContext
+  readonly request: ContextRouteRequest
+  readonly allowedSpaces: readonly string[]
+  readonly tier: ContextPlan["tier"]
+  readonly planned: ContextNeedsPlan | undefined
+  readonly signal?: AbortSignal
+}): Promise<EntityRouteOutcome> | undefined {
+  const { request, planned } = input
+  const route = request.entityRoute
+  if (route === undefined) return undefined
+  if (request.asOf !== undefined) return Promise.resolve(skippedEntityRoute("as_of"))
+  if (request.narrowing !== undefined) return Promise.resolve(skippedEntityRoute("filter"))
+  if (input.tier === "fast") return Promise.resolve(skippedEntityRoute("tier"))
+  return routeEntities({
+    db: input.engine.db, auth: input.auth, allowedSpaces: input.allowedSpaces, task: request.task, names: planned?.entities ?? [],
+    ...(planned === undefined ? {} : { plannedKind: planned.kind }), includeUnverified: route.includeUnverified, config: route.config,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  })
 }
 
 /**
@@ -1297,6 +1374,8 @@ async function confirmStillAuthorized(input: {
   readonly fresh: readonly FreshTextHit[]
   readonly memoryView: MemoryViewInput | undefined
   readonly plan: ContextPlan
+  /** The entry versions behind the entity cards in the pack (`entity-route.ts`); checked on their own. */
+  readonly entitySources?: readonly { readonly entry_id: string; readonly version_id: string }[]
 }): Promise<void> {
   const { engine, auth, request, allowedSpaces, filter, authority, boundary, refs, context, fresh, memoryView, plan } = input
   const freshItems = context.items.filter((item) => item.freshness !== undefined)
@@ -1306,13 +1385,14 @@ async function confirmStillAuthorized(input: {
   // Without it, everything is read again and the whole view compared by its ETag, as before.
   const deliveredOnly = contextMemoryReadLimit(engine.env) !== undefined
   const delivered = deliveredOnly ? deliveredMemoryIds([...(viewSent ? context.memory_view?.sections ?? [] : []), ...(context.memory_for_task?.sections ?? [])]) : undefined
-  const [current, currentFresh, currentVisible] = await Promise.all([
+  const [current, currentFresh, currentVisible, entitiesHeld] = await Promise.all([
     rehydrateAuthorizedRecallCandidates(engine, refs, boundary),
     freshItems.length === 0 ? Promise.resolve([]) : freshTextBranch(engine, {
       query: request.task, filter: { ...filter, entryIds: freshItems.map((item) => item.entry_id) }, authority, limit: fresh.length,
     }),
     !viewSent && context.memory_for_task === undefined ? Promise.resolve(undefined)
       : readVisibleMemories(engine, auth, allowedSpaces, delivered === undefined ? {} : { only: delivered }),
+    entityCardSourcesHeld(engine.db, auth, allowedSpaces, input.entitySources ?? []),
   ])
   const currentMemory = viewSent && currentVisible !== undefined && delivered === undefined ? agentStartMemoryView(currentVisible, plan.budgets.memory) : undefined
   const stillFresh = new Set(currentFresh.map((hit) => entryKey(hit.entryId, hit.versionId)))
@@ -1339,7 +1419,9 @@ async function confirmStillAuthorized(input: {
   const attached = context.items.flatMap((item) => item.memory ?? [])
   const currentFacts = attached.length === 0 || request.factMemories === undefined ? undefined : await request.factMemories(attached.map((memory) => memory.id))
   const factChanged = currentFacts !== undefined && attached.some((memory) => currentFacts.get(memory.id)?.text !== memory.text)
-  if (viewChanged || taskMemoryChanged || factChanged || context.items.some((item) => !live.has(entryKey(item.entry_id, item.version_id)))) {
+  // Entity cards are not passages: their own sources are checked above (`entityCardSourcesHeld`).
+  const passageChanged = context.items.some((item) => item[ENTITY_CARD] === undefined && !live.has(entryKey(item.entry_id, item.version_id)))
+  if (viewChanged || taskMemoryChanged || factChanged || !entitiesHeld || passageChanged) {
     throw new EngineError("evidence_changed", 409, "Evidence changed before the context pack completed.")
   }
 }

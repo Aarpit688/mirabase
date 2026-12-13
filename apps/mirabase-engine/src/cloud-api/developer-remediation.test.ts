@@ -1,6 +1,7 @@
+import { Hono } from "hono"
 import { describe, expect, test } from "vitest"
 
-import { metricsUnauthorizedMessage, unauthorizedMessage } from "./developer-remediation.js"
+import { developerErrorRemediation, metricsUnauthorizedMessage, unauthorizedMessage } from "./developer-remediation.js"
 
 // MIRABASE_API_KEY is the operator secret on the server and the API key in the SDKs and the CLI. These are the two
 // ways the mix-up reaches the server; the messages say so instead of "invalid".
@@ -37,6 +38,51 @@ describe("401 messages for a credential of the wrong kind", () => {
     expect(unauthorizedMessage(undefined, undefined)).toMatch(/Authorization header is missing/u)
     expect(unauthorizedMessage(undefined, "mb_live_x")).toMatch(/X-Api-Key header is not read/u)
     expect(unauthorizedMessage("Token mb_live_x", undefined)).toMatch(/Bearer scheme/u)
+  })
+
+  test("an empty key after Bearer (an unset variable in the client's config) says the key is empty, not the scheme", () => {
+    const empty = "the API key after Bearer is empty; check that MIRABASE_API_KEY (or the variable your config reads) is set "
+      + "in the environment that started the client"
+    for (const header of ["Bearer ", "Bearer", "bearer   ", " Bearer\t"]) {
+      expect(unauthorizedMessage(header, undefined)).toBe(empty)
+      expect(unauthorizedMessage(header, undefined, { hosted: true })).toBe(empty)
+    }
+    expect(unauthorizedMessage("Bearer ", undefined, { hosted: true, mcpOAuth: true })).toBe(
+      `${empty}, or remove the Authorization header and sign in through your MCP client (it starts OAuth from the `
+        + "WWW-Authenticate header)",
+    )
+    // Another scheme, or Bearer glued to the token, still gets the scheme message.
+    expect(unauthorizedMessage("Basic ", undefined)).toMatch(/Bearer scheme/u)
+    expect(unauthorizedMessage("Bearermb_live_x", undefined)).toMatch(/Bearer scheme/u)
+  })
+
+  test("/mcp with MCP OAuth on and no header points at the client's OAuth sign-in as well as at keys", () => {
+    const message = unauthorizedMessage(undefined, undefined, { hosted: true, mcpOAuth: true })
+    expect(message).toBe(
+      "the Authorization header is missing; sign in through your MCP client (it starts OAuth from the WWW-Authenticate header), "
+        + "or send Authorization: Bearer <API key>",
+    )
+    // OAuth off (or /v2): only the key.
+    expect(unauthorizedMessage(undefined, undefined, { hosted: true, mcpOAuth: false })).toBe(
+      "the Authorization header is missing; send Authorization: Bearer <API key>",
+    )
+    // The X-Api-Key mistake keeps its own message either way.
+    expect(unauthorizedMessage(undefined, "mb_live_x", { mcpOAuth: true })).toMatch(/X-Api-Key header is not read/u)
+  })
+
+  test("the middleware passes the MCP OAuth flag through to the 401 message", async () => {
+    async function messageOf(options: { readonly hosted?: boolean; readonly mcpOAuth?: boolean }): Promise<unknown> {
+      const stub = new Hono()
+      stub.use("*", developerErrorRemediation(options))
+      stub.post("/mcp", (context) => context.json({
+        error: { code: "unauthorized", status: 401, message: "invalid or missing access token", request_id: "req", retryable: false },
+      }, 401))
+      const response = await Promise.resolve(stub.request("/mcp", { method: "POST" }))
+      return ((await response.json()) as { error: { message: unknown } }).error.message
+    }
+    expect(await messageOf({ hosted: true, mcpOAuth: true })).toMatch(/sign in through your MCP client/u)
+    expect(await messageOf({ hosted: true, mcpOAuth: false })).toBe("the Authorization header is missing; send Authorization: Bearer <API key>")
+    expect(await messageOf({})).toBe("the Authorization header is missing; send Authorization: Bearer <API key>")
   })
 
   test("/metrics with an API key says it takes the operator secret", () => {

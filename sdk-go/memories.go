@@ -79,10 +79,23 @@ func (s *MemoriesService) Get(ctx context.Context, memoryID string, opts ...Requ
 	return out, nil
 }
 
-// Forget forgets a memory (the delete of the memory API); the service can undo it for a short time.
+// Forget forgets a memory (the delete of the memory API). The memory is hidden from every read and kept;
+// Restore brings it back.
 func (s *MemoriesService) Forget(ctx context.Context, memoryID string, opts ...RequestOption) (*MemoryForgetReceipt, error) {
 	out := &MemoryForgetReceipt{}
 	meta, err := s.c.t.call(ctx, &request{op: opMemoriesForget, pathParams: map[string]string{"memory_id": memoryID}}, nil, out, opts)
+	if err != nil {
+		return nil, err
+	}
+	out.Meta = meta
+	return out, nil
+}
+
+// Restore brings back a forgotten memory and what was forgotten with it. List forgotten memories with
+// List(&MemoryListParams{Status: "forgotten"}). A memory that is not forgotten, or was erased, returns 404.
+func (s *MemoriesService) Restore(ctx context.Context, memoryID string, opts ...RequestOption) (*MemoryRestoreReceipt, error) {
+	out := &MemoryRestoreReceipt{}
+	meta, err := s.c.t.call(ctx, &request{op: opMemoriesRestore, pathParams: map[string]string{"memory_id": memoryID}}, nil, out, opts)
 	if err != nil {
 		return nil, err
 	}

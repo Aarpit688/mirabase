@@ -51,6 +51,8 @@ curl -sS -X POST "$MIRABASE_API_URL/v2/api-keys" \
 # => {"id": "...", "token": "...", ...}   The token is returned once.
 ```
 
+Only a principal with `tenant_admin` can create principals or issue keys. Creating a principal needs a key of that principal that is not limited to Spaces or to a metadata scope. Issuing keys for another principal needs a key that is not narrowed in any way (Spaces, metadata scope, or fewer capabilities than its principal): the root key, or an unrestricted key of a `tenant_admin` principal. A narrowed key of a `tenant_admin` principal can issue keys only for its own principal, no wider than itself, and gets `403` for any other principal; a key limited to Spaces also gets `403` when it creates a principal; a key with a metadata scope cannot issue keys.
+
 Request bodies say `grant_capabilities` and `actor_id`. A body that carries `capabilities` or `principal_id` is refused with `403 identity_override`.
 
 ## Space access

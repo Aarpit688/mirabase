@@ -160,3 +160,34 @@ container_network_verdict() {
       ;;
   esac
 }
+
+# ---- the running Compose project ---------------------------------------------------------------------------------------
+#
+# A stack started with `docker compose -p NAME` (or COMPOSE_PROJECT_NAME=NAME) is invisible to a later command run
+# without that name: Compose looks for the default project and finds nothing. When no name is set anywhere, the scripts
+# ask Docker which Mirabase projects run: those with a running `engine` service started from a Compose file of the
+# given name. Exactly one is used; with none or several, nothing is chosen and -p decides.
+
+# compose_running_projects <compose file name> [checkout directory]: the projects, one per line, sorted and unique.
+# With a directory, only the projects started from it (the self-host stack keeps its key in that checkout's .self-host/);
+# the directory is compared as given and with its symbolic links resolved, as Compose may record either.
+compose_running_projects() {
+  local file=$1 dir=${2:-} real=""
+  [ -z "$dir" ] || real=$(cd "$dir" 2>/dev/null && pwd -P) || real=""
+  docker ps --filter label=com.docker.compose.service=engine \
+    --format '{{.Label "com.docker.compose.project"}}	{{.Label "com.docker.compose.project.config_files"}}	{{.Label "com.docker.compose.project.working_dir"}}' \
+    2>/dev/null </dev/null \
+    | awk -F '\t' -v file="$file" -v dir="$dir" -v real="$real" '
+        $1 == "" { next }
+        dir != "" && $3 != dir && $3 != real { next }
+        { n = split($2, files, ","); for (i = 1; i <= n; i++) { m = split(files[i], parts, "/"); if (parts[m] == file) { print $1; break } } }' \
+    | sort -u
+}
+
+# compose_published_port <project> <container port>: the host port the project's engine publishes it on, or nothing.
+compose_published_port() {
+  local container
+  container=$(docker ps -q --filter "label=com.docker.compose.project=$1" --filter label=com.docker.compose.service=engine 2>/dev/null </dev/null | head -n 1)
+  [ -n "$container" ] || return 0
+  docker port "$container" "$2/tcp" 2>/dev/null </dev/null | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p' | head -n 1
+}

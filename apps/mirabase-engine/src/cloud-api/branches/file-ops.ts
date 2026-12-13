@@ -14,6 +14,7 @@ import { createSubtreeBudget, pathConflict, pathNotFound, type SubtreeBudget } f
 import { hashBytes } from "../../processing/lineage-hash.js"
 import type { AuthContext } from "../../access/auth/index.js"
 import { applyEdits, type FileEdit } from "../file-edits.js"
+import { assertAgentIfMatch } from "../agent-if-match.js"
 import { assertPreconditions, baselineMoved } from "../file-precondition.js"
 import {
   FILE_PUT_MAX_BYTES, readEditableText, baselineMediaType, type FileLedger, type FilePreconditions, type PatchBaseline,
@@ -129,6 +130,7 @@ async function commitNode(
     const { target } = resolved
     const etag = await effectiveEtag(session, target, plan.field)
     assertPreconditions(etag, plan.preconditions)
+    await assertAgentIfMatch(tx, auth, { spaceId: plan.spaceId, exists: etag !== undefined, ifMatch: plan.preconditions.ifMatch })
     if (plan.baselineEtag !== undefined && etag !== plan.baselineEtag) throw baselineMoved(etag)
     const previous = target.source === "overlay" ? target.node : undefined
     const mode = plan.mode ?? previous?.mode ?? "644"
@@ -245,7 +247,9 @@ export async function preflightBranchWrite(engine: Engine, auth: AuthContext, li
     if (opened.kind === "replay") return
     const resolved = await resolveEffective(tx, scope, target.branchId, target.path)
     effectiveFile(resolved, target.field)
-    assertPreconditions(await effectiveEtag(opened.session, resolved.target, target.field), target.preconditions)
+    const etag = await effectiveEtag(opened.session, resolved.target, target.field)
+    assertPreconditions(etag, target.preconditions)
+    await assertAgentIfMatch(tx, auth, { spaceId: target.spaceId, exists: etag !== undefined, ifMatch: target.preconditions.ifMatch })
   })
 }
 
@@ -266,6 +270,7 @@ async function readPatchBaseline(scoped: Engine, auth: AuthContext, limits: Deve
     if (effective.source === "overlay" && effective.kind === "file") {
       const blob = nodeBlob(effective.node)
       assertPreconditions(overlayEtagValue(blob.sha256), target.preconditions)
+      await assertAgentIfMatch(tx, auth, { spaceId: target.spaceId, exists: true, ifMatch: target.preconditions.ifMatch })
       return {
         kind: "ready", etag: overlayEtagValue(blob.sha256), mode: blob.mode,
         baseline: {
@@ -278,6 +283,7 @@ async function readPatchBaseline(scoped: Engine, auth: AuthContext, limits: Deve
     if (effective.source !== "main" || effective.node.entry_id === null) throw pathNotFound(target.field)
     const file = await readMainFile(tx, scope.tenantId, effective.node.entry_id, target.field)
     assertPreconditions(file.version_id, target.preconditions)
+    await assertAgentIfMatch(tx, auth, { spaceId: target.spaceId, exists: true, ifMatch: target.preconditions.ifMatch })
     return {
       kind: "ready", etag: file.version_id, mode: undefined,
       baseline: {

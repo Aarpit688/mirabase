@@ -101,21 +101,6 @@ ISSUES = [
         hint="Run each command against the starter (`docker compose -f compose.quickstart.yml up -d --wait`) while you write.",
     ),
     dict(
-        title="Docs: a values table for the Helm chart",
-        labels=["type/docs", "area/deploy"],
-        size="S",
-        background=(
-            "`deploy/helm/mirabase/` has `Chart.yaml`, `values.yaml` and templates, but no README. "
-            "`docs/self-hosting.md` explains installing the chart, not what each value does."
-        ),
-        done=[
-            "A new deploy/helm/mirabase/README.md has a table with every key in `values.yaml`: name, default and a one-line description, and links back to `docs/self-hosting.md`.",
-            "`helm lint deploy/helm/mirabase` still passes.",
-        ],
-        files=["deploy/helm/mirabase/values.yaml", "docs/self-hosting.md"],
-        hint="`helm-docs` output is fine if it is committed as plain Markdown. Documentation only: do not change how secrets or roles are handled.",
-    ),
-    dict(
         title="SDKs: an empty path parameter calls the wrong URL instead of failing",
         labels=["type/bug", "area/sdk-ts", "area/sdk-python"],
         size="S",
@@ -187,20 +172,20 @@ ISSUES = [
         hint="Search the public OpenAPI document for `DevSearchRequest` and `DevContextWeights` for the exact shapes.",
     ),
     dict(
-        title="Go SDK: add `Entries.Restore` and `Spaces.Update`",
+        title="Go SDK: add `Spaces.Update`",
         labels=["type/feature", "area/sdk-go"],
         size="S",
         background=(
-            "The API has `POST /v2/entries/{entry_id}/restore` (Entries_restore) and `PATCH /v2/spaces/{space_id}` "
-            "(Spaces_update). The TypeScript and Python SDKs have both; `sdk-go/operations.go` defines neither."
+            "The API has `PATCH /v2/spaces/{space_id}` (Spaces_update): rename a Space, set its `external_id` or its "
+            "settings. The TypeScript and Python SDKs have it; `sdk-go/operations.go` does not define it."
         ),
         done=[
-            "Both operations are in `sdk-go/operations.go` (the spec test checks method, path and idempotency against the API document).",
-            "The methods are in `sdk-go/README.md`.",
-            "Tests run them against the fake server; `(cd sdk-go && go test ./...)` passes.",
+            "The operation is in `sdk-go/operations.go` (the spec test checks method, path and idempotency against the API document).",
+            "`Spaces.Update` is in the table of `sdk-go/README.md`.",
+            "A test runs it against the fake server; `(cd sdk-go && go test ./...)` passes.",
         ],
-        files=["sdk-go/operations.go", "sdk-go/README.md"],
-        hint="Copy the shape of an existing pair, for example `Entries.Get` and `Spaces.Create`.",
+        files=["sdk-go/operations.go", "sdk-go/spaces.go", "sdk-go/README.md"],
+        hint="Copy the shape of `Spaces.Create`, and of `Entries.Restore` for a method added recently.",
     ),
     dict(
         title="Go SDK: tests for `Memories.Create` and `Spaces.FindByExternalID` / `Delete`",
@@ -257,7 +242,7 @@ ISSUES = [
         labels=["type/feature", "area/sdk-go"],
         size="S",
         background=(
-            "The Go SDK cannot list versions yet (`sdk-go/README.md`, \"Not in the Go SDK yet\"). The TypeScript SDK has "
+            "The Go SDK lists versions by Entry id (`Entries.ListVersions`), but not by path. The TypeScript SDK has "
             "`mb.files.versions(path)` and the HTTP API has `GET /v2/spaces/{space_id}/files/versions?path=…` "
             "(operation `Files_versions` in `schema/tsp-output/developer/openapi.public.yaml`): a file's versions, newest "
             "first, as a paginated list."
@@ -266,10 +251,10 @@ ISSUES = [
             "`FilesService.Versions(path, params, opts...)` returns a `*Pager` of versions, like `EntriesService.List`.",
             "The operation is declared in `sdk-go/operations.go`, so `spec_test.go` checks it against the specification.",
             "A test with the fake server checks the path, the `path` query parameter and the cursor of the second page.",
-            "`sdk-go/README.md` no longer lists versions as missing (diffs stay listed). `(cd sdk-go && go test ./...)` passes.",
+            "`Files.Versions` is in the table of `sdk-go/README.md`. `(cd sdk-go && go test ./...)` passes.",
         ],
         files=["sdk-go/files.go", "sdk-go/operations.go", "sdk-go/pagination.go", "sdk-go/README.md"],
-        hint="`EntriesService.List` in `sdk-go/entries.go` is a paginated list over `getPage`; copy its shape.",
+        hint="`EntriesService.ListVersions` in `sdk-go/entries.go` is the same list by Entry id; copy its shape.",
     ),
     dict(
         title="Integrations: a runnable example for the Python OpenAI Agents session",

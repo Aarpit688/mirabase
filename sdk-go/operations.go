@@ -36,10 +36,11 @@ var (
 	opContextFeedback = &operation{id: "Retrieval_contextFeedback", method: "POST", path: "/v2/retrieval/context/{pack_id}/feedback"}
 	opAnswer          = &operation{id: "Retrieval_answer", method: "POST", path: "/v2/retrieval/answer", idempotencyKey: true}
 
-	opMemoriesList   = &operation{id: "Memories_list", method: "GET", path: "/v2/memories"}
-	opMemoriesCreate = &operation{id: "Memories_create", method: "POST", path: "/v2/memories", idempotencyKey: true}
-	opMemoriesRead   = &operation{id: "Memories_read", method: "GET", path: "/v2/memories/{memory_id}"}
-	opMemoriesForget = &operation{id: "Memories_forget", method: "DELETE", path: "/v2/memories/{memory_id}"}
+	opMemoriesList    = &operation{id: "Memories_list", method: "GET", path: "/v2/memories"}
+	opMemoriesCreate  = &operation{id: "Memories_create", method: "POST", path: "/v2/memories", idempotencyKey: true}
+	opMemoriesRead    = &operation{id: "Memories_read", method: "GET", path: "/v2/memories/{memory_id}"}
+	opMemoriesForget  = &operation{id: "Memories_forget", method: "DELETE", path: "/v2/memories/{memory_id}"}
+	opMemoriesRestore = &operation{id: "Memories_restore", method: "POST", path: "/v2/memories/{memory_id}/restore"}
 
 	opJobsRead = &operation{id: "Jobs_read", method: "GET", path: "/v2/jobs/{job_id}"}
 
@@ -60,7 +61,7 @@ var allOperations = []*operation{
 	opUploadsCreate, opUploadsParts, opUploadsComplete, opUploadsAbort,
 	opEntriesList, opEntriesRead, opEntriesDelete, opEntriesRestore, opEntriesRevert, opEntriesListVersions, opIngest,
 	opSearch, opContext, opContextFeedback, opAnswer,
-	opMemoriesList, opMemoriesCreate, opMemoriesRead, opMemoriesForget,
+	opMemoriesList, opMemoriesCreate, opMemoriesRead, opMemoriesForget, opMemoriesRestore,
 	opKeysList, opKeysRead, opBillingBalance, opBillingLedger, opUsage, opLimits,
 	opJobsRead,
 }

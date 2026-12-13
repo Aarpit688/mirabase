@@ -2,8 +2,11 @@
 
 Connects agent hosts to the Mirabase MCP server: an installer that edits the hosts' own config files, plus one-click
 install links and copy-paste configs for Claude Code, Codex, Cursor, Windsurf, VS Code and Claude Desktop. No link
-or snippet contains a key: each names the `MIRABASE_API_KEY` environment variable (VS Code asks once and keeps it
-as a secret; Claude Desktop takes a placeholder you replace), so they can be published as they are.
+or snippet contains a key: each names an environment variable that holds the agent's key (VS Code asks once and
+keeps it as a secret; Claude Desktop takes a placeholder you replace), so they can be published as they are. The
+files under `hosts/` and the documentation name it `AGENT_KEY`, so that a shell where the root key is loaded as
+`MIRABASE_API_KEY` does not hand that key to an agent. The installer and the functions below default to
+`MIRABASE_API_KEY`; pass `--key-env AGENT_KEY` (`keyEnv: "AGENT_KEY"` in code) to match.
 
 Status: `0.11.4`, released with the SDKs under the same version. Apache-2.0.
 
@@ -44,8 +47,9 @@ one the documentation and the plugin's skills name). The starter and every serve
 node integrations/mcp/dist/cli.js install --api-url http://127.0.0.1:4010 --key-env AGENT_KEY --tools full
 ```
 
-Issue that key first ([docs/mcp.md](../../docs/mcp.md#give-the-agent-its-own-key)): a self-hosted server has no web
-console and no OAuth sign-in, so every host connects to it with a key in the `Authorization` header. Mirabase Cloud
+Issue that key first ([docs/mcp.md](../../docs/mcp.md#give-the-agent-its-own-key), or `./scripts/self-host.sh agent`
+in the server's checkout): a self-hosted server has no OAuth sign-in, so every host connects to it with a key in the
+`Authorization` header. Mirabase Cloud
 also lets a host that supports MCP sign-in connect without a key
 ([docs/mcp.md](../../docs/mcp.md#sign-in-on-mirabase-cloud)).
 

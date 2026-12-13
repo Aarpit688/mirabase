@@ -14,7 +14,7 @@
 # default together with the Compose files. To try an engine built from the checkout:
 #
 #   docker build -f deploy/all-in-one/Dockerfile --build-arg ENGINE_IMAGE=mirabase-engine:local -t mirabase-all-in-one .
-ARG ENGINE_IMAGE=ghcr.io/mirabase/mirabase-engine:0.11.3@sha256:63097a47d5af38c7727bb6cc9df906d3c23a10180005ddd1060d3b4caac2b8ef
+ARG ENGINE_IMAGE=ghcr.io/mirabase/mirabase-engine:0.11.4@sha256:64f603b4f22c84061258ae2dbfe46f1505e0631eb800a9d33b29cd906c758238
 FROM ${ENGINE_IMAGE}
 
 LABEL org.opencontainers.image.title="mirabase" \

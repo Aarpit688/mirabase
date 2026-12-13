@@ -58,12 +58,14 @@ func mountFailedHint(goos string) string {
 	return "without /dev/fuse or CAP_SYS_ADMIN, use mirabase sync"
 }
 
+const mountUsage = "Usage: mirabase mount <dir> --space s [--branch b] [--read-only]\n\nMount a branch of the Space at <dir> with FUSE (Linux: fuse3; macOS: macFUSE, not yet tested there;\nFUSE-T is not supported).\n" + workspaceDirHelp + "\nUnmount with mirabase unmount <dir>. Without FUSE, use mirabase sync."
+
 func cmdMount(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("mount", flag.ExitOnError)
 	space := fs.String("space", envDefault("MIRABASE_SPACE"), "Space id, ext:<id> or default (env MIRABASE_SPACE)")
 	branch := fs.String("branch", "", "branch id to mount; without it a new branch is created and remembered for <dir>")
 	ro := fs.Bool("read-only", false, "mount read-only")
-	setUsage(fs, "Usage: mirabase mount <dir> --space s [--branch b] [--read-only]\n\nMount a branch of the Space at <dir> with FUSE (Linux: fuse3; macOS: macFUSE, not yet tested there;\nFUSE-T is not supported).\nUnmount with mirabase unmount <dir>. Without FUSE, use mirabase sync.")
+	setUsage(fs, mountUsage)
 	pos := parseFlags(fs, args)
 	if len(pos) != 1 || *space == "" {
 		return errors.New("usage: mirabase mount <dir> --space s [--branch b] [--read-only]")

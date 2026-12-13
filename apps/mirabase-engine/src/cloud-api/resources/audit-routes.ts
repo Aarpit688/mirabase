@@ -84,7 +84,7 @@ function assertAuditReader(auth: AuthContext): void {
   // The audit log is tenant-level; it cannot be narrowed to a Space.
   assertNotSpaceBoundKey(auth, "read the audit log")
   if (!auth.roles.includes(TENANT_ADMIN_ROLE)) {
-    throw new EngineError("forbidden", 403, "Only a tenant admin can read the audit log")
+    throw new EngineError("forbidden", 403, "Only an account Owner or Admin (on a self-hosted server, an admin key) can read the audit log")
   }
 }
 

@@ -15,7 +15,7 @@ Set `MIRABASE_API_KEY`; for your own engine also set `MIRABASE_API_URL` (the sta
 ## Example
 
 ```ts
-import { Mirabase } from "@mirabase/sdk/developer";
+import { Mirabase } from "@mirabase/sdk";
 import { mirabaseMemory, mirabaseTools } from "@mirabase/vercel-ai";
 import { generateText, stepCountIs, wrapLanguageModel } from "ai";
 import { model } from "./model"; // any AI SDK language model

@@ -43,7 +43,8 @@ exec -T engine node dist/starter/main.js env)"` in a checkout sets both) and cre
 | `mirabase version` | Prints the version |
 
 `ls`, `cat` and `pull` read main and create no branch. `sync` and `mount` work on a branch, which they open unless
-you pass `--branch`; main changes only when you merge it (`mirabase branch merge`). `mirabase help` prints the usage
+you pass `--branch`; main changes only when you merge it (`mirabase branch merge`). The local directory is the root
+(`/`) of the Space: `<dir>/a/b.md` is `/a/b.md`. `mirabase help` prints the usage
 and `mirabase <command> --help` a command's flags.
 
 `drain` exits with 0 when everything is uploaded, 1 when a write was abandoned or authentication was refused, 2 when

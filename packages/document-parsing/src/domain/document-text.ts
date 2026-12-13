@@ -49,6 +49,27 @@ export function firstLineTitle(content: string): string | undefined {
   return clipTitle(line)
 }
 
+/**
+ * Kangxi Radicals (U+2F00–U+2FDF) and the CJK Radicals Supplement (U+2E80–U+2EFF). A PDF whose font maps glyphs to
+ * these code points instead of the unified ideographs (a common font-mapping artifact) yields text such as `⾦额` for
+ * `金额`, which neither keyword nor vector search matches.
+ */
+const CJK_RADICAL = /[\u2E80-\u2EFF\u2F00-\u2FDF]/gu
+
+/**
+ * Maps radical code points to their NFKC equivalents, one character at a time: every Kangxi radical and the two
+ * compatibility characters of the supplement (U+2E9F, U+2EF3) have one; the other supplement characters have no
+ * decomposition and stay as they are. NFKC is not applied to the whole text, which would also fold full-width letters,
+ * ligatures and other forms the author chose. Every equivalent is a single BMP code unit, so lengths and offsets (page
+ * ranges) do not move.
+ */
+export function foldCjkRadicals(value: string): string {
+  return value.replace(CJK_RADICAL, (radical) => {
+    const folded = radical.normalize("NFKC")
+    return folded.length === radical.length ? folded : radical
+  })
+}
+
 /** Built with `String.fromCodePoint` because a literal NUL byte in the source would be invisible. */
 const NUL = String.fromCodePoint(0)
 

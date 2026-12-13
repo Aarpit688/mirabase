@@ -94,8 +94,8 @@ namespace MirabaseDev {
     forgotten_at?: utcDateTime;
 
     /**
-     * Only with `status: "forgotten"`, and only for a tenant admin with `knowledge:manage` on an unnarrowed key: who
-     * forgot it, the principal and the key it used. Absent for memories forgotten before this was recorded.
+     * Only with `status: "forgotten"`, and only for an account Owner or Admin with `knowledge:manage` on an unnarrowed
+     * key: who forgot it, the principal and the key it used. Absent for memories forgotten before this was recorded.
      */
     forgotten_by?: DevForgottenBy;
 
@@ -464,7 +464,7 @@ namespace MirabaseDev {
     @route("/{memory_id}/restore")
     @extension("x-mirabase-stage", "live")
     @extension("x-mirabase-capability", "varies")
-    @doc("Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (tenant admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`.")
+    @doc("Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (account Owners and Admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`.")
     @summary("Restore a forgotten memory")
     restore(@path memory_id: DevId, ...DevRequestHeaders):
       { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevMemoryRestoreReceipt; } | DevWriteErrors;

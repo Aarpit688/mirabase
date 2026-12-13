@@ -51,13 +51,24 @@ for _ in $(seq 1 30); do
 done
 [ -n "$found" ] || { echo "serve: search did not find /notes/plan.md" >&2; docker logs --tail 80 "$NAME" >&2 || true; exit 1; }
 echo "serve: a written file is found by search"
+# docker stop: start.sh stops the engine and PostgreSQL in order and exits 0 (a nonzero code here meant the shutdown
+# was cut short and PostgreSQL ran crash recovery on the next start).
+docker stop -t 30 "$NAME" >/dev/null
+code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME")
+[ "$code" = 0 ] || { echo "serve: docker stop ended the container with status $code, expected 0" >&2; docker logs --tail 80 "$NAME" >&2 || true; exit 1; }
+echo "serve: docker stop exits 0"
 cleanup
 
 # mcp-stdio: one `initialize` on standard input; standard input then closes, and the bridge exits after the reply.
 started=$(date +%s)
 reply=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mirabase-release-smoke","version":"0"}}}' \
-  | timeout "$LIMIT" docker run -i --rm --name "$NAME" -e MIRABASE_EMBEDDING=hash "$IMAGE" mcp-stdio 2>"${TMPDIR:-/tmp}/$NAME.log") || {
-  echo "mcp-stdio: the container failed or did not finish within $LIMIT s" >&2
+  | timeout -k 15 "$LIMIT" docker run -i --rm --name "$NAME" -e MIRABASE_EMBEDDING=hash "$IMAGE" mcp-stdio 2>"${TMPDIR:-/tmp}/$NAME.log") || {
+  code=$?
+  if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+    echo "mcp-stdio: the container did not finish within $LIMIT s" >&2
+  else
+    echo "mcp-stdio: the container exited with status $code" >&2
+  fi
   tail -80 "${TMPDIR:-/tmp}/$NAME.log" >&2 || true
   exit 1
 }

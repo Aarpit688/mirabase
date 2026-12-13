@@ -529,6 +529,11 @@ const MEMORY_FILTERS: readonly (readonly [string, MessageKey, (memory: Memory) =
  * 记忆一次加载 300 条。没加载完时：每种状态的条数写成“下限+”，搜索问服务端（`GET /v2/memories?q=`），图和表
  * 只画搜到的那些。
  */
+/** Whether a memory matches a local search (lower-cased `needle`): its text or its kind contains it. */
+function memoryMatches(memory: Memory, needle: string): boolean {
+  return memory.text.toLowerCase().includes(needle) || memory.kind.toLowerCase().includes(needle)
+}
+
 /** The memory filter in the address (`?filter=`): an unknown value is the default. */
 function filterFromLocation(): string {
   const asked = readParam("filter")
@@ -555,13 +560,19 @@ export function MemoryGraph({ board, selection, onSelect, withTable = false }: {
     !complete && spaceId !== undefined && trimmed !== "" ? (cursor) => board.api.findMemories(spaceId, trimmed, cursor) : undefined,
     `${spaceId ?? ""}|${trimmed}`,
   )
-  const source = useMemo((): Snapshot => (finder === undefined ? snapshot : { ...snapshot, memories: finder.items }), [snapshot, finder])
+  const needle = trimmed.toLowerCase()
+  // With everything loaded the search runs here, on the memory text and kind, and narrows what the tabs count, the
+  // graph draws and the table lists, as the server search does when not everything is loaded.
+  const source = useMemo((): Snapshot => {
+    if (finder !== undefined) return { ...snapshot, memories: finder.items }
+    if (needle === "") return snapshot
+    return { ...snapshot, memories: snapshot.memories.filter((memory) => memoryMatches(memory, needle)) }
+  }, [snapshot, finder, needle])
   const shown = MEMORY_FILTERS.find(([id]) => id === filter)?.[2] ?? isLiveMemory
   const graph = useMemo(() => buildMemoryGraph(source, shown), [source, shown])
-  const needle = trimmed.toLowerCase()
   const matches = useMemo(() => (needle === ""
     ? undefined
-    : new Set(graph.nodes.filter((node) => node.kind === "memory" && node.label.toLowerCase().includes(needle)).map((node) => node.id))), [graph, needle])
+    : new Set(graph.nodes.filter((node) => node.kind === "memory").map((node) => node.id))), [graph, needle])
   const listed = source.memories.filter(shown)
   const listComplete = finder === undefined ? complete : !finder.hasMore
   return (

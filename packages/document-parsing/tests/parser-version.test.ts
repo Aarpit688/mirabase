@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import { expect, test } from "vitest"
 
-import { PARSER_VERSION, decodeTextBytes, firstLineTitle, normalizeDocumentText } from "../src/index.js"
+import { PARSER_VERSION, decodeTextBytes, firstLineTitle, foldCjkRadicals, normalizeDocumentText } from "../src/index.js"
 
 /**
  * Golden output of the package's text rules per parser version. When this test fails, stored document text changes:
@@ -11,6 +11,7 @@ import { PARSER_VERSION, decodeTextBytes, firstLineTitle, normalizeDocumentText 
  */
 const GOLDEN: Readonly<Record<string, string>> = {
   "3": "dce7a4d97b50b1e5761c26016f4501af0ea33e16cb051e05f9c96cd448d24041",
+  "4": "57e2d19073e8c6f42dd3d7d385a33cc3d86b3fabb2f1b9af9793e15bde4e0e56",
 }
 
 const SAMPLES = [
@@ -18,11 +19,14 @@ const SAMPLES = [
   "a\r\nb\r\n\r\nc\u200bd\te",
   "---\ntitle: 读书笔记：系统设计\ntags: [reading]\n---\n\n# 别的标题\n\n正文",
   "***\n\n# 标题\n\n  正文　带全角空格  \n\n\n\n多个空行",
+  // Version 4: radical code points of the PDF text layer are folded (`foldCjkRadicals`).
+  "\u2FA6\u989D \u2F47\u671F \u2E9F ＡＢ",
 ]
 
 test("the parser's text rules are pinned to its version", () => {
   const output = SAMPLES.map((text) => ({
     normalized: normalizeDocumentText(text),
+    folded: foldCjkRadicals(text),
     title: firstLineTitle(text) ?? null,
     decoded: decodeTextBytes({ bytes: new TextEncoder().encode(text), filename: "fixture.txt", mime: "text/plain" }),
   }))

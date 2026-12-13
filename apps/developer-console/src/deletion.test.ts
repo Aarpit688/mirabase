@@ -122,6 +122,20 @@ test("按列表汇总：问到了就分排队和抽取，没问到的合成一�
   assert.deepEqual(statusLine(fromEntries([entry("4", "indexed"), entry("5", "failed")])), { key: "progress.line.done", values: { total: 2, ready: 1, failed: 1 } })
 })
 
+test("Space 汇总只剩后台步骤（行上都写已索引）：状态行说已索引几个、几个还在后台处理（失败的另算），不说“正在处理”", () => {
+  const space = fromSpaceSummary({ counts: { queued: 0, processing: 0, searchable: 2, ready: 0, failed: 0 } })
+  assert.ok(space !== undefined)
+  assert.deepEqual(statusLine(space), { key: "progress.line.background", values: { indexed: 2, total: 2, n: 2, failed: 0 } })
+  const withFailed = fromSpaceSummary({ counts: { queued: 0, processing: 0, searchable: 2, ready: 0, failed: 1 } })
+  assert.ok(withFailed !== undefined)
+  assert.deepEqual(statusLine(withFailed), { key: "progress.line.background", values: { indexed: 2, total: 3, n: 2, failed: 1 } })
+  const mixed = fromSpaceSummary({ counts: { queued: 1, processing: 0, searchable: 2, ready: 1, failed: 0 } })
+  assert.ok(mixed !== undefined)
+  assert.equal(statusLine(mixed).key, "progress.line.busy")
+  // Counted from the list, `searchable` is text-only (rows read Parsed): still processing.
+  assert.equal(statusLine(fromEntries([entry("1", "searchable"), entry("2", "indexed")])).key, "progress.line.busy")
+})
+
 test("Space 汇总接口：读得懂的同义词都认，预计时间照用；一格也读不出来就退回逐条汇总", () => {
   const read = fromSpaceSummary({ counts: { accepted: 2, extracting: 3, searchable: 4, indexed: 10, failed: 1 }, eta_seconds: 95 })
   assert.deepEqual(read?.counts, { queued: 2, processing: 3, searchable: 4, ready: 10, failed: 1 })

@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 2306247c73ccbf7306b24f59ad0bbd1ad9d0dbff8afbff7785e4b4300a9a8c9c
+# spec sha256 97fe89cdb9486f544d8543a77435a0664ebbe0228548caf07fee76e1871c4ebf
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -374,7 +374,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Branches_update"], path_params={"space_id": space_id, "branch_id": branch_id}, query={}, headers={"Idempotency-Key": idempotency_key}, body=body, options=options)
 
-    def changes_activity(self, *, space_id: types.SpaceRef, days: int | None = None, options: RequestOptions | None = None) -> types.SpaceActivity:
+    def changes_activity(self, *, space_id: types.SpaceRef, days: int | None = None, actor_id: str | None = None, exclude_actor: str | None = None, session_id: str | None = None, options: RequestOptions | None = None) -> types.SpaceActivity:
         """Summarize the change feed of the last `days` days per principal and per Entry. Read it before planning work in a
         shared Space to see what others are doing and avoid editing the same file. It scans at most the last 1000 changes
         (`truncated` is `true` when the period held more) and lists at most 50 Entries per principal. It shows only what
@@ -383,14 +383,14 @@ class DeveloperOperations:
         
         `GET /v2/spaces/{space_id}/activity`
         """
-        return self._send(OPERATIONS["Changes_activity"], path_params={"space_id": space_id}, query={"days": days}, headers={}, options=options)
+        return self._send(OPERATIONS["Changes_activity"], path_params={"space_id": space_id}, query={"days": days, "actor_id": actor_id, "exclude_actor": exclude_actor, "session_id": session_id}, headers={}, options=options)
 
-    def changes_list(self, *, space_id: types.SpaceRef, branch: types.BranchRef | None = None, cursor: types.Cursor | None = None, wait: int | None = None, limit: int | None = None, ops: str | None = None, options: RequestOptions | None = None) -> types.ChangeFeed | types.BranchChangeFeed:
+    def changes_list(self, *, space_id: types.SpaceRef, branch: types.BranchRef | None = None, cursor: types.Cursor | None = None, wait: int | None = None, limit: int | None = None, ops: str | None = None, actor_id: str | None = None, exclude_actor: str | None = None, session_id: str | None = None, options: RequestOptions | None = None) -> types.ChangeFeed | types.BranchChangeFeed:
         """Read the ordered change feed, kept for 90 days. An expired cursor returns 410 `cursor_expired`; use `tree` to resync. With `branch`, the response is `DevBranchChangeFeed` and takes that branch's own cursors from `tree?branch=`. For a member with a `read_root`, only events under it appear: a file moved in is `create`, and a file moved out is `delete` without `path`. A page reads at most `limit` events before filtering, so `data` can be shorter or empty while `has_more` is `true`; with `wait`, a page emptied by filtering keeps waiting. Needs `knowledge:read`.
         
         `GET /v2/spaces/{space_id}/changes`
         """
-        return self._send(OPERATIONS["Changes_list"], path_params={"space_id": space_id}, query={"branch": branch, "cursor": cursor, "wait": wait, "limit": limit, "ops": ops}, headers={}, options=options)
+        return self._send(OPERATIONS["Changes_list"], path_params={"space_id": space_id}, query={"branch": branch, "cursor": cursor, "wait": wait, "limit": limit, "ops": ops, "actor_id": actor_id, "exclude_actor": exclude_actor, "session_id": session_id}, headers={}, options=options)
 
     def discovery_llms(self, *, options: RequestOptions | None = None) -> str:
         """Machine-readable guide to this API, served without credentials.
@@ -927,7 +927,7 @@ class DeveloperOperations:
         return self._send(OPERATIONS["Memories_read"], path_params={"memory_id": memory_id}, query={"as_of": as_of}, headers={}, options=options)
 
     def memories_restore(self, *, memory_id: types.Id, options: RequestOptions | None = None) -> types.MemoryRestoreReceipt:
-        """Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (tenant admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`.
+        """Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (account Owners and Admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`.
         
         `POST /v2/memories/{memory_id}/restore`
         """
@@ -1143,7 +1143,7 @@ class DeveloperOperations:
         return self._send(OPERATIONS["Principals_read"], path_params={"principal_id": principal_id}, query={}, headers={}, options=options)
 
     def principals_update(self, *, principal_id: types.Id, body: types.UpdatePrincipalRequest, idempotency_key: types.IdempotencyKey | None = None, options: RequestOptions | None = None) -> types.Principal:
-        """Replace a principal's capabilities with `grant_capabilities`: what is not in the list is taken away. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.
+        """Replace a principal's capabilities with `grant_capabilities` (what is not in the list is taken away), set or clear its `display_name`, or both; at least one is required. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.
         
         `PATCH /v2/principals/{principal_id}`
         """
@@ -1376,7 +1376,7 @@ class DeveloperOperations:
         return self._send(OPERATIONS["Spaces_setMember"], path_params={"space_id": space_id, "principal_id": principal_id}, query={}, headers={"Idempotency-Key": idempotency_key}, body=body, options=options)
 
     def spaces_update(self, *, space_id: types.SpaceRef, body: types.UpdateSpaceRequest, idempotency_key: types.IdempotencyKey | None = None, options: RequestOptions | None = None) -> types.Space:
-        """Change a Space's name, description, `external_id`, or extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log.
+        """Change a Space's name, description, `external_id`, extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise), or `require_if_match_for_agents` (owner only); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log.
         
         `PATCH /v2/spaces/{space_id}`
         """

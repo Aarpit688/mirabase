@@ -26,7 +26,7 @@ import { assertTenantResourceRoom } from "../usage-counters.js"
 import { invalidateMemberExports } from "../../tree-jobs/export-store.js"
 import { assertOnlyQuery, parseDeveloperPage, type DeveloperPageQuery } from "./developer-page.js"
 import { SpaceDescriptionSchema, SpaceNameSchema } from "./space-contract.js"
-import { findSpaceByExternalId, readSpaceExtras, setSpaceExternalId, SpaceExternalIdSchema, WritableSpaceExternalIdSchema, type SpaceExtras } from "../space-external-id.js"
+import { findSpaceByExternalId, readSpaceExtras, setRequireIfMatchForAgents, setSpaceExternalId, SpaceExternalIdSchema, WritableSpaceExternalIdSchema, type SpaceExtras } from "../space-external-id.js"
 import { SpaceExtractionUpdateSchema, SpaceExtractionViewSchema, spaceExtractionView, updateSpaceExtraction } from "../space-extraction.js"
 import {
   deleteSpaceMembership,
@@ -60,6 +60,11 @@ const DeveloperSpaceSchema = z.object({
    * caller has nothing to see.
    */
   extraction: SpaceExtractionViewSchema.optional(),
+  /**
+   * Whether agents must send `If-Match` to overwrite a file in this Space (`agent-if-match.ts`). Every member reads it:
+   * it decides how their agents must write. Defaults to false so a response recorded before the field replays.
+   */
+  require_if_match_for_agents: z.boolean().default(false),
   created_at: z.string(),
   updated_at: z.string(),
 }).strict()
@@ -87,6 +92,7 @@ const DeveloperUpdateSpaceRequestSchema = z.object({
   description: SpaceDescriptionSchema.nullable().optional(),
   external_id: WritableSpaceExternalIdSchema.nullable().optional(),
   extraction: SpaceExtractionUpdateSchema.optional(),
+  require_if_match_for_agents: z.boolean().optional(),
 }).strict().refine((input) => Object.keys(input).length > 0, { message: "At least one update field is required" })
 
 const WriteModeSchema = z.enum(["proposal", "direct"])
@@ -201,6 +207,7 @@ function developerSpace(row: SpaceRow, roots?: CallerRoots, extras?: SpaceExtras
     ...(roots?.read_root === undefined ? {} : { read_root: roots.read_root }),
     ...(roots?.write_root === undefined ? {} : { write_root: roots.write_root }),
     ...(extraction === undefined ? {} : { extraction }),
+    require_if_match_for_agents: extras?.requireIfMatchForAgents === true,
     created_at: new Date(row.created_at).toISOString(),
     updated_at: new Date(row.updated_at).toISOString(),
   }
@@ -479,7 +486,7 @@ function registerSpaceWrites(app: Hono<CloudHonoEnv>, engine: Engine, authServic
     const auth = await authenticateCloudRequest(context, authServices, raw)
     requireCapability(auth, "knowledge:manage")
     const input = parseCloudInput(DeveloperUpdateSpaceRequestSchema, raw)
-    const { external_id: externalId, extraction, ...fields } = input
+    const { external_id: externalId, extraction, require_if_match_for_agents: requireIfMatch, ...fields } = input
     const spaceId = developerSpaceId(context)
     assertDelegatedSpaces(auth, [spaceId])
     const body = await withSpaceWriteSlot(limiter, auth, spaceId, () => spaceWriteTransaction(engine, async (tx): Promise<DeveloperSpace> => {
@@ -501,6 +508,13 @@ function registerSpaceWrites(app: Hono<CloudHonoEnv>, engine: Engine, authServic
       if (extraction !== undefined) {
         if (row.access_role !== "owner") throw new EngineError("forbidden", 403, "only the Space owner changes its extraction settings", "extraction")
         await updateSpaceExtraction(tx, auth.tenant_id, spaceId, extraction)
+      }
+      // How agents must write in the Space binds every member's agents: the owner's to set, like the extraction settings.
+      if (requireIfMatch !== undefined) {
+        if (row.access_role !== "owner") {
+          throw new EngineError("forbidden", 403, "only the Space owner changes require_if_match_for_agents", "require_if_match_for_agents")
+        }
+        await setRequireIfMatchForAgents(tx, auth.tenant_id, spaceId, requireIfMatch)
       }
       const updated = developerSpace(row, undefined, (await readSpaceExtras(tx, auth.tenant_id, [spaceId])).get(spaceId))
       await recordGovernanceEvent(tx, engine, auth, {

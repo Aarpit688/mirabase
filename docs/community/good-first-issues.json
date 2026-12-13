@@ -46,15 +46,6 @@
     "body": "## Background\n\n`clients/mirabase-cli/README.md` lists every command, the exit codes of `drain` and the environment variables, but not how `git save|restore|worktree` saves and restores a repository, nor `MIRABASE_BRANCH`, which `git` reads when `--branch` is not given. Both are documented only in the source (`clients/mirabase-cli/cmd/mirabase/branch.go`, `internal/gitws/gitws.go`).\n\n## Done when\n\n- [ ] clients/mirabase-cli/README.md has a section on the Git checkpoint flow: what `git save` stores and on which branch, and what `git restore` and `git worktree` bring back.\n- [ ] `MIRABASE_BRANCH` is in its environment table.\n- [ ] Every command it shows matches the usage text (`mirabase` with no arguments).\n\n## Where to look\n\n- `clients/mirabase-cli/README.md`\n- `clients/mirabase-cli/cmd/mirabase/branch.go`\n- `clients/mirabase-cli/internal/gitws/gitws.go`\n\n## Hint\n\nRun each command against the starter (`docker compose -f compose.quickstart.yml up -d --wait`) while you write.\n\nSize: a few hours. To work on it, comment here to claim it (see \"Claiming an issue\" in CONTRIBUTING.md). Questions are welcome in this issue."
   },
   {
-    "title": "Docs: a values table for the Helm chart",
-    "labels": [
-      "good first issue",
-      "type/docs",
-      "area/deploy"
-    ],
-    "body": "## Background\n\n`deploy/helm/mirabase/` has `Chart.yaml`, `values.yaml` and templates, but no README. `docs/self-hosting.md` explains installing the chart, not what each value does.\n\n## Done when\n\n- [ ] A new deploy/helm/mirabase/README.md has a table with every key in `values.yaml`: name, default and a one-line description, and links back to `docs/self-hosting.md`.\n- [ ] `helm lint deploy/helm/mirabase` still passes.\n\n## Where to look\n\n- `deploy/helm/mirabase/values.yaml`\n- `docs/self-hosting.md`\n\n## Hint\n\n`helm-docs` output is fine if it is committed as plain Markdown. Documentation only: do not change how secrets or roles are handled.\n\nSize: a few hours. To work on it, comment here to claim it (see \"Claiming an issue\" in CONTRIBUTING.md). Questions are welcome in this issue."
-  },
-  {
     "title": "SDKs: an empty path parameter calls the wrong URL instead of failing",
     "labels": [
       "good first issue",
@@ -93,13 +84,13 @@
     "body": "## Background\n\nThe API's search request takes `output` (`passages` or `memories`), and context and answer requests take `weights`. The Python and TypeScript SDKs have both; the Go SDK's `SearchParams` and `ContextParams` (`sdk-go/retrieval.go`) have neither, and `SearchResult` (`sdk-go/types.go`) has no `Memories` field.\n\n## Done when\n\n- [ ] `SearchParams.Output`, `SearchResult.Memories`, and `Weights` on the context and answer parameters, all sent with `omitempty`.\n- [ ] Tests check the request body against the fake server.\n- [ ] `(cd sdk-go && go test ./...)` passes and `sdk-go/README.md` shows one example.\n\n## Where to look\n\n- `sdk-go/retrieval.go`\n- `sdk-go/types.go`\n- `schema/tsp-output/developer/openapi.public.yaml`\n\n## Hint\n\nSearch the public OpenAPI document for `DevSearchRequest` and `DevContextWeights` for the exact shapes.\n\nSize: one or two days. To work on it, comment here to claim it (see \"Claiming an issue\" in CONTRIBUTING.md). Questions are welcome in this issue."
   },
   {
-    "title": "Go SDK: add `Entries.Restore` and `Spaces.Update`",
+    "title": "Go SDK: add `Spaces.Update`",
     "labels": [
       "good first issue",
       "type/feature",
       "area/sdk-go"
     ],
-    "body": "## Background\n\nThe API has `POST /v2/entries/{entry_id}/restore` (Entries_restore) and `PATCH /v2/spaces/{space_id}` (Spaces_update). The TypeScript and Python SDKs have both; `sdk-go/operations.go` defines neither.\n\n## Done when\n\n- [ ] Both operations are in `sdk-go/operations.go` (the spec test checks method, path and idempotency against the API document).\n- [ ] The methods are in `sdk-go/README.md`.\n- [ ] Tests run them against the fake server; `(cd sdk-go && go test ./...)` passes.\n\n## Where to look\n\n- `sdk-go/operations.go`\n- `sdk-go/README.md`\n\n## Hint\n\nCopy the shape of an existing pair, for example `Entries.Get` and `Spaces.Create`.\n\nSize: a few hours. To work on it, comment here to claim it (see \"Claiming an issue\" in CONTRIBUTING.md). Questions are welcome in this issue."
+    "body": "## Background\n\nThe API has `PATCH /v2/spaces/{space_id}` (Spaces_update): rename a Space, set its `external_id` or its settings. The TypeScript and Python SDKs have it; `sdk-go/operations.go` does not define it.\n\n## Done when\n\n- [ ] The operation is in `sdk-go/operations.go` (the spec test checks method, path and idempotency against the API document).\n- [ ] `Spaces.Update` is in the table of `sdk-go/README.md`.\n- [ ] A test runs it against the fake server; `(cd sdk-go && go test ./...)` passes.\n\n## Where to look\n\n- `sdk-go/operations.go`\n- `sdk-go/spaces.go`\n- `sdk-go/README.md`\n\n## Hint\n\nCopy the shape of `Spaces.Create`, and of `Entries.Restore` for a method added recently.\n\nSize: a few hours. To work on it, comment here to claim it (see \"Claiming an issue\" in CONTRIBUTING.md). Questions are welcome in this issue."
   },
   {
     "title": "Go SDK: tests for `Memories.Create` and `Spaces.FindByExternalID` / `Delete`",
@@ -135,7 +126,7 @@
       "type/feature",
       "area/sdk-go"
     ],
-    "body": "## Background\n\nThe Go SDK cannot list versions yet (`sdk-go/README.md`, \"Not in the Go SDK yet\"). The TypeScript SDK has `mb.files.versions(path)` and the HTTP API has `GET /v2/spaces/{space_id}/files/versions?path=…` (operation `Files_versions` in `schema/tsp-output/developer/openapi.public.yaml`): a file's versions, newest first, as a paginated list.\n\n## Done when\n\n- [ ] `FilesService.Versions(path, params, opts...)` returns a `*Pager` of versions, like `EntriesService.List`.\n- [ ] The operation is declared in `sdk-go/operations.go`, so `spec_test.go` checks it against the specification.\n- [ ] A test with the fake server checks the path, the `path` query parameter and the cursor of the second page.\n- [ ] `sdk-go/README.md` no longer lists versions as missing (diffs stay listed). `(cd sdk-go && go test ./...)` passes.\n\n## Where to look\n\n- `sdk-go/files.go`\n- `sdk-go/operations.go`\n- `sdk-go/pagination.go`\n- `sdk-go/README.md`\n\n## Hint\n\n`EntriesService.List` in `sdk-go/entries.go` is a paginated list over `getPage`; copy its shape.\n\nSize: a few hours. To work on it, comment here to claim it (see \"Claiming an issue\" in CONTRIBUTING.md). Questions are welcome in this issue."
+    "body": "## Background\n\nThe Go SDK lists versions by Entry id (`Entries.ListVersions`), but not by path. The TypeScript SDK has `mb.files.versions(path)` and the HTTP API has `GET /v2/spaces/{space_id}/files/versions?path=…` (operation `Files_versions` in `schema/tsp-output/developer/openapi.public.yaml`): a file's versions, newest first, as a paginated list.\n\n## Done when\n\n- [ ] `FilesService.Versions(path, params, opts...)` returns a `*Pager` of versions, like `EntriesService.List`.\n- [ ] The operation is declared in `sdk-go/operations.go`, so `spec_test.go` checks it against the specification.\n- [ ] A test with the fake server checks the path, the `path` query parameter and the cursor of the second page.\n- [ ] `Files.Versions` is in the table of `sdk-go/README.md`. `(cd sdk-go && go test ./...)` passes.\n\n## Where to look\n\n- `sdk-go/files.go`\n- `sdk-go/operations.go`\n- `sdk-go/pagination.go`\n- `sdk-go/README.md`\n\n## Hint\n\n`EntriesService.ListVersions` in `sdk-go/entries.go` is the same list by Entry id; copy its shape.\n\nSize: a few hours. To work on it, comment here to claim it (see \"Claiming an issue\" in CONTRIBUTING.md). Questions are welcome in this issue."
   },
   {
     "title": "Integrations: a runnable example for the Python OpenAI Agents session",

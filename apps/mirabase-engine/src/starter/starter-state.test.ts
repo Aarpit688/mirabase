@@ -4,7 +4,7 @@ import { join } from "node:path"
 
 import { afterEach, beforeEach, expect, test } from "vitest"
 
-import { starterApiUrl, starterBanner, usesStandInModel } from "./starter-serve.js"
+import { starterApiUrl, starterBanner, starterForm, usesStandInModel } from "./starter-serve.js"
 import { applySecrets, loadOrCreateSecrets, readCredentials, readSecrets, writeCredentials } from "./starter-state.js"
 
 let dir: string
@@ -79,4 +79,25 @@ test("the banner never prints the whole key: a prefix on the start that created 
   const bundled = { MIRABASE_EMBEDDING: "local", MIRABASE_EMBED_URL: "http://embeddings:8080/v1", MIRABASE_EMBED_MODEL: "qwen3-embedding-0.6b" }
   expect(starterBanner({ credentials, openedTenant: false, lock }, { ...env, ...bundled })).toContain("qwen3-embedding-0.6b, running on this machine")
   expect(starterBanner({ credentials, openedTenant: false, lock }, { ...env, MIRABASE_EMBEDDING: "hash" })).toContain("offline (hash)")
+})
+
+test("the banner names the commands of the form the starter runs in", () => {
+  const credentials = { api_url: "http://127.0.0.1:4010", api_key: "mb_live_x", tenant_id: "local", space_id: "col_1", key_id: "key_1" }
+  const lock = {} as never
+  const compose = starterBanner({ credentials, openedTenant: false, lock }, {})
+  expect(starterForm({})).toBe("compose")
+  expect(compose).toContain("docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env")
+  expect(compose).toContain("./scripts/setup-models.sh")
+  expect(compose).not.toContain("docker exec <container>")
+
+  const env = { MIRABASE_STARTER_FORM: "all-in-one" }
+  expect(starterForm(env)).toBe("all-in-one")
+  const allInOne = starterBanner({ credentials, openedTenant: false, lock }, env)
+  expect(allInOne).toContain('eval "$(docker exec <container> /opt/mirabase/all-in-one/start.sh env)"')
+  expect(allInOne).toContain("set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY on docker run")
+  expect(allInOne).not.toContain("compose.quickstart.yml")
+  expect(allInOne).not.toContain("setup-models.sh")
+  const standIn = starterBanner({ credentials, openedTenant: false, lock }, { ...env, LLM_BASE_URL: "http://stub:4414/v1", LLM_MODEL: "stub-answer" })
+  expect(standIn).toContain("NOT a language model")
+  expect(standIn).not.toContain("setup-models.sh")
 })

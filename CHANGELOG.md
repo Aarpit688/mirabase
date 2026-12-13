@@ -23,6 +23,139 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+### Breaking changes
+
+None.
+
+### Migrations
+
+Core migration 15 `agent-coordination`, backward compatible (a rolling upgrade can run it): three nullable columns
+(`principals.display_name`, `collections.require_if_match_for_agents`, `space_change_events.session_id`) and two
+partial indexes on the request log built concurrently (`api_request_logs_412_ix`, `api_request_logs_428_ix`; only rows
+of 412 and 428 answers enter them).
+
+Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledge (entities with their names, identity keys and mentions; the owner's identity decisions; claims with their evidence; table mappings; ontology tasks; a per-Space daily token counter). It changes no existing table and is backward compatible: a rolling upgrade works, and `node dist/migrate.js` runs it. Nothing stores data in these tables unless typed knowledge is turned on; existing entity ids keep working unchanged.
+
+### Added
+
+- `display_name` on principals: set it with `POST /v2/principals` or `PATCH /v2/principals/{principal_id}` (1 to 64
+  characters, `null` clears it). `GET /v2/whoami` adds `display_name` and `key_name`; the actors of
+  `GET /v2/spaces/{space_id}/activity` carry `display_name`; change events carry `actor_display_name`.
+  `PATCH /v2/principals/{principal_id}` now takes `grant_capabilities`, `display_name`, or both.
+- `actor_id`, `exclude_actor` (a principal id or `me`) and `session_id` on `GET /v2/spaces/{space_id}/changes` and
+  `GET /v2/spaces/{space_id}/activity`.
+- `require_if_match_for_agents` on a Space (false by default; the owner sets it with `PATCH /v2/spaces/{space_id}`):
+  an agent that overwrites an existing file without `If-Match` gets `428 precondition_required`.
+- `conflicts` on `GET /v2/spaces/{space_id}/activity`, overall and per actor: requests answered `412` or `428` in the
+  period, from the request log. An actor whose writes all failed is listed with `change_count: 0`.
+- MCP: `mira_read` of a file by path returns `version_id` and `etag`; `mira_save` with kind `file` takes `if_match`.
+- See [Several agents in one Space](docs/api.md#several-agents-in-one-space).
+- Go SDK: `Memories.Restore` brings back a forgotten memory (`POST /v2/memories/{memory_id}/restore`).
+- Python SDK: `memories.create` also takes the request's fields as keywords
+  (`mb.memories.create(scope="project", kind="preference", text="...")`); the dict form is unchanged.
+  `applies_when` takes a list of strings; a bare string raises `TypeError`.
+- Import (`@mirabase/migrate`): a Zep thread whose only id is `id` is accepted. Letta blocks written inside an agent
+  (`memory_blocks`) and archival memory inside an agent (`passages`, `archival_memory`) are read.
+
+### Changed
+
+- `./scripts/self-host.sh up` and `doctor` name the Compose project when `COMPOSE_PROJECT_NAME` comes from the shell,
+  and a migration refused with `28P01` (wrong password, usually another stack's database volume) says which project
+  was used and how to switch (`unset COMPOSE_PROJECT_NAME` or `-p`).
+- The all-in-one image's startup banner prints its own commands (`docker exec <container> .../start.sh env`) instead of
+  the Compose quickstart's and `setup-models.sh`.
+- The all-in-one image's two other starter messages (the `env` command run before the first start has finished, and a
+  volume whose key file is missing) name the image's own steps instead of Compose commands.
+- The copy-paste MCP configs in `integrations/mcp/hosts/` read the agent's key from `AGENT_KEY`, as `docs/mcp.md` and
+  `examples/mcp-setup` do, instead of `MIRABASE_API_KEY`. A config you already copied keeps working as it is. The
+  `@mirabase/mcp` installer still defaults to `MIRABASE_API_KEY`; `--key-env AGENT_KEY` matches the documentation.
+- Documentation: a self-hosted server has a local console (`mirabase web`, `./scripts/self-host.sh console`); the MCP
+  READMEs and the environment variable reference no longer say it has none. `docs/api.md` says what `info.version`
+  in `/v2/openapi.yaml` is on each deployment, and that merging a branch needs a `message` as well as an
+  `Idempotency-Key`. `docs/self-hosting.md` covers the all-in-one image (including `docker run --user 1000`) and the
+  `-p`/`--port` options of `self-host.sh`. The troubleshooting page and the glossary say how to find a deleted file in
+  the trash and restore it (`GET /v2/entries?trashed=true`, `POST /v2/entries/{entry_id}/restore`). The Python
+  install lines say to create a virtual environment where pip refuses to install outside one (PEP 668). The list of
+  good first issues drops the ones already done.
+- `MIRABASE_DB_JIT` defaults to `off`: the API's and the worker's database connections send `jit=off` unless it is
+  set to `on`. Before, an unset variable left PostgreSQL's own default (JIT on), and a context request on a local stack took
+  2.8 s instead of 0.5 s (compiling its statements), with the same pack. Migrations are not affected.
+- A request whose `Authorization` header is only `Bearer` gets a `401` that says the key after `Bearer` is empty and
+  to check that the variable the client reads (such as `MIRABASE_API_KEY`) is set where it started.
+- Messages that named a "tenant admin" say "account Owner or Admin (on a self-hosted server, an admin key)". Error
+  codes are unchanged.
+- `mirabase sync --help` and `mirabase mount --help` say that the directory is the root of the Space and that main
+  changes only after `mirabase branch merge`.
+- Parser version 3 → 4 (`PARSER_VERSION` in `@mirabase/document-parsing`). In a PDF's text layer, Kangxi radical and
+  CJK radical supplement code points are folded to the unified ideographs (`⾦额` becomes `金额`), so keyword and vector
+  search match them. A PDF metadata title that is the file name of another format (`q4-review.html`, `notes.md`) gives
+  way to the first line. Only PDF output changes, but every Entry parsed with version 3 is now stale:
+  `pnpm -C apps/mirabase-engine reprocess-stale` lists them, and `--apply` reparses and reindexes them. Without it,
+  existing PDFs keep their old text until they are written again.
+- MCP: a `401` for a request without `Authorization` on the MCP paths, when MCP OAuth is on, says to sign in through
+  the MCP client (it starts OAuth from the `WWW-Authenticate` header) or to send an API key. `/v2` is unchanged.
+- Context packs (`POST /v2/retrieval/context` and `/v2/retrieval/answer`):
+  - A question that names a CSV or spreadsheet file reads that file at the default budget, and its item shows the row
+    of the whole sheet that best matches the question, not the file's first rows. When `files` cannot hold a chunk the
+    task retrieved from the named file, the chunk is packed under `knowledge`.
+  - A total the server does not compute itself (the wording is outside its rule reader) gets the whole table when it
+    fits the request, even beyond its source's share; `route.rules_fired` then includes `table:whole_for_aggregate`.
+  - A question about the current state ("who owns it now") over a long document packs the best matching part and the
+    last part of the document, so a later correction or update in the same document is in reach.
+- New Qdrant collections are created with int8 scalar quantization: an int8 copy of the dense vectors stays in RAM,
+  the original vectors and the sparse index go to disk, and every vector search rescores the top candidates with the
+  originals (`MIRABASE_QDRANT_OVERSAMPLING`, default 2), so scores stay exact cosine similarities. No migration.
+  Collections that already exist are not changed: after the upgrade each engine process logs
+  `search_projection.collection_storage_outdated` once per collection until you convert it with
+  `node dist/ops/qdrant-storage-cli.js --apply --wait` (or `MIRABASE_QDRANT_STORAGE_MIGRATION=apply`).
+  `MIRABASE_QDRANT_QUANTIZATION=off` keeps the old layout for new collections; on a collection that is already
+  quantized, send the `revert_patch` the command prints first. See [Configuration](docs/configuration.md).
+
+### Fixed
+
+- All-in-one image: `docker stop` stops the engine, the model server and PostgreSQL in that order and exits 0. Before,
+  the engine never received the stop signal, the container exited 143, and PostgreSQL ran crash recovery on the next
+  start. `mcp-stdio` exits 0 after the client closes standard input and stops on `docker stop` while a client is
+  connected.
+- All-in-one image: a stop or failure during the first start no longer leaves a volume whose database is never set
+  up. A volume whose setup did not finish is set up again on the next start, but only when its database holds no
+  tables; otherwise the container stops with a message and changes nothing. Any failed start shuts PostgreSQL down
+  cleanly, and a failed model download says which setting to change.
+- The 0.11.4 all-in-one image was not published: the release scan flagged the database addresses in `start.sh`, which
+  are built from passwords generated on the first start. It ships with this release.
+- Console, Memory page: a search narrows the tab counts, the graph and the table together, so they agree with the
+  "N matching" label, and the graph keeps the names of the matching memories and their sources. Before, the label
+  counted matches while the counts and the table still showed every memory, and the graph showed no names at all.
+- Console, Files page: when every source is indexed and only background steps are still running, the progress line
+  says "2 of 2 sources indexed · background processing still running for 2", plus the number of failed sources if
+  any, instead of "Processing 2 of 2 sources" with Queued 0 and Ready 0 beside rows that read Indexed. That bucket is labelled
+  "Indexed, finishing" when other sources are still queued.
+- Console, memory graph: a Space whose memories have no source file no longer shows "Indexed 0/0".
+- One memory distillation can no longer hold its place in the queue for hours. With a slow local model, a run could
+  last over an hour while other files waited, because each model call kept streaming and no limit covered the whole
+  run. A run now stops after `MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS` (default 1800, 0 turns it off), frees its place
+  for the next file, and is tried again later with the code `distill_deadline_exceeded`. The time counts from the
+  start of the run, including time its calls wait for a free model slot. When a long conversation or a long file is
+  distilled in parts, the parts already done are kept, and such a run does not count as a failed attempt. Values above
+  2147483 seconds are capped there. The local-models, queue and troubleshooting pages say how to see the queue and
+  choose a model size.
+- `self-host.sh agent`, `console`, `doctor`, `models` and `reindex`, and `setup-models.sh`, find the stack when it
+  runs under another Compose project name: when exactly one Mirabase stack is running, they use it and its published
+  port and say so. `-p NAME` still picks one, and two or more running stacks need it. `up`, `backup` and `restore`
+  never guess, and `models` and `setup-models.sh` do not take over a starter started from another checkout: they would
+  restart it with this checkout's settings and files, so they stop and ask for `-p NAME`. `setup-models.sh` also keeps
+  the API port the running engine publishes when neither the shell nor `.env` sets `MIRABASE_PORT`.
+
+### Upgrade notes
+
+- `MIRABASE_DB_JIT` now defaults to `off`. To keep JIT on, set `MIRABASE_DB_JIT=on`.
+- Vector collections that already exist keep their layout, and each engine process logs
+  `search_projection.collection_storage_outdated` once per collection at start until you convert them with
+  `node dist/ops/qdrant-storage-cli.js --apply --wait`, or set `MIRABASE_QDRANT_QUANTIZATION=off`, which keeps the
+  old layout for new collections too and stops the message.
+- During a rolling upgrade, send `display_name` only once every replica runs this version: an older replica refuses
+  the field (422), also when it replays an idempotent retry.
+
 ## [0.11.4] - 2026-12-12
 
 The all-in-one image also starts as an ordinary user, the integrations move to tar 8, and the engine gains a

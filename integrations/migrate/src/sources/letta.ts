@@ -1,7 +1,9 @@
 /**
  * Letta: an agent file (`.af`, the JSON its agent export returns), or what its list endpoints return.
  *
- * - Agent file: `{ agents: [{ id, name?, messages, block_ids? }], blocks: [{ id, label, value }] }`. An older
+ * - Agent file: `{ agents: [{ id, name?, messages, block_ids? }], blocks: [{ id, label, value }] }`. Blocks written
+ *   inside an agent (`memory_blocks`, `memory.blocks`, `blocks`, `core_memory`) and archival memory inside an agent
+ *   (`passages`, `archival_memory`) are read too. An older
  *   single-agent file (`messages` and `core_memory` at the top) is read the same way on a best-effort basis.
  *   Memory blocks become files at `/imports/letta/<agent>/<label>.md`: a block is standing context that is edited
  *   as a whole, which is what a file is. The agent's messages become one conversation.
@@ -132,7 +134,10 @@ function agent(holder: Fields, allBlocks: readonly unknown[], index: number, ski
   const wanted = new Set(Array.isArray(holder.block_ids) ? holder.block_ids : []);
   const own = allBlocks.filter((block) => isObject(block) && wanted.has(block.id));
   // Blocks written inside the agent (older files) belong to it too.
-  const inline = [holder.core_memory, isObject(holder.memory) ? holder.memory.blocks : undefined, holder.blocks].flatMap((list) => (Array.isArray(list) ? list : []));
+  // `memory_blocks` is how the create-agent request writes them; an export may carry them there as well.
+  const inline = [holder.core_memory, isObject(holder.memory) ? holder.memory.blocks : undefined, holder.blocks, holder.memory_blocks].flatMap((list) =>
+    Array.isArray(list) ? list : [],
+  );
   blocks([...own, ...inline], folder, skipped, items);
   const messages = messagesOf(Array.isArray(holder.messages) ? holder.messages : [], skipped);
   if (messages.length > 0) items.push(...conversation("letta", `letta-${id}`, messages, { title: `Letta agent ${name ?? id}` }));
@@ -163,7 +168,13 @@ export function planLetta(root: unknown, options: { name?: string } = {}): Plan 
     if (Array.isArray(root.agents)) {
       const claimed = new Set<unknown>();
       root.agents.forEach((holder, index) => {
-        if (isObject(holder)) for (const block of agent(holder, allBlocks, index, skipped, items)) claimed.add(block);
+        if (!isObject(holder)) return;
+        for (const block of agent(holder, allBlocks, index, skipped, items)) claimed.add(block);
+        // Archival memory written inside the agent, as some hand-made or older files do.
+        for (const name of ["passages", "archival_memory"]) {
+          const list = holder[name];
+          if (Array.isArray(list)) passages(list, skipped, items);
+        }
       });
       blocks(allBlocks.filter((block) => !claimed.has(block)), "shared", skipped, items);
       for (const name of ["tools", "sources", "files", "mcp_servers", "groups", "skills"]) {
@@ -173,10 +184,11 @@ export function planLetta(root: unknown, options: { name?: string } = {}): Plan 
     } else if (Array.isArray(root.messages) || root.core_memory !== undefined) {
       notes.push("Read as an older single-agent file: check the plan before applying it.");
       agent({ id: options.name, ...root }, [], 0, skipped, items);
-    } else if (!Array.isArray(root.passages)) {
+    } else if (!Array.isArray(root.passages) && !Array.isArray(root.archival_memory)) {
       throw new Error("Not a Letta agent file: expected `agents`, or `messages` with `core_memory`, or `passages`.");
     }
     if (Array.isArray(root.passages)) passages(root.passages, skipped, items);
+    if (Array.isArray(root.archival_memory)) passages(root.archival_memory, skipped, items);
   } else {
     throw new Error("Not a Letta export: expected a JSON object or array.");
   }

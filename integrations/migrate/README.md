@@ -31,8 +31,8 @@ From this checkout: `pnpm --dir integrations --filter @mirabase/migrate build`, 
 | Source | Files it reads | Becomes |
 | --- | --- | --- |
 | Mem0 | The memory list (`get_all` or the list endpoint): a bare array, `{ results }` or `{ memories }` | One memory per row (`preference` when a category says so, else `decision`); a row longer than 2,000 characters becomes a text Entry dated by `created_at` |
-| Zep | A thread's messages (`{ messages }`, `{ items }` or an array); graph edges; episodes; or one object with `threads`, `edges` and `episodes` | One conversation per thread (`zep-<thread id>`, in batches of 200 messages); one memory per fact that still holds; one text Entry per text or JSON episode |
-| Letta | An agent file (`.af`); archival passages; a message list | Memory blocks as files at `/imports/letta/<agent>/<label>.md`; one conversation per agent (`letta-<agent id>`); one memory per passage |
+| Zep | A thread's messages (`{ messages }`, `{ items }` or an array); graph edges; episodes; or one object with `threads`, `edges` and `episodes` | One conversation per thread (`zep-<thread id>`, the id taken from `thread_id`, `session_id`, `thread_uuid`, `uuid` or `id`, in batches of 200 messages); one memory per fact that still holds; one text Entry per text or JSON episode |
+| Letta | An agent file (`.af`); archival passages; a message list | Memory blocks as files at `/imports/letta/<agent>/<label>.md` (the blocks in an agent's `block_ids`, and those written inside it); empty blocks are skipped and counted; one conversation per agent (`letta-<agent id>`); one memory per passage |
 
 Left out, and counted in the report: expired or replaced Mem0 rows and graph relations; Zep facts with `invalid_at`
 or `expired_at`, episodes that are thread messages, nodes; Letta system prompts, tool calls and results, reasoning,

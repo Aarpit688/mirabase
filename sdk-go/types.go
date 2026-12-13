@@ -382,6 +382,17 @@ type MemoryForgetReceipt struct {
 	Meta ResponseMeta `json:"-"`
 }
 
+// MemoryRestoreReceipt is what MemoriesService.Restore brought back.
+type MemoryRestoreReceipt struct {
+	MemoryID string `json:"memory_id"`
+	// Status is always restored.
+	Status string `json:"status"`
+	// Restored lists the memories in effect again that you can read: the one restored and what was forgotten with it.
+	Restored []Memory `json:"restored"`
+
+	Meta ResponseMeta `json:"-"`
+}
+
 // ConversationMessage is one chat message, the way chat APIs write them.
 type ConversationMessage struct {
 	// Role is user, assistant, system or tool.

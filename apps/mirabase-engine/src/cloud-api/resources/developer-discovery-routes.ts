@@ -1648,28 +1648,29 @@ function defaultToolsetsSection(features: {
   return defaults === undefined ? "" : llmsTxtDefaultToolsets(defaults)
 }
 
+/** The switches that add or remove sections of `/llms.txt`; see `registerDeveloperDiscoveryRoutes`. */
+export interface DeveloperLlmsTxtFeatures {
+  readonly memoryDreaming: boolean; readonly accountApproval: unknown; readonly memoryEvidence: boolean; readonly billing?: unknown
+  readonly memoryLinking?: boolean | undefined; readonly memoryProfile?: boolean | undefined
+  readonly knowledgeMap?: boolean | undefined
+  readonly experience?: boolean | undefined
+  readonly contextDefaultJson?: boolean | undefined
+  /**
+   * Whether `/mcp/lean` and `/mcp/full` are mounted (same test as `developerMcpPaths`). Unmounted paths are left out
+   * of `/llms.txt`.
+   */
+  readonly mcp?: { readonly toolsets: boolean; readonly defaultToolsets?: readonly string[] | undefined } | undefined
+}
+
 /**
- * Discovery needs no credentials: callers must be able to read it before they have a key. `/llms.txt` is outside `/v2`
- * and skips that middleware. With every optional feature off the response is the header plus `LLMS_TXT_GUIDE`
- * unchanged; each enabled feature appends its own section.
+ * The `/llms.txt` body for these switches. With every optional feature off it is the header plus `LLMS_TXT_GUIDE`
+ * unchanged; each enabled feature appends its own section. `developer-api/llms-txt-budget.test.ts` holds the size of
+ * every combination to a byte budget.
  */
-export function registerDeveloperDiscoveryRoutes(
-  app: Hono<CloudHonoEnv>,
-  features: {
-    readonly memoryDreaming: boolean; readonly accountApproval: unknown; readonly memoryEvidence: boolean; readonly billing?: unknown
-    readonly memoryLinking?: boolean | undefined; readonly memoryProfile?: boolean | undefined
-    readonly knowledgeMap?: boolean | undefined
-    readonly experience?: boolean | undefined
-    readonly contextDefaultJson?: boolean | undefined
-    /**
-     * Whether `/mcp/lean` and `/mcp/full` are mounted (same test as `developerMcpPaths`). Unmounted paths are left out
-     * of `/llms.txt`.
-     */
-    readonly mcp?: { readonly toolsets: boolean; readonly defaultToolsets?: readonly string[] | undefined } | undefined
-  },
-  urls: { readonly baseUrl: string | undefined; readonly consoleUrl?: string | undefined } = { baseUrl: undefined },
-): void {
-  const readSpec = createDeveloperSpecReader()
+export function developerLlmsTxt(
+  features: DeveloperLlmsTxtFeatures,
+  urls: { readonly baseUrl: string | undefined; readonly consoleUrl?: string | undefined },
+): string {
   const guide = [
     features.mcp?.toolsets === true ? LLMS_TXT_GUIDE : LLMS_TXT_GUIDE_WITHOUT_TOOLSETS,
     features.memoryDreaming ? LLMS_TXT_DREAMING : "",
@@ -1683,8 +1684,21 @@ export function registerDeveloperDiscoveryRoutes(
     features.contextDefaultJson === true ? LLMS_TXT_CONTEXT_DEFAULT_JSON : "",
     defaultToolsetsSection(features),
   ].join("")
+  return llmsTxtHeader({ baseUrl: urls.baseUrl, consoleUrl: urls.consoleUrl }) + guide
+}
+
+/**
+ * Discovery needs no credentials: callers must be able to read it before they have a key. `/llms.txt` is outside `/v2`
+ * and skips that middleware.
+ */
+export function registerDeveloperDiscoveryRoutes(
+  app: Hono<CloudHonoEnv>,
+  features: DeveloperLlmsTxtFeatures,
+  urls: { readonly baseUrl: string | undefined; readonly consoleUrl?: string | undefined } = { baseUrl: undefined },
+): void {
+  const readSpec = createDeveloperSpecReader()
   // Built once from configuration, never from the request: every caller gets the same bytes, so it is cacheable.
-  const llms = llmsTxtHeader({ baseUrl: urls.baseUrl, consoleUrl: urls.consoleUrl }) + guide
+  const llms = developerLlmsTxt(features, urls)
   app.get("/llms.txt", (context) =>
     context.text(llms, 200, { "cache-control": DISCOVERY_CACHE_CONTROL }))
   app.get("/v2/openapi.yaml", async (context) =>

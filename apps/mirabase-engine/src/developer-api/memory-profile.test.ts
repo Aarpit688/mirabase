@@ -5,7 +5,7 @@ import { processUntilIdle } from "../ingest.js"
 import { promptEvent, scriptedClassifier, textParsers } from "../ingest/distill-test-support.js"
 import { LLMS_TXT_LINKING, LLMS_TXT_PROFILE } from "../cloud-api/resources/developer-llms-memory-graph.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
-import { recordRoundTrips, statementsOf } from "../testing/round-trips.js"
+import { recordRoundTrips, requestStatementsOf } from "../testing/round-trips.js"
 import { resolveDeveloperApiConfig } from "./config.js"
 import { createApiKeyFixture, keyHeaders, type ApiKeyFixture, type SeededApiKey } from "./api-key-test-support.js"
 import { FILE_ENV } from "./file-test-support.js"
@@ -25,8 +25,11 @@ const ENV = {
 const ON = { ...ENV, MIRABASE_MEMORY_PROFILE: "on", MIRABASE_MEMORY_LINKING: "on" }
 const PROFILE = `/v2/spaces/${TREE_SPACE}/profile`
 const PROFILE_FILE = `/v2/spaces/${TREE_SPACE}/files?path=${encodeURIComponent("/.mirabase/memory/PROFILE.md")}`
-/** Statements per request (key lookup and access event included), pinned so a change shows up in review. */
-const STATEMENT_BUDGET = { profile: 14, related: 13, deep: 15 }
+/**
+ * Statements per request (key lookup and access event included, the test connection's session-scope switches not:
+ * `requestStatementsOf`), pinned so a change shows up in review.
+ */
+const STATEMENT_BUDGET = { profile: 12, related: 11, deep: 13 }
 const DAY_MS = 86_400_000
 const T0 = Date.parse("2026-03-01T09:00:00Z")
 
@@ -443,18 +446,24 @@ describe("the same reads elsewhere", () => {
     const calls = modelCalls
     const recorder = recordRoundTrips()
     try {
+      // On a mismatch the failure lists every statement each read ran, so a stray one can be named.
+      const seen: Record<string, readonly string[]> = {}
       const measure = async (route: string): Promise<{ readonly statements: number; readonly ms: number }> => {
         await ok(await send(at, "GET", route))
-        recorder.take()
         const started = performance.now()
-        await ok(await send(at, "GET", route))
-        return { statements: statementsOf(recorder.take()).length, ms: performance.now() - started }
+        // Only this request's own statements: the request log writes the previous request's row on a one-second timer,
+        // which under load landed inside the window and failed this test until a retry (CI runs 48934939296,
+        // 48932430487: related 17, depth 3 19).
+        const { trips } = await recorder.during(async () => ok(await send(at, "GET", route)))
+        const statements = requestStatementsOf(trips)
+        seen[route] = statements
+        return { statements: statements.length, ms: performance.now() - started }
       }
       const read = await measure(PROFILE)
       const related = await measure(`/v2/memories/${encodeURIComponent(berlin.id)}/related`)
       const deep = await measure(`/v2/memories/${encodeURIComponent(berlin.id)}/related?depth=3&include=evidence`)
       console.info(`memory-graph budget: profile ${String(read.statements)} statements ${read.ms.toFixed(1)} ms; related ${String(related.statements)} statements ${related.ms.toFixed(1)} ms; related depth 3 with evidence ${String(deep.statements)} statements ${deep.ms.toFixed(1)} ms`)
-      expect({ profile: read.statements, related: related.statements, deep: deep.statements }).toEqual(STATEMENT_BUDGET)
+      expect({ profile: read.statements, related: related.statements, deep: deep.statements }, JSON.stringify(seen, null, 2)).toEqual(STATEMENT_BUDGET)
     } finally {
       recorder.stop()
     }

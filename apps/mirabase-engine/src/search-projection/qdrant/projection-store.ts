@@ -11,6 +11,7 @@ import type {
   SearchProjectionPointState,
 } from "../search-index.js"
 import { ensureQdrantCollection } from "./collection.js"
+import type { QdrantVectorStorage } from "./vector-storage.js"
 import { resolveEntryTimeMicros } from "./entry-time.js"
 import { entryScopeExcludingFilter, entryScopeFilter, tenantScopeFilter } from "./filter.js"
 import { fromQdrantPayload, qdrantPointId, STATE_PAYLOAD_FIELDS, toQdrantPoint } from "./point.js"
@@ -43,6 +44,7 @@ export class QdrantProjectionStore implements SearchIndex {
   readonly #db: Db
   readonly #developerFilters: boolean
   readonly #dimensions: number | undefined
+  readonly #storage: QdrantVectorStorage | undefined
   // Creating the collection is idempotent but costs a GET plus the index requests, so it runs once. A Promise is
   // cached, not a boolean: concurrent first applies trigger one creation, and a rejected Promise is retried by the next
   // call.
@@ -55,6 +57,7 @@ export class QdrantProjectionStore implements SearchIndex {
     readonly db: Db
     readonly developerFilters?: boolean
     readonly dimensions?: number
+    readonly storage?: QdrantVectorStorage
     readonly collectionState?: { ensured: Promise<void> | undefined }
   }) {
     this.#transport = deps.transport
@@ -62,6 +65,7 @@ export class QdrantProjectionStore implements SearchIndex {
     this.#db = deps.db
     this.#developerFilters = deps.developerFilters ?? false
     this.#dimensions = deps.dimensions
+    this.#storage = deps.storage
     this.#collectionState = deps.collectionState ?? { ensured: undefined }
   }
 
@@ -72,7 +76,8 @@ export class QdrantProjectionStore implements SearchIndex {
   withDb(db: Db): QdrantProjectionStore {
     return new QdrantProjectionStore({
       transport: this.#transport, collection: this.#collection, db, developerFilters: this.#developerFilters,
-      ...(this.#dimensions === undefined ? {} : { dimensions: this.#dimensions }), collectionState: this.#collectionState,
+      ...(this.#dimensions === undefined ? {} : { dimensions: this.#dimensions }),
+      ...(this.#storage === undefined ? {} : { storage: this.#storage }), collectionState: this.#collectionState,
     })
   }
 
@@ -89,6 +94,7 @@ export class QdrantProjectionStore implements SearchIndex {
     if (this.#collectionState.ensured === undefined) {
       this.#collectionState.ensured = ensureQdrantCollection(this.#transport, this.#collection, {
         developerFilters: this.#developerFilters, ...(this.#dimensions === undefined ? {} : { dimensions: this.#dimensions }),
+        ...(this.#storage === undefined ? {} : { storage: this.#storage }),
       }).catch((error: unknown) => {
         this.#collectionState.ensured = undefined
         throw error
@@ -238,6 +244,7 @@ export function createQdrantProjectionStore(deps: {
   readonly db: Db
   readonly developerFilters?: boolean
   readonly dimensions?: number
+  readonly storage?: QdrantVectorStorage
 }): QdrantProjectionStore {
   return new QdrantProjectionStore(deps)
 }

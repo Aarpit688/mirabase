@@ -52,6 +52,8 @@ A value above the server's own number gains nothing: the extra requests wait in 
 
 The setting exists per endpoint, like the other `LLM_*` settings: `LLM_DISTILL_MAX_INFLIGHT` for a separate distillation model, `LLM_ANSWER_MAX_INFLIGHT` for a separate answer model ([Generation models by role](providers.md#generation-models-by-role)). Two endpoints with the same address and model share one limit.
 
+With `LLM_MAX_INFLIGHT=1` (the Ollama preset) the engine distills one file at a time, and other files wait their turn in the queue. The two enrichment workers (`MIRABASE_ENRICH_WORKERS`) are shared by summaries, classification and distillation, so with a slow model a summary can also take a worker for minutes. Files of different Spaces take turns, so a large import into one Space does not hold back the others. On a CPU, a 7-8B model writes a few words per second, and distilling a long file can take tens of minutes; check the speed with `./scripts/setup-models.sh --check --deep` before a large import, and use a smaller model, a GPU or a hosted model if it is too slow.
+
 ## Context size
 
 A memory extraction is about 2,700 tokens of instructions and up to 6,000 characters of text, and an answer carries up to 4,000 tokens of context. Both servers load a model with 4,096 tokens by default on most machines and drop the start of a longer prompt, which is where the instructions are. Give the model **16384 tokens or more**:
@@ -74,6 +76,7 @@ A local server sends nothing while it loads a model into memory and while it rea
 |---|---|---|---|
 | `LLM_IDLE_TIMEOUT_SECONDS` | 120 | 600 | How long the engine waits for the next piece of a reply before it gives the call up. From 10 to 1800. |
 | `MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` | 20000 | 120000 | How long an answer may take in all before the API returns without one. |
+| `MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS` | 1800 | not written | How long one file's memory distillation may take in all, including time its calls wait for a free model slot (`LLM_MAX_INFLIGHT`). A run that reaches it stops, frees its place for the next file, and is tried again later with the code `distill_deadline_exceeded`; the parts of a long conversation or a long file already distilled are kept. 0 turns the limit off; values above 2147483 (about 24.8 days) are capped there. |
 
 An answer deadline you set in the settings file yourself stays: the presets do not write over it, and a later run of the script does not remove it.
 
@@ -89,6 +92,8 @@ To keep the first request after a pause from loading the model again, keep it in
 | The engine log shows `extraction malformed` | The model wrapped its JSON in prose or cut it short. Use a model of 7-8B parameters or more. |
 | An answer comes back `abstained` with `reason: "deadline_exceeded"` after 20 seconds | The answer deadline: [Waits](#waits). |
 | Imports are slow and the machine is idle between calls | The server handles more requests than the engine sends: raise the server's parallel setting if memory allows, and set `LLM_MAX_INFLIGHT` to match. |
+| One distillation stays `running` for a long time while others wait in `queued` | The model is too slow for the length of the file. After `MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS` (30 minutes) the run stops and the next file starts; `GET /v2/queue` shows the queue ([Queue operations](queue-operations.md)). Use a smaller or faster model, or raise the limit if the model is only a little too slow. |
+| A distillation job fails with `distill_deadline_exceeded` | The same cause: the run took longer than `MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS`. It is tried again after a delay, up to the attempt limit; after that, reprocess the file once the model is faster. |
 | Ollama returns 503 during a large import | Its queue is full because the engine sends more than it handles: set `LLM_MAX_INFLIGHT` to Ollama's `OLLAMA_NUM_PARALLEL`. |
 
 `./scripts/setup-models.sh --check --deep` runs a real summary and a real memory extraction against the configured model and prints what failed.

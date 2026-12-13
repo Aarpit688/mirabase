@@ -3443,6 +3443,8 @@ paths:
                 type: string
               entry_id:
                 type: string
+              version_id:
+                type: string
               next_cursor:
                 type: string
               truncated:
@@ -3522,6 +3524,9 @@ paths:
                 enum:
                   - searchable
                   - processed
+              if_match:
+                description: "For kind file: version_id from mira_read; replaces only that version (else 412)."
+                type: string
             required:
               - kind
             additionalProperties: false
@@ -3994,6 +3999,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -4402,6 +4413,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -4624,6 +4641,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -5467,6 +5490,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -5694,6 +5723,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -7467,6 +7502,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -7708,6 +7749,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -7930,6 +7977,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -8172,6 +8225,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -8788,6 +8847,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -9214,6 +9279,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -9612,6 +9683,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -10944,6 +11021,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -11379,6 +11462,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -11620,6 +11709,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -11842,6 +11937,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -12345,7 +12446,7 @@ paths:
     post:
       operationId: Memories_restore
       summary: Restore a forgotten memory
-      description: "Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (tenant admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`."
+      description: "Bring back a memory forgotten with `DELETE /v2/memories/{memory_id}`, with what was forgotten with it: it is read, retrieved and used in context again, as it was. Needs what forgetting it needed (`knowledge:write`, the editor role in the Space with direct write mode for a distilled fact, the Space owner or the memory's author for a memory written as an Entry) and, for a project memory, `memory:confirm`; an Agent's own memory needs only `knowledge:write`. Only the memories within your read scope come back; any that a wider forget hid outside it stay forgotten for a caller who can read them. Who forgot does not matter: any caller with this access can restore a memory another principal or key forgot (account Owners and Admins see who forgot in `forgotten_by` of `GET /v2/memories?status=forgotten`). A memory that is not forgotten, or was erased, returns 404 `not_found`, as does a second restore. 409 `memory_held_by_forget_request`: a request to forget made in a conversation also covers it; undo that request first. 409 `memory_not_restorable`: its source was distilled again without it. A memory written as an Entry comes back only through this endpoint; `POST /v2/entries/{entry_id}/restore` on it returns 409 `memory_forgotten`."
       parameters:
         - name: memory_id
           in: path
@@ -12482,6 +12583,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -12708,6 +12815,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -12940,6 +13053,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -13755,6 +13874,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -14179,6 +14304,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -14413,6 +14544,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -14864,6 +15001,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -15129,8 +15272,8 @@ paths:
       x-mirabase-stage: live
     patch:
       operationId: Principals_update
-      summary: Update a principal's capabilities
-      description: "Replace a principal's capabilities with `grant_capabilities`: what is not in the list is taken away. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability."
+      summary: Update a principal
+      description: "Replace a principal's capabilities with `grant_capabilities` (what is not in the list is taken away), set or clear its `display_name`, or both; at least one is required. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability."
       parameters:
         - name: principal_id
           in: path
@@ -15268,6 +15411,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -15682,6 +15831,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -16113,6 +16268,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -16341,6 +16502,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -18405,6 +18572,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -18822,6 +18995,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -19088,7 +19267,7 @@ paths:
     patch:
       operationId: Spaces_update
       summary: Update a Space
-      description: "Change a Space's name, description, `external_id`, or extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log."
+      description: "Change a Space's name, description, `external_id`, extraction settings (`extraction`: standing instructions for memory extraction and the Space's own fact types; owner only, 403 `forbidden` otherwise), or `require_if_match_for_agents` (owner only); send at least one, and pass `null` to clear `description`, `external_id` or `extraction`. An `external_id` already in use returns 409 `space_external_id_taken`. Needs `knowledge:manage`. The change is written to the audit log."
       parameters:
         - name: space_id
           in: path
@@ -19226,6 +19405,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -19525,6 +19710,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -19768,6 +19959,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -19875,6 +20072,9 @@ paths:
             maximum: 30
             default: 7
           explode: false
+        - $ref: "#/components/parameters/DevChangeFilterQuery.actor_id"
+        - $ref: "#/components/parameters/DevChangeFilterQuery.exclude_actor"
+        - $ref: "#/components/parameters/DevChangeFilterQuery.session_id"
         - $ref: "#/components/parameters/DevRequestHeaders.requestId"
         - $ref: "#/components/parameters/DevRequestHeaders.contractVersion"
       responses:
@@ -20188,6 +20388,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -20803,6 +21009,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -21039,6 +21251,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -21266,6 +21484,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -21998,6 +22222,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -22294,6 +22524,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -22998,6 +23234,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -23138,6 +23380,9 @@ paths:
           schema:
             type: string
           explode: false
+        - $ref: "#/components/parameters/DevChangeFilterQuery.actor_id"
+        - $ref: "#/components/parameters/DevChangeFilterQuery.exclude_actor"
+        - $ref: "#/components/parameters/DevChangeFilterQuery.session_id"
         - $ref: "#/components/parameters/DevRequestHeaders.requestId"
         - $ref: "#/components/parameters/DevRequestHeaders.contractVersion"
       responses:
@@ -23471,6 +23716,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -23945,6 +24196,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -24285,6 +24542,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -25292,6 +25555,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -25524,6 +25793,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -26778,6 +27053,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -27226,6 +27507,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -27468,6 +27755,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -28834,6 +29127,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -29061,6 +29360,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -29308,6 +29613,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -30343,6 +30654,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -31218,6 +31535,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -31665,6 +31988,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -31893,6 +32222,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -32436,6 +32771,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -32680,6 +33021,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -32913,6 +33260,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -33337,6 +33690,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -33647,6 +34006,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -33874,6 +34239,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -35219,6 +35590,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -35441,6 +35818,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
           description: Client error
           content:
             application/json:
@@ -35865,6 +36248,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "429":
           description: Client error
           headers:
@@ -36155,13 +36544,42 @@ components:
       schema:
         $ref: "#/components/schemas/DevBranchRef"
       explode: false
+    DevChangeFilterQuery.actor_id:
+      name: actor_id
+      in: query
+      required: false
+      description: Only changes made by this principal (its id, or `me` for the caller). Changes made by the service match no actor.
+      schema:
+        type: string
+      explode: false
+    DevChangeFilterQuery.exclude_actor:
+      name: exclude_actor
+      in: query
+      required: false
+      description: |-
+        Leave out changes made by this principal (its id, or `me` for the caller). The same principal as `actor_id`
+        returns 422 `validation_error`.
+      schema:
+        type: string
+      explode: false
+    DevChangeFilterQuery.session_id:
+      name: session_id
+      in: query
+      required: false
+      description: |-
+        Only changes written with this `session_id` (`PUT` and `PATCH` files, `files/batch`, `uploads/{id}/complete`), 1 to
+        256 characters. Only `create` and `update` carry a session.
+      schema:
+        type: string
+      explode: false
     DevFileIfMatchHeader:
       name: If-Match
       in: header
       required: false
       description: |-
         One ETag (the version id in quotes): returns 412 unless it matches the latest version. Or `*`: returns 412 unless
-        the file or Entry exists. Omit for last-write-wins.
+        the file or Entry exists. Omit for last-write-wins, except for an agent overwriting an existing file in a Space
+        with `require_if_match_for_agents`, which returns 428 `precondition_required`.
       schema:
         type: string
     DevFilePutHeaders.ifNoneMatch:
@@ -36400,14 +36818,27 @@ components:
           allOf:
             - $ref: "#/components/schemas/DevId"
           description: Who made the changes. Absent for changes the service made itself.
+        display_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: The principal's `display_name`, or `null` when it has none. Present with `principal_id`.
         last_changed_at:
           type: string
           format: date-time
-          description: When this principal last changed something.
+          description: |-
+            When this principal last changed something. For a principal listed only for its conflicts (`change_count` 0),
+            when its latest conflict happened.
         change_count:
           type: integer
           format: int32
           description: How many changes this principal made in the period.
+        conflicts:
+          type: integer
+          format: int32
+          description: |-
+            How many of this principal's requests in the Space were answered 412 `precondition_failed` or 428
+            `precondition_required` in the period. Absent with `session_id`.
         files:
           type: array
           items:
@@ -37348,6 +37779,11 @@ components:
           $ref: "#/components/schemas/DevId"
         actor_principal_id:
           $ref: "#/components/schemas/DevId"
+        actor_display_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: The `display_name` of `actor_principal_id`, or `null` when that principal has none. Present with `actor_principal_id`.
         created_at:
           type: string
           format: date-time
@@ -37643,6 +38079,13 @@ components:
           $ref: "#/components/schemas/DevId"
         actor_principal_id:
           $ref: "#/components/schemas/DevId"
+        actor_display_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: |-
+            The `display_name` of `actor_principal_id`, or `null` when that principal has none. Present with
+            `actor_principal_id` on `GET .../changes`; webhook deliveries do not carry it.
         created_at:
           type: string
           format: date-time
@@ -38828,6 +39271,13 @@ components:
           description: |-
             Capabilities to grant; they must not exceed yours. Omitted means `knowledge:read` for an Agent and none for a
             human.
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: |-
+            A label for the principal, 1 to 64 characters after trimming; no control or format characters. Other agents
+            see it in the activity and changes of Spaces they share. Not unique.
     DevCreateSnapshotRequest:
       type: object
       required:
@@ -40461,6 +40911,7 @@ components:
             payment_provider_unavailable: retry_later
             payload_too_large: reduce_payload
             precondition_failed: reread_and_retry
+            precondition_required: reread_and_retry
             proposal_closed: stop_retrying
             proposal_conflict: resubmit_proposal
             proposal_required: request_direct_write_mode
@@ -40914,6 +41365,10 @@ components:
               status:
                 - 412
               description: '`If-Match` or `If-None-Match` failed. With `field: "If-None-Match"` a file already exists at the path: choose another path, or send `If-Match` with its version to replace it.'
+            precondition_required:
+              status:
+                - 428
+              description: "The Space requires agents to send `If-Match` when overwriting a file (`require_if_match_for_agents`). Read the file's `etag` and send it as `If-Match`; `If-Match: *` overwrites whatever is there."
             payload_too_large:
               status:
                 - 413
@@ -44647,8 +45102,8 @@ components:
           allOf:
             - $ref: "#/components/schemas/DevForgottenBy"
           description: |-
-            Only with `status: "forgotten"`, and only for a tenant admin with `knowledge:manage` on an unnarrowed key: who
-            forgot it, the principal and the key it used. Absent for memories forgotten before this was recorded.
+            Only with `status: "forgotten"`, and only for an account Owner or Admin with `knowledge:manage` on an unnarrowed
+            key: who forgot it, the principal and the key it used. Absent for memories forgotten before this was recorded.
         replaced_by:
           allOf:
             - $ref: "#/components/schemas/DevReplacingMemory"
@@ -45838,6 +46293,7 @@ components:
         - kind
         - roles
         - capabilities
+        - display_name
         - created_at
       properties:
         id:
@@ -45858,11 +46314,17 @@ components:
           items:
             $ref: "#/components/schemas/DevCapability"
           description: What keys issued to this principal can be granted at most.
+        display_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: |-
+            A label for the principal, such as `reviewer@wt-a`, set by an admin. Shown wherever the principal's id is: in
+            `whoami`, in the actors of a Space's activity and as `actor_display_name` on its changes. `null` when unset.
         created_at:
           type: string
           format: date-time
           description: When the principal was created.
-      description: "There is no display name: the directory stores none. Keep your own label against `id`."
     DevPrincipalKind:
       type: string
       enum:
@@ -45891,8 +46353,11 @@ components:
         deployment has no image or speech recognition, or another step the content needs: the file is stored and readable,
         and can be reprocessed once that step is enabled), `quota_exceeded` (the account's monthly model quota on the
         `free` plan cannot cover this step, for example transcribing a long recording, so it was not run: the file is stored;
-        reprocess it next month or after the plan is upgraded). Other failures are `job_failed` or a code of their own; treat a
-        code you do not know as a failed job.
+        reprocess it next month or after the plan is upgraded). A deployment that runs its own plugins can also return
+        `hook_failed` (a processing hook failed, so the content was not processed: the file is stored; reprocess it after
+        the hook is fixed), `ingest_rejected` (the deployment's ingest policy rejected the content) and
+        `parser_plugin_failed` (the parser plugin the deployment uses for this file type could not read the file). Other
+        failures are `job_failed` or a code of their own; treat a code you do not know as a failed job.
 
         `upload_type_mismatch` is a processing failure: the bytes do not look like the media type the file declared. It is
         not the request error `upload_media_type_mismatch`, which `POST /v2/uploads/{upload_id}/complete` returns when the
@@ -47285,6 +47750,7 @@ components:
         - name
         - is_default
         - access_role
+        - require_if_match_for_agents
         - created_at
         - updated_at
       properties:
@@ -47329,6 +47795,13 @@ components:
             The Space's extraction settings: standing instructions for memory extraction and the Space's own fact types.
             The owner reads both. Everyone else who can read the Space reads `types` only, never `instructions`. Absent when
             there is nothing for you to read; nothing is set by default. Set with `PATCH /v2/spaces/{space_id}` (owner only).
+        require_if_match_for_agents:
+          type: boolean
+          description: |-
+            When true, an Agent that overwrites an existing file in this Space (`PUT` or `PATCH` files, a batch `put`, an
+            upload's completion, a revert, a branch write) without `If-Match` gets 428 `precondition_required`. Creating a
+            file is not affected, nor are people and account Owners and Admins. `If-Match: *` still overwrites whatever is
+            there. False by default; set with `PATCH /v2/spaces/{space_id}` (owner only).
         created_at:
           type: string
           format: date-time
@@ -47346,6 +47819,7 @@ components:
           external_id: user-42
           is_default: false
           access_role: owner
+          require_if_match_for_agents: false
           created_at: 2026-11-17T08:00:00Z
           updated_at: 2026-11-17T08:00:00Z
     DevSpaceActivity:
@@ -47362,11 +47836,21 @@ components:
         truncated:
           type: boolean
           description: "True when the period held more than the 1000 changes this looks back over: older ones are not counted."
+        conflicts:
+          type: integer
+          format: int32
+          description: |-
+            Requests in this Space answered 412 `precondition_failed` or 428 `precondition_required` in the period, counted
+            from the request log: a sign that agents are writing over each other. A lower bound: a failed item inside
+            `files/batch` is not counted, nor are requests the log dropped. A member with a `read_root` counts only its own.
+            Absent with `session_id`, which the request log does not record.
         data:
           type: array
           items:
             $ref: "#/components/schemas/DevActivityActor"
-          description: One item per principal that changed something.
+          description: |-
+            One item per principal that changed something, and per principal whose writes met only conflicts (listed with
+            `change_count` 0 and no files).
       description: Recent changes of a Space, grouped by who made them. Principals are listed most recently active first.
     DevSpaceDeletion:
       type: object
@@ -48508,8 +48992,6 @@ components:
       description: Give at least one field; a field left out keeps its value.
     DevUpdatePrincipalRequest:
       type: object
-      required:
-        - grant_capabilities
       properties:
         grant_capabilities:
           type: array
@@ -48518,6 +49000,16 @@ components:
           description: |-
             Replaces the principal's capabilities. You must hold every capability in this list and every capability the
             principal has now.
+        display_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          minLength: 1
+          maxLength: 64
+          description: |-
+            Sets the principal's label, 1 to 64 characters after trimming; `null` clears it. Changing it needs the same
+            authority as changing the principal's capabilities: every capability the principal has now.
+      description: Give `grant_capabilities`, `display_name`, or both.
     DevUpdateSpaceRequest:
       type: object
       properties:
@@ -48549,6 +49041,11 @@ components:
           description: |-
             The Space's extraction settings, or `null` to clear them all. Only the Space's owner can send this key: anyone
             else gets 403 `forbidden`. A value outside the limits returns 422 `validation_error`.
+        require_if_match_for_agents:
+          type: boolean
+          description: |-
+            Whether Agents must send `If-Match` to overwrite a file in this Space. Only the Space's owner can send this key:
+            anyone else gets 403 `forbidden`.
       description: At least one field is required. `null` clears the description, the `external_id`, or the extraction settings.
     DevUpdateVersionMessageRequest:
       type: object
@@ -49151,6 +49648,7 @@ components:
       required:
         - tenant_id
         - principal
+        - display_name
         - effective_capabilities
       properties:
         tenant_id:
@@ -49165,6 +49663,14 @@ components:
           allOf:
             - $ref: "#/components/schemas/DevWhoamiKey"
           description: Absent when the request was not authenticated with an API key.
+        display_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: "The principal's label (`principal.display_name`): `null` when it has none."
+        key_name:
+          type: string
+          description: The name of the key in use, as given when it was issued. Absent when the request was not authenticated with an API key.
         effective_capabilities:
           type: array
           items:

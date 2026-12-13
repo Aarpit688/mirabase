@@ -7,6 +7,8 @@ import { resolveEntryTimeMicros } from "./entry-time.js"
 import type { EntryTimeBoundsMicros } from "./filter.js"
 import { buildQdrantFilter } from "./filter.js"
 import type { QdrantTransport } from "./transport.js"
+import type { QdrantVectorStorage } from "./vector-storage.js"
+import { denseSearchParams } from "./vector-storage.js"
 import { qdrantCall, qdrantResult } from "./transport.js"
 
 /**
@@ -48,11 +50,19 @@ export class QdrantEntryCentroidIndex implements EntryCentroidCandidateIndex {
   readonly #transport: QdrantTransport
   readonly #collection: string
   readonly #db: Queryable
+  readonly #storage: QdrantVectorStorage | undefined
 
-  constructor(deps: { readonly transport: QdrantTransport; readonly collection: string; readonly db: Queryable }) {
+  constructor(deps: {
+    readonly transport: QdrantTransport
+    readonly collection: string
+    readonly db: Queryable
+    /** Sets the oversampling of the rescore every search asks for (`vector-storage.ts`); absent means the default (2). */
+    readonly storage?: QdrantVectorStorage
+  }) {
     this.#transport = deps.transport
     this.#collection = deps.collection
     this.#db = deps.db
+    this.#storage = deps.storage
   }
 
   /**
@@ -60,7 +70,10 @@ export class QdrantEntryCentroidIndex implements EntryCentroidCandidateIndex {
    * caches stay shared.
    */
   withDb(db: Queryable): QdrantEntryCentroidIndex {
-    return new QdrantEntryCentroidIndex({ transport: this.#transport, collection: this.#collection, db })
+    return new QdrantEntryCentroidIndex({
+      transport: this.#transport, collection: this.#collection, db,
+      ...(this.#storage === undefined ? {} : { storage: this.#storage }),
+    })
   }
 
   async searchCentroids(query: EntryCentroidQuery): Promise<readonly EntryCentroidCandidate[]> {
@@ -81,6 +94,8 @@ export class QdrantEntryCentroidIndex implements EntryCentroidCandidateIndex {
         limit: query.limit,
         with_payload: [FIELD.entryId, FIELD.sourceVersionId],
         with_vector: false,
+        // Always: the collection may be quantized whatever this process's switch says (`vector-storage.ts`).
+        ...denseSearchParams(this.#storage),
       },
     }
     const response = await qdrantCall(this.#transport, request)
@@ -127,6 +142,7 @@ export function createQdrantEntryCentroidIndex(deps: {
   readonly transport: QdrantTransport
   readonly collection: string
   readonly db: Queryable
+  readonly storage?: QdrantVectorStorage
 }): QdrantEntryCentroidIndex {
   return new QdrantEntryCentroidIndex(deps)
 }

@@ -167,7 +167,8 @@ export function registerDeveloperRoutes(
       applyContentSandbox(context.res.headers)
     })
     // Errors from every layer below pass through it.
-    app.use(surface, developerErrorRemediation({ hosted: hosted !== undefined }))
+    // On the MCP paths with MCP OAuth on, a missing header points at the client's OAuth sign-in as well as at keys.
+    app.use(surface, developerErrorRemediation({ hosted: hosted !== undefined, mcpOAuth: surface !== "/v2/*" && mcpOAuth !== undefined }))
     // MCP OAuth (hosted, when enabled): a 401 on `/mcp*` carries the address of the protected resource metadata; `/v2`
     // rejects `mbat_` tokens.
     if (mcpOAuth !== undefined) app.use(surface, surface === "/v2/*" ? mcpOAuth.rejectOnRest() : mcpOAuth.challenge(surface))

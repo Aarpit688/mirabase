@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+
 import pg from "pg"
 
 /**
@@ -18,6 +20,12 @@ export type RoundTrip = { readonly sql: string }
 export type RoundTripRecorder = {
   /** What was sent since the last `take` (or since the start), then forgets it. */
   take(): readonly RoundTrip[]
+  /**
+   * Runs `work` and returns only the round trips sent from its own async context, while it runs. Work the process
+   * started before, such as the request log's timed batch write (`request-logs/sink.ts`, one second after the previous
+   * request), is left out, as is anything `work` scheduled that runs after it settles. `take` still sees all of them.
+   */
+  during<T>(work: () => Promise<T>): Promise<{ readonly result: T; readonly trips: readonly RoundTrip[] }>
   /** Puts the driver back. Call it in `afterEach`. */
   stop(): void
 }
@@ -31,8 +39,11 @@ function textOf(first: unknown): string {
 export function recordRoundTrips(): RoundTripRecorder {
   const original = pg.Client.prototype.query
   let seen: RoundTrip[] = []
+  const scope = new AsyncLocalStorage<RoundTrip[]>()
   const recording = function recordingQuery(this: pg.Client, ...args: unknown[]): unknown {
-    seen.push({ sql: textOf(args[0]).replace(/\s+/gu, " ").trim() })
+    const trip = { sql: textOf(args[0]).replace(/\s+/gu, " ").trim() }
+    seen.push(trip)
+    scope.getStore()?.push(trip)
     return Reflect.apply(original, this, args)
   }
   Object.defineProperty(pg.Client.prototype, "query", { value: recording, configurable: true, writable: true })
@@ -41,6 +52,12 @@ export function recordRoundTrips(): RoundTripRecorder {
       const taken = seen
       seen = []
       return taken
+    },
+    async during(work) {
+      const trips: RoundTrip[] = []
+      const result = await scope.run(trips, work)
+      // A copy: callbacks `work` left behind still push into `trips` after this returns.
+      return { result, trips: [...trips] }
     },
     stop() {
       Object.defineProperty(pg.Client.prototype, "query", { value: original, configurable: true, writable: true })
@@ -51,6 +68,16 @@ export function recordRoundTrips(): RoundTripRecorder {
 /** The statements among the round trips: everything except opening and closing a transaction. */
 export function statementsOf(trips: readonly RoundTrip[]): readonly string[] {
   return trips.map((trip) => trip.sql).filter((sql) => !/^(?:BEGIN|COMMIT|ROLLBACK)\b/u.test(sql))
+}
+
+/**
+ * The statements a request itself runs, for statement budgets: `statementsOf` without the session-scope switches
+ * (`SET mirabase.tenant = …`). Those exist only on the single test connection, and whether a request needs one depends
+ * on the scope the previous user of the connection left, such as the request log's timed batch write; production runs
+ * none of them (`pooledRoundTrips` skips them too).
+ */
+export function requestStatementsOf(trips: readonly RoundTrip[]): readonly string[] {
+  return statementsOf(trips).filter((sql) => !/^SET mirabase\.tenant\b/u.test(sql))
 }
 
 /**

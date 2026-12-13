@@ -118,6 +118,24 @@ func TestNonIdempotentCallIsNotRetriedOnServerError(t *testing.T) {
 	}
 }
 
+func TestMemoryRestore(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/memories/mem_1/restore", jsonReply(200,
+		`{"memory_id":"mem_1","status":"restored","restored":[{"id":"mem_1","text":"Use pnpm."},{"id":"mem_2","text":"Use pnpm."}]}`))
+	c, _ := newTestClient(t, f)
+	got, err := c.Memories.Restore(context.Background(), "mem_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MemoryID != "mem_1" || got.Status != "restored" || len(got.Restored) != 2 || got.Restored[1].ID != "mem_2" {
+		t.Fatalf("receipt %+v", got)
+	}
+	calls := f.to("POST", "/v2/memories/mem_1/restore")
+	if len(calls) != 1 || calls[0].Header.Get("Idempotency-Key") != "" {
+		t.Fatalf("calls %d", len(calls))
+	}
+}
+
 func TestRetrievalCarriesOneIdempotencyKeyPerCall(t *testing.T) {
 	f := newFakeServer(t)
 	paths := []string{"/v2/retrieval/search", "/v2/retrieval/context", "/v2/retrieval/answer"}

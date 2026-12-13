@@ -18,6 +18,7 @@ import { chooseByOrigin, ITEM_ORIGIN, originOf, type ItemOrigin, type ItemOrigin
 import { CONTEXT_SOURCES, ITEM_ORDER, reflowBudgets, type ContextPlan, type ContextSource, type SourceDemand, type SourceTable } from "./plan.js"
 import type { ChangeFact } from "./sources.js"
 import type { SkillSummary } from "./skill-index.js"
+import { ENTITY_CARD, type EntityCardParts } from "./entity-card-item.js"
 
 /**
  * Per-source packing: redistributes the budget between sources, calls `packContext` for each and attaches the `route`
@@ -86,6 +87,11 @@ export type RoutedItem = {
   readonly selected_by?: string
   /** Current-state tasks: a newer item on the same topic is in the pack, under this citation id. */
   readonly newer_source?: string
+  /**
+   * In-process only, never serialized: on an entity card (`selected_by: "knowledge_entity"`, `entity-route.ts`), the
+   * typed entity and the source of each line. `entry_id` and `version_id` are those of the card's first line.
+   */
+  readonly [ENTITY_CARD]?: EntityCardParts
   /** In-process only, never serialized: the passage a full item the budget bought was cut from (`graded-detail.ts`). */
   readonly [WHOLE_TEXT]?: string
   /** In-process only, never serialized: the chunks and facts the item was packed from (`item-origin.ts`). */
@@ -99,11 +105,13 @@ export type RoutedItem = {
  * `fresh_buffer`: written but not yet indexed; `skill_index`, `agent_profile`; `whole_table` / `computed_table`: an
  * aggregate question's whole table or server-computed result; `knowledge`: a task passage packed as the document fact
  * that covers it (`knowledge-facts.ts`): `text` is the fact's quote, `memory` its statement with source counts;
- * `position`: a passage at the place the task names in a document ("chapter 4", 「第二段」; `positional.ts`).
+ * `position`: a passage at the place the task names in a document ("chapter 4", 「第二段」; `positional.ts`);
+ * `knowledge_entity`: the card of a typed entity the task names (`entity-route.ts`).
  */
 export const SELECTION_REASONS = [
   "task", "clause", "need", "coverage", "named_file", "suggested_file", "recent_change", "standing", "fresh_buffer",
   "skill_index", "agent_profile", "whole_table", "computed_table", "knowledge", "position",
+  "knowledge_entity",
 ] as const
 
 export type RouteSourceReport = {
@@ -222,6 +230,12 @@ export type AssembleInput = {
   readonly computedTables?: readonly ComputedTableOption[]
   /** Reasons an aggregate was not computed (fixed words, no task text); they go into `route.rules_fired` unchanged. */
   readonly computedTableRules?: readonly string[]
+  /**
+   * Entity cards (`entity-route.ts`), in order. They go into the knowledge source after computed aggregates and before
+   * everything else, whole, while together they stay within `ENTITY_CARDS_MAX_TOKENS` and half of the knowledge
+   * budget (`chooseEntityCards`); the rest are counted in the source's `omitted`. Absent: none.
+   */
+  readonly entityCards?: readonly RoutedItem[]
   readonly rerankMinScore: number | undefined
   /**
    * `false`: scores are not calibrated relevance (`/v1` also reports `partial`), so the floor is not applied by score.
@@ -312,7 +326,14 @@ type Computed = {
  * Packing input once the whole tables are decided. These entries may fill their source and are not bound by the 40%
  * per-entry share.
  */
-type Assembling = AssembleInput & { readonly wholeTableEntries: ReadonlySet<string> }
+type Assembling = AssembleInput & {
+  readonly wholeTableEntries: ReadonlySet<string>
+  /**
+   * The least budget a source holding a whole table must get, when the table was chosen against the whole request
+   * rather than its source's share (`chooseWholeSheets`, aggregate questions the server did not compute). Absent: none.
+   */
+  readonly wholeTableFloors?: Readonly<Partial<Record<ContextSource, number>>>
+}
 
 /**
  * Share of a source's budget one entry may take. Retrieved entries keep the 0.4 of `/v1` so that one long text cannot
@@ -407,6 +428,12 @@ function factMemoryOf(input: AssembleInput, hit: ChunkHit): RoutedFactMemory | u
   return input.factMemories?.get(hit.chunk_id)
 }
 
+/**
+ * Demand of one hit: its item as packing measures it (`routedItemOf`), including `detail` and `selected_by`. Without
+ * those two fields the estimate fell about a dozen tokens short; a source whose cap the redistribution set to exactly
+ * its demand then could not hold its only item, which a table's rows cannot be trimmed to fit (a named CSV came back
+ * empty with `budget_too_small`, retest report 2026-12-12).
+ */
 function estimate(input: AssembleInput, source: ContextSource, hit: ChunkHit): number {
   const memory = factMemoryOf(input, hit)
   return itemTokens(input.plan, {
@@ -415,6 +442,7 @@ function estimate(input: AssembleInput, source: ContextSource, hit: ChunkHit): n
     ...passageTimeFields(input.times?.get(hit.version_id)),
     ...statedDateFields(input.statedDates?.(hit.entry_id, hit.version_id, hit.text)),
     ...(memory === undefined ? {} : { memory }),
+    detail: "full", selected_by: reasonOf(input, source, hit),
   }) + ITEM_SLACK_TOKENS
 }
 
@@ -710,6 +738,8 @@ function packSourceWith(input: Assembling, source: ContextSource, hits: readonly
       // When a passage does not fit, the sentences most relevant to the task are kept; a hit that carries a distilled
       // memory is matched back by its first sentence and keeps the beginning.
       focus: { query: input.task, keepHead: (hit: ChunkHit) => hit.projection?.kind === "fact" || factMemoryOf(input, hit) !== undefined || placedIds.has(hit.chunk_id) },
+      // A question about the current state keeps the latest part of a long document in reach.
+      ...(input.plan.time === "current" ? { latestPartOfMerged: true } : {}),
       itemView: (item) => meteredShape(input.plan, routedItemOf(input, source, byEntry, facts, item, placed)),
       // Carried memories and times do not count toward the per-entry share. Do not remove: a one-sentence item would
       // not fit because its envelope grew. With neither present the two shapes are identical and metering is unchanged.
@@ -886,6 +916,8 @@ type Budgeting = {
   readonly skillItems: readonly RoutedItem[]
   readonly freshItems: readonly RoutedItem[]
   readonly caps: SourceTable
+  /** The demand the caps were redistributed against (`demands`, plus what is reserved). */
+  readonly demand: Readonly<Record<ContextSource, SourceDemand>>
 }
 
 const NOTHING_RESERVED: Readonly<Record<ContextSource, number>> = emptySources<number>(() => 0)
@@ -934,7 +966,7 @@ function budgetsHolding(
   const deliveredTask = fitTaskMemories(plan, held, caps.memory - reserved.memory - viewTokens)
   return {
     split, deliveredView, deliveredTask, viewTokens: viewTokens + taskMemoryTokensOf(plan, deliveredTask),
-    skillItems, freshItems, caps,
+    skillItems, freshItems, caps, demand,
   }
 }
 
@@ -977,16 +1009,59 @@ function chooseWholeSheets(input: AssembleInput, reserved: Readonly<Record<Conte
   for (const source of CONTEXT_SOURCES) taken[source] = reserved[source]
   taken.memory += viewTokens
   taken.knowledge += fitWhole(input.plan, freshItems, caps.knowledge - reserved.knowledge).kept.reduce((total, item) => total + itemTokens(input.plan, item), 0)
+  // Aggregate questions the server did not compute (its rule reader refused the wording, `tables/aggregate-question.ts`):
+  // the whole table is the only evidence a total can be taken from, and narrowed rows give a partial sum. Such a table
+  // is given whole whenever the request holds it (within 85% of the content budget, after everything taken first),
+  // even when its source's share does not: the source is then given at least the table (`wholeTableFloors`), taken from
+  // what the other sources would get.
+  const computedEntries = new Set((input.computedTables ?? []).map((option) => option.hit.entry_id))
+  const content = Math.max(0, input.plan.budgetTokens - input.plan.envelopeTokens)
+  const floors: Partial<Record<ContextSource, number>> = {}
+  const total = (): number => CONTEXT_SOURCES.reduce((sum, source) => sum + taken[source], 0)
   const chosen = options.filter((option) => {
     const source = sourceOf.get(option.hit.chunk_id)
     if (source === undefined) return false
     const size = estimate(input, source, option.hit)
-    if (taken[source] + size > Math.floor(caps[source] * WHOLE_SHEET_SHARE)) return false
+    if (taken[source] + size > Math.floor(caps[source] * WHOLE_SHEET_SHARE)) {
+      if (computedEntries.has(option.hit.entry_id) || total() + size > Math.floor(content * WHOLE_SHEET_SHARE)) return false
+      floors[source] = Math.max(floors[source] ?? 0, taken[source] + size)
+    }
     taken[source] += size
     return true
   })
   if (chosen.length === 0) return { ...input, wholeTableEntries: new Set() }
-  return { ...input, hits: withWholeSheets(input.hits, chosen), wholeTableEntries: new Set(chosen.map((option) => option.hit.entry_id)) }
+  return {
+    ...input, hits: withWholeSheets(input.hits, chosen), wholeTableEntries: new Set(chosen.map((option) => option.hit.entry_id)),
+    ...(Object.keys(floors).length === 0 ? {} : { wholeTableFloors: floors }),
+  }
+}
+
+/**
+ * Raises each source with a whole-table floor to it, and takes the difference from what the other sources would use
+ * (the smaller of their cap and their demand; a cap nobody fills costs nothing), largest first, never below what they
+ * already hold (computed aggregates, the memory blocks). What the sources use then still fits the content budget.
+ */
+function withWholeTableFloors(
+  input: Assembling, caps: SourceTable, demand: Readonly<Record<ContextSource, SourceDemand>>, held: Readonly<Record<ContextSource, number>>,
+): SourceTable {
+  const floors = input.wholeTableFloors
+  if (floors === undefined) return caps
+  const raised: Record<ContextSource, number> = { ...caps }
+  for (const source of CONTEXT_SOURCES) {
+    const floor = floors[source]
+    if (floor !== undefined && raised[source] < floor) raised[source] = floor
+  }
+  const using = (source: ContextSource): number => Math.min(raised[source], Math.max(demand[source].total, floors[source] ?? 0))
+  const content = Math.max(0, input.plan.budgetTokens - input.plan.envelopeTokens)
+  let excess = CONTEXT_SOURCES.reduce((sum, source) => sum + using(source), 0) - content
+  const donors = CONTEXT_SOURCES.filter((source) => floors[source] === undefined).toSorted((a, b) => using(b) - using(a))
+  for (const source of donors) {
+    if (excess <= 0) break
+    const cut = Math.min(excess, Math.max(0, using(source) - held[source]))
+    raised[source] = using(source) - cut
+    excess -= cut
+  }
+  return raised
 }
 
 function computedItemOf(input: AssembleInput, source: ContextSource, hit: ChunkHit, text: string): RoutedItem {
@@ -1040,6 +1115,37 @@ function chooseComputed(input: AssembleInput): Computed {
   return result
 }
 
+/** All entity cards of one pack together, at most (ontology design P0b, section 11.3). */
+export const ENTITY_CARDS_MAX_TOKENS = 800
+
+/** Share of the knowledge budget after redistribution that entity cards, with the aggregates before them, may use. */
+const ENTITY_CARDS_SHARE = 0.5
+
+type EntityChoice = { readonly items: readonly RoutedItem[]; readonly tokens: number; readonly dropped: number }
+
+/**
+ * Decides which entity cards are given: in order, each whole, while the cards stay within `ENTITY_CARDS_MAX_TOKENS` and,
+ * with what the aggregates already take, within half of the most the knowledge source could get. A card that does not
+ * fit is not given and is counted in `omitted`; later, smaller cards may still be. Like aggregates, their sizes enter
+ * the source's demand, so the ones decided on always fit.
+ */
+function chooseEntityCards(input: AssembleInput, reserved: Readonly<Record<ContextSource, number>>): EntityChoice {
+  const given = input.entityCards ?? []
+  if (given.length === 0 || !input.plan.sources.has("knowledge")) return { items: [], tokens: 0, dropped: 0 }
+  const { caps } = budgetsOf(input, reserved, new Set<ContextSource>(["knowledge"]))
+  const room = Math.min(ENTITY_CARDS_MAX_TOKENS, Math.floor(caps.knowledge * ENTITY_CARDS_SHARE) - reserved.knowledge)
+  const items: RoutedItem[] = []
+  let tokens = 0
+  let dropped = 0
+  for (const card of given) {
+    const size = itemTokens(input.plan, card) + ITEM_SLACK_TOKENS
+    if (tokens + size > room) { dropped += 1; continue }
+    items.push(card)
+    tokens += size
+  }
+  return { items, tokens, dropped }
+}
+
 /** Pointers added for relevant hits the budget cut, at most this many per pack. */
 const MAX_CUT_POINTERS = 5
 
@@ -1057,7 +1163,7 @@ function finishItems(
   // Cards only when requested (`detail: "card"`); under `graded` the map is not read, so the pack is unchanged.
   const cards = input.plan.detail === "card" ? input.cards : undefined
   const tableVersions = new Set(input.hits.filter((hit) => hit.evidence?.locators.some((locator) => locator.type === "table-cell") === true).map((hit) => hit.version_id))
-  const graded = [...gradeDetail(input.plan, input.task, marked, (item) => tableVersions.has(item.version_id), cards)]
+  const graded = [...gradeDetail(input.plan, input.task, marked, (item) => item[ENTITY_CARD] !== undefined || tableVersions.has(item.version_id), cards)]
   const present = new Set(graded.map((item) => item.entry_id))
   // Text already in the pack (before grading): a hit `packContext` dropped as a repeat is not brought back as a pointer.
   const packedTexts = marked.map((item) => normalized(item.text))
@@ -1131,19 +1237,49 @@ function taskMemoryRules(taskMemory: TaskMemoryInput | undefined, delivered: num
   ]
 }
 
+/**
+ * A named file's chunk that the task also retrieved goes to `files` (`partition`). When `files` cannot hold it, the
+ * passage would be lost although retrieval found it for the task: it is offered to `knowledge` instead, in its retrieval
+ * place among the knowledge hits. `files` runs before `knowledge` (`CONTEXT_SOURCES`).
+ */
+function withSpilledNamedHits(input: Assembling, split: Partition, files: SourcePack): readonly ChunkHit[] {
+  const packed = new Set(files.items.flatMap(({ item }) => originOf(item)?.chunkIds ?? []))
+  const spilled = new Set(split.hits.files
+    .filter((hit) => !packed.has(hit.chunk_id) && input.taskChunkIds.has(hit.chunk_id) && relevant(input, hit))
+    .map((hit) => hit.chunk_id))
+  if (spilled.size === 0 || !input.plan.sources.has("knowledge")) return split.hits.knowledge
+  const knowledge = new Set(split.hits.knowledge.map((hit) => hit.chunk_id))
+  return input.hits.filter((hit) => knowledge.has(hit.chunk_id) || spilled.has(hit.chunk_id))
+}
+
+/** `entity:given:N` for the cards in the finished pack; `entity:not_given:budget:N` for the ones the budget left out. */
+function entityRules(items: readonly RoutedItem[], entities: EntityChoice): readonly string[] {
+  const given = items.filter((item) => item[ENTITY_CARD] !== undefined).length
+  const left = (entities.items.length - given) + entities.dropped
+  return [...(given === 0 ? [] : [`entity:given:${String(given)}`]), ...(left === 0 ? [] : [`entity:not_given:budget:${String(left)}`])]
+}
+
 export function assembleContextPack(given: AssembleInput): RoutedContext {
   const computed = chooseComputed(given)
-  const input = chooseWholeSheets(given, computed.tokens)
+  const entities = chooseEntityCards(given, computed.tokens)
+  // What leads each source: aggregates, and in the knowledge source the entity cards after them.
+  const lead = entities.tokens === 0 ? computed.tokens : { ...computed.tokens, knowledge: computed.tokens.knowledge + entities.tokens }
+  const input = chooseWholeSheets(given, lead)
   const { plan, memoryView } = input
-  const { split, deliveredView, deliveredTask, offeredTask, viewTokens, skillItems, freshItems, caps } = budgetsOf(input, computed.tokens)
+  const budgeting = budgetsOf(input, lead)
+  const { split, deliveredView, deliveredTask, offeredTask, viewTokens, skillItems, freshItems } = budgeting
+  const caps = withWholeTableFloors(input, budgeting.caps, budgeting.demand, CONTEXT_SOURCES.reduce((held, source) => ({
+    ...held, [source]: lead[source] + (source === "memory" ? viewTokens : 0),
+  }), emptySources<number>(() => 0)))
 
   const skills = fitWhole(plan, skillItems, caps.skills)
-  const fresh = fitWhole(plan, freshItems, caps.knowledge - computed.tokens.knowledge)
+  const fresh = fitWhole(plan, freshItems, caps.knowledge - lead.knowledge)
   const packs = emptySources<SourcePack>(() => ({ items: [], omitted: 0, maxOmittedScore: null }))
   for (const source of CONTEXT_SOURCES) {
     if (source === "skills") continue
-    const taken = computed.tokens[source] + (source === "memory" ? viewTokens : source === "knowledge" ? fresh.kept.reduce((total, item) => total + itemTokens(plan, item), 0) : 0)
-    packs[source] = packSource(input, source, split.hits[source], caps[source] - taken)
+    const taken = lead[source] + (source === "memory" ? viewTokens : source === "knowledge" ? fresh.kept.reduce((total, item) => total + itemTokens(plan, item), 0) : 0)
+    const hits = source === "knowledge" ? withSpilledNamedHits(input, split, packs.files) : split.hits[source]
+    packs[source] = packSource(input, source, hits, caps[source] - taken)
   }
 
   const perSource = emptySources<SlicedItem[]>(() => [])
@@ -1151,7 +1287,8 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
     // Computed aggregates lead their source: items over budget are removed from the end, so they go last.
     const first = computed.items[source].map((item) => ({ item }))
     perSource[source] = source === "skills" ? skills.kept.map((item) => ({ item }))
-      : source === "knowledge" ? [...first, ...fresh.kept.map((item) => ({ item })), ...packs.knowledge.items] : [...first, ...packs[source].items]
+      : source === "knowledge" ? [...first, ...entities.items.map((item) => ({ item })), ...fresh.kept.map((item) => ({ item })), ...packs.knowledge.items]
+        : [...first, ...packs[source].items]
   }
   // A source's usage is measured once for the over-budget test and once for the report, on the same text, and removing
   // an item and renumbering changes only the tail. One meter per source.
@@ -1179,10 +1316,10 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
   }
 
   const omittedOf = (source: ContextSource): number => computed.dropped[source] + (source === "skills" ? skills.omitted
-    : source === "knowledge" ? packs.knowledge.omitted + fresh.omitted + split.belowFloor
+    : source === "knowledge" ? packs.knowledge.omitted + fresh.omitted + split.belowFloor + entities.dropped
       : source === "changes" ? packs.changes.omitted + split.changesBelowFloor : packs[source].omitted)
   const plannedCount = (source: ContextSource): number =>
-    source === "skills" ? skills.kept.length : computed.items[source].length + packs[source].items.length + (source === "knowledge" ? fresh.kept.length : 0)
+    source === "skills" ? skills.kept.length : computed.items[source].length + packs[source].items.length + (source === "knowledge" ? fresh.kept.length + entities.items.length : 0)
   // Number of aggregates delivered: they lead their sources and items are removed from the end, so the ones that remain
   // are the first ones.
   const computedDelivered = (items: readonly RoutedItem[]): number => CONTEXT_SOURCES.reduce((total, source) =>
@@ -1222,6 +1359,8 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
           ...(computedDelivered(items) > 0 ? ["table_aggregate:computed"] : []),
           ...(computed.offered > computedDelivered(items) ? ["table_aggregate:not_computed:budget"] : []),
           ...(input.computedTableRules ?? []),
+          ...(input.wholeTableFloors === undefined ? [] : ["table:whole_for_aggregate"]),
+          ...entityRules(items, entities),
           ...CONTEXT_SOURCES.flatMap((source) => packs[source].entryShareLifted === true ? [`budget:entry_share_lifted:${source}`] : []),
           ...CONTEXT_SOURCES.flatMap((source) => packs[source].entryShareConcentrated === true ? [`budget:entry_share_concentrated:${source}`] : []),
         ],

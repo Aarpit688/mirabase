@@ -394,10 +394,12 @@ export async function writePreparedVersion(
       commit.entryId,
     ])
     // A held proposal is not a change; accepting it writes a version through here.
+    const sessionId = commit.provenance["sessionId"]
     recordChange(db, {
       entryId: commit.entryId,
       op: typeof commit.provenance["updated_from"] === "string" ? "update" : "create",
       versionId: commit.version.id,
+      ...(typeof sessionId === "string" ? { sessionId } : {}),
     })
   }
   // An unverified original (direct upload) records no source hash yet; parse records it after verification.

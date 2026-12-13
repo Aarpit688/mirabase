@@ -70,6 +70,18 @@ On its first start the engine (`dist/starter/main.js`) does what the [manual ste
 
 **Limits.** One engine process on one machine, and one disk with no replication. Exact dense search scores every chunk in the query's scope: in our test on an Apple M-series laptop with 1,024-dimension vectors, a warm query took tens of milliseconds at 50,000 chunks; the first query after a start reads and parses the vectors once and takes seconds, and the cache holds about 4 KB per chunk. A scope larger than `MIRABASE_PG_DENSE_MAX_POINTS` (50,000 by default) fails the dense branch and search reports a degraded, text-only result. Past that, move to [Docker Compose](#docker-compose-one-machine) with the vector index.
 
+### The all-in-one image
+
+The `mirabase/mirabase` image runs the same starter in one container: the engine, PostgreSQL and the embedding model, with its data in one volume. Like the starter, it is for trying Mirabase, not for real data.
+
+```bash
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:<version>
+docker logs -f mirabase                                               # wait for "Mirabase is ready", then Ctrl-C
+eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # MIRABASE_API_URL and the root key
+```
+
+Use the version the [README](../README.md#run-it-in-one-container) names. A model is chosen with the container's environment, not with `setup-models.sh`: pass `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` with `-e` on `docker run` ([Configuration](configuration.md#models)). From 0.11.5 the image also starts as an ordinary user: add `--user 1000` to `docker run`, and it runs PostgreSQL, the embedding model and the engine as that user. A new named volume belongs to user 1000 (the image's `node` user); for another user id, or a folder on the host, make the folder writable by that user first. 0.11.3 and earlier start as root only (no 0.11.4 image was published).
+
 ### Importing a folder
 
 Choose the models first (below), then import. What to expect on a laptop:
@@ -161,6 +173,8 @@ Mirabase is running at http://127.0.0.1:4010. Models:
 
 Search by meaning works at once. Answers and memories need an LLM: export one provider key (or run Ollama) and run `./scripts/self-host.sh models`, which finds it, writes `.self-host/engine.env`, restarts the engine and checks each model ([Configuration](configuration.md#models)). It asks before it changes anything; without a terminal (a script, CI, an agent's tool) add `--yes` or name a `--provider`, or it changes nothing. `./scripts/self-host.sh doctor` checks the prerequisites, file permissions, certificates, containers and models at any time. Then continue with the [quickstart](quickstart.md) from step 2.
 
+**Another project name or port.** Every `./scripts/self-host.sh` command takes `-p NAME` (`--project-name`) when the stack runs under another Compose project than `mirabase` (the starter's is `mirabase-quickstart`), and `--port PORT` when the API is published on another port than 4010. They work like `docker compose -p NAME` and `MIRABASE_PORT`; `COMPOSE_PROJECT_NAME` and `MIRABASE_PORT` in the shell or in `.env` work too. For example `./scripts/self-host.sh agent --starter -p my-starter --port 4020` connects an agent to a starter started as `docker compose -p my-starter -f compose.quickstart.yml up` with `MIRABASE_PORT=4020`. `setup-models.sh` takes the same `-p NAME`.
+
 The steps `up` runs, if you prefer to run them yourself:
 
 ```bash
@@ -240,10 +254,12 @@ flowchart TB
   classDef accent fill:#e3e7ee,stroke:#27486f,stroke-width:2px,color:#141414
 ```
 
-Each release publishes the image as `ghcr.io/mirabase/mirabase-engine` (amd64 and arm64, signed; tags `X.Y.Z`, `X.Y`, `latest`). The same digest, under the same tags, is also on Docker Hub as [`docker.io/mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine), for clusters and networks that pull from there (from 0.11.3; a release's notes say "Also on Docker Hub" once it is there). Deploy by digest (on Compose, with `MIRABASE_IMAGE`: see "The engine image" above). The Helm chart and the AWS template name that image by default; to run an image you built, push it to a registry of your own and name it in the image settings below.
+Each release publishes the image as `ghcr.io/mirabase/mirabase-engine` (amd64 and arm64, signed; tags `X.Y.Z`, `X.Y`, `latest`). For clusters and networks that pull from Docker Hub, releases whose notes say "Also on Docker Hub" are there too, as [`docker.io/mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine) under the same tags and digest; other releases are only on ghcr.io. Deploy by digest (on Compose, with `MIRABASE_IMAGE`: see "The engine image" above). The Helm chart and the AWS template name that image by default; to run an image you built, push it to a registry of your own and name it in the image settings below.
 The image is published by `.github/workflows/release-image.yml` as part of a release.
 
 A self-hosted engine has no sign-up, accounts or billing; you manage access with API keys. For a console in the browser (files and their versions, memories and their sources, agents, Spaces and keys, the queue), run `./scripts/self-host.sh console` in the checkout of the one-machine stack (`--starter` for the starter): it starts `mirabase web --open` with the deployment's address and root key, and needs the `mirabase` CLI (`brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli`). Anywhere else, run `mirabase web` in a shell that has `MIRABASE_API_URL` and `MIRABASE_API_KEY` ([docs/sdks.md, "The console"](sdks.md#the-console)). `./scripts/self-host.sh agent` connects an agent: its own key, limited to one Space, kept in `~/.config/mirabase/` ([MCP](mcp.md#give-the-agent-its-own-key)). A self-hosted install runs the optional layers Mirabase Cloud runs, so the console shows the same pages and panels ([Optional layers](configuration.md#optional-layers)). See [Open source and Mirabase Cloud](editions.md).
+
+If you started a stack under another Compose project name (`docker compose -p NAME`, or `COMPOSE_PROJECT_NAME`), `scripts/self-host.sh` and `scripts/setup-models.sh` take the same name as `-p NAME` (or `--project-name NAME`), and `--port PORT` for an API port other than the one in `.env`. Without `-p`, when nothing runs under the default name (`mirabase`, or `mirabase-quickstart` for the starter), `doctor`, `models`, `reindex` and the starter's `agent` and `console` use the one Mirabase stack Docker reports as running from this checkout, and the port it publishes; they say which. A starter started from another directory is used only by `doctor`, `agent` and `console`, which only read from it: `models` and `scripts/setup-models.sh` write this checkout's settings and restart the stack with this checkout's files, so they stop and ask for `-p` instead. When more than one runs, pass `-p`. `up`, `backup` and `restore` never guess: they act on the name you give, or the default. When neither the shell nor `.env` sets `MIRABASE_PORT`, `scripts/setup-models.sh` restarts the engine on the port it already publishes.
 
 ## Requirements
 
@@ -835,7 +851,7 @@ Back up PostgreSQL and the object store from the same point in time: on a single
 - **Restore** refuses a directory without `COMPLETE`, stops the stack and first copies the current data of every volume into volumes named `<volume>-before-restore`; only when all copies are complete does it replace anything, then it fills the volumes from the archives and starts the stack. `restore --undo` puts the kept data back, also after a restore that failed halfway (a full disk, for example); `restore --discard-previous` removes it once you have checked the result. A restore that stops while it is still copying has changed nothing.
 - **Restore only a backup you made.** A backup directory is trusted like the checkout itself: the scripts read its `self-host/` files as shell settings and start the stack with them, so a directory from someone else can run commands as you. On a new machine, a restore into an empty checkout also puts `.self-host/` back; it refuses when the checkout already has different secrets.
 - **Copy the backup directory off the machine** yourself (`rsync`, an object store, a snapshot of the disk). It contains every secret of the deployment: keep it as private as `.self-host/`.
-- The Compose project name is `mirabase` (`mirabase-quickstart` for the starter); if you started the stack with `-p` or `COMPOSE_PROJECT_NAME`, set the same variable when you run these commands.
+- The Compose project name is `mirabase` (`mirabase-quickstart` for the starter); if you started the stack with `-p` or `COMPOSE_PROJECT_NAME`, pass the same name with `-p NAME` (or set the same variable) when you run these commands.
 
 Files written after the backup are gone after a restore. Every volume is restored from the same backup: a database without its originals, or the other way round, leaves files that cannot be read.
 

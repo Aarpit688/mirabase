@@ -30,11 +30,11 @@
 
 **Mirabase ist die quelloffene Agentic Dropbox: eine einzige Engine, die KI-Agenten ein Dateisystem, eine Wissensbasis und ein Langzeitgedächtnis gibt.**
 
-**Das Problem: Kontextfragmentierung.** Der Kontext eines Agenten ist über Dateien, Wissen und Gedächtnis sowie über die Agenten verstreut, die sich die Arbeit teilen; jeder Teil liegt in einem eigenen Speicher und veraltet mit der Zeit. Mirabase verwaltet den Kontext an einem Ort außerhalb der Agenten: Dateien, Wissen und Gedächtnis bauen auf denselben Daten auf und werden von allen Agenten gemeinsam genutzt, sodass jeder auf Basis desselben aktuellen Kontexts mit Quellenangaben arbeitet.
+**Das Problem: Kontextfragmentierung.** Der Kontext eines Agenten ist über Dateien, Wissen und Gedächtnis sowie über die Agenten verstreut, die sich die Arbeit teilen; jeder Teil liegt in einem eigenen Speicher und veraltet mit der Zeit. Mirabase verwaltet den Kontext an einem Ort außerhalb der Agenten: Dateien, Wissen und Gedächtnis bauen auf denselben Daten auf, und Claude Code, Codex und jeder andere MCP-Client lesen und schreiben im selben Space. Wenn du den Agenten wechselst oder Arbeit übergibst, beginnt der nächste mit denselben Dateien, demselben Wissen und demselben Gedächtnis.
 
 - **Versionierte Dateien.** Agenten schreiben Dateien und Gespräche über REST oder MCP; jede Änderung ist eine Version, die du vergleichen und zurücksetzen kannst.
 - **Extrahiertes Wissen.** Jede Version wird geparst und indiziert, sodass die Suche nach Bedeutung sofort funktioniert.
-- **Erinnerungen mit Herkunft.** Jede Erinnerung nennt die Dateiversion und den Satz, aus dem sie stammt, und folgt der Datei, wenn sie sich ändert.
+- **Erinnerungen mit Herkunft.** Aus Dateien und Gesprächen extrahierte Erinnerungen nennen die Version und den Satz, aus dem sie stammen, und folgen der Datei, wenn sie sich ändert. Erinnerungen, die du direkt schreibst, können Quellen mitführen.
 - **Kontext-Compiler.** Ein Aufruf liefert innerhalb eines Token-Budgets die Passagen und Erinnerungen, die eine Aufgabe braucht, mit ihren Quellen: in einem LoCoMo-Test 82% weniger Eingabe-Tokens als das gesamte Gespräch, bei 96% seiner Genauigkeit ([Benchmarks](#benchmarks)).
 
 <img alt="Film: Zwischen 'Memory and' und 'for agents.' erscheinen nacheinander in Blau files, versions, branches, permissions, Spaces und knowledge; am Ende bleibt more stehen. Danach leuchtet das Architekturdiagramm unter vier Überschriften Teil für Teil auf: Files first (Versionierte Dateien), Indexed history (Extrahiertes Wissen), Cited memory (Erinnerungen mit Herkunft) und Compiled to fit (Kontext-Compiler). Ein Pfeil führt vom Compiler zurück zu 'Your agent or app': Der Compiler liefert pro Aufgabe ein Kontextpaket innerhalb eines Token-Budgets und gibt für jeden Eintrag die Quelle an. Zum Schluss erscheinen 'Optimal context for your agents.' und mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
@@ -97,10 +97,10 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 
 Der erste Start lädt das Engine-Image (etwa 600 MB: bei einer schnellen Verbindung eine Minute, bei einer langsamen länger) und einmalig ein kleines Embedding-Modell (610 MiB), sodass die Suche ohne Schlüssel nach Bedeutung sortiert. Spätere Starts dauern Sekunden. Bevor es etwas herunterlädt, prüft das Installationsskript Docker, den Port und den freien Speicherplatz; schlägt der Start fehl, führt es `./scripts/self-host.sh doctor --starter` aus, das Ursache und Abhilfe nennt. Führe das Skript nach der Behebung erneut aus: Bereits Heruntergeladenes bleibt erhalten.
 
-Das Engine-Image liegt mit demselben Digest auch auf Docker Hub: [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine). Um den Starter mit diesem Image zu starten, führe im Verzeichnis `mirabase` Folgendes aus:
+Das Engine-Image liegt auch auf Docker Hub: [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine), aber nur für die Releases, deren Release Notes „Also on Docker Hub“ nennen; es kann also ein Release hinter ghcr.io liegen. Um den Starter mit der neuesten Version dort zu starten, führe im Verzeichnis `mirabase` Folgendes aus:
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.3' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
@@ -218,7 +218,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-Auch der Klon startet das veröffentlichte Image. Um die aus deinem Checkout gebaute Engine auszuführen, setze `MIRABASE_IMAGE=mirabase-engine:local` und hänge `--build` an die `up`-Zeile an; der Build dauert etwa 6 bis 15 Minuten, je nach Rechner und Netzwerk. Um das Image stattdessen von Docker Hub zu laden, setze `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.3` (wie oben gezeigt).
+Auch der Klon startet das veröffentlichte Image. Um die aus deinem Checkout gebaute Engine auszuführen, setze `MIRABASE_IMAGE=mirabase-engine:local` und hänge `--build` an die `up`-Zeile an; der Build dauert etwa 6 bis 15 Minuten, je nach Rechner und Netzwerk. Um das Image stattdessen von Docker Hub zu laden, setze `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4` (wie oben gezeigt) oder eine neuere Version, falls [Docker Hub eine listet](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
 
 </details>
 
@@ -310,6 +310,7 @@ Mit `docker compose -f compose.quickstart.yml down` stoppst du den Starter (mit 
     - [Erinnerungen mit Herkunft](#3-erinnerungen-mit-herkunft)
     - [Kontext-Compiler](#kontext-compiler)
     - [Warum Dateien den Kern bilden](#warum-dateien-den-kern-bilden)
+  - [Einen Space mit mehreren Agenten teilen](#einen-space-mit-mehreren-agenten-teilen)
   - [Warum Mirabase](#warum-mirabase)
   - [Benchmarks](#benchmarks)
   - [Was noch fehlt](#was-noch-fehlt)
@@ -339,6 +340,8 @@ Mit `docker compose -f compose.quickstart.yml down` stoppst du den Starter (mit 
 | Python | `pip install mirabase` | [Python-SDK](docs/sdks.md#python) |
 | Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.4` | [Go-SDK](docs/sdks.md#go) |
 | CLI (macOS, Linux) | `brew install mirabase/tap/mirabase` oder `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
+
+Unter Debian, Ubuntu oder mit Homebrew-Python lehnt `pip install` die Installation außerhalb einer virtuellen Umgebung ab (PEP 668): Installiere in einer, `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.
 
 Die Clients lesen Adresse und Schlüssel aus `MIRABASE_API_URL` und `MIRABASE_API_KEY`; die `eval`-Zeile im [Schnellstart](#schnellstart) lädt sie für den Starter. Ohne `MIRABASE_API_URL` verbinden sie sich mit Mirabase Cloud und brauchen dann einen Schlüssel für Mirabase Cloud.
 
@@ -423,7 +426,7 @@ Die Beispiele oben zeigen einige Aufrufe. Für alle anderen Operationen (Erinner
 
 Beim Starter liegt die API unter `http://127.0.0.1:4010` (`MIRABASE_PORT` ändert das), die ersten beiden sind also `$MIRABASE_API_URL/llms.txt` und `$MIRABASE_API_URL/v2/openapi.yaml`.
 
-Die Request-Bodys unterscheiden sich je nach Operation: Die Suche nimmt `query`, der Kontext-Compiler `task` und Antworten `question`. Antworten brauchen die Fähigkeit `knowledge:answer` und ein Modell. Das Mergen eines Branches erfordert einen `Idempotency-Key`-Header ([docs/api.md](docs/api.md#concurrency-and-retries)). `DELETE /v2/memories/{memory_id}` vergisst eine Erinnerung widerrufbar: `POST /v2/memories/{memory_id}/restore` stellt sie standardmäßig innerhalb von 30 Tagen wieder her. `DELETE /v2/memories/{memory_id}?mode=erase` löscht sie endgültig. Prüfe Feldnamen im OpenAPI-Dokument, statt sie aus einer anderen Operation abzuleiten.
+Die Request-Bodys unterscheiden sich je nach Operation: Die Suche nimmt `query`, der Kontext-Compiler `task` und Antworten `question`. Antworten brauchen die Fähigkeit `knowledge:answer` und ein Modell. Das Mergen eines Branches erfordert einen `Idempotency-Key`-Header und eine `message` im Body ([docs/api.md](docs/api.md#concurrency-and-retries)). `DELETE /v2/memories/{memory_id}` vergisst eine Erinnerung widerrufbar: `POST /v2/memories/{memory_id}/restore` stellt sie standardmäßig innerhalb von 30 Tagen wieder her. `DELETE /v2/memories/{memory_id}?mode=erase` löscht sie endgültig. Prüfe Feldnamen im OpenAPI-Dokument, statt sie aus einer anderen Operation abzuleiten.
 
 </details>
 
@@ -518,16 +521,40 @@ Informationen zum Lebenszyklus einer Erinnerung vom Schreiben bis zum Vergessen,
 
 </details>
 
+## Einen Space mit mehreren Agenten teilen
+
+Jeder Agent kann einen eigenen Schlüssel und eine Rolle als viewer oder editor haben und arbeitet mit denselben Dateien, demselben Wissen und denselben Erinnerungen wie die anderen.
+
+- **Dieselben Daten für jeden Client.** Claude Code, Codex, Cursor und jeder andere MCP-Client verbinden sich unter `/mcp` mit demselben Space; die SDKs und die REST-API greifen auf dieselben Daten zu.
+- **Vor dem Überschreiben prüfen.** Lies eine Datei, um ihr `etag` zu erhalten (`mira.files.read` über MCP), und sende es beim Schreiben als `If-Match` (`if_match` in MCP). Wurde inzwischen eine andere Version geschrieben, schlägt der Schreibvorgang mit `412 precondition_failed` fehl, und nichts wird überschrieben.
+  Der Besitzer eines Space kann `require_if_match_for_agents` einschalten: Ein Agent, der eine vorhandene Datei ohne `If-Match` überschreibt, erhält dann `428 precondition_required` und wird aufgefordert, neu zu lesen und es erneut zu versuchen.
+- **Sehen, wer was geändert hat.** Jede Version hält fest, wer sie geschrieben hat. Der Change Feed listet Änderungen auf, und die Aktivität (`mira.activity` über MCP) gruppiert neue Änderungen danach, wer sie vorgenommen hat.
+  Beide unterstützen die Filter `actor_id`, `exclude_actor` und `session_id` und zeigen den Anzeigenamen jedes Agenten (`actor_display_name` im Change Feed). Ohne `session_id` zählt die Aktivität außerdem die mit 412 oder 428 abgelehnten Schreibvorgänge (als Untergrenze).
+- **Kontext in eine Sitzung mitnehmen.** Mit dem Claude-Code-Plugin beginnt eine Sitzung mit dem, was Mirabase sich merkt, und den Änderungen der letzten drei Tage, und ihr Gespräch wird im Space gespeichert.
+  In einem Checkout, der mit dem Skript `mirabase-team` des Plugins eingerichtet wurde, schreiben Claude-Code- und Codex-Sitzungen außerdem eine Übergabe (Aufgabe, letzte Notiz, bearbeitete Dateien, nicht committete Änderungen, offene Punkte), wenn sie anhalten, kompaktieren oder enden, und die nächste Sitzung beginnt mit der vorherigen Übergabe und den neuen Übergaben anderer Agenten.
+  Dort nimmt jede Sitzung eine Bearbeitungs-Lease auf die Dateien, die sie ändert: Standardmäßig wird die erste Änderung an einer Datei, die eine andere Sitzung gerade bearbeitet, gestoppt, bevor etwas geschrieben wird, und der Agent wird aufgefordert, den Nutzer zu fragen. Leases gelten nur für Agenten, die die Hooks ausführen, nicht für Menschen.
+
+<details><summary>Unterschiede zwischen Clients</summary>
+
+`npx @mirabase/mcp install` schreibt die Konfiguration für Claude Code, Codex, Cursor, Windsurf, VS Code und Claude Desktop. Standardmäßig laufen die Hooks des Plugins nur in Claude Code. Ohne sie verbindet sich Codex über MCP und liest einen Abschnitt in `AGENTS.md`, und seine Gespräche werden nicht gespeichert. Cursor und andere reine MCP-Clients erhalten die Tools ohne Hooks und haben daher keine Übergaben und keine Bearbeitungs-Leases.
+
+`mirabase-team init` legt pro Rolle (lead, worker, reviewer, reader) einen Agenten an, jeden mit eigenem Schlüssel und Anzeigenamen; der worker ändert Dateien anderer Agenten über Vorschläge, und der reader liest nur. `assign --codex` gibt einem Codex-Checkout dieselben Hooks: Seine Übergaben und Bearbeitungs-Leases funktionieren, und seine Gespräche werden wie bei Claude Code im Space gespeichert. Die Befehle stehen in [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project).
+
+</details>
+
+Einrichtung: [docs/mcp.md](docs/mcp.md#connect-a-client). Regeln für mehrere Agenten in einem Space: [docs/api.md](docs/api.md#several-agents-in-one-space).
+
 ## Warum Mirabase
 
 Mirabase tritt an die Stelle eines Erinnerungsdienstes, eines Dateispeichers und einer RAG-Pipeline, die miteinander verdrahtet werden müssen ([Vergleich](https://mirabase.io/compare)).
 
-<details><summary>Vier Gründe für Mirabase</summary>
+<details><summary>Fünf Gründe für Mirabase</summary>
 
 - **Dateien mit Historie.** Jede Änderung erzeugt eine unveränderliche Version, die sich auflisten, vergleichen und zurücksetzen lässt – zusammen mit Branches, Snapshots und einem Papierkorb. Mirabase parst Text, Markdown, PDF, Office-Dokumente und Webseiten sowie Bilder und Audio, wenn du OCR und Transkription konfigurierst.
-- **Erinnerungen, die ihre Quelle angeben und Bearbeitungen folgen.** Aus Dateien und Gesprächen extrahierte Erinnerungen verweisen auf die belegende Dateiversion und den zugehörigen Satz; Erinnerungen lassen sich auch direkt speichern. Ändert sich eine Datei, wandern Erinnerungen, die an unveränderte Sätze gebunden sind, sofort auf die neue Version, während Hintergrundjobs jene aus geändertem Text ersetzen. Ändert sich ein Fakt ("nach Lissabon gezogen" nach "lebt in Berlin"), bleibt die alte Erinnerung mit `replaced_by` in der Historie erhalten, und Lesezugriffe liefern zuerst den aktuellen Wert.
-- **Antworten mit Enthaltung, widerrufbares Vergessen.** `POST /v2/retrieval/answer` verweist auf Dateiversionen und liefert `status: "abstained"`, wenn keine gespeicherten Inhalte eine Antwort belegen. Das Vergessen einer Erinnerung blendet sie sofort aus, und sie lässt sich standardmäßig innerhalb von 30 Tagen wiederherstellen; das Löschen ist endgültig.
-- **Offen, modular und leicht erweiterbar.** Apache-2.0. Modelle, Embeddings, Reranker, OCR und Transkription liegen hinter typisierten Ports: Nutze einen beliebigen OpenAI-kompatiblen Endpunkt oder Ollama, oder ergänze ein Plugin. Die Dense-Suche läuft in Qdrant oder bei kleinen Deployments in PostgreSQL; Dateien liegen in S3-kompatiblem Speicher oder auf einer lokalen Platte; und SDKs, CLI und Framework-Integrationen sind in diesem Repository. Siehe [Mirabase erweitern](docs/architecture.md#extending-mirabase).
+- **Erinnerungen, die du prüfen und korrigieren kannst.** Aus Dateien und Gesprächen extrahierte Erinnerungen verweisen auf die Version und den Satz, aus dem sie stammen, und folgen der Datei, wenn sie sich ändert; Erinnerungen, die du direkt schreibst, können Quellen mitführen. Erinnerungen aus Dateien, Texten oder Webseiten, die ein Agent über ein MCP-Tool schreibt, beginnen als Kandidaten außerhalb des Retrievals; jemand mit `memory:confirm` bestätigt sie für das Retrieval oder lehnt sie ab. Ändert sich ein Fakt ("nach Lissabon gezogen" nach "lebt in Berlin"), bleibt die alte Erinnerung mit `replaced_by` in der Historie erhalten, und Lesezugriffe liefern zuerst den aktuellen Wert. Du kannst eine Erinnerung korrigieren, vergessen (standardmäßig lässt sie sich innerhalb von 30 Tagen wiederherstellen) oder endgültig löschen.
+- **Eine Ansicht für Menschen und eine für Agenten.** In der Konsole (Mirabase Cloud oder `mirabase web` auf deinem Rechner) sehen Menschen Dateien und Versionen, Erinnerungen mit ihren Quellen und das, was ein Agent zu einer Frage erhält. Agenten bekommen ein Kontextpaket innerhalb eines Token-Budgets; jedes Element verweist auf eine Dateiversion und wird erneut auf die Zugriffsrechte des Aufrufers geprüft. Eine File Card zeigt einem Agenten, was eine Datei enthält, bevor er sie liest. `POST /v2/retrieval/answer` verweist auf Dateiversionen und liefert `status: "abstained"`, wenn keine gespeicherten Inhalte eine Antwort belegen.
+- **Selbst gehostet, mit Backup und Export.** Die Engine steht unter Apache-2.0 und sendet keine Nutzungstelemetrie. Betreibe sie mit demselben Image auf einem Rechner oder in deinem eigenen Cluster. Beim Starter und beim Stack für einen Rechner kopieren `./scripts/self-host.sh backup` und `restore` jedes Datenvolume (beim Starter mit `--starter`), sodass Erinnerungen und Versionshistorie enthalten sind. Ein Space-Export packt die neueste Version jeder Datei (bis zu 10.000 Dateien) in ein tar; Erinnerungen, Versionshistorie sowie über `ingest` hinzugefügte Texte und Gespräche bleiben außen vor.
+- **Offen und modular.** Modelle, Embeddings, Reranker, OCR und Transkription liegen hinter typisierten Ports: Nutze einen beliebigen OpenAI-kompatiblen Endpunkt oder Ollama, oder ergänze ein Plugin. Die Dense-Suche läuft in einem Vektorindex oder bei kleinen Deployments in der Hauptdatenbank; Dateien liegen in einem Objektspeicher oder auf einer lokalen Platte; und SDKs, CLI und Framework-Integrationen sind in diesem Repository. Siehe [Mirabase erweitern](docs/architecture.md#extending-mirabase).
 
 </details>
 
