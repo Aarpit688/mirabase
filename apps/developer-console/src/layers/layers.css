@@ -272,7 +272,7 @@
 .lx-disclosure-mark { display: inline-block; width: 1ch; }
 .lx-disclosure-body { margin-top: 10px; }
 .lx-disclosure-help { display: inline-block; vertical-align: middle; }
-.lx-disclosure-help .lx-disclosure-button { justify-content: center; width: 22px; min-height: 22px; padding: 0; border-radius: 50%; }
+.lx-disclosure-help .lx-disclosure-button { justify-content: center; width: 22px; min-height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 0; }
 .lx-disclosure-help .lx-disclosure-body { max-width: 44em; color: var(--muted); font-size: 0.8125rem; line-height: 1.6; }
 .lx-disclosure-help .lx-disclosure-body p { margin: 0 0 6px; }
 /* A section title with a "?" at its right end; the explanation opens as a panel under the "?", over the content. */

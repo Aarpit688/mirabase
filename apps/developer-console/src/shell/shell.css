@@ -47,10 +47,90 @@
   .layout { grid-template-columns: 208px minmax(0, 1fr); }
 }
 @media (min-width: 1024px) {
-  .layout[data-collapsed="true"] { grid-template-columns: minmax(0, 1fr); }
-  .layout[data-collapsed="true"] > .sidebar { display: none; }
+  .layout { transition: grid-template-columns 200ms var(--ease); }
+  .layout > .sidebar {
+    min-width: 0; overflow-x: hidden;
+    transition: opacity 160ms var(--ease), transform 200ms var(--ease), visibility 0s linear 0s;
+  }
+  .layout[data-collapsed="true"] { grid-template-columns: 0px minmax(0, 1fr); gap: 0; }
+  .layout[data-collapsed="true"] > .sidebar {
+    padding-inline: 0; border-right-color: transparent;
+    opacity: 0; transform: translateX(-12px); visibility: hidden; pointer-events: none;
+    transition: opacity 120ms var(--ease), transform 180ms var(--ease), visibility 0s linear 180ms;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar { transition: none !important; }
+  .layout, .sidebar { transition: none !important; }
   .nav-scrim { animation: none; }
+}
+
+/* Quick-jump command palette (⌘K / Ctrl+K): square borders, dashed rules, mono labels. */
+.topbar-cmd {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  min-height: 28px; padding: 0 9px;
+  border: 1px solid var(--line-strong); border-radius: 0; background: var(--chip);
+  color: var(--ink); font: 500 0.71875rem/1 var(--mono); letter-spacing: 0.03em;
+  cursor: pointer; touch-action: manipulation;
+  transition: border-color 120ms var(--ease), background-color 120ms var(--ease), color 120ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .topbar-cmd:hover { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--accent-ink); }
+}
+.topbar-cmd:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
+
+.cmd-backdrop {
+  position: fixed; z-index: 80; inset: 0;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: min(12vh, 96px) 16px 24px;
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  backdrop-filter: blur(4px);
+}
+.cmd-panel {
+  display: flex; flex-direction: column;
+  width: min(560px, 100%); max-height: min(70vh, 520px);
+  border: 1px solid var(--ink); background: var(--bg); color: var(--ink);
+}
+.cmd-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px; border-bottom: 1px dashed var(--line-strong);
+}
+.cmd-input {
+  flex: 1; min-width: 0; padding: 6px 4px; border: 0; background: transparent;
+  color: var(--ink); font: 400 0.9375rem/1.4 var(--font); outline: none;
+}
+.cmd-input::placeholder { color: var(--muted); }
+.cmd-input:focus-visible { outline: none; }
+.cmd-esc {
+  flex: none; min-height: 28px; padding: 0 8px;
+  border: 1px solid var(--line-strong); background: transparent; color: var(--muted);
+  font: 500 0.6875rem/1 var(--mono); letter-spacing: 0.04em; cursor: pointer;
+}
+.cmd-esc:hover { border-color: var(--ink); color: var(--ink); }
+.cmd-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  margin: 0; padding: 6px 0; list-style: none;
+}
+.cmd-row { margin: 0; }
+.cmd-item {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 38px; padding: 6px 14px; border: 0;
+  background: transparent; color: var(--ink); text-align: left; cursor: pointer;
+  font: 400 0.875rem/1.4 var(--font);
+}
+.cmd-item[data-active="true"] { background: var(--accent-fill); color: var(--accent-ink); }
+.cmd-group {
+  flex: none; width: 76px; color: var(--muted);
+  font: 500 0.6875rem/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase;
+}
+.cmd-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-meta {
+  flex: none; color: var(--muted);
+  font: 400 0.71875rem/1 var(--mono); letter-spacing: 0.02em;
+}
+.cmd-item[data-active="true"] .cmd-group,
+.cmd-item[data-active="true"] .cmd-meta { color: var(--accent-ink); opacity: 0.85; }
+.cmd-empty { padding: 24px 16px; color: var(--muted); font-size: 0.875rem; text-align: center; }
+.cmd-foot {
+  padding: 8px 14px; border-top: 1px dashed var(--line-strong);
+  color: var(--muted); font: 400 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { onColorSchemeChange } from "./color-scheme.ts"
+import { applyTheme, onColorSchemeChange, readTheme, toggleTheme } from "./color-scheme.ts"
 
 function fakeMedia() {
   const listeners = new Set<() => void>()
@@ -38,4 +38,56 @@ test("a switch of the system colour scheme applies the theme again, until unsubs
 test("without matchMedia, or when it throws, nothing is watched and nothing fails", () => {
   assert.doesNotThrow(() => onColorSchemeChange(() => { throw new Error("not called") }, undefined)())
   assert.doesNotThrow(() => onColorSchemeChange(() => undefined, () => { throw new Error("unsupported") })())
+})
+
+test("console defaults to dark theme and toggling updates theme and notifies listeners", () => {
+  const prevDoc = globalThis.document
+  const prevWin = globalThis.window
+  const prevStorage = globalThis.localStorage
+  const listeners = new Set<() => void>()
+  const dataset: Record<string, string> = {}
+  const store = new Map<string, string>()
+  let themeColor = "#111112"
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      documentElement: { dataset },
+      querySelector: () => ({ setAttribute: (_k: string, v: string) => { themeColor = v } }),
+    },
+  })
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      addEventListener: (_type: string, fn: () => void) => { listeners.add(fn) },
+      removeEventListener: (_type: string, fn: () => void) => { listeners.delete(fn) },
+      dispatchEvent: () => { for (const fn of [...listeners]) fn(); return true },
+    },
+  })
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v) },
+    },
+  })
+  try {
+    assert.equal(readTheme(), "dark")
+    let notified = 0
+    const stop = onColorSchemeChange(() => { notified += 1 }, undefined)
+    assert.equal(toggleTheme(), "light")
+    assert.equal(dataset.theme, "light")
+    assert.equal(themeColor, "#f4f4f1")
+    assert.equal(notified, 1)
+    applyTheme("dark")
+    assert.equal(dataset.theme, "dark")
+    assert.equal(themeColor, "#111112")
+    assert.equal(notified, 2)
+    stop()
+    toggleTheme()
+    assert.equal(notified, 2)
+  } finally {
+    Object.defineProperty(globalThis, "document", { configurable: true, value: prevDoc })
+    Object.defineProperty(globalThis, "window", { configurable: true, value: prevWin })
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: prevStorage })
+  }
 })

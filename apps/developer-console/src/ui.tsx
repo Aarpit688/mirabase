@@ -1,6 +1,7 @@
 import { createElement, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { ApiError, CAPABILITIES, type Capability, type Page } from "./api.ts"
+import { onColorSchemeChange, readTheme, toggleTheme, type ConsoleTheme } from "./color-scheme.ts"
 import { LANGUAGE_SWITCH_SHOWN, lookup, useI18n, type Language, type Translate } from "./i18n.ts"
 import FooterDither from "./FooterDither.tsx"
 import { ConsoleLockup } from "./product-lockup.tsx"
@@ -439,7 +440,47 @@ function NavToggle({ nav }: { readonly nav: TopbarNav }) {
   )
 }
 
-export function Topbar({ nav }: { readonly nav?: TopbarNav | undefined } = {}) {
+function ThemeMark({ theme }: { readonly theme: ConsoleTheme }) {
+  if (theme === "dark") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square" aria-hidden="true">
+        <circle cx="8" cy="8" r="3" />
+        <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square" aria-hidden="true">
+      <path d="M12.8 10.1A5.2 5.2 0 0 1 5.9 3.2a5.5 5.5 0 1 0 6.9 6.9Z" />
+    </svg>
+  )
+}
+
+export function ThemeToggle() {
+  const { t } = useI18n()
+  const [theme, setTheme] = useState<ConsoleTheme>(readTheme)
+  useEffect(() => onColorSchemeChange(() => { setTheme(readTheme()) }), [])
+  const label = theme === "dark" ? t("nav.themeLight") : t("nav.themeDark")
+  return (
+    <button
+      type="button"
+      className="topbar-theme"
+      onClick={() => { setTheme(toggleTheme()) }}
+      aria-label={label}
+      title={label}
+      aria-pressed={theme === "light"}
+    >
+      <ThemeMark theme={theme} />
+    </button>
+  )
+}
+
+export type TopbarCommand = {
+  readonly apple: boolean
+  readonly onOpen: () => void
+}
+
+export function Topbar({ nav, command }: { readonly nav?: TopbarNav | undefined; readonly command?: TopbarCommand | undefined } = {}) {
   const { t, language, toggle } = useI18n()
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
@@ -469,13 +510,26 @@ export function Topbar({ nav }: { readonly nav?: TopbarNav | undefined } = {}) {
         <OutLink href={docsUrl(language)}>{t("site.docs")}</OutLink>
         <OutLink href={siteUrl(language)}>{t("site.website")}</OutLink>
       </nav>
-      {LANGUAGE_SWITCH_SHOWN && (
-        <div className="topbar-actions">
+      <div className="topbar-actions">
+        {command !== undefined && (
+          <button
+            type="button"
+            className="topbar-cmd"
+            onClick={command.onOpen}
+            aria-label={t("cmd.open")}
+            title={`${t("cmd.open")} (${command.apple ? "⌘K" : "Ctrl+K"})`}
+            aria-keyshortcuts={command.apple ? "Meta+K" : "Control+K"}
+          >
+            <span>{command.apple ? "⌘K" : "Ctrl K"}</span>
+          </button>
+        )}
+        <ThemeToggle />
+        {LANGUAGE_SWITCH_SHOWN && (
           <button type="button" className="topbar-language" onClick={toggle} aria-label={t("nav.language")} title={t("nav.language")} lang={language === "zh" ? "en" : "zh-CN"}>
             <GlobeMark />
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </header>
   )
 }
@@ -492,7 +546,7 @@ export function BootShell() {
       <Topbar nav="placeholder" />
       <div className="layout" aria-hidden="true">
         <div className="sidebar">
-          {[4, 3, 5].map((rows, group) => (
+          {[2, 4, 6].map((rows, group) => (
             <div key={group} className="sidebar-group boot-group">
               <span className="skeleton boot-title" />
               {Array.from({ length: rows }, (_, row) => <span key={row} className="skeleton boot-link" />)}
@@ -521,9 +575,12 @@ export function AuthFrame({ children, termsUrl }: { readonly children: ReactNode
   return (
     <div className="auth-split">
       <div className="auth-pane">
-        <a href="/" className="brand auth-brand" aria-label={t("brand.home")}>
-          <ConsoleLockup className="brand-lockup" />
-        </a>
+        <div className="auth-head">
+          <a href="/" className="brand auth-brand" aria-label={t("brand.home")}>
+            <ConsoleLockup className="brand-lockup" />
+          </a>
+          <ThemeToggle />
+        </div>
         <main className="auth-main">{children}</main>
         <footer className="auth-footer">
           <FooterDither />

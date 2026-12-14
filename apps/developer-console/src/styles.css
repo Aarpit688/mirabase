@@ -73,6 +73,53 @@
     color-scheme: dark;
   }
 }
+/* 显式主题覆盖：控制台默认深色（与 mirabase.io 的默认深色对齐），支持页头手动切换明暗并持久保存。 */
+:root[data-theme="dark"] {
+  --bg: #111112;
+  --surface: #18181a;
+  --sunken: #242422;
+  --ink: #ececea;
+  --muted: #a4a4aa;
+  --line: rgb(236 236 234 / 15%);
+  --line-strong: rgb(236 236 234 / 42%);
+  --wash: rgb(236 236 234 / 5%);
+  --code-wash: rgb(236 236 234 / 10%);
+  --chip: rgb(236 236 234 / 10%);
+  --chip-hover: rgb(236 236 234 / 17%);
+  --accent: #5b9cff;
+  --danger: #e5776a;
+  --danger-ink: #111112;
+  --ok: #5fa85b;
+  --tone-1: #a4a4aa;
+  --tone-2: #77777d;
+  --tone-3: #4f4f54;
+  --tone-4: #333336;
+  --logo-filter: invert(1);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f4f4f1;
+  --surface: #f9f9f6;
+  --sunken: #e9e9e5;
+  --ink: #141414;
+  --muted: #55555b;
+  --line: color-mix(in srgb, var(--ink) 14%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 42%, transparent);
+  --wash: color-mix(in srgb, var(--ink) 4%, transparent);
+  --code-wash: color-mix(in srgb, var(--ink) 7%, transparent);
+  --chip: color-mix(in srgb, var(--ink) 7%, transparent);
+  --chip-hover: color-mix(in srgb, var(--ink) 13%, transparent);
+  --accent: #0558d6;
+  --danger: #a93226;
+  --danger-ink: #fff;
+  --ok: #3d7a3a;
+  --tone-1: #55555b;
+  --tone-2: #8d8d93;
+  --tone-3: #c4c4c7;
+  --tone-4: #e1e1de;
+  --logo-filter: none;
+  color-scheme: light;
+}
 /* 标签：等宽大写的小字，前面一道斜杠（官网的 `/ LABEL`）。 */
 .label-mono, .sidebar-title, .section-title, .stats dt, .wizard-counts dt, th, .badge, .code-bar, .footer, .wizard-eyebrow, .detail-kind, .pipeline-name, .billing-pack-name, .graph-side-head {
   font-family: var(--mono); letter-spacing: 0.02em; text-transform: uppercase;
@@ -134,7 +181,7 @@ a { color: inherit; }
   transition: background-color 140ms ease-out, color 140ms ease-out, border-color 140ms ease-out;
 }
 .button:not(.button-link, .button-danger):active:not(:disabled, .is-disabled) { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--accent-ink); }
-.button:disabled, .button.is-disabled { opacity: 0.4; cursor: not-allowed; }
+.button:disabled, .button.is-disabled { opacity: 0.58; cursor: not-allowed; }
 .button svg { flex: none; }
 .button-primary { background: var(--ink); color: var(--bg); }
 .button-quiet { border-color: var(--line-strong); background: transparent; }
@@ -273,17 +320,23 @@ input[aria-invalid="true"]:not([type="checkbox"]) { border-color: var(--danger);
 .topbar-actions .button { min-height: 26px; padding: 0 8px; border: 0; background: var(--chip); font-size: 0.71875rem; letter-spacing: 0.02em; }
 @media (hover: hover) and (pointer: fine) { .topbar-actions .button:hover:not(:disabled) { background: var(--accent-fill); color: var(--accent-ink); } }
 @media (pointer: coarse) { .topbar-actions .button { min-height: 32px; } }
-/* 语言切换：只有地球标，44px 的点按区，图形与右边按钮的文字基线居中对齐（负外边距抵掉点按区多出来的那圈）。 */
-.topbar-language {
+/* 语言与明暗切换：图标按钮，44px 的点按区，图形与右边按钮的文字基线居中对齐（负外边距抵掉点按区多出来的那圈）。 */
+.topbar-language,
+.topbar-theme {
   display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center;
   width: 44px; height: 44px; margin-inline: -6px; padding: 0;
   border: 0; background: none; color: var(--ink); cursor: pointer;
   touch-action: manipulation; transition: color 120ms var(--ease);
 }
 /* 悬停只换成强调色的字色，不降不透明度：`--accent` 在两套底色上都过 4.5:1（降到 66% 的填充蓝只有 2.4:1）。 */
-@media (hover: hover) and (pointer: fine) { .topbar-language:hover { color: var(--accent); } }
-.topbar-language:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -6px; }
-.topbar-language svg { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .topbar-language:hover { color: var(--accent); }
+  .topbar-theme:hover { color: var(--accent); }
+}
+.topbar-language:focus-visible,
+.topbar-theme:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -6px; }
+.topbar-language svg,
+.topbar-theme svg { display: block; }
 
 /* 外框 */
 .app { display: flex; flex-direction: column; min-height: 100dvh; }
@@ -299,7 +352,7 @@ input[aria-invalid="true"]:not([type="checkbox"]) { border-color: var(--danger);
   height: calc(100dvh - var(--header)); padding-block: 32px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto;
 }
 .sidebar-title { display: flex; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed var(--line-strong); color: var(--muted); font-size: 0.71875rem; line-height: 16px; }
-.section-title::before, .stats dt::before { content: "/ "; }
+.section-title::before, .stats dt::before { content: "/ "; white-space: pre; }
 /* 分区标签：像素图标、斜杠、名称（业主 2026-12-03：「在左侧增加每一个section对应的像素化图标」），与官网区块标签同一个画法
    （ProductMarks.tsx 的 SectionIcon）：7 格见方画 5 格，14px，一格两个屏幕像素，用标签的字色。图是 7 格里居中的 5 格，
    左边空一格（2px），所以往左收 2px：墨迹的左边和下面那道虚线的左端对齐。 */
@@ -505,9 +558,12 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 /* The sign-in frame (owner 2026-11-30: 「登陆界面要左右」「登陆框在左图在右」「登陆界面要好看」): the form on the left in
    the site's type, the brand artwork on the right, one viewport tall. */
 .auth-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: var(--bg); }
-.auth-pane { display: flex; flex-direction: column; min-width: 0; padding: 0 calc(var(--gutter) + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(var(--gutter) + env(safe-area-inset-left)); }
+.auth-pane { display: flex; flex-direction: column; min-width: 0; border-right: 1px dashed var(--line-strong); padding: 0 calc(var(--gutter) + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(var(--gutter) + env(safe-area-inset-left)); }
+.auth-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--header); gap: 12px; }
 .auth-brand { height: var(--header); margin: 0; }
-.auth-art { position: sticky; top: 0; height: 100vh; height: 100dvh; background: var(--chip) url("/signin-art.webp") center bottom / cover no-repeat; }
+.auth-art { position: sticky; top: 0; height: 100vh; height: 100dvh; background: var(--chip) url("/signin-art.webp") center bottom / cover no-repeat; transition: filter 160ms var(--ease); }
+:root[data-theme="dark"] .auth-art { filter: invert(0.935) contrast(1.04); }
+@media (prefers-reduced-motion: reduce) { .auth-art { transition: none; } }
 .auth-footer {
   position: relative;
   isolation: isolate;
@@ -561,6 +617,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 }
 @media (max-width: 900px) {
   .auth-split { grid-template-columns: minmax(0, 1fr); }
+  .auth-pane { border-right: 0; }
   .auth-art { display: none; }
 }
 .auth-main { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 48px 0 72px; }
@@ -585,6 +642,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.8125rem; }
 .divider::before, .divider::after { content: ""; flex: 1; border-top: 1px dashed var(--line-strong); }
 .turnstile:empty { display: none; }
+.turnstile-error { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 20px 24px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 0.71875rem; }
 .footer a { text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .footer a:hover { color: var(--ink); } }

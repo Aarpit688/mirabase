@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { onColorSchemeChange } from "./color-scheme.ts";
 
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]] as const;
 const CELL = 5;
@@ -17,16 +18,24 @@ export default function FooterDither() {
     let visible = false;
     let frame = 0;
     let last = -Infinity;
+    let width = 0;
+    let height = 0;
+
+    function syncColor() {
+      ctx.fillStyle = getComputedStyle(canvas).color;
+      last = -Infinity;
+      schedule();
+    }
 
     function render(now: number) {
       frame = 0;
+      if (width <= 0 || height <= 0) return;
       if (now - last < 42 && visible && !motion.matches) {
         schedule();
         return;
       }
       last = now;
       const time = motion.matches ? 0 : now / 1000;
-      const { width, height } = canvas.getBoundingClientRect();
       ctx.clearRect(0, 0, width, height);
       for (let y = CELL / 2; y < height; y += CELL) {
         for (let x = CELL / 2; x < width; x += CELL) {
@@ -54,18 +63,20 @@ export default function FooterDither() {
     }
 
     const resize = new ResizeObserver(() => {
-      const { width, height } = canvas.getBoundingClientRect();
+      const rect = canvas.getBoundingClientRect();
+      width = rect.width;
+      height = rect.height;
       const scale = Math.min(devicePixelRatio || 1, 2);
       canvas.width = Math.round(width * scale);
       canvas.height = Math.round(height * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.fillStyle = getComputedStyle(canvas).color;
-      schedule();
+      syncColor();
     });
     const intersection = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? false;
       schedule();
     });
+    const stopColorScheme = onColorSchemeChange(syncColor);
     function move(event: PointerEvent) {
       if (event.pointerType !== "mouse") return;
       const { left, top } = canvas.getBoundingClientRect();
@@ -84,6 +95,7 @@ export default function FooterDither() {
     return () => {
       resize.disconnect();
       intersection.disconnect();
+      stopColorScheme();
       cancelAnimationFrame(frame);
       footer.removeEventListener("pointermove", move);
       footer.removeEventListener("pointerleave", leave);

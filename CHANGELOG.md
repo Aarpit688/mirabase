@@ -62,6 +62,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `applies_when` takes a list of strings; a bare string raises `TypeError`.
 - Import (`@mirabase/migrate`): a Zep thread whose only id is `id` is accepted. Letta blocks written inside an agent
   (`memory_blocks`) and archival memory inside an agent (`passages`, `archival_memory`) are read.
+- Console (`mirabase web`): Cmd+K (Ctrl+K) opens a quick-jump palette for the console's pages and the theme and
+  language switches.
 
 ### Changed
 
@@ -126,6 +128,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `node dist/ops/qdrant-storage-cli.js --apply --wait` (or `MIRABASE_QDRANT_STORAGE_MIGRATION=apply`).
   `MIRABASE_QDRANT_QUANTIZATION=off` keeps the old layout for new collections; on a collection that is already
   quantized, send the `revert_patch` the command prints first. See [Configuration](docs/configuration.md).
+- Console (`mirabase web`) starts in the dark theme instead of following the system's light or dark setting. A header
+  button switches between dark and light and remembers the choice; the memory graph and the footer redraw in the new
+  colours.
 
 ### Fixed
 

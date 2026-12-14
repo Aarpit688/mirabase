@@ -22,6 +22,7 @@ import { Spaces } from "./pages/Spaces.tsx"
 import { Tasks } from "./pages/Tasks.tsx"
 import { Usage } from "./pages/Usage.tsx"
 import { Topbar } from "./ui.tsx"
+import { CommandPalette } from "./shell/CommandPalette.tsx"
 import { NAV_TOGGLE_ID, Sidebar, SIDEBAR_ID, useNavShell } from "./shell/Sidebar.tsx"
 
 /**
@@ -94,10 +95,27 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   useLayoutEffect(() => { if (nav.current !== null) revealCurrent(nav.current) }, [route, language])
   // 侧栏：手机上是一行，iPad 竖放是抽屉，更宽时是左边一栏、可以收起（`shell/sidebar.ts`）。
   const shell = useNavShell(route)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const closePalette = useCallback(() => { setPaletteOpen(false) }, [])
+  const openPalette = useCallback(() => { setPaletteOpen(true) }, [])
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey) return
+      const mod = shell.apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+      if (!mod) return
+      event.preventDefault()
+      setPaletteOpen((open) => !open)
+    }
+    addEventListener("keydown", onKeyDown)
+    return () => { removeEventListener("keydown", onKeyDown) }
+  }, [shell.apple])
   return (
     <div className="app">
       <a href="#main" className="skip">{t("nav.skip")}</a>
-      <Topbar nav={shell.expanded === undefined ? undefined : { expanded: shell.expanded, controls: SIDEBAR_ID, id: NAV_TOGGLE_ID, apple: shell.apple, onToggle: shell.toggle }} />
+      <Topbar
+        nav={shell.expanded === undefined ? undefined : { expanded: shell.expanded, controls: SIDEBAR_ID, id: NAV_TOGGLE_ID, apple: shell.apple, onToggle: shell.toggle }}
+        command={{ apple: shell.apple, onOpen: openPalette }}
+      />
       <div className="layout" data-nav={shell.mode} data-drawer={shell.drawer} data-collapsed={shell.mode === "docked" && shell.collapsed ? "true" : undefined}>
         <Sidebar shell={shell} routes={routes} route={route} go={go} session={session} onSignOut={onSignOut} navRef={nav} />
         {shell.mode === "drawer" && shell.open && <div className="nav-scrim" aria-hidden="true" onClick={shell.dismiss} />}
@@ -123,6 +141,16 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
           </ChainHost>
         </main>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={closePalette}
+        routes={routes}
+        current={route}
+        go={go}
+        apple={shell.apple}
+        canToggleSidebar={shell.expanded !== undefined}
+        onToggleSidebar={shell.toggle}
+      />
     </div>
   )
 }
