@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type { Queryable } from "@mirabase/database"
-import { hashParts } from "../processing/lineage-hash.js"
+import { hashParts } from "../processing-contracts/hashing.js"
 import { filterPayloadOf, OPTIONAL_FILTER_COLUMNS, PATH_NODE_JOIN } from "./materialize.js"
 import { centroidEmbeddingArtifactId } from "./materialize-centroid.js"
 import type { ProjectionDrift } from "./reconciliation.js"

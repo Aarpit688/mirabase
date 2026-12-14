@@ -16,6 +16,13 @@ export const MAX_EVENT_TOPIC_CHARS = 32
 export const READING_SUITABILITIES = ["readable", "not_readable", "uncertain"] as const
 export type ReadingSuitability = (typeof READING_SUITABILITIES)[number]
 
+export type RawEventLike = {
+  readonly id: string
+  readonly capturedAt: string
+  readonly content: Record<string, unknown>
+  readonly source?: { readonly kind?: string; readonly deviceId?: string }
+}
+
 export type EventSourceMetadata = {
   readonly sourceType: string
   readonly captureKind: string

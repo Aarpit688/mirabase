@@ -20,8 +20,6 @@ import { RawAsrSchema } from './recognition-schemas/asr.js'
 import { STRUCTURED_OUTPUT_ENV } from './structured-recognition.js'
 export { normalizeDocumentText, type PageRange } from '@mirabase/document-parsing'
 
-import { createHash } from "node:crypto"
-
 import { MarkupTooComplexError, parseHtml } from "./dom.js"
 import { replaceClosed } from "../security/closed-spans.js"
 import { replacePairedElements, type PairedElementOptions } from "../security/paired-elements.js"
@@ -42,10 +40,10 @@ import { isMhtmlFile, isSvgFile, mhtmlMainDocument, parseSvgFile } from "./web-a
 import { CONTENT_MAX_CHARS } from "../contract.js"
 import { log } from "../observability/logger.js"
 import { PermanentProcessingError } from "../processing-contracts/permanent.js"
-import { hashBytes } from "../processing/lineage-hash.js"
+import { hashBytes } from "../processing-contracts/hashing.js"
 import { decodeTextBytes, detectBinarySignature, startsWithBytes } from "@mirabase/document-parsing"
-import { JobNotConfiguredError } from "../jobs/types.js"
-import { currentJobSignal } from "../jobs/job-signal.js"
+import { JobNotConfiguredError } from "../processing-contracts/not-configured.js"
+import { currentJobSignal } from "../processing-contracts/job-signal.js"
 import { ProviderRateLimitError } from "../processing-contracts/rate-limit.js"
 import { DEFAULT_OCR_MODEL, RECOGNITION_PERMANENT_FAILURE_EXIT_CODE, RECOGNITION_RATE_LIMITED_EXIT_CODE } from "../recognition/dashscope.js"
 import { DEFAULT_FILETRANS_MODEL } from "../recognition/dashscope-filetrans.js"
@@ -1238,7 +1236,7 @@ export function createParserAdaptersFromEnv(env: EnvMap = process.env, deps: Par
     isVideo: (file) => detectVideoContainer(file) !== undefined,
     // Cache key for successfully recognized slices of a scanned PDF, so a job retry neither reruns nor is charged for
     // them.
-    contentKey: (bytes) => createHash("sha256").update(bytes).digest("hex"),
+    contentKey: hashBytes,
   }, { ocrPagesPerSlice, ocrMaxTotalPages })
 
   return {

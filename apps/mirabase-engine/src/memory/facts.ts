@@ -2,10 +2,11 @@ import { entrySpacePredicate, type EntrySpaceFilter } from "../entries/entry-spa
 
 import type { Queryable } from "@mirabase/database"
 
+import { CANDIDATE_REVIEW_STATE } from "../memory-model/distilled-facts.js"
 import { syncFactLifecycle } from "../memory-model/fact-lifecycle.js"
 import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
-import { dualWriteSemanticKernel } from "../consolidation/semantic-kernel.js"
+import { dualWriteSemanticKernel } from "./semantic-kernel.js"
 import { ACCOUNT_MEMORY_SOURCE_TYPE } from "../entries/source-types.js"
 import { normalizeMemoryText } from "../memory-store/fingerprint.js"
 import { retireProvenance, syncFactProvenance, WITHDRAWN_CANDIDATE_STATUS, withdrawnAtUserRequestSql, type ProvenanceAnchor } from "./provenance.js"
@@ -42,7 +43,7 @@ export type IngestFactsOptions = {
 
 /** A pending candidate is stored as `deleted` but is a current result of its entry (`liveFactSql`). */
 function tombstoned(fact: MemoryFactInput): boolean {
-  return fact.status === "deleted" && fact.reviewState !== "pending"
+  return fact.status === "deleted" && fact.reviewState !== CANDIDATE_REVIEW_STATE
 }
 
 /** Marks the statement so statement-pinning tests can recognise it; the text after it is the query. */

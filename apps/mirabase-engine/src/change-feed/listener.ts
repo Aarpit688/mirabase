@@ -1,6 +1,6 @@
 import { resolveChangeNotifyPgConfig } from "../db/db-config.js"
 import { connectPgNotificationConnection } from "../db/db-pg.js"
-import { startPgChannelListener, type PgChannelListener } from "../jobs/wakeup-channel.js"
+import { startPgChannelListener, type PgChannelListener } from "../db/channel-listener.js"
 import { SPACE_CHANGE_CHANNEL, type ChangeFeed } from "./feed.js"
 
 /**

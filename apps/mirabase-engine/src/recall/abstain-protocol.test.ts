@@ -57,7 +57,7 @@ describe("abstain protocol: single source of truth", () => {
 // Guard: in the engine source (tests excluded), only `abstain.ts` may contain the abstain sentence literal.
 describe("abstain protocol: no copied literals", () => {
   const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-  const OWNER = join(SRC_ROOT, "recall", "abstain.ts")
+  const OWNER = join(SRC_ROOT, "prompts", "abstain.ts")
   const PHRASE = "没有这个问题的答案"
 
   function sourceFiles(dir: string): string[] {

@@ -1,6 +1,6 @@
 import { createPdfTextExtractor, type FilePayload } from "@mirabase/document-parsing"
 
-import { extractReadableArticle } from "../processing/url-snapshot.js"
+import { extractReadableArticle } from "./snapshot-article.js"
 import { parseEbook } from "./ebook.js"
 import { parseEmailFile } from "./email.js"
 import { extractArticle, extractCoverUrl, extractPageText } from "./extract-article.js"

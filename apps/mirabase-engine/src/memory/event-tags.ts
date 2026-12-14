@@ -1,7 +1,7 @@
 import type { Engine } from "../engine.js"
 import { entrySpacePredicate, type EntrySpaceFilter } from "../entries/entry-space-filter.js"
 import { scheduleProjectionRefresh } from "../search-projection/refresh.js"
-import { attributionTagsCurrentParams, attributionTagsCurrentSql } from "../recall/recall-authority.js"
+import { attributionTagsCurrentParams, attributionTagsCurrentSql } from "../organization/attribution-tags.js"
 
 import {
   classificationState, type ContentRole, type UserRelation, type ReadingSuitability,

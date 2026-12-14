@@ -12,6 +12,7 @@ import { currentJobSignal } from "../jobs/job-signal.js"
 import { signalJobReadyOnce } from "../jobs/wakeup.js"
 import { log } from "../observability/logger.js"
 import { jobAttributionColumns } from "../observability/provider-calls.js"
+import { summaryFingerprintKey } from "../processing-contracts/derived-keys.js"
 import { hashParts } from "../processing/lineage-hash.js"
 import type { LineageDb } from "../processing/lineage-types.js"
 import type { JobRow } from "./job-row.js"
@@ -70,15 +71,7 @@ export function summarizeConcurrency(env: Readonly<Record<string, string | undef
  */
 const SUMMARIZER_PROMPT_VERSION = 4
 
-/**
- * Key prefix of summary fingerprints in the `meta` table. Exported for deletion: cleanup, purge and tenant deletion
- * remove it per entry.
- */
-export const SUMMARY_META_PREFIX = "summarize:fp:"
-
-function fingerprintKey(entryId: string): string {
-  return `${SUMMARY_META_PREFIX}${entryId}`
-}
+export { SUMMARY_META_PREFIX } from "../processing-contracts/derived-keys.js"
 
 function summaryFingerprint(content: string): string {
   return hashParts(["auto-summarize-v1", String(SUMMARIZER_PROMPT_VERSION), content])
@@ -151,7 +144,7 @@ async function loadSummarizeTarget(engine: Engine, entryId: string): Promise<Sum
        LEFT JOIN documents d ON d.version_id = v.id
        LEFT JOIN meta fingerprint ON fingerprint.key = $2
       WHERE e.id = $1 AND e.tenant = $3 AND e.deleted = FALSE`,
-    [entryId, fingerprintKey(entryId), engine.tenant],
+    [entryId, summaryFingerprintKey(entryId), engine.tenant],
   )
   return result.rows[0]
 }
@@ -160,7 +153,7 @@ async function recordFingerprint(db: LineageDb, entryId: string, fingerprint: st
   await db.query(
     `INSERT INTO meta (key, value) VALUES ($1, $2)
      ON CONFLICT (key) DO UPDATE SET value = $2`,
-    [fingerprintKey(entryId), fingerprint],
+    [summaryFingerprintKey(entryId), fingerprint],
   )
 }
 
@@ -536,12 +529,12 @@ export async function clearSummaryIfContentChanged(
          SELECT content FROM documents WHERE version_id = $1 ORDER BY created_at DESC LIMIT 1
        ) AS d ON TRUE
        LEFT JOIN meta fingerprint ON fingerprint.key = $2`,
-    [input.versionId, fingerprintKey(input.entryId)],
+    [input.versionId, summaryFingerprintKey(input.entryId)],
   )
   const row = current.rows[0]
   if (row !== undefined && row.fingerprint === summaryFingerprint(row.content ?? "")) return
   await tx.query("UPDATE entries SET summary = NULL WHERE id = $1", [input.entryId])
-  await tx.query("DELETE FROM meta WHERE key = $1", [fingerprintKey(input.entryId)])
+  await tx.query("DELETE FROM meta WHERE key = $1", [summaryFingerprintKey(input.entryId)])
 }
 
 /**

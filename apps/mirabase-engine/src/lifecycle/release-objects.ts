@@ -1,7 +1,7 @@
 import type { Engine } from "../engine.js"
 import { requireExternalObjects } from "../entries/external-objects.js"
 import { originStillReferenced } from "../entries/origin-references.js"
-import { snapshotKey, snapshotObjectId } from "../ingest/stage-snapshot.js"
+import { snapshotKey, snapshotObjectId } from "../entries/snapshot-locators.js"
 import { TABLE_GRID_MEDIA_TYPE } from "../tables/storage.js"
 
 /**

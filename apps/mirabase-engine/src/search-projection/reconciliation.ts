@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type { Queryable } from "@mirabase/database"
-import { hashParts } from "../processing/lineage-hash.js"
+import { hashParts } from "../processing-contracts/hashing.js"
 import { filterPayloadOf, OPTIONAL_FILTER_COLUMNS, PATH_NODE_JOIN } from "./materialize.js"
 import type { SearchIndex, SearchProjectionPointState } from "./search-index.js"
 import { optionalFilterParts, projectionPointId } from "./search-index.js"

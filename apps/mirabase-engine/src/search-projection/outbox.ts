@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import type { Queryable, Transaction } from "@mirabase/database"
 import { acquireAdvisoryXactLock } from "../db/advisory-lock.js"
-import { hashParts } from "../processing/lineage-hash.js"
+import { hashParts } from "../processing-contracts/hashing.js"
 
 // The outbox upserts end with `WHERE search_projection_outbox.tenant = EXCLUDED.tenant`: entry ids are global, but a row
 // of another tenant is never taken over.

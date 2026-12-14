@@ -1,6 +1,6 @@
 // Model instructions for answers. The open-source build ships its own prompts; the output contract (citation labels
 // such as [c1], and the exact abstain sentence) is fixed by code and must not change.
-import { ABSTAIN_ANSWER, DEVELOPER_ABSTAIN_SENTINEL } from "../recall/abstain.js"
+import { ABSTAIN_ANSWER, DEVELOPER_ABSTAIN_SENTINEL } from "./abstain.js"
 
 const ABSTAIN_RULE = `If the evidence supports no substantive part of the question, reply with exactly this sentence and nothing else: ${ABSTAIN_ANSWER}`
 

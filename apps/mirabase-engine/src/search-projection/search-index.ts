@@ -202,4 +202,4 @@ export function projectionPointId(input: {
 }): string {
   return `spp_${hashParts([input.tenant, input.entryId, input.sequence]).slice(0, 32)}`
 }
-import { hashParts } from "../processing/lineage-hash.js"
+import { hashParts } from "../processing-contracts/hashing.js"

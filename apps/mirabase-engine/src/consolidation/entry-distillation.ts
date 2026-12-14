@@ -12,6 +12,8 @@ import {
   FORGOTTEN_RELATION, forgottenByOf, withdrawnAtUserRequestSql, type ForgottenBy, type ProvenanceAnchor,
 } from "../memory/provenance.js"
 import type { SpaceExtractionSettings } from "../memory-model/extraction-settings.js"
+import { CANDIDATE_REVIEW_STATE, distilledFactId, entryIdOfDistilledFact } from "../memory-model/distilled-facts.js"
+import { distillWindowRepliesKey } from "../processing-contracts/derived-keys.js"
 import type { MemoryFactInput } from "../memory-model/facts.js"
 import { memoryOutputLanguageInstruction } from "../memory-model/memory-output-language.js"
 import type { Engine } from "../engine.js"
@@ -34,6 +36,11 @@ import { applyUserDirectives } from "./directive-retirement.js"
 import { pairEditReplacements, pairUnchangedRestatements } from "./edit-pairing.js"
 import { SUPERSEDED_STATE_PREFIX, standingFactSql } from "./fact-links.js"
 
+export {
+  CANDIDATE_REVIEW_STATE, DISTILLED_FACT_ID_PREFIX, distilledFactId, entryIdOfDistilledFact, liveFactSql,
+} from "../memory-model/distilled-facts.js"
+export { DISTILL_WINDOW_REPLIES_PREFIX, distillWindowRepliesKey } from "../processing-contracts/derived-keys.js"
+
 /**
  * Memory distillation per entry (the `distill` side stage after publish).
  *
@@ -49,26 +56,6 @@ import { SUPERSEDED_STATE_PREFIX, standingFactSql } from "./fact-links.js"
  * Facts and relations are used only for recall routing: evidence always comes from the currently authorized text
  * (`recall/source-quote-support.ts`).
  */
-
-export const DISTILLED_FACT_ID_PREFIX = "distill:"
-
-/**
- * Stored identity of a fact. Entry ids are globally unique, so tenants cannot collide on the primary key of `facts`.
- */
-export function distilledFactId(entryId: string, extractionId: string): string {
-  return `${DISTILLED_FACT_ID_PREFIX}${entryId}:${extractionId}`
-}
-
-/**
- * Returns the source entry of a fact id. Entry ids contain no colon while the model's id may contain anything, so only
- * the first segment is split off.
- */
-export function entryIdOfDistilledFact(factId: string): string | undefined {
-  if (!factId.startsWith(DISTILLED_FACT_ID_PREFIX)) return undefined
-  const body = factId.slice(DISTILLED_FACT_ID_PREFIX.length)
-  const end = body.indexOf(":")
-  return end <= 0 || end === body.length - 1 ? undefined : body.slice(0, end)
-}
 
 export type EntryDistillationInput = {
   readonly event: RawEventLike
@@ -386,17 +373,6 @@ export async function distillEntry(
 // (`inTenantTransaction` in `ingest/stage-distill.ts`): `facts` are written under `engine.tenant` and commit in the
 // same transaction as the version switch, Space change or cleanup.
 
-/**
- * Model replies of successful windows when distilling by window (`consolidation/entry-distill-windows.ts`). They are
- * text derived from user content and must be cleared when the ledger settles, on retirement and on purge
- * (`lifecycle/purge-relational.ts`).
- */
-export const DISTILL_WINDOW_REPLIES_PREFIX = "distill:windows:"
-
-export function distillWindowRepliesKey(entryId: string): string {
-  return `${DISTILL_WINDOW_REPLIES_PREFIX}${entryId}`
-}
-
 export type EntryDistillationRow = {
   readonly version_id: string
   readonly content_hash: string
@@ -698,19 +674,6 @@ export async function settleEntryDistillation(
       WHERE tenant = $1 AND entry_id = $2`,
     [engine.tenant, input.entryId, input.versionId, input.fingerprint],
   )
-}
-
-/**
- * Review state of distilled facts nobody has confirmed yet (the default for conversation batches). Like `superseded:`
- * facts, the row is `deleted`, so `fact-projection-recall.ts`, the ledger and the semantic kernel need no change:
- * candidates are not recalled and produce no claims. `review_state` holds the real state and `/v2/memories` reads it.
- * Confirmation brings the fact back through `ingestFacts`.
- */
-export const CANDIDATE_REVIEW_STATE = "pending"
-
-/** Shared by `/v2` lists and governance: whether the row still counts as a current result of its entry. */
-export function liveFactSql(alias: string): string {
-  return `(${alias}.status <> 'deleted' OR ${alias}.review_state = '${CANDIDATE_REVIEW_STATE}')`
 }
 
 /**

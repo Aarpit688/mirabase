@@ -17,7 +17,7 @@ import { schemaEdition } from "../migrations/registry.js"
 import { MigrationRollingRefusedError } from "../migrations/types.js"
 import type { MigrationMode } from "../migrations/types.js"
 import { safeErrorText } from "../observability/redaction.js"
-import { installTimestampedLogging } from "../ops/log-timestamps.js"
+import { installTimestampedLogging } from "./log-timestamps.js"
 
 /**
  * Exit code for a refused rolling upgrade. Deploy scripts use it to tell "use another upgrade path" from "the migration

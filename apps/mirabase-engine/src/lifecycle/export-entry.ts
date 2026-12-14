@@ -5,7 +5,7 @@ import { ObjectStoreError } from "../object-store/index.js"
 import type { Queryable } from "@mirabase/database"
 import type { Engine } from "../engine.js"
 import { L0ReadError } from "../entries/l0.js"
-import { hashBytes, hashParts } from "../processing/lineage-hash.js"
+import { hashBytes, hashParts } from "../processing-contracts/hashing.js"
 import { ExportTooLargeError, MissingLifecycleReferenceError } from "./errors.js"
 import { VersionStatusSchema, type CanonicalManifest, type ExportOptions } from "./manifest-schema.js"
 

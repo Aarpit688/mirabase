@@ -38,7 +38,7 @@ import {
   serviceAuthority,
   serviceDiscovery,
   serviceIdentity,
-} from "./ops/service-status.js"
+} from "./bootstrap/service-status.js"
 import { contextDefaultRender, resolveDeveloperApiConfig } from "./developer-api/config.js"
 import { resolveKnowledgeReposConfig } from "./developer-api/knowledge-repos-config.js"
 import { registerDeveloperApi } from "./developer-api/index.js"

@@ -28,6 +28,7 @@ export {
   resolveRateLimitBackoffSeconds,
 } from "./processing-contracts/rate-limit.js"
 export { PermanentProcessingError } from "./processing-contracts/permanent.js"
+export { JobNotConfiguredError } from "./processing-contracts/not-configured.js"
 export { DeferredRetryError } from "./processing-contracts/deferred-retry.js"
 export { ContendedRetryError } from "./processing-contracts/contended-retry.js"
 export { isModelQuotaExceeded, MODEL_QUOTAS, ModelQuotaExceededError, type ModelQuota } from "./processing-contracts/quota-exceeded.js"

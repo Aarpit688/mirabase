@@ -1,5 +1,5 @@
 import { countContextTokens } from "../adapters/context-tokenizer.js"
-import type { MemoryLayer } from "./layers.js"
+import type { MemoryLayer } from "../memory-model/layers.js"
 
 /**
  * Prompts of D4. The system prompt defines the output contract; changing it requires incrementing

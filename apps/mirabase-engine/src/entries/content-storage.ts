@@ -9,7 +9,7 @@ import { requireExternalObjects } from "./external-objects.js"
 import type { ObjectCaptureInput } from "./entry-version.js"
 import { enqueueJob } from "../ingest.js"
 import { captureText, loadCapture } from "../ingest/capture-source.js"
-import { snapshotKey } from "../ingest/stage-snapshot.js"
+import { snapshotKey } from "./snapshot-locators.js"
 import {
   guardTenantLifecycleWrite,
   isTenantLifecycleWriteRejected,

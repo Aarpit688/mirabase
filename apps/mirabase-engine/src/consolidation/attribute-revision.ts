@@ -4,6 +4,7 @@ import { acquireAdvisoryXactLock, tryAcquireAdvisoryXactLock } from "../db/advis
 import type { Db } from "../db/db.js"
 import type { Engine } from "../engine.js"
 import { labelLaneSql, labelScopeDimensions } from "../entries/label-lanes.js"
+import { DISTILLED_FACT_ID_PREFIX } from "../memory-model/distilled-facts.js"
 import { utcTimestampText } from "../lifecycle/llm-usage-events.js"
 import { log } from "../observability/logger.js"
 import { ATTRIBUTE_REVISION_RULE, publishClaimLink, revisionPathExists } from "./claim-links.js"
@@ -222,12 +223,11 @@ export function attributePartition(
 
 /**
  * Keeps only claims whose source entry is in the partition. A distilled fact id is `distill:<entry id>:<model id>` and
- * entry ids contain no colon (`DISTILLED_FACT_ID_PREFIX` in `entry-distillation.ts`, which imports this file, so the
- * literal is repeated here). The distillation ledger is not used because reconciliation runs before the ledger is
- * updated. Entries in the trash take no part in new edges.
+ * entry ids contain no colon. Reconciliation runs before the distillation ledger is updated. Entries in the trash
+ * take no part in new edges.
  */
 const PARTITION_SQL = `
-        AND c.source_fact_id LIKE 'distill:%'
+        AND c.source_fact_id LIKE '${DISTILLED_FACT_ID_PREFIX}%'
         AND EXISTS (
           SELECT 1 FROM entries e
            WHERE e.tenant = c.tenant AND e.id = split_part(c.source_fact_id, ':', 2) AND e.deleted = FALSE
@@ -580,7 +580,7 @@ async function edgeEnds(tx: Transaction, tenant: string, partition: AttributePar
   const rows = (await tx.query<EndRow>(
     `SELECT c.id,
             (c.typing = 'typed' AND c.recorded_to IS NULL AND c.polarity = 'positive' AND c.explicitness = 'explicit'
-              AND c.modality = ANY($3::text[]) AND c.predicate->>'cardinality' = 'single' AND c.source_fact_id LIKE 'distill:%'
+              AND c.modality = ANY($3::text[]) AND c.predicate->>'cardinality' = 'single' AND c.source_fact_id LIKE '${DISTILLED_FACT_ID_PREFIX}%'
               AND e.id IS NOT NULL AND NOT e.deleted AND e.collection_id = $4
               AND (CASE WHEN e.memory_scope IS NULL OR e.memory_scope = 'project' THEN 'project' ELSE e.memory_scope END) = $5
               AND f.status = ANY($6::text[])) AS on_timeline,

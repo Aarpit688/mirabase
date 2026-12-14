@@ -1,9 +1,8 @@
 import type { Engine } from "../engine.js"
 import { legacyDefaultSpacePredicate } from "../db/space-truth.js"
-import type { RawEventLike } from "../consolidation/content-attribution.js"
 import { CLASSIFICATION_KEY_PREFIX } from "../organization/classification.js"
-import { classificationState, type ClassificationState } from "../memory-model/event-tags.js"
-import { ACCOUNT_MEMORY_SOURCE_TYPE } from "../recall/recall-scope.js"
+import { classificationState, type ClassificationState, type RawEventLike } from "../memory-model/event-tags.js"
+import { ACCOUNT_MEMORY_SOURCE_TYPE } from "./source-types.js"
 
 // evo compatibility: expose published entries in the evo RawEvent shape the App's
 // library renders. Content kind is reconstructed best-effort — a canonical_url

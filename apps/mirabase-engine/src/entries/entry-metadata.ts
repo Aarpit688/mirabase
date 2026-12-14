@@ -1,8 +1,7 @@
 import { z } from "zod"
 
 import { EngineError } from "../engine-error.js"
-import type { CandidateFilter } from "../recall/recall-scope.js"
-import { LABEL_EXPRESSION_LIMITS, type LabelExpression } from "../recall/label-expression.js"
+import { LABEL_EXPRESSION_LIMITS, type CandidateFilter, type LabelExpression } from "../contracts/candidate-filter.js"
 
 /**
  * Caller metadata. The API shape is `metadata: {key: value | [values]}`, stored as `key=value` strings in

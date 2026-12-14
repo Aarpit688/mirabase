@@ -7,7 +7,7 @@ import { entryInCellSql, suppressionScopeOfCell } from "./cells.js"
 import type { D1Scope } from "./d1-quotes.js"
 import type { D4Pair } from "./d4-nominate.js"
 import { concludeJudgment, type D4Conclusion, type D4Member } from "./d4-validate.js"
-import { MEMORY_LAYERS, type MemoryLayer } from "./layers.js"
+import { MEMORY_LAYERS, type MemoryLayer } from "../memory-model/layers.js"
 import { dormantMarkSql, factDigestSql } from "./marks.js"
 import {
   insertDreamJudgment, readD4ShadowRow, DreamProposalEvidenceSchema, DreamProposalPlanSchema, DreamProposalTimesSchema,

@@ -11,7 +11,7 @@ import type { ChunkHit } from "./chunk-hit.js"
 import type { FactProjectionMatch } from "../contract.js"
 import { hashBytes } from "../processing/lineage-hash.js"
 import { isMirabaseAnswerSelfReference, MIRABASE_ANSWER_UI_MARKERS, MIRABASE_HOME_UI_MARKERS } from "../processing/source-quality.js"
-import { CLASSIFICATION_KEY_PREFIX } from "../organization/classification.js"
+import { attributionTagsCurrentParams, attributionTagsCurrentSql } from "../organization/attribution-tags.js"
 import { allSourceEntriesVisibleSql, claimSourcesSql, quoteStartsInChunkSql } from "./source-quote-support.js"
 import { readAdmissibleVersionsAt } from "../entries/as-of.js"
 import { contextChunkSource, contextScopeSql, contextVersionSql, historicalContext, type ContextReadSelection } from "./context-scope.js"
@@ -469,68 +469,6 @@ async function queryDurableChunks(
     previewLimits === undefined ? row : { ...row, relation_reason: null },
     row.context_document_id === undefined ? undefined : sources.get(row.context_document_id),
   ))
-}
-
-/**
- * Fixed prefix of the classification text fingerprint: `classificationFingerprint` in `ingest/stage-classify.ts` is
- * `hashParts(["auto-classify-v1", CLASSIFICATION_KEY_PREFIX, text])`, and `hashParts` frames each part as
- * `byteLength:value;`. The text frame is appended in SQL. If the two algorithms diverge, tags are only judged stale
- * here, which errs toward "not the user's own", never toward "is".
- */
-const CLASSIFICATION_FINGERPRINT_FRAME = ["auto-classify-v1", CLASSIFICATION_KEY_PREFIX]
-  .map((part) => `${Buffer.byteLength(part, "utf8")}:${part};`)
-  .join("")
-
-/**
- * Whether this row's attribution tags were judged on the current text (`tags.current`).
- *
- * `event_tags` has one row per entry and no version. After V1 is judged as the user's own writing and V2 replaces the
- * text with external material, V2 would be handed to the model as the user's own until reclassification runs, which may
- * never happen. Two marks left by the classifier are therefore checked:
- *
- * 1. The classified marker (`meta`, with the prompt version) equals the current version: this version was judged.
- * 2. Otherwise the text fingerprint equals the current text's fingerprint: the version changed but the text did not
- *    (the classifier then records only the fingerprint, the unchanged branch of `runClassify`).
- * 3. With neither mark (tags from imports, Space copies, or before a prompt generation change): the tags count only
- *    when written after the current version was created.
- *
- * Otherwise the tags are treated as absent: the missing field means unknown and must not count as the user's own fact.
- * CASE fixes the evaluation order, so only rows whose marker does not match and that have a fingerprint hash the text.
- */
-export function attributionTagsCurrentSql(input: {
-  readonly markerPrefixParam: string
-  readonly fingerprintFrameParam: string
-  /** Aliases of `event_tags` / `entries` / current `versions` / current `documents` in the outer query. */
-  readonly tags: string
-  readonly entry: string
-  readonly version: string
-  readonly document: string
-}): string {
-  const { tags, entry, version, document } = input
-  const bodyFingerprint = `encode(sha256(convert_to(
-             ${input.fingerprintFrameParam} || octet_length(COALESCE(${document}.content, '')) || ':' || COALESCE(${document}.content, '') || ';',
-             'UTF8')), 'hex')`
-  return `SELECT CASE
-             WHEN ${tags}.entry_id IS NULL THEN FALSE
-             WHEN marker.value = ${entry}.current_version_id THEN TRUE
-             WHEN marker.key IS NULL AND fingerprint.key IS NULL THEN ${tags}.updated_at >= ${version}.created_at
-             WHEN fingerprint.value IS NULL THEN FALSE
-             ELSE fingerprint.value = ${bodyFingerprint}
-           END AS current
-      FROM (SELECT 1) AS one
-      LEFT JOIN meta marker ON marker.key = ${input.markerPrefixParam} || ${entry}.id
-      LEFT JOIN meta fingerprint ON fingerprint.key = ${input.markerPrefixParam} || 'fp:' || ${entry}.id`
-}
-
-/** Pushes the two parameters `attributionTagsCurrentSql` needs onto the caller's parameter list. */
-export function attributionTagsCurrentParams(params: unknown[]): {
-  readonly markerPrefixParam: string
-  readonly fingerprintFrameParam: string
-} {
-  return {
-    markerPrefixParam: `$${params.push(CLASSIFICATION_KEY_PREFIX)}`,
-    fingerprintFrameParam: `$${params.push(CLASSIFICATION_FINGERPRINT_FRAME)}`,
-  }
 }
 
 /**

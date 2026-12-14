@@ -1,8 +1,7 @@
 import { expect, test } from "vitest"
 
-import type { NotificationConnection } from "../db/db-pg.js"
-import { waitUntil } from "../testing/concurrency.js"
-import { startPgChannelListener } from "./wakeup-channel.js"
+import type { NotificationConnection } from "./db-pg.js"
+import { startPgChannelListener } from "./channel-listener.js"
 
 type FakeConnection = NotificationConnection & {
   readonly emit: (payload: string) => void
@@ -47,13 +46,13 @@ test("passes the payload to onMessage unchanged and calls onSubscribed again aft
     onSubscribed: () => { subscribed += 1 },
     reconnectFloorMs: 1,
   })
-  await waitUntil("订阅成功", () => Promise.resolve(subscribed === 1))
+  await expect.poll(() => subscribed, { interval: 5, timeout: 15_000 }).toBe(1)
   connections[0]?.emit("digest-a")
   expect(messages).toEqual(["digest-a"])
   expect(connections[0]?.channels).toEqual(["mirabase_test_channel"])
 
   connections[0]?.drop()
-  await waitUntil("重连并重新订阅", () => Promise.resolve(subscribed === 2))
+  await expect.poll(() => subscribed, { interval: 5, timeout: 15_000 }).toBe(2)
   connections[1]?.emit("digest-b")
   expect(messages).toEqual(["digest-a", "digest-b"])
   await listener.stop()

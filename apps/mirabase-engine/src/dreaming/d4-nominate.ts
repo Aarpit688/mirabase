@@ -10,7 +10,7 @@ import { usableSourceSql } from "../recall/source-quote-support.js"
 import { cellFactsFrom, type D1Scope } from "./d1-quotes.js"
 import { D4_QUOTE_WINDOW_CHARS } from "./d4-prompt.js"
 import type { D4Member } from "./d4-validate.js"
-import { layerOf, layerSql, type MemoryLayer } from "./layers.js"
+import { layerOf, layerSql, type MemoryLayer } from "../memory-model/layers.js"
 import { confirmedFactSql, dormantMarkSql, factDigestSql } from "./marks.js"
 import { memberDigest } from "./proposals.js"
 

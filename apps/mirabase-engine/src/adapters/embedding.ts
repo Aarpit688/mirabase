@@ -17,7 +17,7 @@ import {
   type ProviderCallRecorder,
   type ProviderName,
 } from "../observability/provider-calls.js"
-import { currentJobSignal } from "../jobs/job-signal.js"
+import { currentJobSignal } from "../processing-contracts/job-signal.js"
 import { composeAbortSignal, raceWithAbort, throwIfAborted } from "./abort.js"
 import { createInflightLimiter, type InflightCall, type InflightLimiter } from "./inflight-limiter.js"
 import { parseOpenAiUsage, type TokenUsage } from "./provider-usage.js"

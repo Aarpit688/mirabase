@@ -121,9 +121,12 @@ describe("one table: bounded cost of profiling and computing with odd cells", ()
   })
 
   test("tables in one request share one row budget", () => {
-    const table = tableOf(["region,units", ...Array.from({ length: Math.floor(MAX_AGGREGATE_ROWS_PER_REQUEST * 0.6) }, (_, index) => `r${String(index)},1`)].join("\n"))
-    const budget = new AggregateBudget()
-    expect(aggregateTable("total units", table.sheet, table.grid, { budget }).kind).toBe("computed")
+    const rows = Math.floor(MAX_AGGREGATE_ROWS_PER_REQUEST * 0.6)
+    const table = tableOf(["region,units", ...Array.from({ length: rows }, (_, index) => `r${String(index)},1`)].join("\n"))
+    // As for the cell cap above, isolate row accounting from elapsed time. The next test advances the clock.
+    const budget = new AggregateBudget(() => 0)
+    const first = aggregateTable("total units", table.sheet, table.grid, { budget })
+    expect(first.kind === "computed" && first.aggregate.summary.at(-1)).toBe(`Result: ${String(rows)}`)
     expect(aggregateTable("total units", table.sheet, table.grid, { budget })).toEqual({ kind: "skipped", reason: "row_cap" })
   })
 

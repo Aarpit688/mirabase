@@ -1,6 +1,6 @@
 import type { Transaction } from "@mirabase/database"
 
-import { hashParts } from "../processing/lineage-hash.js"
+import { hashParts } from "../processing-contracts/hashing.js"
 
 /**
  * Derives the key of a transaction-level advisory lock that serializes concurrent writes to the same logical thing.

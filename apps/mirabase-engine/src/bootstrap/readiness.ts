@@ -6,7 +6,7 @@ import type { RuntimeEnvironment } from "./runtime-boundary.js"
 import { ledgerServesTracks, readLedgerCompatibility, unknownLedgerTrack } from "../migrations/backward-compatibility.js"
 import { schemaEdition } from "../migrations/registry.js"
 import { CORE_TRACK } from "../migrations/types.js"
-import { serviceAuthority, serviceIdentity, type ServiceAuthorityStatus, type ServiceIdentity } from "../ops/service-status.js"
+import { serviceAuthority, serviceIdentity, type ServiceAuthorityStatus, type ServiceIdentity } from "./service-status.js"
 
 /**
  * Readiness and liveness are separate questions and separate endpoints.

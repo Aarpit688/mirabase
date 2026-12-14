@@ -1,8 +1,8 @@
 import type { Db } from "@mirabase/database"
 import { runAcrossAllTenants } from "@mirabase/database"
 
-import { CANDIDATE_REVIEW_STATE, DISTILLED_FACT_ID_PREFIX } from "../consolidation/entry-distillation.js"
-import { maySleepSql } from "../dreaming/layers.js"
+import { CANDIDATE_REVIEW_STATE, DISTILLED_FACT_ID_PREFIX } from "../memory-model/distilled-facts.js"
+import { maySleepSql } from "../memory-model/layers.js"
 
 /**
  * The forgetting policy: three rules, each a query over `memory_provenance` (plus `memory_served` for the second).

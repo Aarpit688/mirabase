@@ -1,5 +1,5 @@
 import type { JobStage } from "./types.js"
-import { CONFIGURATION_ERROR_CODES, CONTENT_INSPECTION_ERROR_CODES } from "../processing/provider-error-code.js"
+import { CONFIGURATION_ERROR_CODES, CONTENT_INSPECTION_ERROR_CODES } from "../processing-contracts/provider-error-code.js"
 
 /** Returns whether a failure of this stage leaves the published content unaffected. */
 export function isPostPublishStage(stage: JobStage): boolean {

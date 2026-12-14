@@ -9,7 +9,7 @@ import { newId } from "../ids.js"
 import { utcTimestampText } from "../lifecycle/llm-usage-events.js"
 import { agentOfCell, entryInCellSql, type DreamCell } from "./cells.js"
 import { D4_DISCARD_REASONS, D4_RELATIONS, type D4DiscardReason, type D4EvidenceRow, type D4Plan, type D4TimeRow } from "./d4-validate.js"
-import { MEMORY_LAYERS } from "./layers.js"
+import { MEMORY_LAYERS } from "../memory-model/layers.js"
 import { dormantMarkSql, factDigestSql } from "./marks.js"
 
 /**

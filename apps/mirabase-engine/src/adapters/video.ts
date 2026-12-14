@@ -6,7 +6,7 @@ import { promisify } from "node:util"
 
 import { emptyFileDocument, noRecallableDocument, PermanentProcessingError, type FilePayload, type ParsedDocument } from "@mirabase/document-parsing"
 
-import { currentJobSignal } from "../jobs/job-signal.js"
+import { currentJobSignal } from "../processing-contracts/job-signal.js"
 
 export const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024
 export const MAX_VIDEO_DURATION_MS = 60 * 60 * 1000

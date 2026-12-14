@@ -4,6 +4,7 @@ import { localizeSnapshot } from "../adapters/snapshot.js"
 import { isolatedStyledSnapshot } from "../adapters/extraction.js"
 import { developerApiEnabled } from "../developer-api/config.js"
 import type { Engine } from "../engine.js"
+import { snapshotKey, snapshotObjectId, snapshotUsesObjectStore } from "../entries/snapshot-locators.js"
 import { requireExternalObjects } from "../entries/external-objects.js"
 import { commitFencedJob } from "../jobs/fencing.js"
 import { currentJobSignal } from "../jobs/job-signal.js"
@@ -19,31 +20,13 @@ import { captureText, loadCapture } from "./capture-source.js"
 import type { JobRow } from "./job-row.js"
 import { entryRetiredForProcessing } from "./stage-deletion.js"
 
-export function snapshotKey(versionId: string): string {
-  return `snapshots/${versionId}.html`
-}
-
-/**
- * Returns the object id of a snapshot in object-store mode. Each run writes its own object: the commit records the new
- * reference (readers take the latest) and a failure deletes only this unregistered object. Older objects stay
- * registered in `artifacts` and are reclaimed on purge (`lifecycle/release-objects.ts`).
- *
- * The seed is the processing run id, not the lease token: the run row is stored before the PUT (`beginStageRun`), so
- * purge can recompute the key of an object whose registration never committed.
- */
-export function snapshotObjectId(versionId: string, runId: string): string {
-  return `snapshot-${versionId}-${runId}`
-}
+export { snapshotKey, snapshotObjectId, snapshotUsesObjectStore } from "../entries/snapshot-locators.js"
 
 // A cloud deployment (`captureOriginStore = object`) has no shared local disk, so snapshot HTML goes to the object
 // store and the reference is stored in `artifacts.source_id` with `source_table = 'snapshots'` (local mode stores the
 // L0 key). Images are inlined as data: URIs in that mode, so the snapshot does not need the `/v1/blobs` route, which
 // serves local L0 only.
 export const INLINE_IMAGE_TOTAL_BYTES = 20 * 1024 * 1024
-
-export function snapshotUsesObjectStore(engine: Engine): boolean {
-  return engine.captureOriginStore === "object"
-}
 
 type SnapshotQueryable = Pick<Engine["db"], "query">
 

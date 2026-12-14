@@ -1,4 +1,4 @@
-import { currentJobSignal } from "../jobs/job-signal.js"
+import { currentJobSignal } from "../processing-contracts/job-signal.js"
 import { createInflightLimiter, type InflightLimiter } from "./inflight-limiter.js"
 import type { LlmEndpoint } from "./llm-protocol.js"
 

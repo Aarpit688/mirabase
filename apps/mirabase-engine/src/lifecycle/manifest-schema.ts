@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { hashBytes, hashParts } from "../processing/lineage-hash.js"
+import { hashBytes, hashParts } from "../processing-contracts/hashing.js"
 import { CorruptManifestError, MissingLifecycleReferenceError } from "./errors.js"
 
 const HashSchema = z.string().regex(/^[0-9a-f]{64}$/)

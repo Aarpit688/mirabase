@@ -1,4 +1,4 @@
-import { DOCUMENT_ATTACHMENT_SOURCE_TYPE } from "../recall/recall-scope.js"
+import { DOCUMENT_ATTACHMENT_SOURCE_TYPE } from "./source-types.js"
 import { createHash } from "node:crypto"
 import { captureOriginOf } from "./capture-origin.js"
 import { readFile } from "node:fs/promises"

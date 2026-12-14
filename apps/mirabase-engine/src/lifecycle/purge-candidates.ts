@@ -1,6 +1,6 @@
 import type { Engine } from "../engine.js"
 import { originStillReferenced } from "../entries/origin-references.js"
-import { hashBytes, hashParts } from "../processing/lineage-hash.js"
+import { hashBytes, hashParts } from "../processing-contracts/hashing.js"
 import { LifecycleStateError, MissingLifecycleReferenceError } from "./errors.js"
 
 type PurgeRow = {

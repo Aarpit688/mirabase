@@ -3,7 +3,7 @@ import type { Queryable } from "@mirabase/database"
 import { factDigestSql } from "../dreaming/marks.js"
 import { SUPERSEDED_CANDIDATE_PREFIX, SUPERSEDED_PREFIX } from "../memory-model/fact-lifecycle.js"
 import type { MemoryFactInput } from "../memory-model/facts.js"
-import { CANDIDATE_REVIEW_STATE } from "./entry-distillation.js"
+import { CANDIDATE_REVIEW_STATE } from "../memory-model/distilled-facts.js"
 
 /**
  * Facts that are on record without being in effect, and the links from an older fact to the one that took its place.

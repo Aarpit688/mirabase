@@ -380,7 +380,7 @@ describe("the pipeline does not bypass isolation", () => {
     "adapters/parsers.ts", "adapters/email.ts", "adapters/ebook.ts", "adapters/ebook-common.ts", "adapters/ebook-mobi.ts",
     "adapters/extract-article.ts", "adapters/article-anchors.ts", "adapters/table.ts", "adapters/table-xlsx.ts", "adapters/xmind.ts",
     "adapters/subtitle.ts", "adapters/web-archive.ts", "adapters/styled-snapshot.ts", "adapters/intake-xml.ts", "adapters/dom.ts",
-    "adapters/extraction-tasks.ts", "adapters/plugin-parser.ts", "processing/url-snapshot.ts",
+    "adapters/extraction-tasks.ts", "adapters/plugin-parser.ts",
   ])
   /** Direct callers outside the parsers, each with its reason. */
   const EXEMPT: Readonly<Record<string, string>> = {

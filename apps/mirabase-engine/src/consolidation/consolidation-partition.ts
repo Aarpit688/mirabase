@@ -1,4 +1,7 @@
-import { createHash } from "node:crypto"
+import { consolidationCacheTenantMarker } from "../processing-contracts/derived-keys.js"
+import { hashBytes } from "../processing-contracts/hashing.js"
+
+export { consolidationCacheTenantMarker } from "../processing-contracts/derived-keys.js"
 
 const DEFAULT_COLLECTION_PARTITION = "default" as const
 
@@ -24,16 +27,8 @@ export function consolidationCacheScope(tenant: string, partition: string): stri
   return `${partition}${consolidationCacheTenantMarker(tenant)}`
 }
 
-/**
- * The part of a `meta` cache key that names the tenant: `@` and a digest of the tenant id, always followed by `:`. A
- * digest rather than the id, so the keys do not spell out tenant ids (the briefing keys never did).
- */
-export function consolidationCacheTenantMarker(tenant: string): string {
-  return `@${createHash("sha256").update(`meta-cache-tenant\0${tenant}`).digest("hex").slice(0, 16)}`
-}
-
 /** Namespace only model-generated consolidation facts; direct fact-write IDs remain unchanged. */
 export function consolidationFactId(partition: string, factId: string): string {
-  const namespace = createHash("sha256").update(partition).digest("hex").slice(0, 16)
+  const namespace = hashBytes(partition).slice(0, 16)
   return `consolidation:${namespace}:${factId}`
 }

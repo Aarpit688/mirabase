@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto"
-
 import {
   SnapshotTransportError,
   createSnapshotTransport,
@@ -7,10 +5,9 @@ import {
   type SnapshotTransport,
 } from "../adapters/snapshot.js"
 import { isolatedReadableArticle } from "../adapters/extraction.js"
-import { replaceClosed, throughLast } from "../security/closed-spans.js"
-import { firstPairedElement, replacePairedElements, type PairedElementOptions } from "../security/paired-elements.js"
-
-// allow: SIZE_OK — sanitization and asset localization must share one immutable snapshot/hash pipeline.
+import { firstElementMarkup, removeUnsafeContent, textFromMarkup } from "../adapters/snapshot-article.js"
+import { hashBytes } from "../processing-contracts/hashing.js"
+import { throughLast } from "../security/closed-spans.js"
 
 export type SnapshotAssetStore = (bytes: Uint8Array, mime: string) => Promise<string>
 
@@ -67,69 +64,15 @@ const DEFAULT_MAX_TOTAL_ASSET_BYTES = 8 * 1024 * 1024
 const SAFE_TAGS = new Set([
   "article", "blockquote", "br", "code", "dd", "div", "dl", "dt", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "section", "strong", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
 ])
-const DROPPED_ELEMENT_NAMES = ["script", "style", "noscript", "template", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "input", "button", "textarea", "select", "option", "svg", "math"] as const
-/**
- * Elements removed together with their content. Paired elements are scanned with `security/paired-elements.ts`, not
- * with a regex such as `<(…)\b[^>]*>[\s\S]*?<\/\1\s*>`, which is quadratic on unterminated input; the page is
- * untrusted.
- */
-const DROP_CONTENT_TAGS: PairedElementOptions = { names: DROPPED_ELEMENT_NAMES, ignoreCase: true, opener: "tag", closerSpace: true }
-const htmlElement = (name: string): PairedElementOptions => ({ names: [name], ignoreCase: true, opener: "tag", closerSpace: true })
-function firstElementMarkup(html: string, name: string): string | undefined {
-  const element = firstPairedElement(html, htmlElement(name))
-  return element === undefined ? undefined : html.slice(element.start, element.end)
-}
-function firstElementBody(html: string, name: string): string | undefined {
-  const element = firstPairedElement(html, htmlElement(name))
-  return element === undefined ? undefined : html.slice(element.bodyStart, element.bodyEnd)
-}
-const DROP_SELF_CLOSING_TAGS = /<\/?(?:script|style|noscript|template|iframe|frame|frameset|object|embed|applet|form|input|button|textarea|select|option|svg|math)\b[^>]*>/gi
 const CSP = "default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"
 
 function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
 }
 
-function decodeEntities(value: string): string {
-  return value
-    .replaceAll("&nbsp;", " ")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-}
-
 function readAttribute(tag: string, name: string): string | undefined {
   const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag)
   return match?.[1] ?? match?.[2] ?? match?.[3]
-}
-
-function removeUnsafeContent(html: string): string {
-  return replaceClosed(replacePairedElements(html.replaceAll("<!--", "<!--"), DROP_CONTENT_TAGS, () => ""), ">", DROP_SELF_CLOSING_TAGS, "")
-}
-
-function sourceMarkup(html: string): string {
-  const cleaned = removeUnsafeContent(html)
-  const article = firstElementMarkup(cleaned, "article")
-  if (article !== undefined) return article
-  const main = firstElementMarkup(cleaned, "main")
-  if (main !== undefined) return main
-  const body = firstElementMarkup(cleaned, "body")
-  return body ?? cleaned
-}
-
-function titleFromHtml(html: string): string {
-  const title = firstElementBody(html, "title")
-  const heading = firstElementBody(html, "h1")
-  const candidate = decodeEntities(replaceClosed(title ?? heading ?? "", ">", /<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
-  return candidate.slice(0, 240)
-}
-
-export function extractReadableArticle(html: string): { readonly title: string; readonly markup: string; readonly text: string } {
-  const markup = sourceMarkup(html)
-  const text = decodeEntities(replaceClosed(markup, ">", /<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
-  return { title: titleFromHtml(html), markup, text }
 }
 
 function isLocalBlobRef(value: string): boolean {
@@ -177,10 +120,6 @@ function sanitizeMarkup(markup: string, imageRefs: ReadonlyMap<string, string>):
   }
   output += escapeHtml(cleaned.slice(cursor))
   return output.replace(/\s{2,}/g, " ").trim()
-}
-
-function textFromSanitized(markup: string): string {
-  return decodeEntities(replaceClosed(markup, ">", /<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
 }
 
 function absoluteAssetUrl(raw: string, baseUrl: string): string | undefined {
@@ -300,13 +239,13 @@ export async function extractUrlSnapshot(url: string, options: UrlSnapshotOption
   const title = (page.title ?? readable.title).trim().slice(0, 240)
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><title>${escapeHtml(title)}</title></head><body><article>${safeArticle}</article></body></html>`
   const bytes = new TextEncoder().encode(html)
-  const snapshotHash = `sha256:${createHash("sha256").update(bytes).digest("hex")}`
+  const snapshotHash = `sha256:${hashBytes(bytes)}`
   const anchor: SnapshotDomAnchor = { kind: "dom-locator", artifact_id: `snapshot:${snapshotHash.slice(7, 39)}`, snapshot_hash: snapshotHash, selector: "article" }
   return {
     sourceUrl,
     finalUrl: page.finalUrl,
     title,
-    text: textFromSanitized(safeArticle),
+    text: textFromMarkup(safeArticle),
     html,
     bytes,
     byteLength: bytes.byteLength,

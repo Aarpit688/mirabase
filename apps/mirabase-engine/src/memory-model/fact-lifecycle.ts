@@ -1,5 +1,7 @@
 import type { Queryable } from "@mirabase/database"
 
+import { DISTILLED_FACT_ID_PREFIX } from "./distilled-facts.js"
+
 /**
  * Who owns a fact and where it is in its life, as columns.
  *
@@ -26,7 +28,6 @@ import type { Queryable } from "@mirabase/database"
 
 export const SUPERSEDED_PREFIX = "superseded:"
 export const SUPERSEDED_CANDIDATE_PREFIX = "superseded-candidate:"
-const DISTILL_PREFIX = "distill:"
 
 export type FactLifecycle = "open" | "closed"
 export type FactClosedFrom = "live" | "candidate"
@@ -56,7 +57,7 @@ function emptyToNull(value: string): string | null {
 
 /** The reference derivation. `split_part` semantics: the text between the first and second `:`. */
 export function deriveFactLifecycle(fact: { readonly id: string; readonly review_state: string | null }): FactLifecycleColumns {
-  const entryId = fact.id.startsWith(DISTILL_PREFIX) ? emptyToNull(fact.id.split(":")[1] ?? "") : null
+  const entryId = fact.id.startsWith(DISTILLED_FACT_ID_PREFIX) ? emptyToNull(fact.id.split(":")[1] ?? "") : null
   const closed = pointerOf(fact.review_state)
   if (closed === undefined) {
     return { entry_id: entryId, lifecycle: "open", closed_from: null, superseded_by_kind: null, superseded_by_ref: null }
@@ -82,7 +83,7 @@ function pointerSql(alias: string): string {
 function derivedSql(alias: string): readonly [string, string, string, string, string] {
   const pointer = pointerSql(alias)
   return [
-    `CASE WHEN left(${alias}.id, ${String(DISTILL_PREFIX.length)}) = '${DISTILL_PREFIX}' THEN NULLIF(split_part(${alias}.id, ':', 2), '') END`,
+    `CASE WHEN left(${alias}.id, ${String(DISTILLED_FACT_ID_PREFIX.length)}) = '${DISTILLED_FACT_ID_PREFIX}' THEN NULLIF(split_part(${alias}.id, ':', 2), '') END`,
     `CASE WHEN (${pointer}) IS NULL THEN 'open' ELSE 'closed' END`,
     `CASE WHEN left(${alias}.review_state, ${String(SUPERSEDED_PREFIX.length)}) = '${SUPERSEDED_PREFIX}' THEN 'live'
           WHEN left(${alias}.review_state, ${String(SUPERSEDED_CANDIDATE_PREFIX.length)}) = '${SUPERSEDED_CANDIDATE_PREFIX}' THEN 'candidate' END`,

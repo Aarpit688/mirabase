@@ -18,20 +18,9 @@
  * one clause over the row's `labels` array with no join, and candidates are already narrowed by Space.
  */
 
-export type LabelRangeBounds<T> = { readonly gt?: T; readonly gte?: T; readonly lt?: T; readonly lte?: T }
+import type { LabelExpression, LabelRangeBounds } from "../contracts/candidate-filter.js"
 
-export type LabelExpression =
-  | { readonly kind: "and"; readonly items: readonly LabelExpression[] }
-  | { readonly kind: "or"; readonly items: readonly LabelExpression[] }
-  | { readonly kind: "not"; readonly item: LabelExpression }
-  /** Matches any of the `key=value` pairs. `eq` is an `in` with one value. */
-  | { readonly kind: "in"; readonly key: string; readonly values: readonly string[] }
-  | { readonly kind: "exists"; readonly key: string }
-  | { readonly kind: "number_range"; readonly key: string; readonly bounds: LabelRangeBounds<number> }
-  /** Bounds are already normalized to UTC ISO instants. */
-  | { readonly kind: "date_range"; readonly key: string; readonly bounds: LabelRangeBounds<string> }
-
-export const LABEL_EXPRESSION_LIMITS = { depth: 3, conditions: 16, values: 32 } as const
+export { LABEL_EXPRESSION_LIMITS, type LabelExpression, type LabelRangeBounds } from "../contracts/candidate-filter.js"
 
 /**
  * Number: optional minus sign, up to 30 integer and 30 fractional digits. Text of this form always casts to `numeric`,

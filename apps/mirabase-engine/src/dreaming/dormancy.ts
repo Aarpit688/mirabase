@@ -3,7 +3,7 @@ import type { Db, Transaction } from "@mirabase/database"
 import { CANDIDATE_REVIEW_STATE } from "../consolidation/entry-distillation.js"
 import { entryInCellSql } from "./cells.js"
 import { cellFactsFrom, type D1Scope } from "./d1-quotes.js"
-import { maySleepSql } from "./layers.js"
+import { maySleepSql } from "../memory-model/layers.js"
 import { confirmedFactSql, dormantMarkSql, dormantVetoSubjectSql, factDigestSql } from "./marks.js"
 import type { MemoryDormancyMode } from "./settings.js"
 

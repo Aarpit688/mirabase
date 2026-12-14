@@ -87,6 +87,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   the trash and restore it (`GET /v2/entries?trashed=true`, `POST /v2/entries/{entry_id}/restore`). The Python
   install lines say to create a virtual environment where pip refuses to install outside one (PEP 668). The list of
   good first issues drops the ones already done.
+- Extracted shared candidate filters, cancellation signals, provider errors and memory layer definitions from
+  pipeline modules. Startup checks now live in bootstrap, removing its dependency cycle with operations.
 - `MIRABASE_DB_JIT` defaults to `off`: the API's and the worker's database connections send `jit=off` unless it is
   set to `on`. Before, an unset variable left PostgreSQL's own default (JIT on), and a context request on a local stack took
   2.8 s instead of 0.5 s (compiling its statements), with the same pack. Migrations are not affected.

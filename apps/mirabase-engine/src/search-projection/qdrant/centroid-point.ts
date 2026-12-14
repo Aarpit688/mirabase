@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { hashParts } from "../../processing/lineage-hash.js"
+import { hashParts } from "../../processing-contracts/hashing.js"
 import type { SearchProjectionFilterPayload } from "../search-index.js"
 import { DENSE_VECTOR, FIELD } from "./collection.js"
 import { optionalFilterPayload, optionalFilterState, OPTIONAL_FILTER_SHAPE } from "./point.js"

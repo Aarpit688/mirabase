@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { dateAppearsIn, dateMatchesEntryTime, parseJudgeDate } from "./d4-dates.js"
-import type { MemoryLayer } from "./layers.js"
+import type { MemoryLayer } from "../memory-model/layers.js"
 
 /**
  * Validation and conclusion of D4. Model output is untrusted: only structured JSON is accepted, verbatim quotes and

@@ -6,17 +6,13 @@ import {
   type ReadingSuitability,
   type EventSourceMetadata,
   type EvoEventTag,
+  type RawEventLike,
   USER_RELATIONS,
   MAX_EVENT_TOPIC_CHARS,
 } from "../memory-model/event-tags.js"
 import type { MemoryFactInput } from "../memory-model/facts.js"
 
-export type RawEventLike = {
-  readonly id: string
-  readonly capturedAt: string
-  readonly content: Record<string, unknown>
-  readonly source?: { readonly kind?: string; readonly deviceId?: string }
-}
+export type { RawEventLike } from "../memory-model/event-tags.js"
 
 // Every optional field accepts null: models use null for "absent", as in `FactSchema` in `consolidation-facts.ts`.
 // Enums are widened to strings and narrowed afterwards: the model occasionally returns a near-synonym outside the

@@ -2,7 +2,7 @@ import { Worker } from "node:worker_threads"
 
 import type { FilePayload, ParsedDocument, PdfTextExtractor } from "@mirabase/document-parsing"
 
-import { currentJobSignal } from "../jobs/job-signal.js"
+import { currentJobSignal } from "../processing-contracts/job-signal.js"
 import { DEFAULT_EXTRACTION_LIMITS, ExtractionPool, type ExtractionLimits } from "./extraction-pool.js"
 import type { ExtractionOp, ExtractionTasks } from "./extraction-tasks.js"
 // A cycle with `parsers.ts` (it imports the isolated calls below); both sides use the other only inside functions.

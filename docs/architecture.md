@@ -207,6 +207,17 @@ Two things a contributor should know before relying on the picture above:
   changing a principal's role or capabilities) are listed in `governance/README.md`. A route file does not import them
   directly.
 
+For example, a new parser can read its cancellation signal from `processing-contracts/job-signal.ts` without
+importing the jobs runner. Metadata validation and retrieval share `contracts/candidate-filter.ts`. Keep the
+translation to SQL or a vector backend in the implementation. Shared memory layer definitions live in
+`memory-model/layers.ts`, so editing a memory does not need to import the dreaming pipeline for its types.
+Use `pnpm check:boundaries` when moving a contract and remove the superseded edge from the registry.
+
+Write single-fact projections through `memory/semantic-kernel.ts` and `memory/claim-links.ts` in the caller's
+transaction. The multi-entry backfill belongs in `consolidation/`. Ingestion and cleanup share the same persisted
+keys in `processing-contracts/derived-keys.ts` and snapshot locators in `entries/snapshot-locators.ts`. A change to
+a persisted key must account for existing data and its cleanup path.
+
 ### Where to put new code
 
 | You are adding | Put it in | Notes |

@@ -1,4 +1,4 @@
-import { safeProviderErrorCode } from "../processing/provider-error-code.js"
+import { safeProviderErrorCode } from "../processing-contracts/provider-error-code.js"
 
 const MAX_ERROR_BYTES = 16_384
 

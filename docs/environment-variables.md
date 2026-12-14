@@ -337,6 +337,7 @@ The settings to read first. Every other variable has a default that suits most d
 |---|---|---|---|---|---|
 | `MIRABASE_ACCOUNT_MEMORY_KEY_SECRET` | Required |  | yes | HMAC-SHA256 secret used to fingerprint forgotten account memories; required when `NODE_ENV=production`, otherwise fingerprint calls return 503. | `src/bootstrap/runtime-boundary.ts`, `src/memory-store/fingerprint.ts`, `src/starter/starter-state.ts` |
 | `MIRABASE_ASR_DIARIZATION_ENABLED` | Advanced |  |  | `1` enables speaker diarization via asynchronous file transcription; any other value keeps plain synchronous transcription. | `src/bootstrap/asr.ts`, `src/recognition/asr-diarization.ts` |
+| `MIRABASE_AUTHORITY_EPOCH` | Advanced | `"local"` |  | Authority epoch label reported in the service status payload. | `src/bootstrap/service-status.ts` |
 | `MIRABASE_EMAIL_DELIVERY` | Advanced |  |  | `ses` sends operator notification emails; `log` writes them to the engine log instead. | `src/bootstrap/operator-notifier.ts` |
 | `MIRABASE_EMAIL_FROM` | Advanced |  |  | Sender address of operator notification emails (`MIRABASE_OPERATOR_NOTIFY_EMAIL`); required with it. | `src/bootstrap/operator-notifier.ts` |
 | `MIRABASE_HTTP_DRAIN_SECONDS` | Common | `0` |  | After SIGTERM, how long a process that serves routes waits for in-flight HTTP requests before closing; integer from 0 to 600. `/ready` returns 503 from the signal on either way. | `src/bootstrap/http-drain.ts` |
@@ -345,6 +346,7 @@ The settings to read first. Every other variable has a default that suits most d
 | `MIRABASE_PORT` | Common | `"4010"` |  | TCP port the engine HTTP server listens on. In the Compose files it is the port published on the host (the engine inside the container stays on 4010). Avoid the ports `fetch` refuses (https://fetch.spec.whatwg.org/#port-blocking; 4190, 6000, 6665–6669 and 10080 among them): browsers and Node.js, and so the console and the TypeScript SDK, fail there with `bad port` while curl works. | `src/bootstrap/listen-port.ts`, `src/starter/main.ts`, `src/starter/starter-serve.ts` |
 | `MIRABASE_ROLE` | Common | `"all"` |  | Roles this process runs: `all`, or a comma-separated list of `ingest`, `worker` and `retriever`; unknown or mixed values fail startup. | `src/bootstrap/runtime-role.ts` |
 | `MIRABASE_SECRETS_STDIN` | Advanced |  |  | The literal `1` makes the engine read provider secrets as a JSON envelope from standard input, replacing those keys in the environment. | `src/bootstrap/runtime-boundary.ts` |
+| `MIRABASE_SERVICE_DIGEST` | Advanced |  |  | Release image digest in `sha256:<64 hex>` form, reported as `release_digest` in the service discovery document; malformed values are ignored. | `src/bootstrap/service-status.ts` |
 | `MIRABASE_SES_REGION` | Advanced |  |  | Region of the email service that sends operator notification emails (`MIRABASE_OPERATOR_NOTIFY_EMAIL`); required with it. | `src/bootstrap/operator-notifier.ts` |
 | `MIRABASE_STORAGE_ROOT` | Common |  |  | Root directory for engine file storage; required when MIRABASE_SECRETS_STDIN is `1`, otherwise a development default is used. | `src/bootstrap/runtime-boundary.ts` |
 | `MIRABASE_TRUSTED_MEMORY_WRITE_KEY` | Advanced |  | yes | Shared key callers must send in the `x-mirabase-memory-write-key` header to write trusted memories; when unset those writes return 403. | `src/bootstrap/runtime-boundary.ts` |
@@ -535,12 +537,10 @@ The settings to read first. Every other variable has a default that suits most d
 | `MIRABASE_ASR_API_KEY` | Advanced |  | yes | API key for `MIRABASE_ASR_BASE_URL`; defaults to `LLM_API_KEY`. | `src/ops/models-setup.ts`, `src/recognition/openai-cli.ts` |
 | `MIRABASE_ASR_BASE_URL` | Advanced |  |  | OpenAI-compatible base URL whose `/audio/transcriptions` endpoint `dist/recognition/openai-cli.js asr` sends audio to; defaults to `LLM_BASE_URL`. | `src/ops/models-setup.ts`, `src/recognition/openai-cli.ts` |
 | `MIRABASE_ASR_MODEL` | Advanced | `"whisper-1"` |  | Transcription model for `dist/recognition/openai-cli.js asr`. | `src/ops/models-setup.ts`, `src/recognition/openai-cli.ts` |
-| `MIRABASE_AUTHORITY_EPOCH` | Advanced | `"local"` |  | Authority epoch label reported in the service status payload. | `src/ops/service-status.ts` |
 | `MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL` | Required |  | yes | Direct Postgres connection string for the developer-bootstrap CLI that opens a tenant and its root key; the CLI refuses to run without it. | `src/ops/developer-bootstrap-cli.ts` |
 | `MIRABASE_OCR_API_KEY` | Advanced |  | yes | API key for `MIRABASE_OCR_BASE_URL`; defaults to `LLM_API_KEY`. | `src/ops/models-setup.ts`, `src/recognition/openai-cli.ts` |
 | `MIRABASE_OCR_BASE_URL` | Advanced |  |  | OpenAI-compatible base URL of the vision model that `dist/recognition/openai-cli.js ocr` sends images and scanned PDF pages to; defaults to `LLM_BASE_URL`. | `src/ops/models-setup.ts`, `src/recognition/openai-cli.ts` |
 | `MIRABASE_OCR_MODEL` | Advanced |  |  | Vision model for `dist/recognition/openai-cli.js ocr`; defaults to `LLM_MODEL`. | `src/ops/models-setup.ts`, `src/recognition/openai-cli.ts` |
-| `MIRABASE_SERVICE_DIGEST` | Advanced |  |  | Release image digest in `sha256:<64 hex>` form, reported as `release_digest` in the service discovery document; malformed values are ignored. | `src/ops/service-status.ts` |
 
 ## engine/processing
 

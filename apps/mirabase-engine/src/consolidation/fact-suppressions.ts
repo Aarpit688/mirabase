@@ -2,7 +2,10 @@ import type { Queryable, Transaction } from "@mirabase/database"
 
 import { advisoryLockKey } from "../db/advisory-lock.js"
 import type { Engine } from "../engine.js"
+import { entrySuppressionScope, suppressionScopes, type SuppressionEntry } from "../memory/suppression-scopes.js"
 import type { MemoryFactInput } from "../memory-model/facts.js"
+
+export { eraseEntrySuppressions, isPrivateMemoryScope, suppressionScopes, type SuppressionScopes } from "../memory/suppression-scopes.js"
 
 /**
  * Distilled facts that were forgotten or corrected must not come back. `fact_suppressions` records the sentence, not a
@@ -24,27 +27,7 @@ import type { MemoryFactInput } from "../memory-model/facts.js"
  * would survive through another entry after the forget had already swept its siblings.
  */
 
-type SuppressionEntry = {
-  readonly id: string
-  readonly collection_id: string | null
-  readonly memory_scope: string | null
-}
-
-export type SuppressionScopes = { readonly shared: string; readonly entry: string }
-
 const SUPPRESSION_DOMAIN = "fact-suppression"
-
-export function isPrivateMemoryScope(memoryScope: string | null): boolean {
-  return memoryScope !== null && memoryScope !== "project"
-}
-
-export function suppressionScopes(entry: SuppressionEntry): SuppressionScopes {
-  const space = `space:${entry.collection_id ?? ""}`
-  return {
-    shared: isPrivateMemoryScope(entry.memory_scope) ? `${space}:${entry.memory_scope ?? ""}` : space,
-    entry: `entry:${entry.id}`,
-  }
-}
 
 function scopeLockKey(tenant: string, scope: string): string {
   return advisoryLockKey([SUPPRESSION_DOMAIN, tenant, scope])
@@ -133,7 +116,7 @@ export async function suppressedAmong(
   },
 ): Promise<readonly string[]> {
   if (input.members.length === 0) return []
-  const scopes = [input.sharedScope, ...input.members.map((member) => `entry:${member.entryId}`)]
+  const scopes = [input.sharedScope, ...input.members.map((member) => entrySuppressionScope(member.entryId))]
   const rows = await tx.query<{ readonly scope: string; readonly fingerprint: string }>(
     "SELECT scope, fingerprint FROM fact_suppressions WHERE tenant = $1 AND scope = ANY($2::text[]) AND ($3::text IS NULL OR reason = $3)",
     [engine.tenant, [...new Set(scopes)], input.reason ?? null],
@@ -147,7 +130,7 @@ export async function suppressedAmong(
   }
   const shared = byScope.get(input.sharedScope) ?? new Set<string>()
   return input.members.filter((member) => {
-    const entry = byScope.get(`entry:${member.entryId}`) ?? new Set<string>()
+    const entry = byScope.get(entrySuppressionScope(member.entryId)) ?? new Set<string>()
     const statement = engine.accountMemoryFingerprint(engine.tenant, SUPPRESSION_DOMAIN, "statement", member.statement)
     if (shared.has(statement) || entry.has(statement)) return true
     return member.quotes.some((quote) =>
@@ -247,12 +230,4 @@ export async function liftCorrectionSuppression(
       [engine.tenant, lift.scope, lift.fingerprints],
     )
   }
-}
-
-/**
- * Purge of an entry: only the scope that follows the entry is removed. The Space scope holds digests without text and
- * must stay to block the same sentence distilled elsewhere.
- */
-export async function eraseEntrySuppressions(tx: Transaction, tenant: string, entryId: string): Promise<void> {
-  await tx.query("DELETE FROM fact_suppressions WHERE tenant = $1 AND scope = $2", [tenant, `entry:${entryId}`])
 }

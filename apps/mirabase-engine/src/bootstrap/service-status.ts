@@ -1,5 +1,5 @@
-import type { RuntimeEnvironment } from "../bootstrap/runtime-boundary.js"
-import type { EngineRole } from "../bootstrap/runtime-role.js"
+import type { RuntimeEnvironment } from "./runtime-boundary.js"
+import type { EngineRole } from "./runtime-role.js"
 import { deploymentFeatures } from "../developer-api/deployment-features.js"
 import {
   MIRABASE_CONTRACT_VERSION,

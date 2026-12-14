@@ -8,14 +8,13 @@ import { withEngineTenant } from "../engine.js"
 import { EngineError } from "../engine-error.js"
 import { ContendedRetryError } from "../processing-contracts/contended-retry.js"
 import { UNDERSTANDING_KEY_PREFIX } from "../organization/understanding.js"
-import { DISTILL_WINDOW_REPLIES_PREFIX } from "../consolidation/entry-distillation.js"
-import { SUMMARY_META_PREFIX } from "../ingest/stage-summarize.js"
-import { hashParts } from "../processing/lineage-hash.js"
+import { DISTILL_WINDOW_REPLIES_PREFIX, SUMMARY_META_PREFIX } from "../processing-contracts/derived-keys.js"
+import { hashParts } from "../processing-contracts/hashing.js"
 import { scheduleProjectionRestore } from "../search-projection/refresh.js"
 import { guardTenantLifecycleWrite } from "../db/tenant-lifecycle-fence.js"
 import type { PurgeIdentity } from "./purge-candidates.js"
 import { retireAccountMemoryForEntry } from "../memory-store/deletion.js"
-import { eraseEntrySuppressions } from "../consolidation/fact-suppressions.js"
+import { eraseEntrySuppressions } from "../memory/suppression-scopes.js"
 import { deleteEntryInTransaction } from "../entries/entries.js"
 import { eraseChangePathsOfEntry } from "../change-feed/feed.js"
 import { eraseFreshTextOfEntry } from "../fresh-text/buffer.js"
@@ -462,7 +461,7 @@ async function deleteEntryScopedSideTables(tx: Transaction, purge: PurgeIdentity
     purge.entryId,
   ])
   // Suppression fingerprints that follow this entry (migration 0094). Those of the Space stay; see
-  // `fact-suppressions.ts`.
+  // `memory/suppression-scopes.ts`.
   await eraseEntrySuppressions(tx, purge.tenant, purge.entryId)
   // Progress markers set by the organizing layer (`classified:v<N>:<entryId>`, `understood:<entryId>`). The classified
   // prefix carries the prompt version and markers of older versions must go too, so the match is by suffix. Do not use

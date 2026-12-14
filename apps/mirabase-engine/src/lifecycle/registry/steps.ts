@@ -64,7 +64,7 @@ export const CORE_STEPS = {
     does: "Deletes the applicability cue embeddings of the entry's versions.",
   },
   "entry.purgeSuppressions": {
-    modules: ["consolidation/fact-suppressions.ts"],
+    modules: ["memory/suppression-scopes.ts"],
     does: "Erases the fact suppressions that name the entry.",
   },
   "entry.purgeAccountMemory": {
