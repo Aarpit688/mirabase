@@ -67,7 +67,8 @@ const p = JSON.parse(process.argv[1]);
 console.log(p.name);
 for (const [name, range] of Object.entries(p.peerDependencies ?? {})) if (name !== "@mirabase/sdk") console.log(`${name}@${range}`);
 ' "$manifest")
-  (cd "$project" && npm install --no-audit --no-fund --loglevel=error "$sdk_tgz" "$tgz" "${spec[@]:1}")
+  # Test what consumers can resolve today, without running install hooks. Record the exact peers for diagnosis.
+  (cd "$project" && npm install --ignore-scripts --no-audit --no-fund --loglevel=error "$sdk_tgz" "$tgz" "${spec[@]:1}" && npm ls --depth=0)
   (cd "$project" && node --input-type=module -e '
 const [name, manifest] = process.argv.slice(1);
 const p = JSON.parse(manifest);

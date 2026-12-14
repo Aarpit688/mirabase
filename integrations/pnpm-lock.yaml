@@ -6,7 +6,7 @@ settings:
 
 overrides:
   cross-spawn@7: ^7.1.2
-  tar@7: 8.1.2
+  tar@7: 8.1.8
 
 importers:
 
@@ -1205,8 +1205,8 @@ packages:
     resolution: {integrity: sha512-aulFJcD6YK8V1G7iRB5tigAP4TsHBZZrOV8pjV++zdUwmeV8uzbY7yn6h9MswN62adStNZFuCIx4haBnRuMDaw==}
     engines: {node: '>=18'}
 
-  tar@8.1.2:
-    resolution: {integrity: sha512-yzdgDKPqRFlEYBtTJVP91hT2zyTwadRzAALlGccmGhNYucV2iJyShQLTdSAh/YY9efLmjNjkktsvAwhVg6Sifw==}
+  tar@8.1.8:
+    resolution: {integrity: sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==}
     engines: {node: '>=22'}
 
   tinybench@2.9.0:
@@ -1661,7 +1661,7 @@ snapshots:
       '@standard-schema/spec': 1.1.0
       debug: 4.4.3
       openai: 7.57.0(undici@7.30.2)(ws@8.23.0)(zod@4.6.7)
-      tar: 8.1.2
+      tar: 8.1.8
     optionalDependencies:
       '@modelcontextprotocol/client': 2.4.0
       zod: 4.6.7
@@ -2576,7 +2576,7 @@ snapshots:
 
   strip-final-newline@4.0.0: {}
 
-  tar@8.1.2: {}
+  tar@8.1.8: {}
 
   tinybench@2.9.0: {}
 

@@ -24,6 +24,7 @@ After `verify`, two lines run side by side. The image does not wait for the pack
 | `cli-build` | nothing | The before hooks of the CLI's `.goreleaser.yaml` (`go mod verify`, `go test ./...` and the shell completions), in a job without credentials; gives the SHA-256 of the completions' `SHA256SUMS` as an output |
 | `cli` | CLI archives (with shell completions) and `mirabase_X.Y.Z_SHA256SUMS` on the GitHub release, the release itself, the cask in `mirabase/homebrew-tap` | Takes the completions from `cli-build` after checking them against that digest, and runs GoReleaser without its before hooks (`--skip=before`), so no code of the repository or its dependencies runs next to the tap token and the signing credentials. GoReleaser never replaces an uploaded file, so once it has published the release this job cannot run again (Every release, step 3); release candidates do not update the tap. CI already built a snapshot of all of it on macOS, and ran the darwin binary (`ci.yml`, job `cli-release`) |
 | `cli-attest` | a provenance attestation for each CLI archive | Downloads the archives and `mirabase_X.Y.Z_SHA256SUMS` from the release and checks them against the digest of that file `cli` gave, then attests them. A job of its own, so that a failure (Sigstore is a service of its own) can be re-run without `cli` |
+| `cli-bundle` | `mirabase_X.Y.Z.sigstore.json` on the GitHub release | Verifies the signed bundle against every CLI archive, the release workflow, tag and commit. A retry accepts an identical attachment and refuses to replace a different one. |
 | `cli-latest` | nothing | Final versions: once the release is published, the repository's `releases/latest` must lead to `vX.Y.Z`, because `scripts/install.sh` without `MIRABASE_VERSION` installs that release. If it does not, open the release, choose Edit, tick "Set as the latest release" and save, then "Re-run failed jobs": this job runs alone |
 | `homebrew-verify` ([`homebrew-verify.yml`](../.github/workflows/homebrew-verify.yml)) | nothing | Final versions, once the tap is set up: `brew install` of the cask on macOS (Apple silicon and Intel) and Linux; the installed CLI must report this version, refuse to run without a key, have its completions, and on macOS carry no quarantine attribute. The Intel leg runs but does not decide the result (Homebrew no longer supports macOS on Intel), so the Homebrew line of the notes keys on Apple silicon and Linux |
 | `announce` | a discussion in Announcements, linked to a final release (release candidates get none) | Runs once `cli` has published the release. First runs on the first final release, so it is untested until then. When GitHub refuses (no Announcements category, or one in the Announcement format, which GitHub has refused for release discussions before), the job passes with a warning: open the release, choose Edit, and start the discussion there |
@@ -92,6 +93,23 @@ After 0.11.0, the same member deprecates the `0.0.0-stage` placeholder of all th
 (`npm deprecate "<package>@0.0.0-stage" "A placeholder. Install the current version."`), and removes the notes on
 release candidates from this section.
 
+## Verify a CLI archive
+
+For releases that include a Sigstore bundle, use a current GitHub CLI to verify the archive before unpacking it.
+Set `tag` to the release you chose and adjust the platform in `archive` as needed.
+
+```sh
+tag=vX.Y.Z
+archive="mirabase_${tag#v}_linux_amd64.tar.gz"
+bundle="mirabase_${tag#v}.sigstore.json"
+gh release download "$tag" --repo mirabase/mirabase --pattern "$archive" --pattern "$bundle"
+gh attestation verify "$archive" --bundle "$bundle" --repo mirabase/mirabase \
+  --signer-workflow mirabase/mirabase/.github/workflows/release.yml --source-ref "refs/tags/$tag"
+```
+
+The bundle covers the CLI archives for this tag. For older releases with GitHub attestations, download just the
+archive and omit `--bundle "$bundle"` to retrieve the attestation from GitHub.
+
 ## Every release
 
 0. Before the version change, read the pins by hand: the action SHAs in `.github/workflows/` (here and in
@@ -153,8 +171,8 @@ release candidates from this section.
    partly published cannot change. If `integrations-check` fails because a framework's newest release is broken (the
    SDK still goes out), re-run it once the framework is fixed, or release the integrations with the next patch version.
    **`cli` is the exception**: once GoReleaser has published the release, a second run stops on the archives already
-   uploaded (`replace_existing_artifacts: false`). The steps that can fail after that, the attestation and the
-   `releases/latest` check, are the jobs `cli-attest` and `cli-latest`, which can be re-run alone. If `cli` itself
+   uploaded (`replace_existing_artifacts: false`). The jobs `cli-attest`, `cli-bundle` and `cli-latest` can each
+   be retried without rebuilding the archives. If `cli` itself
    failed after publishing (for example while pushing the cask), a re-run fails the same way, and the jobs after it
    were skipped: the archives of that version keep no provenance attestation, and a cask that was not pushed comes
    with the next final version (One-time setup, step 6). For a final version, finish the rest by hand:
@@ -441,3 +459,16 @@ all-in-one image, use `SRC=ghcr.io/mirabase/mirabase` and `DST=docker.io/mirabas
 section in the release notes. With the
 signature copied, the `cosign verify` command of the release notes works with the Docker Hub name, and
 `gh attestation verify oci://$DST@$DIGEST --repo mirabase/mirabase` works on either name.
+
+## Updating tools used in CI and publishing
+
+- The three npm publishing jobs share the `verify-npm` step body. When updating npm, check the official
+  registry integrity for the chosen version, compare it with the downloaded tarball, and update the version
+  and SHA-512 together. The publisher verifies the archive before extraction. It never runs an install script.
+- The review client installs from `scripts/review-bot/cli/package-lock.json`. Update its exact version in that
+  directory and regenerate the lock with `npm install --ignore-scripts --package-lock-only`. Review the resolved
+  hosts and integrity values, including platform packages.
+- Regenerate the Python tool locks using the commands at the top of each requirements file in `scripts/publish/`.
+  Recheck the wheel hashes and platform when changing the runner or Python version.
+- The Go CI job replays the corpus for sync paths and URL components and runs bounded mutation tests.
+  Keep minimized failures as test cases. Never use real customer input or credentials in a corpus.

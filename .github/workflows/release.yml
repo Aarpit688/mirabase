@@ -158,7 +158,7 @@ jobs:
       - name: Pinned Python build tools
         run: |
           python -m pip install --only-binary :all: --require-hashes -r scripts/publish/python-build-requirements.txt
-          python -m pip install twine==6.2.0
+          python -m pip install --only-binary :all: --require-hashes -r scripts/publish/twine-requirements.txt
       - run: pnpm install --frozen-lockfile
       - name: Test both SDKs
         run: |
@@ -268,7 +268,19 @@ jobs:
           registry-url: https://registry.npmjs.org
           # No pnpm in this job, and no cache in a release: setup-node v5 would look for pnpm's.
           package-manager-cache: false
-      - run: npm install --global npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
+      - name: Verify the npm trusted publishing client
+        shell: bash
+        run: &verify-npm |
+          set -euo pipefail
+          # npm bundles its runtime dependencies. Verify the registry tarball before adding the CLI to PATH.
+          dir=$(mktemp -d "$RUNNER_TEMP/npm-publisher.XXXXXXXX")
+          cd "$dir"
+          npm pack --ignore-scripts --silent npm@11.21.3
+          echo 'e427fe8c4f9772d6e11ffce338ea970be8adcbb79e73f4e4938425dfcb5feb0fb586da76c183c7984e1cd51d44b370d8db6ec0735e3e48bae5609c2406271b4e  npm-11.21.3.tgz' | sha512sum --strict --check -
+          tar -xzf npm-11.21.3.tgz
+          ln -s "$dir/package/bin/npm-cli.js" "$dir/npm"
+          test "$("$dir/npm" --version)" = "11.21.3"
+          echo "$dir" >> "$GITHUB_PATH"
       # The dist-tag guard.py chose (`published`): a release candidate of a package that has a final version goes to
       # `next`, everything else to `latest`.
       - name: Publish
@@ -471,7 +483,9 @@ jobs:
           registry-url: https://registry.npmjs.org
           # No pnpm in this job, and no cache in a release: setup-node v5 would look for pnpm's.
           package-manager-cache: false
-      - run: npm install --global npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
+      - name: Verify the npm trusted publishing client
+        shell: bash
+        run: *verify-npm
       # The tarballs the guard found missing on npm. Each is looked up again first: on a re-run, or after a first version
       # was published by hand (docs/releasing.md, One-time setup), it may be out by now; the same bytes are skipped,
       # other bytes stop the job (a version that is out cannot change). Each goes out under the dist-tag the guard
@@ -599,7 +613,9 @@ jobs:
           registry-url: https://registry.npmjs.org
           # No pnpm in this job, and no cache in a release: setup-node v5 would look for pnpm's.
           package-manager-cache: false
-      - run: npm install --global npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
+      - name: Verify the npm trusted publishing client
+        shell: bash
+        run: *verify-npm
       # Platform packages first: the root package's optionalDependencies must resolve the moment it is public. A version
       # that is already on npm with these bytes (a re-run) is left alone; with other bytes the job stops, because npm
       # never takes the same version twice and the release would ship files nobody built here.
@@ -834,6 +850,9 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.bundle.outputs.sha256 }}
     steps:
       - name: The archives on the release are the ones cli built
         env:
@@ -848,8 +867,67 @@ jobs:
           echo "$SUMS  mirabase_${VERSION}_SHA256SUMS" | sha256sum --check --strict -
           sha256sum --check --strict "mirabase_${VERSION}_SHA256SUMS"
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        id: attest
         with:
           subject-checksums: ${{ runner.temp }}/cli/mirabase_${{ needs.verify.outputs.version }}_SHA256SUMS
+      - name: Preserve the signed Sigstore bundle from this attestation
+        id: bundle
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          test -s "$BUNDLE"
+          echo "sha256=$(sha256sum "$BUNDLE" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+          cp "$BUNDLE" "$RUNNER_TEMP/mirabase_${VERSION}.sigstore.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload
+        with:
+          name: cli-bundle-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mirabase_${{ needs.verify.outputs.version }}.sigstore.json
+          if-no-files-found: error
+
+  # The release writer cannot mint a signature. A retry takes the original artifact by ID, even on a later attempt.
+  cli-bundle:
+    needs: [verify, cli, cli-attest]
+    if: ${{ !cancelled() && needs.cli-attest.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ needs.cli-attest.outputs.artifact }}
+          merge-multiple: true # Extract the single requested artifact directly into path.
+          path: ${{ runner.temp }}/cli-bundle
+      - name: Verify the signed bundle against every released CLI archive and attach it once
+        working-directory: ${{ runner.temp }}/cli-bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          SUMS: ${{ needs.cli.outputs.sums }}
+          BUNDLE_SHA256: ${{ needs.cli-attest.outputs.sha256 }}
+        shell: bash
+        run: |
+          bundle="mirabase_${VERSION}.sigstore.json"
+          sums="mirabase_${VERSION}_SHA256SUMS"
+          echo "$BUNDLE_SHA256  $bundle" | sha256sum --check --strict -
+          gh release download "$GITHUB_REF_NAME" --pattern "$sums" --pattern "mirabase_${VERSION}_*.tar.gz"
+          echo "$SUMS  $sums" | sha256sum --check --strict -
+          sha256sum --check --strict "$sums"
+          for archive in mirabase_"${VERSION}"_*.tar.gz; do
+            gh attestation verify "$archive" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+          done
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' >assets.txt
+          if grep -Fxq "$bundle" assets.txt; then
+            gh release download "$GITHUB_REF_NAME" --pattern "$bundle" --output existing.sigstore.json
+            cmp -s "$bundle" existing.sigstore.json || { echo "::error::A different CLI bundle is already published for this tag"; exit 1; }
+          else
+            gh release upload "$GITHUB_REF_NAME" "$bundle"
+          fi
 
   # scripts/install.sh without MIRABASE_VERSION installs the release github.com/<repo>/releases/latest leads to; once cli
   # has published a final version, that must be this one. A job of its own, so that once the release is marked as the

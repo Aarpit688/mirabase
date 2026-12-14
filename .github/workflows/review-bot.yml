@@ -63,7 +63,10 @@ jobs:
         run: node scripts/review-bot/main.ts prepare
       - name: Install the Cloud task client
         if: steps.plan.outputs.kind == 'issue' || steps.plan.outputs.kind == 'review'
-        run: npm install --prefix "$RUNNER_TEMP/review-cli" --ignore-scripts --no-audit --no-fund @openai/codex@0.172.0
+        run: |
+          mkdir "$RUNNER_TEMP/review-cli"
+          cp scripts/review-bot/cli/package{,-lock}.json "$RUNNER_TEMP/review-cli/"
+          npm ci --prefix "$RUNNER_TEMP/review-cli" --ignore-scripts --no-audit --no-fund
       - name: Run the agent in Codex Cloud
         if: steps.plan.outputs.kind == 'issue' || steps.plan.outputs.kind == 'review'
         env:

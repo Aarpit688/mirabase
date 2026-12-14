@@ -3744,8 +3744,7 @@ paths:
                       $ref: "#/components/schemas/DevApiKey"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -4826,8 +4825,7 @@ paths:
                       $ref: "#/components/schemas/DevAuditEvent"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -5054,8 +5052,7 @@ paths:
                       $ref: "#/components/schemas/DevEntry"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -8400,8 +8397,7 @@ paths:
                       $ref: "#/components/schemas/DevVersion"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -9019,8 +9015,7 @@ paths:
                       $ref: "#/components/schemas/DevForgetRequest"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -13404,8 +13399,7 @@ paths:
                       $ref: "#/components/schemas/DevDreamAction"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -13601,8 +13595,7 @@ paths:
                       $ref: "#/components/schemas/DevDreamJudgment"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -14746,8 +14739,7 @@ paths:
                       $ref: "#/components/schemas/DevPrincipal"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -18740,8 +18732,7 @@ paths:
                       $ref: "#/components/schemas/DevSpace"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -20562,8 +20553,7 @@ paths:
                       $ref: "#/components/schemas/DevBranch"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -21663,8 +21653,7 @@ paths:
                       $ref: "#/components/schemas/DevCheckpoint"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -21866,8 +21855,7 @@ paths:
                       $ref: "#/components/schemas/DevBranchDiffItem"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -27229,8 +27217,7 @@ paths:
                       $ref: "#/components/schemas/DevVersion"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -28861,8 +28848,7 @@ paths:
                       $ref: "#/components/schemas/DevSpaceMember"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -29804,8 +29790,7 @@ paths:
                       $ref: "#/components/schemas/DevDream"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -30207,8 +30192,7 @@ paths:
                       $ref: "#/components/schemas/DevMemoryProposal"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -31270,8 +31254,7 @@ paths:
                       $ref: "#/components/schemas/DevProposal"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -31704,8 +31687,7 @@ paths:
                       $ref: "#/components/schemas/DevSnapshot"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -33434,8 +33416,7 @@ paths:
                       $ref: "#/components/schemas/DevWebhook"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -35987,8 +35968,7 @@ paths:
                       $ref: "#/components/schemas/DevWebhookDelivery"
                     description: The items on this page.
                   next_cursor:
-                    allOf:
-                      - $ref: "#/components/schemas/DevCursor"
+                    $ref: "#/components/schemas/DevCursor"
                     description: Pass it as `cursor` to get the next page. Absent on the last page.
                 description: Paginated list. The `next_cursor` key is absent on the last page.
         "400":
@@ -36815,8 +36795,7 @@ components:
         - files
       properties:
         principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Who made the changes. Absent for changes the service made itself.
         display_name:
           anyOf:
@@ -36859,20 +36838,16 @@ components:
         - change_count
       properties:
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry that changed.
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Where it was at its latest change. Absent for an Entry without a path.
         op:
-          allOf:
-            - $ref: "#/components/schemas/DevChangeOp"
+          $ref: "#/components/schemas/DevChangeOp"
           description: "The latest change: `create`, `update`, `move`, `delete`, or `restore`."
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version the latest change wrote, when it wrote one.
         changed_at:
           type: string
@@ -36895,15 +36870,13 @@ components:
         - route
       properties:
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevAnswerStatus"
+          $ref: "#/components/schemas/DevAnswerStatus"
           description: "`answered`, or `abstained` when the evidence did not support an answer."
         answer:
           type: string
           description: Empty when abstained. Cites evidence as `[cN]`.
         reason:
-          allOf:
-            - $ref: "#/components/schemas/DevAnswerAbstainReason"
+          $ref: "#/components/schemas/DevAnswerAbstainReason"
           description: Present when abstained.
         citations:
           type: array
@@ -36922,31 +36895,25 @@ components:
           format: int32
           description: Items the model was given.
         pack_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Report what you used with `POST /v2/retrieval/context/{pack_id}/feedback`.
         partial:
           type: boolean
           description: True when a retrieval branch degraded, so evidence may be missing.
         pending_processing:
-          allOf:
-            - $ref: "#/components/schemas/DevPendingProcessing"
+          $ref: "#/components/schemas/DevPendingProcessing"
           description: "Only when Entries in the searched Spaces are still being processed: the answer may lack them."
         as_of:
-          allOf:
-            - $ref: "#/components/schemas/DevRetrievalAsOf"
+          $ref: "#/components/schemas/DevRetrievalAsOf"
           description: Only when the request gave `as_of`.
         route:
-          allOf:
-            - $ref: "#/components/schemas/DevContextRoute"
+          $ref: "#/components/schemas/DevContextRoute"
           description: How the evidence was chosen, as on a context pack.
         explain:
-          allOf:
-            - $ref: "#/components/schemas/DevAnswerExplain"
+          $ref: "#/components/schemas/DevAnswerExplain"
           description: Only when the request set `explain`.
         usage:
-          allOf:
-            - $ref: "#/components/schemas/DevRequestUsage"
+          $ref: "#/components/schemas/DevRequestUsage"
           description: |-
             What the request cost, on deployments that sell prepaid tokens and only for accounts on them (absent otherwise).
             The same figures as the `Mirabase-Tokens-*` response headers. On a streamed answer, in the `final` event.
@@ -37006,20 +36973,16 @@ components:
           type: string
           description: Appears as `[cN]` in `answer`.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry the passage is from.
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version the passage was read from.
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Space of that Entry. Absent on account memory.
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: The file's path. Absent for an Entry without one.
         url:
           type: string
@@ -37056,15 +37019,13 @@ components:
           type: string
           description: The Entry's title; for a file, its name.
         source:
-          allOf:
-            - $ref: "#/components/schemas/DevContextSource"
+          $ref: "#/components/schemas/DevContextSource"
           description: Which context source supplied the passage.
         text:
           type: string
           description: The passage the model read.
         explain:
-          allOf:
-            - $ref: "#/components/schemas/DevHitExplain"
+          $ref: "#/components/schemas/DevHitExplain"
           description: Only when the request set `explain`.
     DevAnswerEvidence:
       type: object
@@ -37079,20 +37040,16 @@ components:
           type: string
           description: The id the model could cite it by.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry the passage is from.
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version the passage was read from.
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Space of that Entry. Absent on account memory.
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: The file's path. Absent for an Entry without one.
         url:
           type: string
@@ -37120,12 +37077,10 @@ components:
           type: string
           description: The Entry's title; for a file, its name.
         source:
-          allOf:
-            - $ref: "#/components/schemas/DevContextSource"
+          $ref: "#/components/schemas/DevContextSource"
           description: Which context source supplied the passage.
         explain:
-          allOf:
-            - $ref: "#/components/schemas/DevHitExplain"
+          $ref: "#/components/schemas/DevHitExplain"
           description: Only when the request set `explain`.
       description: One item the model read, as a citation without its `text`.
     DevAnswerExplain:
@@ -37159,8 +37114,7 @@ components:
             type: string
           description: "For a task that states several things: the clauses that were searched for separately."
         plan:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainPlan"
+          $ref: "#/components/schemas/DevExplainPlan"
           description: "`context` and `answer` at `standard` and `deep`, when the deployment plans: how the planning step went."
         sentences:
           type: array
@@ -37188,19 +37142,16 @@ components:
             Space ids; `default` names your default Space, as it does in a path. Omit to use every Space you can read; a key
             that can read more than 200 Spaces must name them (returns 422 otherwise).
         purpose:
-          allOf:
-            - $ref: "#/components/schemas/DevContextPurpose"
+          $ref: "#/components/schemas/DevContextPurpose"
           description: "What the answer is for, as on `context`: `task`, `coding`, `research`, or `audit`."
         weights:
-          allOf:
-            - $ref: "#/components/schemas/DevContextWeights"
+          $ref: "#/components/schemas/DevContextWeights"
           description: |-
             As on `context`. When you send none, an answer leaves out the `changes` and `skills` sources: they name
             recent files and skills whatever the question is. `route.rules_fired` then lists
             `source:off:changes:answer_default` and `source:off:skills:answer_default`. Send `weights` to include them.
         tier:
-          allOf:
-            - $ref: "#/components/schemas/DevContextTier"
+          $ref: "#/components/schemas/DevContextTier"
           description: "How much retrieval work goes into finding the evidence, as on `context`: `fast`, `standard`, or `deep`."
           default: standard
         budget_tokens:
@@ -37223,8 +37174,7 @@ components:
           maxLength: 35
           description: A BCP 47 tag such as `en` or `zh-CN`. Only changes the language of `answer`.
         filter:
-          allOf:
-            - $ref: "#/components/schemas/DevRetrievalFilter"
+          $ref: "#/components/schemas/DevRetrievalFilter"
           description: Narrow the evidence the answer may draw on, as on `context`.
         include:
           type: array
@@ -37374,8 +37324,7 @@ components:
           type: string
           description: The request's id, the same as the `X-Request-Id` response header. Quote it when you report a problem.
         pack_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The same `pack_id` the `final` event carries.
         evidence_count:
           type: integer
@@ -37424,12 +37373,10 @@ components:
         - created_at
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Starts with `key_`. Not the secret: the token is shown once, when the key is created or rotated."
         principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The principal the key acts as.
         name:
           type: string
@@ -37448,8 +37395,7 @@ components:
             $ref: "#/components/schemas/DevId"
           description: Absent means not narrowed to specific Spaces.
         metadata_scope:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadataScope"
+          $ref: "#/components/schemas/DevMetadataScope"
           description: The metadata scope the key is limited to. Absent means not limited by metadata.
         expires_at:
           type: string
@@ -37464,24 +37410,20 @@ components:
           format: date-time
           description: When the key last called the API, to within a minute. Absent until its first call.
         created_by:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The principal that issued it.
         issued_by_key_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The key that issued or rotated this one. Absent when no key was used.
         created_at:
           type: string
           format: date-time
           description: When it was issued.
         token_limit:
-          allOf:
-            - $ref: "#/components/schemas/DevKeyTokenLimit"
+          $ref: "#/components/schemas/DevKeyTokenLimit"
           description: "On deployments that sell prepaid tokens: the key's token limit. Absent when it has none."
         token_usage:
-          allOf:
-            - $ref: "#/components/schemas/DevKeyTokenUsage"
+          $ref: "#/components/schemas/DevKeyTokenUsage"
           description: "On deployments that sell prepaid tokens, for accounts on them: tokens charged to the key."
       description: A credential, not a principal. It can only narrow what its principal may do.
     DevApplicabilityCue:
@@ -37588,20 +37530,16 @@ components:
           type: string
           description: Stable action name, such as `entry.read`, `acl.set`, or `api_key.revoke`.
         outcome:
-          allOf:
-            - $ref: "#/components/schemas/DevAuditOutcome"
+          $ref: "#/components/schemas/DevAuditOutcome"
           description: "How the action ended: `allowed`, `denied`, or `failed`."
         principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The principal that acted.
         key_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Absent when the request was not authenticated with an API key.
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Absent when the action has no single Space.
         resource_kind:
           type: string
@@ -37609,8 +37547,7 @@ components:
             What was acted on: `entry`, `version`, `recall`, `tenant`, `tool`, `api_key`, `memory`, `principal`, `space`,
             `branch`, `proposal`, `snapshot`, `webhook`, `job`, `dream`, or `developer_account`. New kinds can be added.
         resource_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: For `entry` and `version` this is the Entry id; `version_id` names the version.
         version_id:
           $ref: "#/components/schemas/DevId"
@@ -37706,12 +37643,10 @@ components:
           type: string
           description: The branch's name. While the branch is active, paths and `?branch=` take it in place of the id.
         state:
-          allOf:
-            - $ref: "#/components/schemas/DevBranchState"
+          $ref: "#/components/schemas/DevBranchState"
           description: "`abandoned` also covers a branch past `expires_at` that the sweep has not reached yet."
         parent_branch_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Absent when the branch started from main. Nodes were copied: there is no parent chain."
         base_change_seq:
           type: integer
@@ -37764,14 +37699,12 @@ components:
           format: int64
           description: Sequence number within its `source`.
         op:
-          allOf:
-            - $ref: "#/components/schemas/DevChangeOp"
+          $ref: "#/components/schemas/DevChangeOp"
           description: "The kind of change: `create`, `update`, `move`, `delete` or `restore`."
         path:
           $ref: "#/components/schemas/DevPath"
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevBranchNodeKind"
+          $ref: "#/components/schemas/DevBranchNodeKind"
           description: "On a `branch` change: whether the path is a directory, a file, or a symlink."
         entry_id:
           $ref: "#/components/schemas/DevId"
@@ -37805,8 +37738,7 @@ components:
             $ref: "#/components/schemas/DevBranchChange"
           description: The events of this page.
         cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass back to continue.
         has_more:
           type: boolean
@@ -37821,12 +37753,10 @@ components:
         path:
           $ref: "#/components/schemas/DevPath"
         change:
-          allOf:
-            - $ref: "#/components/schemas/DevBranchDiffOp"
+          $ref: "#/components/schemas/DevBranchDiffOp"
           description: Whether the branch added, modified, or deleted the path.
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevBranchNodeKind"
+          $ref: "#/components/schemas/DevBranchNodeKind"
           description: "What the path is on the branch: a directory, a file, or a symlink."
         size:
           type: integer
@@ -37940,8 +37870,7 @@ components:
           type: string
           description: The file's content as UTF-8 text. With `offset` or `max_chars`, that window of it.
         content_window:
-          allOf:
-            - $ref: "#/components/schemas/DevContentWindow"
+          $ref: "#/components/schemas/DevContentWindow"
           description: "Only when read with `offset` or `max_chars`: where `text` sits in the whole text."
       description: "`view=text` on a path the branch changed. Only text files have it: branches are not parsed."
     DevBranchFileWrite:
@@ -38068,8 +37997,7 @@ components:
           format: int64
           description: The event's position in the Space's change feed. Numbers follow commit order with no gaps.
         op:
-          allOf:
-            - $ref: "#/components/schemas/DevChangeOp"
+          $ref: "#/components/schemas/DevChangeOp"
           description: "The kind of change: `create`, `update`, `move`, `delete` or `restore`."
         entry_id:
           $ref: "#/components/schemas/DevId"
@@ -38129,8 +38057,7 @@ components:
             $ref: "#/components/schemas/DevChange"
           description: The events of this page, in commit order.
         cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass back to continue. Sequence numbers follow commit order with no gaps.
         has_more:
           type: boolean
@@ -38218,8 +38145,7 @@ components:
             When the file's content occurred, such as when a recording was captured. Retrieval's `occurred_from` and
             `occurred_to` filters use it, and passages report it; without it, they use the time the file was written.
         metadata:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadata"
+          $ref: "#/components/schemas/DevMetadata"
           description: |-
             Replaces the Entry's metadata as a whole, as `metadata` does on `PATCH /v2/entries/{id}`. Retrieval's
             `filter.metadata` matches it.
@@ -38493,12 +38419,10 @@ components:
           type: string
           description: On `memory` items.
         change:
-          allOf:
-            - $ref: "#/components/schemas/DevContextChange"
+          $ref: "#/components/schemas/DevContextChange"
           description: On `changes` items.
         memory:
-          allOf:
-            - $ref: "#/components/schemas/DevRoutedMemory"
+          $ref: "#/components/schemas/DevRoutedMemory"
           description: |-
             Only on deployments with evidence-based memory enabled: the confirmed memory distilled from this
             passage. At most one per file in a response. It counts toward `tokens_used`.
@@ -38530,8 +38454,7 @@ components:
             dated item on the same topic, which states a different value than this one. This item may be out of date; the
             compact text says "older than [cN]", or "differs from newer [cN]" when this item has no date of its own.
         explain:
-          allOf:
-            - $ref: "#/components/schemas/DevHitExplain"
+          $ref: "#/components/schemas/DevHitExplain"
           description: Only when the request set `explain`. Not counted in `tokens_used`.
     DevContextOmitted:
       type: object
@@ -38595,16 +38518,13 @@ components:
             Space ids; `default` names your default Space, as it does in a path. Omit to use every Space you can read; a key
             that can read more than 200 Spaces must name them (returns 422 otherwise).
         purpose:
-          allOf:
-            - $ref: "#/components/schemas/DevContextPurpose"
+          $ref: "#/components/schemas/DevContextPurpose"
           description: What the context is for (`task`, `coding`, `research`, or `audit`). Set this to skip intent inference.
         weights:
-          allOf:
-            - $ref: "#/components/schemas/DevContextWeights"
+          $ref: "#/components/schemas/DevContextWeights"
           description: Shift the budget between sources. Omit to use the shares that go with the purpose.
         tier:
-          allOf:
-            - $ref: "#/components/schemas/DevContextTier"
+          $ref: "#/components/schemas/DevContextTier"
           description: |-
             `fast` uses no model and matches words only; `standard` adds semantic search and reranking; `deep` looks at
             twice as many candidates and, with `detail: "graded"`, hands over twice as many full passages (6 instead of 3).
@@ -38624,8 +38544,7 @@ components:
           maxLength: 128
           description: Omits `memory_view` when it still matches `memory_view_etag`.
         filter:
-          allOf:
-            - $ref: "#/components/schemas/DevRetrievalFilter"
+          $ref: "#/components/schemas/DevRetrievalFilter"
           description: Narrow what is searched before ranking. Applies to every source that reads Entries; `memory_view` is not filtered.
         render:
           type: string
@@ -38748,19 +38667,16 @@ components:
         - partial
       properties:
         pack_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Names this pack. Report what you used with `POST /v2/retrieval/context/{pack_id}/feedback`.
         memory_view_etag:
           type: string
           description: Send it back as `have_memory_etag`. Absent when the memory source was off or the view did not fit.
         memory_view:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryView"
+          $ref: "#/components/schemas/DevMemoryView"
           description: Absent when `have_memory_etag` matched.
         memory_for_task:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryForTask"
+          $ref: "#/components/schemas/DevMemoryForTask"
           description: |-
             Absent when none applies, the memory source was off, or it did not fit. Depends on the task, so it is not part of
             `memory_view_etag`. In compact text it follows the view under `Memory for this task:`, labelled `[t1]`, `[t2]`.
@@ -38770,8 +38686,7 @@ components:
             $ref: "#/components/schemas/DevContextItem"
           description: The passages picked for the task, each citable by its `citation_id`.
         route:
-          allOf:
-            - $ref: "#/components/schemas/DevContextRoute"
+          $ref: "#/components/schemas/DevContextRoute"
           description: Which sources were used, with what budget, and why.
         tokens_used:
           type: integer
@@ -38789,12 +38704,10 @@ components:
             - cl100k_base
           description: The tokenizer `tokens_used` and `budget_tokens` are counted with.
         omitted:
-          allOf:
-            - $ref: "#/components/schemas/DevContextOmitted"
+          $ref: "#/components/schemas/DevContextOmitted"
           description: What qualified but did not fit or fell below the relevance floor.
         scope_used:
-          allOf:
-            - $ref: "#/components/schemas/DevContextScopeUsed"
+          $ref: "#/components/schemas/DevContextScopeUsed"
           description: The Spaces the pack was drawn from.
         partial:
           type: boolean
@@ -38804,26 +38717,21 @@ components:
             or was skipped, so candidates were not judged by relevance. A deployment without a reranker always packs in the
             order of the fused candidates and does not set it for that.
         pending_processing:
-          allOf:
-            - $ref: "#/components/schemas/DevPendingProcessing"
+          $ref: "#/components/schemas/DevPendingProcessing"
           description: |-
             Only when Entries in the searched Spaces are still being processed: their text may be missing from this result.
             `GET /v2/spaces/{space_id}/processing` reports when they become searchable.
         as_of:
-          allOf:
-            - $ref: "#/components/schemas/DevRetrievalAsOf"
+          $ref: "#/components/schemas/DevRetrievalAsOf"
           description: Only when the request gave `as_of`.
         rendered:
-          allOf:
-            - $ref: "#/components/schemas/DevContextRendered"
+          $ref: "#/components/schemas/DevContextRendered"
           description: Only when the request set `render`.
         explain:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainSummary"
+          $ref: "#/components/schemas/DevExplainSummary"
           description: Only when the request set `explain`.
         usage:
-          allOf:
-            - $ref: "#/components/schemas/DevRequestUsage"
+          $ref: "#/components/schemas/DevRequestUsage"
           description: |-
             What the request cost, on deployments that sell prepaid tokens and only for accounts on them (absent otherwise).
             The same figures as the `Mirabase-Tokens-*` response headers. On a streamed answer, in the `final` event.
@@ -38837,8 +38745,7 @@ components:
         - unused_tokens
       properties:
         purpose:
-          allOf:
-            - $ref: "#/components/schemas/DevContextPurpose"
+          $ref: "#/components/schemas/DevContextPurpose"
           description: The purpose used, inferred from the task unless you set it.
         tier:
           $ref: "#/components/schemas/DevContextTier"
@@ -38988,12 +38895,10 @@ components:
           type: string
           description: The segment's text.
         image_url:
-          allOf:
-            - $ref: "#/components/schemas/DevConversationImageUrl"
+          $ref: "#/components/schemas/DevConversationImageUrl"
           description: On an `image_url` segment.
         file:
-          allOf:
-            - $ref: "#/components/schemas/DevConversationFile"
+          $ref: "#/components/schemas/DevConversationFile"
           description: On a `file` segment.
       unevaluatedProperties: {}
       description: |-
@@ -39088,8 +38993,7 @@ components:
         - grant_capabilities
       properties:
         actor_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             The principal the key acts as. A calling key narrower than its own principal (fewer capabilities, a Space list,
             or a metadata scope) can issue keys only for that principal.
@@ -39114,8 +39018,7 @@ components:
             Omit to leave Spaces unrestricted; an empty list is rejected. Each item is a Space id, `default` or
             `ext:<external_id>`, resolved for the caller as in a path when the key is issued; the key keeps the Space ids.
         metadata_scope:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadataScope"
+          $ref: "#/components/schemas/DevMetadataScope"
           description: |-
             Limit the key to Entries that carry these metadata labels: 1 to 8 keys, each with one value or up to 8 values. It
             cannot be changed afterward, and rotating the key keeps it. A key with a scope can use `whoami`, `limits`,
@@ -39145,12 +39048,10 @@ components:
           maxLength: 255
           description: The branch's name, 1 to 255 characters.
         from:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The id of an active branch to copy.
         checkpoint_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The id of a checkpoint to copy.
         ttl_days:
           type: integer
@@ -39177,12 +39078,10 @@ components:
       type: object
       properties:
         snapshot:
-          allOf:
-            - $ref: "#/components/schemas/DevSnapshotRef"
+          $ref: "#/components/schemas/DevSnapshotRef"
           description: "A snapshot id or name: export the files as they were then. Without it, the live tree at the moment the job starts."
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Only this directory (or file) and what is under it.
         format:
           type: string
@@ -39195,18 +39094,15 @@ components:
         - source_entry_id
       properties:
         source_entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             An Entry you can read whose latest version is a tar or gzip-compressed tar archive. Put the archive in any
             Space first with `PUT .../files` or `uploads`. The version is pinned when the job is created.
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: The directory to import into, created as needed. Default `/`.
         on_conflict:
-          allOf:
-            - $ref: "#/components/schemas/DevImportConflict"
+          $ref: "#/components/schemas/DevImportConflict"
           description: "What to do when a file is already at a member's path: `skip` (the default) or `overwrite`."
           default: skip
     DevCreateMemoryRequest:
@@ -39217,12 +39113,10 @@ components:
         - text
       properties:
         scope:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryScope"
+          $ref: "#/components/schemas/DevMemoryScope"
           description: "Whose memory to write: `project`, `agent`, or `account`."
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevSpaceRef"
+          $ref: "#/components/schemas/DevSpaceRef"
           description: Required for `project` and `agent`; `default` names your default Space, as it does in a path. Account memory takes none.
         kind:
           type: string
@@ -39261,8 +39155,7 @@ components:
         - kind
       properties:
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevPrincipalKind"
+          $ref: "#/components/schemas/DevPrincipalKind"
           description: "What the principal is: a person or an Agent."
         grant_capabilities:
           type: array
@@ -39324,8 +39217,7 @@ components:
         - checksum_sha256
       properties:
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Resolved when the upload completes, so the file may appear or change in between.
         size:
           type: integer
@@ -39370,8 +39262,7 @@ components:
           maxLength: 256
           description: A note for people, at most 256 characters.
         cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Start after this `changes` cursor. Defaults to now. An expired cursor returns 410 `cursor_expired`.
     DevCreatedWebhook:
       type: object
@@ -39404,16 +39295,13 @@ components:
           type: string
           description: A note for people.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevWebhookStatus"
+          $ref: "#/components/schemas/DevWebhookStatus"
           description: "`active`, or `disabled` when deliveries have stopped; `disabled_reason` says why."
         disabled_reason:
-          allOf:
-            - $ref: "#/components/schemas/DevWebhookDisabledReason"
+          $ref: "#/components/schemas/DevWebhookDisabledReason"
           description: Present when `status` is `disabled`.
         cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: The change-feed position after the last batch delivered or skipped.
         consecutive_failures:
           type: integer
@@ -39613,8 +39501,7 @@ components:
         sha256:
           type: string
         labels:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadata"
+          $ref: "#/components/schemas/DevMetadata"
           description: The Entry's `metadata`.
         occurred_at:
           type: string
@@ -39682,8 +39569,7 @@ components:
           type: string
           description: The language of the head of the text, such as `en`.
         facts:
-          allOf:
-            - $ref: "#/components/schemas/DevDossierFactCounts"
+          $ref: "#/components/schemas/DevDossierFactCounts"
           description: Facts distilled from this source that you can read.
       description: What processing produced from the current version.
     DevDossierProcessing:
@@ -39934,8 +39820,7 @@ components:
         retrievals:
           $ref: "#/components/schemas/DevDossierRetrievals"
         memory_served:
-          allOf:
-            - $ref: "#/components/schemas/DevDossierMemoryServed"
+          $ref: "#/components/schemas/DevDossierMemoryServed"
           description: How often memories from this source were served, all time and all callers. `all` scope only.
     DevDossierUsageGroup:
       type: object
@@ -39990,8 +39875,7 @@ components:
         client_version:
           type: string
         edit:
-          allOf:
-            - $ref: "#/components/schemas/DevVersionEdit"
+          $ref: "#/components/schemas/DevVersionEdit"
           description: How the version's bytes were written; absent on versions written before 2026-12-04.
       description: |-
         One stored version and who stored it. Who (principal, key, client) is given for every version only to callers who
@@ -40026,20 +39910,16 @@ components:
         scope:
           $ref: "#/components/schemas/DevDreamScope"
         agent_principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "For an `agent` dream: whose private memory."
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevDreamStatus"
+          $ref: "#/components/schemas/DevDreamStatus"
           description: "`queued`, `running`, then `succeeded` or `failed`."
         trigger:
-          allOf:
-            - $ref: "#/components/schemas/DevDreamTrigger"
+          $ref: "#/components/schemas/DevDreamTrigger"
           description: "`manual`: someone started it. `schedule`: the Space's dreaming schedule did."
         started_by_principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: For a `manual` dream.
         created_at:
           type: string
@@ -40073,8 +39953,7 @@ components:
         view:
           $ref: "#/components/schemas/DevDreamView"
         d4:
-          allOf:
-            - $ref: "#/components/schemas/DevDreamD4Report"
+          $ref: "#/components/schemas/DevDreamD4Report"
           description: Present once the dream reached its comparison step.
         model_tokens:
           type: integer
@@ -40111,12 +39990,10 @@ components:
         state:
           $ref: "#/components/schemas/DevDreamActionState"
         proposal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "For `supersede` and `merge`: the approved proposal."
         target_memory_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "For `supersede` and `merge`: the memory that stayed. Absent when you cannot see its source."
         created_at:
           type: string
@@ -40251,8 +40128,7 @@ components:
             - skipped
           description: "`skipped`: it asked the model nothing this run; `skipped` then says why."
         skipped:
-          allOf:
-            - $ref: "#/components/schemas/DevDreamD4SkipReason"
+          $ref: "#/components/schemas/DevDreamD4SkipReason"
           description: Set whenever D4 was skipped or stopped before running out of pairs. `remaining` counts what it left.
         nominated:
           type: integer
@@ -40332,8 +40208,7 @@ components:
         outcome:
           $ref: "#/components/schemas/DevDreamJudgmentOutcome"
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProposalKind"
+          $ref: "#/components/schemas/DevMemoryProposalKind"
           description: What it concluded. Absent for a `discarded` judgment.
         member_ids:
           type: array
@@ -40341,8 +40216,7 @@ components:
             $ref: "#/components/schemas/DevId"
           description: The memories that were compared.
         layer:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryLayer"
+          $ref: "#/components/schemas/DevMemoryLayer"
           description: "The memory layer of the pair: `rule`, `decision`, `event`, or `knowledge`."
         signals:
           type: array
@@ -40350,8 +40224,7 @@ components:
             type: string
           description: "Why this pair was compared: `entity`, `predicate`, `kind`."
         discard_reason:
-          allOf:
-            - $ref: "#/components/schemas/DevDreamJudgmentDiscardReason"
+          $ref: "#/components/schemas/DevDreamJudgmentDiscardReason"
           description: "On a `discarded` judgment: why it was thrown out."
         plan:
           $ref: "#/components/schemas/DevMemoryProposalPlan"
@@ -40507,29 +40380,24 @@ components:
         - access
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Starts with `ent_`. Stable across versions, renames, and moves.
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Space the Entry is in.
         title:
           type: string
           description: For a file, its name. Otherwise the title you gave, or one derived from the content.
         latest_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The newest version written. Reads by path or id return it by default.
         current_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             The version search and context read from. It equals `latest_version_id` once that version is indexed and trails
             it while a newer version is still processing. Absent until the first version finishes processing.
         metadata:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadata"
+          $ref: "#/components/schemas/DevMetadata"
           description: |-
             What you set on ingest, with a file write, or with `PATCH`, plus any `mirabase.` keys the service added. Empty
             when none.
@@ -40540,8 +40408,7 @@ components:
             When the source itself happened: the `occurred_at` you sent on ingest or with a file write, or the time
             of a conversation's messages. Absent when unknown; retrieval's time filter then goes by when it was written.
         source_type:
-          allOf:
-            - $ref: "#/components/schemas/DevSourceType"
+          $ref: "#/components/schemas/DevSourceType"
           description: |-
             What kind of source this is: `file`, `note` (ingested text), `web` (an ingested URL), `agent-conversation`
             (an ingested conversation). The same value a search hit reports and `filter.source_types` matches.
@@ -40572,8 +40439,7 @@ components:
             - type: "null"
           description: Null for an Entry without a path, such as a URL or a conversation.
         knowledge:
-          allOf:
-            - $ref: "#/components/schemas/DevEntryKnowledge"
+          $ref: "#/components/schemas/DevEntryKnowledge"
           description: How far processing has progressed, and which version search is serving.
         memory:
           anyOf:
@@ -40584,12 +40450,10 @@ components:
           type: boolean
           description: True when this Entry is kept out of memory distillation. Any Entry can have it, so it is not under `memory`.
         access:
-          allOf:
-            - $ref: "#/components/schemas/DevEntryAccess"
+          $ref: "#/components/schemas/DevEntryAccess"
           description: Your role in the Entry's Space and the capabilities of the key you are using.
         trash:
-          allOf:
-            - $ref: "#/components/schemas/DevEntryTrash"
+          $ref: "#/components/schemas/DevEntryTrash"
           description: Only in the trash listing (`GET /v2/entries?trashed=true`).
       description: |-
         The source record behind a file, a URL, or a conversation, with a chain of immutable versions. `file` and `memory`
@@ -40602,8 +40466,7 @@ components:
         - capabilities
       properties:
         role:
-          allOf:
-            - $ref: "#/components/schemas/DevSpaceRole"
+          $ref: "#/components/schemas/DevSpaceRole"
           description: Your role in the Entry's Space.
         capabilities:
           type: array
@@ -40622,19 +40485,16 @@ components:
         version_id:
           $ref: "#/components/schemas/DevId"
         view:
-          allOf:
-            - $ref: "#/components/schemas/DevContentView"
+          $ref: "#/components/schemas/DevContentView"
           description: "The view this is: `text`, `table`, or `recognized`."
         text:
           type: string
           description: The content as text. Absent on the `table` view. With `offset` or `max_chars` on `view=text`, that window of it.
         content_window:
-          allOf:
-            - $ref: "#/components/schemas/DevContentWindow"
+          $ref: "#/components/schemas/DevContentWindow"
           description: "Only when `view=text` was read with `offset` or `max_chars`: where `text` sits in the whole text."
         table:
-          allOf:
-            - $ref: "#/components/schemas/DevTableContent"
+          $ref: "#/components/schemas/DevTableContent"
           description: The content as a table. Only on the `table` view.
     DevEntryFile:
       type: object
@@ -40670,14 +40530,12 @@ components:
         indexed_version_id:
           $ref: "#/components/schemas/DevId"
         parsed:
-          allOf:
-            - $ref: "#/components/schemas/DevParsedSummary"
+          $ref: "#/components/schemas/DevParsedSummary"
           description: |-
             What the indexed version was parsed into. Present on `GET /v2/entries` and `GET /v2/entries/{entry_id}` once the
             Entry has an indexed version; absent before that, when parsing failed, and on write receipts.
         error:
-          allOf:
-            - $ref: "#/components/schemas/DevProcessingFailure"
+          $ref: "#/components/schemas/DevProcessingFailure"
           description: |-
             Why processing failed: the same `error` that `GET /v2/entries/{entry_id}/processing` returns. Present on
             `GET /v2/entries` and `GET /v2/entries/{entry_id}` when `state` is `failed`; absent otherwise and on write receipts.
@@ -40690,8 +40548,7 @@ components:
         - exclude
       properties:
         scope:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryScope"
+          $ref: "#/components/schemas/DevMemoryScope"
           description: "Whose memory it is: `project`, `agent`, or `account`."
         kind:
           type: string
@@ -40715,32 +40572,25 @@ components:
         entry_id:
           $ref: "#/components/schemas/DevId"
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The latest version, which is the one being reported.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevVersionStatus"
+          $ref: "#/components/schemas/DevVersionStatus"
           description: Terminal when `published`, `no_recallable_content`, `failed`, or `discarded`.
         knowledge_state:
-          allOf:
-            - $ref: "#/components/schemas/DevKnowledgeState"
+          $ref: "#/components/schemas/DevKnowledgeState"
           description: The same value as `knowledge.state` on the Entry.
         error:
-          allOf:
-            - $ref: "#/components/schemas/DevProcessingFailure"
+          $ref: "#/components/schemas/DevProcessingFailure"
           description: Only when `status` is `failed`.
         stage:
-          allOf:
-            - $ref: "#/components/schemas/DevProcessingStage"
+          $ref: "#/components/schemas/DevProcessingStage"
           description: Where the latest version is now. Search finds it from `enriching` on.
         progress:
-          allOf:
-            - $ref: "#/components/schemas/DevProcessingProgress"
+          $ref: "#/components/schemas/DevProcessingProgress"
           description: The main steps done so far.
         queue:
-          allOf:
-            - $ref: "#/components/schemas/DevProcessingQueue"
+          $ref: "#/components/schemas/DevProcessingQueue"
           description: Only while the current step waits to start.
         enrichments:
           type: array
@@ -40748,8 +40598,7 @@ components:
             $ref: "#/components/schemas/DevEnrichment"
           description: "Only while `stage` is `enriching`: what still runs."
         memory:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProcessing"
+          $ref: "#/components/schemas/DevMemoryProcessing"
           description: "Only on a conversation batch, or a file, text or web page distilled as document memory: where memory distillation is. Wait for it to leave `pending` before reading the memories."
         memory_changes:
           type: array
@@ -40757,12 +40606,10 @@ components:
             $ref: "#/components/schemas/DevMemoryChange"
           description: "Only with `include=memory_changes`, once `memory.state` is `ready`: what distilling this batch changed."
         write_status:
-          allOf:
-            - $ref: "#/components/schemas/DevWriteStatus"
+          $ref: "#/components/schemas/DevWriteStatus"
           description: The status of `version_id` in the shape write receipts use (`status` here is the version status).
         distill_coverage:
-          allOf:
-            - $ref: "#/components/schemas/DevDistillCoverage"
+          $ref: "#/components/schemas/DevDistillCoverage"
           description: |-
             Only when memory distillation covers just the start of this Entry's text: a long text is distilled in windows of
             about 6,000 characters, and one Entry distills at most a fixed number of them, depending on the plan (20 on the
@@ -40779,16 +40626,13 @@ components:
           format: date-time
           description: When it went to the trash. For an Entry without a path, when its cleanup finished, moments later.
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: The path a file had. `POST /v2/entries/{id}/restore` puts it back there. Absent for an Entry without a path.
         delete_batch_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The delete that trashed a file. `restore` in `tree/operations` takes it and brings back everything that delete removed.
         deleted_by:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Who moved a file to the trash: a principal id. Absent for an Entry without a path."
         size:
           type: integer
@@ -41532,8 +41376,7 @@ components:
                 - 504
               description: Retrieval ran past the `deadline_ms` in the request.
         type:
-          allOf:
-            - $ref: "#/components/schemas/DevErrorType"
+          $ref: "#/components/schemas/DevErrorType"
           description: |-
             The broad class of the error, decided by the HTTP status, for code that handles a whole class the same way:
             `invalid_request` (400, 422, and other 4xx not listed here), `authentication` (401), `permission` (403),
@@ -41594,16 +41437,13 @@ components:
             at the start of the next month (UTC); `storage_bytes` comes back when files are purged. `GET /v2/usage` shows how
             much is left.
         queue:
-          allOf:
-            - $ref: "#/components/schemas/DevBacklog"
+          $ref: "#/components/schemas/DevBacklog"
           description: "Present on 429 `ingest_backlog`: the account's queue. `GET /v2/queue` shows it at any time."
         current_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Present on 412 `precondition_failed` and 409 `proposal_conflict`: the file's latest version now."
         job_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Present on 409 `job_in_flight`: the work to wait for."
         conflicts:
           type: array
@@ -41621,8 +41461,7 @@ components:
         - error
       properties:
         error:
-          allOf:
-            - $ref: "#/components/schemas/DevErrorBody"
+          $ref: "#/components/schemas/DevErrorBody"
           description: The error.
       examples:
         - error:
@@ -41725,8 +41564,7 @@ components:
             type: string
           description: The chunks of the version the item's text was packed from, best-ranked first.
         text_offset:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainTextOffset"
+          $ref: "#/components/schemas/DevExplainTextOffset"
           description: Where the item's text is in the version's text, in code points, end exclusive. Absent when packing did not know the position.
       description: Where a context item came from.
     DevExplainPlan:
@@ -41771,8 +41609,7 @@ components:
           format: int32
           description: Files named by the task or the plan that were looked up by name.
         coverage:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainPlanCoverage"
+          $ref: "#/components/schemas/DevExplainPlanCoverage"
           description: "`deep` only: the check for planned needs with no supporting item."
       description: |-
         Before retrieving, the service asks a fast model which pieces of information the task needs, including ones it
@@ -41893,8 +41730,7 @@ components:
             type: string
           description: "For a task that states several things: the clauses that were searched for separately."
         plan:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainPlan"
+          $ref: "#/components/schemas/DevExplainPlan"
           description: "`context` and `answer` at `standard` and `deep`, when the deployment plans: how the planning step went."
       description: How the retrieval ran, when the request set `explain`.
     DevExplainTextOffset:
@@ -42107,8 +41943,7 @@ components:
             When the file's content occurred, such as when a recording was captured. Retrieval's `occurred_from` and
             `occurred_to` filters use it, and passages report it; without it, they use the time the file was written.
         metadata:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadata"
+          $ref: "#/components/schemas/DevMetadata"
           description: |-
             Replaces the Entry's metadata as a whole, as `metadata` does on `PATCH /v2/entries/{id}`. Retrieval's
             `filter.metadata` matches it.
@@ -42153,8 +41988,7 @@ components:
             $ref: "#/components/schemas/DevFileBatchResult"
           description: One result per item, in the order the items were sent.
         queue:
-          allOf:
-            - $ref: "#/components/schemas/DevQueueEstimate"
+          $ref: "#/components/schemas/DevQueueEstimate"
           description: How many items went on the processing queue, and roughly how long the account's queue needs.
     DevFileBatchResult:
       type: object
@@ -42171,24 +42005,19 @@ components:
         write:
           $ref: "#/components/schemas/DevFileWrite"
         proposal:
-          allOf:
-            - $ref: "#/components/schemas/DevProposalReceipt"
+          $ref: "#/components/schemas/DevProposalReceipt"
           description: "Instead of `write`, with status 202, when `Prefer: handling=proposal` turned this item into a proposal."
         deletion:
-          allOf:
-            - $ref: "#/components/schemas/DevFileDeletion"
+          $ref: "#/components/schemas/DevFileDeletion"
           description: On a `delete` that succeeded.
         branch_write:
-          allOf:
-            - $ref: "#/components/schemas/DevBranchFileWrite"
+          $ref: "#/components/schemas/DevBranchFileWrite"
           description: Instead of `write` when the request named a `branch`.
         branch_deletion:
-          allOf:
-            - $ref: "#/components/schemas/DevBranchFileDeletion"
+          $ref: "#/components/schemas/DevBranchFileDeletion"
           description: Instead of `deletion` when the request named a `branch`.
         error:
-          allOf:
-            - $ref: "#/components/schemas/DevErrorBody"
+          $ref: "#/components/schemas/DevErrorBody"
           description: "On an item that failed: the error body a single request would have returned."
     DevFileCard:
       type: object
@@ -42214,8 +42043,7 @@ components:
         title:
           type: string
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Present for files.
         url:
           type: string
@@ -42500,23 +42328,19 @@ components:
         - version_created
       properties:
         entry:
-          allOf:
-            - $ref: "#/components/schemas/DevEntry"
+          $ref: "#/components/schemas/DevEntry"
           description: The Entry as it is after the write.
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version that now holds the content. It is the `ETag`, without the quotes.
         previous_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version this write replaced. Absent on a new file and when no version was created.
         version_created:
           type: boolean
           description: False when the content was unchanged, so no version was created.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevWriteStatus"
+          $ref: "#/components/schemas/DevWriteStatus"
           description: |-
             The processing status of `version_id`, read when this response was built. Poll its `status_url`, or send
             `Prefer: wait`, to follow it.
@@ -42544,16 +42368,14 @@ components:
           maxItems: 16
           description: At least one of these holds. 1 to 16.
         not:
-          allOf:
-            - $ref: "#/components/schemas/DevFilterCondition"
           description: 'This does not hold. An Entry without the key satisfies `{"not": {"key": k, "eq": v}}`.'
+          $ref: "#/components/schemas/DevFilterCondition"
         key:
           type: string
           pattern: ^[a-z0-9_.-]{1,64}$
           description: "The metadata key of a key condition: 1 to 64 of a-z, 0-9, `_`, `.`, `-`."
         eq:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadataValue"
+          $ref: "#/components/schemas/DevMetadataValue"
           minLength: 1
           description: The Entry holds this value under the key.
         in:
@@ -42567,20 +42389,16 @@ components:
           type: boolean
           description: "`true`: the Entry has the key; `false`: it does not."
         gt:
-          allOf:
-            - $ref: "#/components/schemas/DevFilterRangeBound"
+          $ref: "#/components/schemas/DevFilterRangeBound"
           description: Greater than. Not together with `gte`.
         gte:
-          allOf:
-            - $ref: "#/components/schemas/DevFilterRangeBound"
+          $ref: "#/components/schemas/DevFilterRangeBound"
           description: Greater than or equal. Not together with `gt`.
         lt:
-          allOf:
-            - $ref: "#/components/schemas/DevFilterRangeBound"
+          $ref: "#/components/schemas/DevFilterRangeBound"
           description: Less than. Not together with `lte`.
         lte:
-          allOf:
-            - $ref: "#/components/schemas/DevFilterRangeBound"
+          $ref: "#/components/schemas/DevFilterRangeBound"
           description: Less than or equal. Not together with `lt`.
       description: |-
         One condition of `filter.where`. It is exactly one of four shapes, and anything else is 422:
@@ -42615,16 +42433,13 @@ components:
         - memories
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "The request's id: the id of the `directive` memory that records it. Percent-encode it in a path."
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Space it applies to.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The conversation Entry it was said in.
         text:
           type: string
@@ -42678,8 +42493,7 @@ components:
         principal_id:
           $ref: "#/components/schemas/DevId"
         key_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The key the forget was made with; absent for a console session.
       description: Who forgot a memory.
     DevForgottenMemory:
@@ -42692,12 +42506,10 @@ components:
         - forgotten_at
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The memory's id; `GET /v2/memories/{id}` returns 404 while it is retired.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry it was distilled from.
         kind:
           type: string
@@ -42732,12 +42544,10 @@ components:
             $ref: "#/components/schemas/DevExplainBranchRank"
           description: The branches that returned it, with its position in each. Empty for a computed table.
         fused:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainRank"
+          $ref: "#/components/schemas/DevExplainRank"
           description: Its position and score after the branches were merged, before reranking, both computed over the candidates you can read.
         rerank:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainRerank"
+          $ref: "#/components/schemas/DevExplainRerank"
           description: Its position and score from the reranker. Absent when reranking did not run or gave no score.
         matched_terms:
           type: array
@@ -42752,8 +42562,7 @@ components:
             - partial
           description: "How well its words covered the query: `strong` skips the relevance floor, `covered` and `partial` do not."
         admitted_by:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainAdmission"
+          $ref: "#/components/schemas/DevExplainAdmission"
           description: What let it past the relevance floor. Absent when no floor applied.
         boosts:
           type: array
@@ -42769,8 +42578,7 @@ components:
             - true
           description: True on an item the service computed over a whole table (`table_aggregate:computed` in `route.rules_fired`).
         origin:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainOrigin"
+          $ref: "#/components/schemas/DevExplainOrigin"
           description: "Context items only, on deployments that identify packed items by their origin: what this item was cut from. Absent elsewhere."
       description: Why this hit came back. Only when the request set `explain`.
     DevId:
@@ -42816,16 +42624,13 @@ components:
         - size_bytes
       properties:
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The attachment's Entry.
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Its first version.
         job_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The job that parses and indexes it.
         kind:
           type: string
@@ -42885,8 +42690,7 @@ components:
           maxLength: 512
           description: Defaults to `Conversation <session_id>`.
         metadata:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadata"
+          $ref: "#/components/schemas/DevMetadata"
           description: On the Entry, like any other source. A conversation's time comes from its messages' `timestamp`.
         memory_exclude:
           type: boolean
@@ -42960,23 +42764,19 @@ components:
         - knowledge
       properties:
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry that was created, or with `deduplicated`, the stored one.
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Its first version, or with `deduplicated`, the stored Entry's current version.
         job_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             The processing job. `GET /v2/jobs/{job_id}` is `succeeded` once this version is indexed; the same
             progress is at `GET /v2/entries/{entry_id}/processing`. A conversation is distilled after that: both
             report it as `memory.state`.
         knowledge:
-          allOf:
-            - $ref: "#/components/schemas/DevEntryKnowledge"
+          $ref: "#/components/schemas/DevEntryKnowledge"
           description: Usually `searchable` for text of up to 64 KiB, otherwise `readable` until processing finishes.
         memory_status:
           type: string
@@ -42985,8 +42785,7 @@ components:
             - confirmed
           description: "Only on a conversation: whether what is distilled from it takes effect or waits for review."
         memory:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProcessing"
+          $ref: "#/components/schemas/DevMemoryProcessing"
           description: |-
             On a conversation, and on a text or URL where the deployment distills them as document memory: `pending` when it
             will be distilled once indexed, or `skipped` with the `reason` it will not be. Poll `GET /v2/entries/{entry_id}/processing` for what follows.
@@ -43021,8 +42820,7 @@ components:
             Only on a conversation, and only `true`: the batch was identical to one already stored in the Space, so this is
             that batch's receipt and nothing was written or charged. `memory_status` is the stored batch's.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevWriteStatus"
+          $ref: "#/components/schemas/DevWriteStatus"
           description: The processing status of `version_id`, read when this response was built.
       description: |-
         What `ingest` answers with: the Entry and version it created, the job that processes them, and how far the Entry
@@ -43160,12 +42958,10 @@ components:
         - created_at
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Starts with `key_`. Not the secret: the token is shown once, when the key is created or rotated."
         principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The principal the key acts as.
         name:
           type: string
@@ -43184,8 +42980,7 @@ components:
             $ref: "#/components/schemas/DevId"
           description: Absent means not narrowed to specific Spaces.
         metadata_scope:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadataScope"
+          $ref: "#/components/schemas/DevMetadataScope"
           description: The metadata scope the key is limited to. Absent means not limited by metadata.
         expires_at:
           type: string
@@ -43200,24 +42995,20 @@ components:
           format: date-time
           description: When the key last called the API, to within a minute. Absent until its first call.
         created_by:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The principal that issued it.
         issued_by_key_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The key that issued or rotated this one. Absent when no key was used.
         created_at:
           type: string
           format: date-time
           description: When it was issued.
         token_limit:
-          allOf:
-            - $ref: "#/components/schemas/DevKeyTokenLimit"
+          $ref: "#/components/schemas/DevKeyTokenLimit"
           description: "On deployments that sell prepaid tokens: the key's token limit. Absent when it has none."
         token_usage:
-          allOf:
-            - $ref: "#/components/schemas/DevKeyTokenUsage"
+          $ref: "#/components/schemas/DevKeyTokenUsage"
           description: "On deployments that sell prepaid tokens, for accounts on them: tokens charged to the key."
         token:
           type: string
@@ -43249,45 +43040,37 @@ components:
         id:
           $ref: "#/components/schemas/DevId"
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevJobKind"
+          $ref: "#/components/schemas/DevJobKind"
           description: |-
             Which of the three this is: `processing` (from `ingest`, `reprocess`, a purge), `tree` (ids starting `tjb_`), or
             `dream` (ids starting `drm_`). It tells you which vocabulary `stage` uses and which fields to expect.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevJobStatus"
+          $ref: "#/components/schemas/DevJobStatus"
           description: "`queued`, `running`, then `succeeded`, `failed`, or `cancelled`."
         stage:
           type: string
           description: What the job is doing, as described above.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Processing jobs: the Entry being processed."
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Processing jobs: the version being processed."
         error:
-          allOf:
-            - $ref: "#/components/schemas/DevJobFailure"
+          $ref: "#/components/schemas/DevJobFailure"
           description: Only when `status` is `failed`.
         memory:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProcessing"
+          $ref: "#/components/schemas/DevMemoryProcessing"
           description: "Processing jobs of a conversation batch, or of a file, text or web page distilled as document memory: where memory distillation is. `status` does not wait for it."
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Tree jobs.
         progress:
           $ref: "#/components/schemas/DevJobProgress"
         result:
           $ref: "#/components/schemas/DevTreeJobResult"
         queue:
-          allOf:
-            - $ref: "#/components/schemas/DevQueueEstimate"
+          $ref: "#/components/schemas/DevQueueEstimate"
           description: "Imports: how many imported files went on the processing queue, and roughly how long the account's queue needs."
         created_at:
           type: string
@@ -43358,16 +43141,13 @@ components:
         - job_id
       properties:
         job_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Poll `GET /v2/jobs/{job_id}` until `status` is `succeeded` or `failed`.
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "`reprocess` only: the version being processed."
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevWriteStatus"
+          $ref: "#/components/schemas/DevWriteStatus"
           description: "`reprocess` only: the processing status of `version_id`, read when this response was built."
     DevJobStatus:
       type: string
@@ -43519,8 +43299,7 @@ components:
         - op
       properties:
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           minLength: 1
           maxLength: 128
           description: "A version of the document. Default: its current version."
@@ -43894,8 +43673,7 @@ components:
         - fact_count
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Starts with `ent_`. Stable for the same name across Spaces of the account.
         name:
           type: string
@@ -43928,8 +43706,7 @@ components:
         - facts
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Starts with `ent_`. Stable for the same name across Spaces of the account.
         name:
           type: string
@@ -43955,8 +43732,7 @@ components:
             $ref: "#/components/schemas/DevKnowledgeEntityFact"
           description: The facts you can read that name it, latest evidence first.
         next_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass it as `cursor` for the next page of facts. Absent on the last page.
     DevKnowledgeEntityFact:
       type: object
@@ -43969,8 +43745,7 @@ components:
         - source
       properties:
         memory_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The memory id of the fact, readable at `GET /v2/memories/{memory_id}`.
         space_id:
           $ref: "#/components/schemas/DevId"
@@ -43987,8 +43762,7 @@ components:
           type: string
           description: The words of the source the fact was taken from.
         source:
-          allOf:
-            - $ref: "#/components/schemas/DevKnowledgeEntitySource"
+          $ref: "#/components/schemas/DevKnowledgeEntitySource"
           description: The Entry the fact was taken from, and its path when it is a file.
         first_seen_at:
           type: string
@@ -44011,8 +43785,7 @@ components:
             $ref: "#/components/schemas/DevKnowledgeEntity"
           description: Most facts first, then by name.
         next_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass it as `cursor` for the next page. Absent on the last page.
         capped:
           type: boolean
@@ -44084,8 +43857,7 @@ components:
           enum:
             - fact
         memory_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "The memory behind the item: use it on `GET /v2/memories/{memory_id}`."
         text:
           type: string
@@ -44148,8 +43920,7 @@ components:
           enum:
             - fact
         memory_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "The memory behind the item: use it on `GET /v2/memories/{memory_id}`."
         text:
           type: string
@@ -44257,8 +44028,7 @@ components:
           items:
             $ref: "#/components/schemas/DevKnowledgeItem"
         next_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass it as `cursor` for the next page. Absent on the last page and with `query`.
         truncated:
           type: boolean
@@ -44273,8 +44043,7 @@ components:
             - true
           description: Present and true when the list reached 10,000 items and stops there.
         trace_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "With `query`: the retrieval trace, readable at `GET /v2/retrieval/traces/{trace_id}`."
         partial:
           type: boolean
@@ -44282,8 +44051,7 @@ components:
             - true
           description: "With `query`: present and true when part of the search failed or timed out."
         usage:
-          allOf:
-            - $ref: "#/components/schemas/DevRequestUsage"
+          $ref: "#/components/schemas/DevRequestUsage"
           description: "With `query`, on deployments that sell prepaid tokens: what the search cost."
     DevKnowledgeMap:
       type: object
@@ -44318,8 +44086,7 @@ components:
         attention:
           $ref: "#/components/schemas/DevKnowledgeAttentionCounts"
         topics:
-          allOf:
-            - $ref: "#/components/schemas/DevKnowledgeTopics"
+          $ref: "#/components/schemas/DevKnowledgeTopics"
           description: "Only on deployments that group sources into topics: the topics with a source you can read."
         capped:
           type: array
@@ -44800,8 +44567,7 @@ components:
             $ref: "#/components/schemas/DevLimit"
           description: Every limit that applies to this account.
         plan:
-          allOf:
-            - $ref: "#/components/schemas/DevPlan"
+          $ref: "#/components/schemas/DevPlan"
           description: |-
             The account's plan. On `free`, `data` already shows the plan's figures, and `tenant_model_tokens_per_month` and
             `tenant_model_spend_micro_usd_per_month` are listed.
@@ -44815,8 +44581,7 @@ components:
         entry_id:
           $ref: "#/components/schemas/DevId"
         origin:
-          allOf:
-            - $ref: "#/components/schemas/DevLineageOrigin"
+          $ref: "#/components/schemas/DevLineageOrigin"
           description: How the Entry came to exist.
         data:
           type: array
@@ -44831,16 +44596,13 @@ components:
         - kind
       properties:
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevLineageOriginKind"
+          $ref: "#/components/schemas/DevLineageOriginKind"
           description: "`created`: written directly. `copy`: copied from another Entry. `branch_merge`: first written by a branch merge."
         source:
-          allOf:
-            - $ref: "#/components/schemas/DevLineageRef"
+          $ref: "#/components/schemas/DevLineageRef"
           description: "For `copy`: the Entry and version it was copied from."
         branch_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "For `branch_merge`: the branch, by id only. Branches are reclaimed after they close."
         chain:
           type: array
@@ -44902,16 +44664,13 @@ components:
         kind:
           $ref: "#/components/schemas/DevVersionKind"
         restored_from:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: For `revert`.
         proposal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: For `proposal_accept`.
         branch_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: For `branch_merge`.
         message:
           type: string
@@ -44923,15 +44682,13 @@ components:
             `GET /v2/entries?metadata={"session_id":"…"}`. Absent when the write named none; a revert or a copy does not
             inherit it.
         written_by:
-          allOf:
-            - $ref: "#/components/schemas/DevVersionWriter"
+          $ref: "#/components/schemas/DevVersionWriter"
           description: |-
             The key and client that wrote the version, as in the request log. Only for a `tenant_admin` with
             `knowledge:manage` and a key without Space or metadata restrictions; absent on versions written before attribution
             was added, or without a request (background work).
         edit:
-          allOf:
-            - $ref: "#/components/schemas/DevVersionEdit"
+          $ref: "#/components/schemas/DevVersionEdit"
           description: How the version's bytes were written; absent on versions written before 2026-12-04.
     DevMcpHandshake:
       type: object
@@ -45044,20 +44801,16 @@ components:
         - updated_at
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Pass it to the other memory endpoints. A distilled fact's id contains colons, so percent-encode it in a path.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry this memory is, or the Entry it was distilled from. Absent on account memory.
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Absent on account memory, which belongs to no Space you can address.
         scope:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryScope"
+          $ref: "#/components/schemas/DevMemoryScope"
           description: "Whose memory it is: `account` (the person, across Spaces), `project` (the Space), or `agent` (one Agent's own)."
         kind:
           type: string
@@ -45065,8 +44818,7 @@ components:
             What sort of memory, such as `preference`, `decision`, or `progress`; distilled facts have others, such as
             `experience`. `GET /v2/memories?kind=` filters on it.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryStatus"
+          $ref: "#/components/schemas/DevMemoryStatus"
           description: "`confirmed` memories take effect in retrieval and `MEMORY.md`; a `candidate` waits for review; `rejected` and `superseded` are history."
         text:
           type: string
@@ -45075,8 +44827,7 @@ components:
           type: boolean
           description: Whether the memory is pinned. Only memories written as Entries can be pinned.
         supersedes:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "On a correction: the memory it replaced."
         valid_from:
           type: string
@@ -45099,14 +44850,12 @@ components:
           format: date-time
           description: 'Only with `status: "forgotten"`: when it was forgotten.'
         forgotten_by:
-          allOf:
-            - $ref: "#/components/schemas/DevForgottenBy"
+          $ref: "#/components/schemas/DevForgottenBy"
           description: |-
             Only with `status: "forgotten"`, and only for an account Owner or Admin with `knowledge:manage` on an unnarrowed
             key: who forgot it, the principal and the key it used. Absent for memories forgotten before this was recorded.
         replaced_by:
-          allOf:
-            - $ref: "#/components/schemas/DevReplacingMemory"
+          $ref: "#/components/schemas/DevReplacingMemory"
           description: |-
             Only on distilled memories from `GET /v2/memories` and `GET /v2/memories/{memory_id}`, on deployments with
             evidence-based memory enabled: the current value of the same attribute, when a later conversation in the same
@@ -45115,8 +44864,7 @@ components:
             file replaced (`status: "superseded"`) carries it too: the memory the edit wrote, or that memory's current value
             when it changed again since. Only a newer value you can read counts.
         dormant:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryDormancy"
+          $ref: "#/components/schemas/DevMemoryDormancy"
           description: |-
             Only on deployments with memory dreaming enabled, and only on `GET /v2/memories` and
             `GET /v2/memories/{memory_id}`: a distilled memory a dream marked dormant. It stays listed and searchable.
@@ -45130,8 +44878,7 @@ components:
             id), to the minute. A read by id reports the time before that read. A grouped memory reports the latest of the
             members you can see. Absent when it was never handed out.
         group_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             Only on deployments with memory dreaming enabled, and only on distilled memories from `GET /v2/memories` and
             `GET /v2/memories/{memory_id}`: the group this memory belongs to. Distilled memories in the same Space, scope,
@@ -45238,8 +44985,7 @@ components:
             - confirmed
           description: "`candidate` memories wait for review and stay out of retrieval until confirmed."
         replaces:
-          allOf:
-            - $ref: "#/components/schemas/DevReplacedMemory"
+          $ref: "#/components/schemas/DevReplacedMemory"
           description: Only on `updated`.
       description: |-
         One memory that distilling a conversation batch or a file touched. Only memories you can read are listed, in the order they
@@ -45399,8 +45145,7 @@ components:
         - origin
       properties:
         from:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: For `updates`, the newer memory; for `merged_from`, the memory that was kept.
         to:
           $ref: "#/components/schemas/DevId"
@@ -45429,8 +45174,7 @@ components:
           minItems: 1
           description: "Follow only these relations. Default: all."
         direction:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryRelationDirection"
+          $ref: "#/components/schemas/DevMemoryRelationDirection"
           description: Default `both`.
         depth:
           type: integer
@@ -45500,8 +45244,7 @@ components:
             $ref: "#/components/schemas/DevMemory"
           description: The items on this page.
         next_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass it as `cursor` to get the next page. Absent on the last page.
         as_of:
           type: string
@@ -45529,15 +45272,13 @@ components:
           format: int32
           description: "Only when `state` is `ready`: how many memories the version wrote, candidates included. 0 means it found nothing to keep."
         reason:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProcessingReason"
+          $ref: "#/components/schemas/DevMemoryProcessingReason"
           description: |-
             With `skipped`: why distillation does not run. With `pending`: only `distill_paused`, when the wait is longer than
             usual, and only for a caller that can see the account's state. Absent on `skipped` only when the service cannot tell. A version distilled before
             the deployment stopped distilling is still `ready`.
         remediation:
-          allOf:
-            - $ref: "#/components/schemas/DevRemediation"
+          $ref: "#/components/schemas/DevRemediation"
           description: |-
             Only with a `reason` you can act on, in the same shape as on an error. `clear_memory_exclude`: set
             `memory_exclude` to false with `PATCH /v2/entries/{id}`. `write_memories_directly`: this deployment does not
@@ -45599,16 +45340,13 @@ components:
         scope:
           $ref: "#/components/schemas/DevDreamScope"
         agent_principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "For an `agent` proposal: whose private memory."
         dream_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The dream that proposed it.
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProposalKind"
+          $ref: "#/components/schemas/DevMemoryProposalKind"
           description: "What it suggests: `merge`, `supersede`, `conflict`, or `promote`."
         member_ids:
           type: array
@@ -45624,12 +45362,10 @@ components:
             $ref: "#/components/schemas/DevMemoryProposalEvidence"
           description: The verbatim quotes that back the proposal.
         plan:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProposalPlan"
+          $ref: "#/components/schemas/DevMemoryProposalPlan"
           description: What `approve` would do. Absent for `conflict`, which has nothing to apply.
         layer:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryLayer"
+          $ref: "#/components/schemas/DevMemoryLayer"
           description: "The memory layer of its members: `rule`, `decision`, `event`, or `knowledge`."
         times:
           type: array
@@ -45637,15 +45373,13 @@ components:
             $ref: "#/components/schemas/DevMemoryProposalTime"
           description: Dates that decided which memory is newer.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProposalStatus"
+          $ref: "#/components/schemas/DevMemoryProposalStatus"
           description: |-
             `withdrawn` when its dream was undone while it was open; `stale` when its members changed before it was approved;
             `rejected` ones are not proposed again for the same members. `approved` stays `approved` after its dream is undone:
             look at the dream's actions to see whether the change still stands.
         reviewed_by_principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Who approved or rejected it.
         reviewed_at:
           type: string
@@ -45701,8 +45435,7 @@ components:
         - close
       properties:
         keep:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The memory that stays.
         close:
           type: array
@@ -45768,8 +45501,7 @@ components:
           type: string
           description: The words in that version this memory rests on.
         merged_from:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             Only on deployments with memory dreaming enabled: this source came from a memory folded into this one when a `merge`
             proposal was approved. Its id; listed only when you can see its source.
@@ -45802,8 +45534,7 @@ components:
         - version_id
       properties:
         memory_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The end of the relation this row belongs to.
         entry_id:
           $ref: "#/components/schemas/DevId"
@@ -45887,8 +45618,7 @@ components:
           format: date-time
           description: After this moment the memory is no longer served. Absent when it does not expire.
         source_ref:
-          allOf:
-            - $ref: "#/components/schemas/DevMemorySourceRef"
+          $ref: "#/components/schemas/DevMemorySourceRef"
           description: Where the memory came from.
     DevMemorySettings:
       type: object
@@ -45901,16 +45631,13 @@ components:
         space_id:
           $ref: "#/components/schemas/DevId"
         memory_dreaming:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryDreamingMode"
+          $ref: "#/components/schemas/DevMemoryDreamingMode"
           description: "Whether dreams run: `propose` (the default) or `off`."
         dormancy:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryDormancyMode"
+          $ref: "#/components/schemas/DevMemoryDormancyMode"
           description: "What a dream does with unused memories: `report` (the default) or `apply`."
         d4:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryD4Mode"
+          $ref: "#/components/schemas/DevMemoryD4Mode"
           description: "Whether a dream asks a model to compare memories: `off` (the default), `shadow`, or `propose`."
         d4_available:
           type: boolean
@@ -46070,8 +45797,7 @@ components:
           maxItems: 1000
           description: Merge only these paths, 1 to 1000 of them; a directory brings everything under it. Omit it to merge the whole branch.
         on_conflict:
-          allOf:
-            - $ref: "#/components/schemas/DevMergeConflictPolicy"
+          $ref: "#/components/schemas/DevMergeConflictPolicy"
           description: "What to do with a path main changed after the branch started from it: `abort`, `keep_main`, or `keep_branch`."
           default: abort
       description: |-
@@ -46139,8 +45865,7 @@ components:
         path:
           $ref: "#/components/schemas/DevPath"
         reason:
-          allOf:
-            - $ref: "#/components/schemas/DevMergeSkipReason"
+          $ref: "#/components/schemas/DevMergeSkipReason"
           description: "`symlink`: symlinks are not merged. `unchanged`: main already has the same content. `kept_main`: main changed and `on_conflict` was `keep_main`."
     DevMergedOp:
       type: string
@@ -46158,8 +45883,7 @@ components:
         path:
           $ref: "#/components/schemas/DevPath"
         op:
-          allOf:
-            - $ref: "#/components/schemas/DevMergedOp"
+          $ref: "#/components/schemas/DevMergedOp"
           description: "What the merge did on main: `create`, `update`, `delete`, or `mkdir`."
         entry_id:
           $ref: "#/components/schemas/DevId"
@@ -46297,12 +46021,10 @@ components:
         - created_at
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Starts with `prn_` for principals created through the API.
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevPrincipalKind"
+          $ref: "#/components/schemas/DevPrincipalKind"
           description: "`human` for a person, `agent` for an Agent."
         roles:
           type: array
@@ -46466,8 +46188,7 @@ components:
         - sources
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The memory. Correct it, forget it or review it with the memory endpoints; read its sources at `/provenance`.
         text:
           type: string
@@ -46493,8 +46214,7 @@ components:
           type: string
           format: date-time
         replaces:
-          allOf:
-            - $ref: "#/components/schemas/DevProfileReplacedValue"
+          $ref: "#/components/schemas/DevProfileReplacedValue"
           description: The value this one replaced, when you can read it. Replaced values are not lines of their own.
         sources:
           type: integer
@@ -46566,26 +46286,22 @@ components:
         entry_id:
           $ref: "#/components/schemas/DevId"
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Where the file is now. Absent while it is in the trash.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevProposalStatus"
+          $ref: "#/components/schemas/DevProposalStatus"
           description: "`open` until a reviewer approves or rejects it, or its author withdraws it."
         base_version_id:
           $ref: "#/components/schemas/DevId"
         proposed_version_id:
           $ref: "#/components/schemas/DevId"
         approved_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version approval wrote.
         author_principal_id:
           $ref: "#/components/schemas/DevId"
         reviewed_by_principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Who approved or rejected it.
         size_bytes:
           type: integer
@@ -46632,12 +46348,10 @@ components:
         entry_id:
           $ref: "#/components/schemas/DevId"
         base_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The file's latest version when the proposal was made. Approval needs it to still be the latest.
         proposed_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The proposed content. It is not a version of the file until approved.
       description: |-
         `Prefer: handling=proposal` on a write that would otherwise return 403 `proposal_required`: an Agent in `proposal`
@@ -46671,8 +46385,7 @@ components:
       type: object
       properties:
         delete_batch_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Erase only what this one delete removed. Without it, everything in the Space's trash that you can see.
     DevPurgedEntry:
       type: object
@@ -46748,8 +46461,7 @@ components:
           maximum: 3
           description: Hops from the memory asked about, from 1.
         via:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The memory this one was reached from. Absent at depth 1, where that is the memory asked about.
         memory:
           $ref: "#/components/schemas/DevMemory"
@@ -46795,8 +46507,7 @@ components:
         - text
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Contains `:`. Percent-encode it in a path.
         text:
           type: string
@@ -46871,8 +46582,7 @@ components:
         principal_id:
           $ref: "#/components/schemas/DevId"
         key_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The key that made the request.
         key_name:
           type: string
@@ -46880,8 +46590,7 @@ components:
         key_prefix:
           type: string
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Space in the path, when there is one.
         request_id:
           type: string
@@ -46930,8 +46639,7 @@ components:
             $ref: "#/components/schemas/DevRequestLog"
           description: The items on this page.
         next_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass it as `cursor` to get the next page. Absent on the last page.
         retention_days:
           type: integer
@@ -47066,8 +46774,7 @@ components:
           format: date-time
           description: Keep Entries that happened at or before this instant. A value earlier than `occurred_from` returns 422.
         where:
-          allOf:
-            - $ref: "#/components/schemas/DevFilterCondition"
+          $ref: "#/components/schemas/DevFilterCondition"
           description: |-
             A condition on Entry metadata with `in`, `not`, `exists`, numeric and date ranges, combined with `and` and `or`.
             It is ANDed with the other conditions, including `metadata`. Not taken by the MCP tools.
@@ -47102,12 +46809,10 @@ components:
         principal_id:
           $ref: "#/components/schemas/DevId"
         key_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The key that ran the call. Absent on traces recorded before attribution was added.
         client:
-          allOf:
-            - $ref: "#/components/schemas/DevRequestClient"
+          $ref: "#/components/schemas/DevRequestClient"
           description: The client that ran the call, as in the request log.
         client_name:
           type: string
@@ -47133,8 +46838,7 @@ components:
         - version_id
       properties:
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The id of the version to revert to; its content becomes the new latest version.
     DevReviewMemoryRequest:
       type: object
@@ -47153,8 +46857,7 @@ components:
         - checkpoint_id
       properties:
         checkpoint_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The id of the checkpoint to roll back to.
     DevRotatedWebhookSecret:
       type: object
@@ -47174,8 +46877,7 @@ components:
         - text
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Contains `:`. Percent-encode it in a path.
         kind:
           type: string
@@ -47192,8 +46894,7 @@ components:
           format: date-time
           description: "When this stopped being the current value: the moment the next value took effect. Absent while current."
         replaced_by:
-          allOf:
-            - $ref: "#/components/schemas/DevReplacingMemory"
+          $ref: "#/components/schemas/DevReplacingMemory"
           description: The current value of the same attribute. Present exactly when a newer value ended this one.
         custom_type:
           type: string
@@ -47210,8 +46911,7 @@ components:
               - type: boolean
           description: "With `custom_type`: the values of the attributes that type declares, by attribute name. Absent when there are none."
         sources:
-          allOf:
-            - $ref: "#/components/schemas/DevKnowledgeFactSources"
+          $ref: "#/components/schemas/DevKnowledgeFactSources"
           description: |-
             Only on a context item with `selected_by: "knowledge"`: how many files you can read state this statement, and how
             many independent sources they are, as the knowledge layer counts them.
@@ -47235,16 +46935,13 @@ components:
         - source_type
       properties:
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry the passage is from.
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version the passage was read from.
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Absent on account memory, which belongs to no Space you can address.
         title:
           type: string
@@ -47263,8 +46960,7 @@ components:
           type: string
           description: "What kind of source it is: `file`, `note`, `web`, `agent-conversation`, or a memory type."
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: The file's path. Absent for an Entry without one.
         url:
           type: string
@@ -47303,14 +46999,12 @@ components:
             - pending_index
           description: "`pending_index` means the match came from the freshness buffer, lexically only."
         memory:
-          allOf:
-            - $ref: "#/components/schemas/DevRoutedMemory"
+          $ref: "#/components/schemas/DevRoutedMemory"
           description: |-
             Only on deployments with evidence-based memory enabled: the confirmed memory distilled from this
             passage. At most one per file in a response. Never on a `pending_index` hit.
         explain:
-          allOf:
-            - $ref: "#/components/schemas/DevHitExplain"
+          $ref: "#/components/schemas/DevHitExplain"
           description: Only when the request set `explain`.
       description: |-
         One passage a search found, with the Entry and version it was read from, its score, and where the source lives:
@@ -47346,8 +47040,7 @@ components:
           type: string
           description: The memory's statement.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "The Entry the memory was found in: the conversation or file it was distilled from, or the written memory itself."
         path:
           type: string
@@ -47372,8 +47065,7 @@ components:
           format: date-time
           description: When this stopped being the current value. Absent while current.
         replaced_by:
-          allOf:
-            - $ref: "#/components/schemas/DevReplacingMemory"
+          $ref: "#/components/schemas/DevReplacingMemory"
           description: The current value of the same attribute. Present exactly when a newer value ended this one.
         custom_type:
           type: string
@@ -47419,8 +47111,7 @@ components:
             Space ids; `default` names your default Space, as it does in a path. Omit to search every Space you can read; a
             key that can read more than 200 Spaces must name them (returns 422 otherwise).
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: |-
             Restrict results to this subtree, or to this one file. Resolved in each Space searched. Empty
             when it exists in none of them.
@@ -47443,12 +47134,10 @@ components:
           description: How many hits to return at most. This is a total, unlike a list's page size.
           default: 20
         filter:
-          allOf:
-            - $ref: "#/components/schemas/DevRetrievalFilter"
+          $ref: "#/components/schemas/DevRetrievalFilter"
           description: "Narrow what is searched before ranking. Combines with `path` and `space_ids`: all of them must hold."
         tier:
-          allOf:
-            - $ref: "#/components/schemas/DevContextTier"
+          $ref: "#/components/schemas/DevContextTier"
           description: |-
             As on `context`: `fast` uses no model and matches words only (scores are not relevance, and on a deployment that
             has a reranker `partial` is true when there are hits); `standard` adds semantic search and reranking; `deep` looks
@@ -47576,24 +47265,20 @@ components:
             `score` is then a fused rank score, not calibrated relevance. A deployment without a reranker always returns
             fused rank scores and does not set `partial` for that.
         explain:
-          allOf:
-            - $ref: "#/components/schemas/DevExplainSummary"
+          $ref: "#/components/schemas/DevExplainSummary"
           description: Only when the request set `explain`.
         usage:
-          allOf:
-            - $ref: "#/components/schemas/DevRequestUsage"
+          $ref: "#/components/schemas/DevRequestUsage"
           description: |-
             What the request cost, on deployments that sell prepaid tokens and only for accounts on them (absent otherwise).
             The same figures as the `Mirabase-Tokens-*` response headers. On a streamed answer, in the `final` event.
         pending_processing:
-          allOf:
-            - $ref: "#/components/schemas/DevPendingProcessing"
+          $ref: "#/components/schemas/DevPendingProcessing"
           description: |-
             Only when Entries in the searched Spaces are still being processed: their text may be missing from this result.
             `GET /v2/spaces/{space_id}/processing` reports when they become searchable.
         as_of:
-          allOf:
-            - $ref: "#/components/schemas/DevRetrievalAsOf"
+          $ref: "#/components/schemas/DevRetrievalAsOf"
           description: Only when the request gave `as_of`.
       examples:
         - data:
@@ -47621,8 +47306,7 @@ components:
             - viewer
           description: "`editor` can write; `viewer` can only read. Ownership cannot be granted here."
         write_mode:
-          allOf:
-            - $ref: "#/components/schemas/DevWriteMode"
+          $ref: "#/components/schemas/DevWriteMode"
           description: Defaults to `proposal` for a new member; otherwise the current value stays.
         write_root:
           anyOf:
@@ -47676,8 +47360,7 @@ components:
             Files when the snapshot was taken. A purge does not lower it. For a member with a `read_root`,
             only the files that were under it.
         changes_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: |-
             The change-feed position at the same moment. Pass it to `changes` to follow everything written
             after the snapshot, with no gap and no overlap.
@@ -47714,8 +47397,7 @@ components:
         space_id:
           $ref: "#/components/schemas/DevId"
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The current version.
         stored_by:
           $ref: "#/components/schemas/DevDossierStoredBy"
@@ -47755,8 +47437,7 @@ components:
         - updated_at
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             Starts with `col_`. `default` is accepted wherever a Space id goes in a path or a query, and in the `space_id`
             and `space_ids` request fields that say so.
@@ -47775,22 +47456,18 @@ components:
           type: boolean
           description: True on the Space that `default` resolves to for you.
         access_role:
-          allOf:
-            - $ref: "#/components/schemas/DevSpaceRole"
+          $ref: "#/components/schemas/DevSpaceRole"
           description: "Your role in this Space: `owner`, `editor`, or `viewer`."
         read_root:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: |-
             Your own read root in this Space, as its path at the moment of reading. Absent when you can read the whole
             Space. Start `tree` here: everything outside it answers as if it did not exist.
         write_root:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Your own write root in this Space, as its path at the moment of reading. Absent when your writes are not limited.
         extraction:
-          allOf:
-            - $ref: "#/components/schemas/DevExtractionSettings"
+          $ref: "#/components/schemas/DevExtractionSettings"
           description: |-
             The Space's extraction settings: standing instructions for memory extraction and the Space's own fact types.
             The owner reads both. Everyone else who can read the Space reads `types` only, never `instructions`. Absent when
@@ -47860,8 +47537,7 @@ components:
         - entries
       properties:
         space_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Space that was deleted.
         deleted:
           type: boolean
@@ -47883,20 +47559,17 @@ components:
         principal_id:
           $ref: "#/components/schemas/DevId"
         role:
-          allOf:
-            - $ref: "#/components/schemas/DevSpaceRole"
+          $ref: "#/components/schemas/DevSpaceRole"
           description: "`owner`, `editor`, or `viewer`."
         write_mode:
           $ref: "#/components/schemas/DevWriteMode"
         write_root:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: |-
             The directory this member can write under, as its path at the moment of reading. Absent when the member
             can write anywhere its role allows. It follows the directory through renames and moves.
         read_root:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: |-
             The directory this member can read under, as its path at the moment of reading. Absent when the member can
             read the whole Space. When the caller has a `read_root` itself, another member's roots are only shown if they
@@ -47960,12 +47633,10 @@ components:
           format: int32
           description: Due steps of this account, in other Spaces, that start before this Space's next one. Absent when nothing waits, and for a key limited to some Spaces.
         memory:
-          allOf:
-            - $ref: "#/components/schemas/DevSpaceMemoryProgress"
+          $ref: "#/components/schemas/DevSpaceMemoryProgress"
           description: "Memory extraction, reported apart: an Entry waiting only for it is searchable, not processing."
         reembedding:
-          allOf:
-            - $ref: "#/components/schemas/DevSpaceReembedding"
+          $ref: "#/components/schemas/DevSpaceReembedding"
           description: |-
             Present only while Entries of this Space are embedded again after the embedding model changed. This work is not
             counted in `counts` or `stages`: the Entries stay `ready` and searchable by words.
@@ -48126,8 +47797,7 @@ components:
       type: object
       properties:
         scope:
-          allOf:
-            - $ref: "#/components/schemas/DevDreamScope"
+          $ref: "#/components/schemas/DevDreamScope"
           description: |-
             Default: `agent` for an Agent key (its own private memory), `project` otherwise. Only an Agent key has an `agent`
             scope; anyone else naming it returns 422.
@@ -48210,16 +47880,14 @@ components:
           type: string
           description: "`task_` and 24 hex digits. With an `Idempotency-Key` it is derived from the key."
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: |-
             The record's file: `/.mirabase/tasks/<yyyy-mm>/<task_id>.md`, or
             `<root>/.mirabase/tasks/<yyyy-mm>/<task_id>.md` when you have a `write_root` (or only a `read_root`) in the Space.
         entry_id:
           $ref: "#/components/schemas/DevId"
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version that holds the record. It is the `ETag`, without the quotes.
         steps:
           type: integer
@@ -48275,8 +47943,7 @@ components:
           maxItems: 500
           description: The tool calls in the order they ran, at most 500.
         verify:
-          allOf:
-            - $ref: "#/components/schemas/DevTraceVerify"
+          $ref: "#/components/schemas/DevTraceVerify"
           description: The verify command and its exit code. With it the outcome is decided by the exit code.
         outcome:
           $ref: "#/components/schemas/DevTraceOutcome"
@@ -48298,8 +47965,7 @@ components:
           maxItems: 10
           description: At most 10, each like `task_kind`.
         project_root:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Where the project's root is in the Space, default `/`. Touched paths are looked up under it.
     DevTraceCall:
       type: object
@@ -48442,8 +48108,7 @@ components:
       type: object
       properties:
         candidates:
-          allOf:
-            - $ref: "#/components/schemas/DevTraceCandidates"
+          $ref: "#/components/schemas/DevTraceCandidates"
           description: "Search: candidates per branch, counting only those the caller could read. `fused_count` counts the same way. Both are absent on traces recorded before readable counting."
         fused_count:
           type: integer
@@ -48560,8 +48225,7 @@ components:
         - source_entry_id
       properties:
         path:
-          allOf:
-            - $ref: "#/components/schemas/DevPath"
+          $ref: "#/components/schemas/DevPath"
           description: Where the copy is.
         entry_id:
           $ref: "#/components/schemas/DevId"
@@ -48611,8 +48275,7 @@ components:
       type: object
       properties:
         delete_batch_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             A recursive delete: the id to pass to `restore`, which brings back everything the job deleted, including the part
             done before a failure.
@@ -48651,8 +48314,7 @@ components:
           format: int64
           description: "An export: total bytes of the files in the archive."
         archive:
-          allOf:
-            - $ref: "#/components/schemas/DevArchive"
+          $ref: "#/components/schemas/DevArchive"
           description: "An export that succeeded: the archive. Download it with `GET /v2/jobs/{job_id}/content-url`."
         created:
           type: integer
@@ -48723,14 +48385,12 @@ components:
           type: string
           description: The last segment of `path`, as it was written.
         kind:
-          allOf:
-            - $ref: "#/components/schemas/DevTreeNodeKind"
+          $ref: "#/components/schemas/DevTreeNodeKind"
           description: "`dir` or `file`; a branch listing also has `symlink`."
         entry_id:
           $ref: "#/components/schemas/DevId"
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: |-
             On files: the latest version. Through a `snapshot`, the version the snapshot pinned; with `as_of`, the version of
             that moment. Not on a branch listing.
@@ -48825,8 +48485,7 @@ components:
       type: object
       properties:
         delete_batch_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Present when the request deleted anything; restores the batch as one unit.
         copies:
           type: array
@@ -48845,12 +48504,10 @@ components:
             $ref: "#/components/schemas/DevTreeNode"
           description: The items on this page.
         next_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: Pass it as `cursor` to get the next page. Absent on the last page.
         changes_cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: |-
             Pass to `changes`, not back to this listing: `next_cursor` is the page cursor. Taken before this
             page was read, so the feed continues from here without a gap. Keep the one from the first page:
@@ -48858,8 +48515,7 @@ components:
             feed's position at that moment: `changes` from it returns what happened since (for a member with a `read_root`,
             the present position instead).
         as_of:
-          allOf:
-            - $ref: "#/components/schemas/DevTreeAsOf"
+          $ref: "#/components/schemas/DevTreeAsOf"
           description: Only with `as_of`.
       description: |-
         One page of a directory. With `recursive`, every descendant in a stable order that is not
@@ -48926,8 +48582,7 @@ components:
           maxLength: 512
           description: "A new title, 1 to 512 characters. Not supported on a file: rename it with `tree/operations`."
         metadata:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadata"
+          $ref: "#/components/schemas/DevMetadata"
           description: |-
             Replaces the Entry's metadata as a whole: send every key you want to keep, or `{}` to clear it. It does not
             create a version. Works on any Entry, a file included. Filters see the change once the Entry is reindexed,
@@ -48978,16 +48633,13 @@ components:
       type: object
       properties:
         memory_dreaming:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryDreamingMode"
+          $ref: "#/components/schemas/DevMemoryDreamingMode"
           description: "`auto` returns 422 until it is available."
         dormancy:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryDormancyMode"
+          $ref: "#/components/schemas/DevMemoryDormancyMode"
           description: "What a dream does with unused memories: `report` (the default) or `apply`."
         d4:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryD4Mode"
+          $ref: "#/components/schemas/DevMemoryD4Mode"
           description: "Whether a dream asks a model to compare memories: `off` (the default), `shadow`, or `propose`."
       description: Give at least one field; a field left out keeps its value.
     DevUpdatePrincipalRequest:
@@ -49077,8 +48729,7 @@ components:
           maxLength: 256
           description: "`null` clears it."
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevWebhookStatus"
+          $ref: "#/components/schemas/DevWebhookStatus"
           description: |-
             `disabled` stops deliveries (with reason `manual`). `active` reopens a disabled webhook, clears
             `consecutive_failures`, and tries right away; the batch in flight is resent as it was.
@@ -49326,8 +48977,7 @@ components:
             $ref: "#/components/schemas/DevUsageFigure"
           description: On the first page only, for a `tenant_admin` key without Space restrictions.
         plan:
-          allOf:
-            - $ref: "#/components/schemas/DevPlan"
+          $ref: "#/components/schemas/DevPlan"
           description: The account's plan. The `limit` of each figure is the plan's.
       description: Paginated like every list, with tenant-wide totals beside the page rather than inside it.
     DevVersion:
@@ -49339,35 +48989,29 @@ components:
         - created_at
       properties:
         id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Starts with `ver_`.
         entry_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The Entry this is a version of.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevVersionStatus"
+          $ref: "#/components/schemas/DevVersionStatus"
           description: How far processing has progressed.
         updated_from:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version this one replaced. Absent on the first version.
         message:
           type: string
           description: The note its author attached, like a commit message.
         author_principal_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: Who wrote it.
         created_at:
           type: string
           format: date-time
           description: When it was written. For a file this is the modification time of that content.
         edit:
-          allOf:
-            - $ref: "#/components/schemas/DevVersionEdit"
+          $ref: "#/components/schemas/DevVersionEdit"
           description: |-
             How the version's bytes were written: a partial edit (`PATCH files`) or a whole new original. Recorded since
             2026-12-04; absent on versions written before.
@@ -49510,16 +49154,13 @@ components:
           type: string
           description: A note for people.
         status:
-          allOf:
-            - $ref: "#/components/schemas/DevWebhookStatus"
+          $ref: "#/components/schemas/DevWebhookStatus"
           description: "`active`, or `disabled` when deliveries have stopped; `disabled_reason` says why."
         disabled_reason:
-          allOf:
-            - $ref: "#/components/schemas/DevWebhookDisabledReason"
+          $ref: "#/components/schemas/DevWebhookDisabledReason"
           description: Present when `status` is `disabled`.
         cursor:
-          allOf:
-            - $ref: "#/components/schemas/DevCursor"
+          $ref: "#/components/schemas/DevCursor"
           description: The change-feed position after the last batch delivered or skipped.
         consecutive_failures:
           type: integer
@@ -49571,8 +49212,7 @@ components:
         id:
           $ref: "#/components/schemas/DevId"
         delivery_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The batch, the same as `Mirabase-Delivery-Id`. Attempts at one batch share it.
         first_seq:
           type: integer
@@ -49591,8 +49231,7 @@ components:
           format: int32
           description: 1 for the first attempt at this batch.
         outcome:
-          allOf:
-            - $ref: "#/components/schemas/DevWebhookOutcome"
+          $ref: "#/components/schemas/DevWebhookOutcome"
           description: "`delivered` on any 2xx answer, otherwise `failed`."
         http_status:
           type: integer
@@ -49652,16 +49291,13 @@ components:
         - effective_capabilities
       properties:
         tenant_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The account this key belongs to.
         principal:
-          allOf:
-            - $ref: "#/components/schemas/DevPrincipal"
+          $ref: "#/components/schemas/DevPrincipal"
           description: Who the request acts as.
         key:
-          allOf:
-            - $ref: "#/components/schemas/DevWhoamiKey"
+          $ref: "#/components/schemas/DevWhoamiKey"
           description: Absent when the request was not authenticated with an API key.
         display_name:
           anyOf:
@@ -49699,8 +49335,7 @@ components:
             $ref: "#/components/schemas/DevId"
           description: The Spaces the key is narrowed to. Absent means not narrowed to specific Spaces.
         metadata_scope:
-          allOf:
-            - $ref: "#/components/schemas/DevMetadataScope"
+          $ref: "#/components/schemas/DevMetadataScope"
           description: The metadata scope the key is limited to. Absent means not limited by metadata.
         expires_at:
           type: string
@@ -49717,8 +49352,7 @@ components:
         relations:
           $ref: "#/components/schemas/DevEnrichmentState"
         classification:
-          allOf:
-            - $ref: "#/components/schemas/DevEnrichmentState"
+          $ref: "#/components/schemas/DevEnrichmentState"
           description: |-
             Always `succeeded`: the developer API runs no classification. Kept so existing clients still parse
             the receipt; it will be removed in a future major version.
@@ -49766,8 +49400,7 @@ components:
         entry_id:
           $ref: "#/components/schemas/DevId"
         version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: The version this status is about.
         state:
           $ref: "#/components/schemas/DevWriteState"
@@ -49779,12 +49412,10 @@ components:
           format: date-time
           description: When the version became searchable. Absent while only the write buffer serves it.
         memory:
-          allOf:
-            - $ref: "#/components/schemas/DevMemoryProcessing"
+          $ref: "#/components/schemas/DevMemoryProcessing"
           description: "Only on a conversation batch, or a file, text or web page distilled as document memory: where memory distillation is."
         error:
-          allOf:
-            - $ref: "#/components/schemas/DevProcessingFailure"
+          $ref: "#/components/schemas/DevProcessingFailure"
           description: Only when `state` is `failed` or `discarded`.
         is_current:
           type: boolean
@@ -49793,8 +49424,7 @@ components:
           type: boolean
           description: True when `state` is `processed` but a step after indexing failed, was parked, or was skipped. A distillation skipped by policy (too short, nothing to distill, `memory_exclude`) does not count. Read `enrichments` and `memory` before relying on memories.
         enrichments:
-          allOf:
-            - $ref: "#/components/schemas/DevWriteEnrichments"
+          $ref: "#/components/schemas/DevWriteEnrichments"
           description: "Once the version is searchable: how each later step ended."
         attempt:
           type: integer
@@ -49807,8 +49437,7 @@ components:
           type: boolean
           description: "Only when `state` is `failed`: `POST /v2/entries/{entry_id}/reprocess` can help. False when the input itself is the problem."
         successor_version_id:
-          allOf:
-            - $ref: "#/components/schemas/DevId"
+          $ref: "#/components/schemas/DevId"
           description: "Only when `state` is `superseded`: the version search serves instead."
         status_url:
           type: string

@@ -46,6 +46,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `GET /v2/spaces/{space_id}/activity`.
 - `require_if_match_for_agents` on a Space (false by default; the owner sets it with `PATCH /v2/spaces/{space_id}`):
   an agent that overwrites an existing file without `If-Match` gets `428 precondition_required`.
+- CLI releases attach a Sigstore bundle for the archive checksums. Verify a downloaded archive using
+  the [release instructions](docs/releasing.md). CI exercises path round trips with Go fuzz tests.
 - `conflicts` on `GET /v2/spaces/{space_id}/activity`, overall and per actor: requests answered `412` or `428` in the
   period, from the request log. An actor whose writes all failed is listed with `change_count: 0`.
 - MCP: `mira_read` of a file by path returns `version_id` and `etag`; `mira_save` with kind `file` takes `if_match`.

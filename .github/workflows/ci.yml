@@ -85,7 +85,14 @@ jobs:
           cache: pnpm
       # Media and image tests in the unit tier run the real ffmpeg and ffprobe; the runner image does not ship them.
       - name: Media tools used by some engine tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
+        run: &install-media |
+          # Both packages come from Ubuntu. Isolate this install from unrelated vendor feeds on hosted runners.
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
+          [[ -s "$sources" ]] || { echo "::error::Missing Ubuntu package sources"; exit 1; }
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${apt_options[@]}" update --error-on=any
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends ffmpeg poppler-utils
       - run: pnpm install --frozen-lockfile
       - name: Domain packages
         run: pnpm test:packages
@@ -225,6 +232,9 @@ jobs:
       - name: go test
         working-directory: clients/mirabase-cli
         run: go test ./...
+      - name: Fuzz sync path round trips
+        working-directory: clients/mirabase-cli
+        run: go test -run='^$' -fuzz='^FuzzSyncPath$' -fuzztime=2000x -parallel=1 ./internal/pathkey
       # release-go-sdk.yml refuses an unformatted Go SDK, and it runs after npm and PyPI hold the version.
       - name: Go SDK gofmt
         working-directory: sdk-go
@@ -232,6 +242,9 @@ jobs:
       - name: Go SDK vet and tests
         working-directory: sdk-go
         run: go vet ./... && go test -race ./...
+      - name: Fuzz Go SDK path component encoding
+        working-directory: sdk-go
+        run: go test -run='^$' -fuzz='^FuzzEncodeComponent$' -fuzztime=2000x -parallel=1 .
 
   # GoReleaser with the release's configuration, without uploading anything, on macOS: the before hooks run the CLI's
   # tests there (release.yml runs them in its job cli-build instead), and the darwin binary in the archive runs, which
@@ -310,7 +323,7 @@ jobs:
     services:
       # Stock PostgreSQL without pgvector: the baseline installer must work there too (vanilla-pg-baseline.test.ts).
       vanilla-postgres:
-        image: postgres:17
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_USER: mirabase
           POSTGRES_PASSWORD: mirabase
@@ -340,7 +353,7 @@ jobs:
           docker compose -f docker-compose.object-store-test.yml up -d --wait objects
           docker compose -f docker-compose.object-store-test.yml run --rm bucket
       - name: Media tools used by some engine tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
+        run: *install-media
       - run: pnpm install --frozen-lockfile
       - name: Engine tests on real services (shard ${{ matrix.shard }} of 4)
         run: pnpm --filter @mirabase/engine test --retry=2 --shard=${{ matrix.shard }}/4
@@ -412,7 +425,9 @@ jobs:
         with:
           python-version: "3.13"
       - name: AWS template passes cfn-lint
-        run: pip install cfn-lint==1.55.1 && cfn-lint deploy/aws/mirabase.yaml
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r scripts/publish/cfn-lint-requirements.txt
+          cfn-lint deploy/aws/mirabase.yaml
       - name: Compose files are valid
         run: |
           docker compose -f compose.quickstart.yml config --quiet
@@ -635,7 +650,9 @@ jobs:
           bash examples/quickstart.sh
           pnpm install --frozen-lockfile && pnpm --filter @mirabase/sdk build
           node examples/quickstart.mjs
-          python -m pip install ./sdk-python
+          # Install the SDK from this checkout. The pinned build backend is its only build dependency.
+          python -m pip install --only-binary :all: --require-hashes -r scripts/publish/python-build-requirements.txt
+          python -m pip install --no-index --no-build-isolation ./sdk-python
           python examples/quickstart.py
       - name: Remove the starter
         if: always()

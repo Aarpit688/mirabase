@@ -11,15 +11,14 @@
     "node": ">=24.0.0 <25.0.0"
   },
   "devDependencies": {
-    "@typespec/compiler": "1.13.0",
-    "@typespec/http": "1.13.0",
-    "@typespec/openapi": "1.13.0",
-    "@typespec/openapi3": "1.13.0",
+    "@typespec/compiler": "1.18.1",
+    "@typespec/http": "1.16.0",
+    "@typespec/openapi": "1.16.0",
+    "@typespec/openapi3": "1.16.0",
     "@typespec/rest": "0.76.0",
-    "yaml": "2.9.0"
+    "yaml": "2.9.1"
   },
   "overrides": {
-    "fast-uri@3": "^3.1.9",
-    "tar@7": "^7.5.24"
+    "fast-uri@3": "^3.1.9"
   }
 }
