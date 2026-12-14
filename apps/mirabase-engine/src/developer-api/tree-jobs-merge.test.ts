@@ -32,12 +32,14 @@ function mainDirs(): Promise<number> {
 describe("async merge", () => {
   test("without the preference it still returns 409 merge_too_large; with it 202, and when done the branch is merged and the result is the entry count", async () => {
     await world.files.write("/x.md", "main\n")
+    const timed = await world.files.write("/record.md", "record\n")
     const branch = await world.branches.create("big")
     await world.branches.write(branch.id, "/x.md", "branch\n")
+    expect((await world.branches.put(branch.id, "/record.md", "record\n", {}, "&occurred_at=2024-01-01T00:00:00Z")).status).toBe(200)
     await branchDirs(branch.id, 1000)
     await refused(await world.branches.merge(branch.id, { message: "all" }), 409, "merge_too_large")
     const jobId = await queued(await world.branches.merge(branch.id, { message: "all" }, ASYNC))
-    expect(await job(world, jobId)).toMatchObject({ status: "queued", stage: "branch.merge", progress: { done: 0, total: 1002 } })
+    expect(await job(world, jobId)).toMatchObject({ status: "queued", stage: "branch.merge", progress: { done: 0, total: 1003 } })
     // A branch has at most one merge at a time, synchronous ones included.
     await refused(await world.branches.merge(branch.id, { message: "again" }), 409, "merge_in_progress", "branch_id")
 
@@ -46,10 +48,12 @@ describe("async merge", () => {
     await expireLease(world, jobId)
     expect(await run(world)).toBe(1)
     expect(await job(world, jobId)).toMatchObject({
-      status: "succeeded", progress: { done: 1002, total: 1002 }, result: { merged: 1002, proposed: 0, skipped: 0 },
+      status: "succeeded", progress: { done: 1003, total: 1003 }, result: { merged: 1003, proposed: 0, skipped: 0 },
     })
     expect(await mainDirs()).toBe(1000)
     expect(await (await world.files.get("/x.md")).text()).toBe("branch\n")
+    const record = await world.branches.get(`/v2/entries/${timed.entry.id}`)
+    expect(await record.json()).toMatchObject({ occurred_at: "2024-01-01T00:00:00.000Z", latest_version_id: timed.version_id })
     expect((await world.fixture.admin.query<{ state: string }>("SELECT state FROM branches WHERE id = $1", [branch.id])).rows[0]?.state).toBe("merged")
     expect(await count(world, "SELECT 1 FROM branch_nodes WHERE branch_id = $1", [branch.id])).toBe(0)
     expect(await count(world, "SELECT 1 FROM access_events WHERE action = 'branch.merge' AND resource_id = $1", [branch.id])).toBe(1)

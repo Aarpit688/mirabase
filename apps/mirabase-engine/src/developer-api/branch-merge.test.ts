@@ -335,6 +335,25 @@ describe("write_mode", () => {
     return fixture.seedKey({ principalId: "principal-carol" })
   }
 
+  test("an agent cannot change just the time on someone else's file through a content proposal", async () => {
+    const path = "/theirs.md"
+    const first = await files.write(path, "human")
+    const { token } = await agent()
+    const branch = await branches.create("agent-time", {}, token)
+    expect((await branches.put(branch.id, path, "human", {}, "&occurred_at=2024-01-01T00:00:00Z", token)).status).toBe(200)
+    const denied = await branches.merge(branch.id, { message: "retime" }, {}, token)
+    expect(denied.status).toBe(403)
+    expect(await errorOf(denied)).toMatchObject({ code: "proposal_required" })
+    const proposed = await branches.merge(branch.id, { message: "retime" }, { prefer: "handling=proposal" }, token)
+    expect(proposed.status).toBe(422)
+    expect(await errorOf(proposed)).toMatchObject({ code: "validation_error" })
+    const entry = await branches.get(`/v2/entries/${first.entry.id}`)
+    expect(entry.status).toBe(200)
+    expect(await entry.json()).not.toHaveProperty("occurred_at")
+    const owner = await merged(await branches.merge(branch.id, { message: "retime" }))
+    expect(owner.merged_items).toEqual([{ path, op: "update", entry_id: first.entry.id, version_id: first.version_id }])
+  })
+
   test("a proposal agent can open a branch and change others' files in it; merging others' files is 403, while its own and new files merge directly", async () => {
     await files.write("/theirs.md", "human")
     const { token } = await agent()

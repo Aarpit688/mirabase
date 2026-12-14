@@ -334,6 +334,46 @@ describe("occurred_at through a branch (what `mirabase sync` sends)", () => {
   }
   const timeOf = async (entryId: string | undefined): Promise<string | undefined> => (await entryOf(entryId ?? "missing")).occurred_at
 
+  test("merging only an occurrence time updates retrieval and keeps the existing version, including on replay", async () => {
+    const path = "/record.md"
+    const text = "蓝莓协议的现场记录\n"
+    const first = await json<Write>(await put(path, text, { occurred_at: "2020-01-01T00:00:00Z" }), 201)
+    await processUntilIdle(fixture.engine)
+    const filter = { occurred_from: "2024-01-01T00:00:00Z" }
+    expect(await found(filter)).toEqual([])
+    const branch = await json<{ id: string }>(await send("POST", `${SPACE}/branches`, { name: "retime" }), 201)
+    expect((await put(path, text, { branch: branch.id, occurred_at: "2024-02-02T08:00:00+08:00" })).status).toBe(200)
+    const request = () => send("POST", `${SPACE}/branches/${branch.id}/merge`, { message: "retime" }, { "idempotency-key": "retime" })
+    const result = await json(await request())
+    expect(result).toMatchObject({
+      merged_items: [{ path, op: "update", entry_id: first.entry.id, version_id: first.version_id }], skipped: [],
+    })
+    expect(await json(await request())).toEqual(result)
+    expect(await timeOf(first.entry.id)).toBe("2024-02-02T00:00:00.000Z")
+    expect(await versions(first.entry.id)).toBe(1)
+    await processUntilIdle(fixture.engine)
+    expect(await found(filter)).toEqual([first.entry.id])
+
+    const same = await json<{ id: string }>(await send("POST", `${SPACE}/branches`, { name: "same-time" }), 201)
+    expect((await put(path, text, { branch: same.id, occurred_at: "2024-02-02T00:00:00Z" })).status).toBe(200)
+    expect((await merge(same.id, "same-time")).size).toBe(0)
+    expect(await versions(first.entry.id)).toBe(1)
+  })
+
+  test("when main catches up to the bytes but has a different time, keep_main preserves its time", async () => {
+    const path = "/conflict.md"
+    const first = await json<Write>(await put(path, "old"), 201)
+    const branch = await json<{ id: string }>(await send("POST", `${SPACE}/branches`, { name: "time-conflict" }), 201)
+    expect((await put(path, "new", { branch: branch.id, occurred_at: "2023-01-01T00:00:00Z" })).status).toBe(200)
+    expect((await put(path, "new", { occurred_at: "2024-01-01T00:00:00Z" })).status).toBe(200)
+    const url = `${SPACE}/branches/${branch.id}/merge`
+    await expectError(await send("POST", url, { message: "sync" }, { "idempotency-key": "abort-time" }), 409, "merge_conflict")
+    const kept = await json(await send("POST", url, { message: "sync", on_conflict: "keep_main" }, { "idempotency-key": "keep-time" }))
+    expect(kept).toMatchObject({ skipped_items: [{ path, reason: "kept_main" }] })
+    expect(await timeOf(first.entry.id)).toBe("2024-01-01T00:00:00.000Z")
+    expect(await versions(first.entry.id)).toBe(2)
+  })
+
   test("PUT and files/batch on a branch keep the time on the node, and the merge lands it on each new entry", async () => {
     const branch = await json<{ id: string }>(await send("POST", `${SPACE}/branches`, { name: "sync-times" }), 201)
     expect((await put("/vault/a.md", "甲\n", { branch: branch.id, occurred_at: "2023-04-01T09:00:00+08:00" })).status).toBe(201)

@@ -139,6 +139,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   cleanly, and a failed model download says which setting to change.
 - The 0.11.4 all-in-one image was not published: the release scan flagged the database addresses in `start.sh`, which
   are built from passwords generated on the first start. It ships with this release.
+- A branch merge applies a change to `occurred_at` even when the content is identical, so time filters see the
+  correction. It keeps the version id and checks the usual conflicts and ownership.
 - Console, Memory page: a search narrows the tab counts, the graph and the table together, so they agree with the
   "N matching" label, and the graph keeps the names of the matching memories and their sources. Before, the label
   counted matches while the counts and the table still showed every memory, and the graph showed no names at all.

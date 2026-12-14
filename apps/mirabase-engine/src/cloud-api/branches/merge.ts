@@ -29,13 +29,13 @@ import { wakeTreeJobRunner } from "../tree-jobs/wakeup.js"
 import { assertIngestCapacity, assertTenantUsageRoom, chargeSpaceUsage, releaseStoredBytes } from "../usage-counters.js"
 import { branchWriteTransaction, notifyBranchChange, openBranchWrite, type BranchSession } from "./session.js"
 import { requestViaMcp } from "../document-review.js"
-import { normalizedInstant } from "../entry-attributes.js"
+import { applyEntryAttributes, normalizedInstant } from "../entry-attributes.js"
 
 /**
  * Merge. Compares the latest version on main with `base_version_id` per path; any difference is a conflict. There is no
  * three-way content merge.
  *
- * All writes go through `writePreparedVersion` in one transaction and succeed or fail together. Bytes are prepared
+ * All content writes go through `writePreparedVersion` in one transaction and succeed or fail together. Bytes are prepared
  * without holding the Space lock, as for `PUT`: the first pass runs the checks without writing, the bytes are stored as
  * originals on main outside the transaction, and the second pass repeats every check, so a change to the branch or main
  * in between is judged as of then.
@@ -123,9 +123,11 @@ export type MergeCommand = {
   readonly respondAsync?: boolean
 }
 
+type MainEntry = EntryRow & { readonly occurred_at: Date | null }
+
 type MainState = {
   readonly node: WalkedNode | undefined
-  readonly entry: EntryRow | undefined
+  readonly entry: MainEntry | undefined
   readonly latest: string | null
   /** Depth of the file when the path cannot be walked to its end because it reaches a file; `undefined` otherwise. */
   readonly fileDepth: number | undefined
@@ -136,8 +138,8 @@ export type PlannedPath = {
   readonly path: ParsedPath
   readonly conflict: boolean
   readonly latest: string | null
-  /** Main already has these bytes, so nothing is written. */
-  readonly same: boolean
+  /** A change of occurrence time alone updates the entry without preparing bytes or creating a version. */
+  readonly action: "write" | "retime" | "unchanged"
 }
 
 function nodePath(node: BranchNode): ParsedPath {
@@ -149,7 +151,7 @@ async function readMainState(tx: Transaction, session: BranchSession, path: Pars
   const node = chainTarget(chain, path)
   const fileDepth = node === undefined && chain.at(-1)?.kind === "file" ? chain.length : undefined
   if (node?.kind !== "file" || node.entry_id === null || node.entry_deleted) return { node, entry: undefined, latest: null, fileDepth }
-  const entry = (await tx.query<EntryRow>(
+  const entry = (await tx.query<MainEntry>(
     "SELECT * FROM entries WHERE tenant = $1 AND id = $2", [session.scope.tenantId, node.entry_id],
   )).rows[0]
   return { node, entry, latest: entry?.latest_version_id ?? null, fileDepth }
@@ -202,16 +204,18 @@ export async function planPaths(tx: Transaction, session: BranchSession, nodes: 
     // Symlinks never reach main (`decide` skips them), so they do not conflict.
     if (node.kind !== "file" && node.base_version_id === null) {
       const conflict = node.kind !== "symlink" && (main.latest !== null || await blockedByFile(tx, session, node, path, main))
-      planned.push({ node, path, conflict, latest: main.latest, same: false })
+      planned.push({ node, path, conflict, latest: main.latest, action: "write" })
       continue
     }
     const same = node.op === "put" && node.kind === "file" && main.entry !== undefined && await isSameFile(tx, main.entry, {
       sha256: node.sha256 ?? "", mediaType: node.media_type ?? "", mode: node.mode,
     })
     const conflict = main.latest !== node.base_version_id || await blockedByFile(tx, session, node, path, main)
-    // Main already matches the branch, or both sides deleted the path: nothing conflicts.
-    const settled = same || (node.op === "delete" && main.latest === null)
-    planned.push({ node, path, conflict: conflict && !settled, latest: main.latest, same: settled })
+    // An omitted time keeps main's value. A different time is a write even if the bytes already match, so it must
+    // still pass the conflict, write-root and ownership checks.
+    const retime = same && node.occurred_at !== null && normalizedInstant(node.occurred_at) !== main.entry?.occurred_at?.toISOString()
+    const settled = (same && !retime) || (node.op === "delete" && main.latest === null)
+    planned.push({ node, path, conflict: conflict && !settled, latest: main.latest, action: settled ? "unchanged" : retime ? "retime" : "write" })
   }
   return planned
 }
@@ -228,7 +232,7 @@ export function parsedTargets(request: MergeRequest): readonly ParsedPath[] | un
 }
 
 function needsBytes(item: PlannedPath, onConflict: MergeRequest["on_conflict"]): boolean {
-  if (item.node.op !== "put" || item.node.kind !== "file" || item.same) return false
+  if (item.node.op !== "put" || item.node.kind !== "file" || item.action !== "write") return false
   return !item.conflict || onConflict === "keep_branch"
 }
 
@@ -344,8 +348,6 @@ async function applyPuts(
 ): Promise<void> {
   const { tx, scoped, auth, writer, policy } = run
   for (const item of items) {
-    const prepared = context.preparation.versions.get(item.node.path_key)
-    if (prepared === undefined) throw new EngineError("space_busy", 409, "the branch changed during the merge; retry shortly", undefined, true)
     // The branch replaced a directory on main with a file. `applyDeletes` has already applied the whiteouts of the
     // subtree, so the directory should be empty. If main added something to it since, the result is 409: files the
     // caller has not seen are not deleted.
@@ -354,6 +356,19 @@ async function applyPuts(
     const main = await readMainState(tx, session, item.path)
     const entry = main.entry === undefined ? undefined
       : await lockEntryWriteTarget(policy, { spaceId: writer.spaceId, entryId: main.entry.id })
+    const occurredAt = item.node.occurred_at === null ? undefined : normalizedInstant(item.node.occurred_at)
+    if (item.action === "retime") {
+      if (entry?.latest_version_id == null || entry.latest_version_id !== item.latest || occurredAt === undefined) {
+        throw new EngineError("space_busy", 409, "the branch changed during the merge; retry shortly", undefined, true)
+      }
+      assertOwned(run, entry)
+      await applyEntryAttributes(tx, scoped, auth, entry, { occurredAt })
+      result.merged.push(merged(item, entry.id, entry.latest_version_id, false))
+      result.done.push(item.node.path_key)
+      continue
+    }
+    const prepared = context.preparation.versions.get(item.node.path_key)
+    if (prepared === undefined) throw new EngineError("space_busy", 409, "the branch changed during the merge; retry shortly", undefined, true)
     const size = Number(item.node.size_bytes ?? 0)
     if (entry !== undefined && entry.latest_version_id !== null && context.proposed.has(item.node.path_key)) {
       // The baseline is the latest version read after the row lock, as when a `PUT` becomes a proposal. The bytes are
@@ -378,7 +393,7 @@ async function applyPuts(
       // disappears when the branch is reclaimed.
       lineage: { kind: "branch_merge", branch_id: session.branch.id },
       // The file's own time, as the branch write gave it (`branch_nodes.occurred_at`): lands like `occurred_at` on `PUT`.
-      ...(item.node.occurred_at === null ? {} : { attributes: { occurredAt: normalizedInstant(item.node.occurred_at) } }),
+      ...(occurredAt === undefined ? {} : { attributes: { occurredAt } }),
     })
     await tx.query("UPDATE versions SET message = $1 WHERE id = $2", [context.message, prepared.id])
     result.merged.push(merged(item, entryId, prepared.id, main.entry === undefined))
@@ -418,7 +433,7 @@ export function decide(planned: readonly PlannedPath[], onConflict: MergeRequest
   const settled: string[] = []
   for (const item of planned) {
     if (item.node.kind === "symlink") skipped.push({ path: item.node.path, reason: "symlink" })
-    else if (item.same) {
+    else if (item.action === "unchanged") {
       skipped.push({ path: item.node.path, reason: "unchanged" })
       settled.push(item.node.path_key)
     } else if (item.conflict && onConflict === "keep_main") skipped.push({ path: item.node.path, reason: "kept_main" })
@@ -455,6 +470,9 @@ export async function assertAgentCanMerge(
     const main = await readMainState(run.tx, session, item.path)
     if (main.entry === undefined || main.entry.owner_actor === run.ownerBoundary) continue
     if (!proposal || item.node.op !== "put") throw proposalRequired()
+    if (item.action === "retime") {
+      throw new EngineError("validation_error", 422, "a proposal carries content only; occurred_at belongs to the file's owner", "paths")
+    }
     proposed.add(item.node.path_key)
   }
   return proposed
