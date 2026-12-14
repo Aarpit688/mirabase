@@ -174,6 +174,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Upgrade notes
 
+- Helm upgrades now run the rolling migration check by default. If a migration requires downtime, back up first,
+  stop all API and worker replicas and use `--set migrations.upgradeMode=stopped` for that upgrade only. Fresh
+  installs still run the full migration command.
 - `MIRABASE_DB_JIT` now defaults to `off`. To keep JIT on, set `MIRABASE_DB_JIT=on`.
 - Vector collections that already exist keep their layout, and each engine process logs
   `search_projection.collection_storage_outdated` once per collection at start until you convert them with

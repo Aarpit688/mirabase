@@ -144,10 +144,10 @@ embeddings:
     storageClass: ""
 
 migrations:
-  # Runs `node dist/migrate.js` as a pre-install and pre-upgrade hook. Migrations hold an advisory lock, so a retried
-  # Job is safe. Read CHANGELOG.md before an upgrade: a release whose migrations are not backward compatible needs the
-  # API and workers scaled to zero first.
+  # Installation initializes the schema. On upgrade, rolling refuses incompatible migrations before writing.
+  # Set upgradeMode to stopped only after stopping all API and worker replicas for a maintenance window.
   enabled: true
+  upgradeMode: rolling
   backoffLimit: 2
   activeDeadlineSeconds: 1800
 

@@ -38,6 +38,11 @@ your own values file; the object store and vector index settings are then not ne
 
 ## Settings worth knowing
 
+- **Upgrades.** The install hook initializes an empty database. On `helm upgrade`, the migration Job uses
+  `dist/migrate-rolling.js` by default. Exit code 3 means it left the database untouched. For a stopped upgrade,
+  back up first, stop all API and worker replicas, wait for them to exit, then add
+  `--set migrations.upgradeMode=stopped` to that upgrade only. Use `rolling` again on the next upgrade,
+  especially with `--reuse-values`. For an upgrade rendered with `helm template`, pass `--is-upgrade`.
 - **Monitoring.** `metrics.podMonitor.enabled` and `metrics.prometheusRule.enabled` create a `PodMonitor` (bearer token
   from the runtime Secret's `MIRABASE_API_KEY`) and a `PrometheusRule` with the alerts of
   `deploy/monitoring/prometheus/mirabase-alerts.yaml`; both need the Prometheus Operator. With `networkPolicy.enabled`,

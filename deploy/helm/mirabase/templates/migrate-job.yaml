@@ -1,4 +1,9 @@
 {{- if .Values.migrations.enabled }}
+{{- $mode := default "rolling" .Values.migrations.upgradeMode }}
+{{- if not (has $mode (list "rolling" "stopped")) }}
+{{- fail "migrations.upgradeMode must be rolling or stopped" }}
+{{- end }}
+{{- $rolling := and .Release.IsUpgrade (eq $mode "rolling") }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -38,15 +43,31 @@ spec:
         - name: migrate
           image: {{ include "mirabase.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $rolling }}
+          command: ["node", "dist/migrate-rolling.js"]
+          {{- else }}
           command: ["node", "dist/migrate.js"]
+          {{- end }}
           # Only the migration Secret: the configuration map is a regular object and does not exist yet on install. So
           # `extraEnv` is how a setting such as NODE_EXTRA_CA_CERTS (PostgreSQL with a private authority) reaches it.
           envFrom:
             - secretRef:
                 name: {{ include "mirabase.migrationSecretName" . }}
-          {{- with .Values.extraEnv }}
+          {{- if or $rolling .Values.extraEnv }}
           env:
+            {{- if $rolling }}
+            # A successful plan alone would let Helm roll out pods against a stale schema.
+            - name: MIRABASE_MIGRATION_PLAN_ONLY
+              value: "0"
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- range . }}
+            {{- if and $rolling (eq .name "MIRABASE_MIGRATION_PLAN_ONLY") }}
+            {{- fail "reserve MIRABASE_MIGRATION_PLAN_ONLY for a separate migration preview" }}
+            {{- end }}
+            {{- end }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           {{- with .Values.extraVolumeMounts }}
           volumeMounts:

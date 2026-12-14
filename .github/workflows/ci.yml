@@ -399,6 +399,24 @@ jobs:
           # Against the oldest Kubernetes Chart.yaml accepts (kubeVersion) and against the latest schemas.
           ./kubeconform -strict -summary -kubernetes-version 1.28.0 rendered.yaml rendered-options.yaml
           ./kubeconform -strict -summary rendered.yaml rendered-options.yaml
+      - name: Helm guards rolling upgrades and still supports stopped upgrades and first installs
+        run: |
+          chart=deploy/helm/mirabase
+          render_migration() {
+            helm template mirabase "$chart" -f "$chart/ci/test-values.yaml" -s templates/migrate-job.yaml "$@"
+          }
+          render_migration | grep -F 'command: ["node", "dist/migrate.js"]'
+          render_migration --is-upgrade -f "$chart/ci/ca-values.yaml" > upgrade.yaml
+          grep -F 'command: ["node", "dist/migrate-rolling.js"]' upgrade.yaml
+          grep -F 'name: NODE_EXTRA_CA_CERTS' upgrade.yaml
+          grep -A1 'name: MIRABASE_MIGRATION_PLAN_ONLY' upgrade.yaml | grep -F 'value: "0"'
+          render_migration --is-upgrade --set migrations.upgradeMode=stopped | grep -F 'command: ["node", "dist/migrate.js"]'
+          if render_migration --is-upgrade --set migrations.upgradeMode=unexpected >/dev/null 2>&1; then
+            echo "unexpected migration mode accepted" >&2; exit 1
+          fi
+          if render_migration --is-upgrade --set 'extraEnv[0].name=MIRABASE_MIGRATION_PLAN_ONLY,extraEnv[0].value=1' >/dev/null 2>&1; then
+            echo "plan-only migration accepted during an upgrade" >&2; exit 1
+          fi
       - name: A private certificate authority reaches the API, worker and migration pods
         run: |
           [ "$(grep -c '^            - name: NODE_EXTRA_CA_CERTS$' rendered-options.yaml)" = 3 ] \
