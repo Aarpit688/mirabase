@@ -225,12 +225,43 @@ export function checkComponents(root, { alsoIn = [] } = {}) {
   return errors
 }
 
+// The localized copy can change independently. The badge images, install payloads and their targets
+// should stay in sync. Perform this check offline so a registry outage cannot block a pull request.
+function checkReadmeBadges(root) {
+  const files = readdirSync(root).filter((name) => /^README(?:\.[\w-]+)?\.md$/u.test(name)).sort((a, b) => a.length - b.length)
+  const errors = []
+  let reference
+  for (const file of files) {
+    const readme = readFileSync(join(root, file), 'utf8')
+    const section = /<!-- badges:start -->([\s\S]*?)<!-- badges:end -->/u.exec(readme)?.[1] ?? ''
+    const links = []
+    const images = new Set()
+    for (const [, target, image] of section.matchAll(/<a href="([^"]+)"><img src="([^"]+)" alt="[^"]+"><\/a>/gu)) {
+      if (images.has(image)) errors.push(`${file}: duplicate badge image ${image}`)
+      images.add(image)
+      for (const value of [target, image]) {
+        if (!URL.canParse(value) || new URL(value).protocol !== 'https:') errors.push(`${file}: invalid badge URL ${value}`)
+      }
+      const workflow = /^https:\/\/github\.com\/mirabase\/mirabase\/actions\/workflows\/([\w.-]+)\/badge\.svg/u.exec(image)
+      if (workflow && !existsSync(join(root, '.github/workflows', workflow[1]))) errors.push(`${file}: missing workflow ${workflow[1]}`)
+      links.push([target, image])
+    }
+    if (!links.length || links.length !== (section.match(/<img\b/gu) ?? []).length) {
+      errors.push(`${file}: expected linked badges with alternative text between the badge markers`)
+    }
+    const signature = JSON.stringify(links)
+    reference ??= signature
+    if (signature !== reference) errors.push(`${file}: keep badge links in sync across README languages`)
+  }
+  return errors
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const docsDir = resolve(process.argv.find((argument, index) => index > 1 && !argument.startsWith('--')) ?? 'docs')
   const { pages, errors: pageErrors } = checkDocs(docsDir)
-  const errors = [...pageErrors, ...checkComponents(dirname(docsDir))]
+  const errors = [...pageErrors, ...checkComponents(dirname(docsDir)), ...checkReadmeBadges(dirname(docsDir))]
   if (process.argv.includes('--list')) for (const page of pages) console.log(`${page.site}\tdocs/${page.file}`)
   for (const error of errors) console.error(error)
   if (errors.length > 0) process.exit(1)
-  console.log(`${pages.length} published page${pages.length === 1 ? '' : 's'}: format, languages and links are in order. docs/components.json is in order.`)
+  console.log(`${pages.length} published page${pages.length === 1 ? '' : 's'}: format, languages and links are in order. Components and README badges are in order.`)
 }
