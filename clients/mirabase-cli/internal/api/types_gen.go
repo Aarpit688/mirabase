@@ -117,15 +117,16 @@ type TreePage struct {
 
 // Change is the API's DevBranchChange.
 type Change struct {
-	Source    string `json:"source"`
-	Seq       int64  `json:"seq"`
-	Op        string `json:"op"`
-	Path      string `json:"path,omitempty"`
-	Kind      string `json:"kind,omitempty"`
-	EntryID   string `json:"entry_id,omitempty"`
-	VersionID string `json:"version_id,omitempty"`
-	Actor     string `json:"actor_principal_id,omitempty"`
-	CreatedAt string `json:"created_at"`
+	Source           string `json:"source"`
+	Seq              int64  `json:"seq"`
+	Op               string `json:"op"`
+	Path             string `json:"path,omitempty"`
+	Kind             string `json:"kind,omitempty"`
+	EntryID          string `json:"entry_id,omitempty"`
+	VersionID        string `json:"version_id,omitempty"`
+	Actor            string `json:"actor_principal_id,omitempty"`
+	ActorDisplayName string `json:"actor_display_name,omitempty"`
+	CreatedAt        string `json:"created_at"`
 }
 
 // ChangeFeed is the API's DevBranchChangeFeed.
