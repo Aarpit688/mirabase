@@ -294,24 +294,35 @@ the public API or the data model follow the `rfc` process in [GOVERNANCE.md](GOV
 
 ## Recipes
 
-Each recipe lists the files to touch; [docs/architecture.md](docs/architecture.md#extending-mirabase) has the full
-versions, two of them with code that is itself a test in this repository.
+See [Extending Mirabase](docs/architecture.md#extending-mirabase) for worked examples.
 
-**Add a model provider** (embedding, rerank, answer, distillation, classification, OCR, speech recognition, web
-search). Write a plugin, not an engine change: an ES module loaded with `MIRABASE_PROVIDER_PLUGINS` that registers an
-implementation under a new name. Types: `packages/plugin-api` (`@mirabase/plugin-api`, re-exported by
-`adapters/registry/plugin-api.ts`). Example: `adapters/fixtures/example-embedding-plugin.mjs`. Check it with
-`mirabase-plugin check --conformance` or the conformance kit of the same package
-([docs/providers.md](docs/providers.md)). A plugin can also add MCP tools (`api.mcpTool.register`,
-`cloud-api/mcp/plugin-tools.ts`): their `run` only forwards to `/v2` as the caller, so do not hand a tool anything
-else. A new built-in protocol for an existing port goes in `adapters/` and is
-selected in that port's `create*FromEnv`.
+**Start a self-hosted plugin.** From the repository root, run `pnpm --filter @mirabase/plugin-api build`, then
+`node templates/create-mirabase-plugin/index.mjs ../my-plugin --plugin-api "file:$PWD/packages/plugin-api"`.
+Adapt the sample provider, MCP tool and tests in `../my-plugin`. In that directory run `npm install`,
+`npm run check` and `npm test`. The check calls providers, so use a local stub for paid services.
+Set `MIRABASE_PROVIDER_PLUGINS` to the absolute path of `plugin.mjs` inside the deployment and restart the engine.
+Plugins run with engine privileges. See [Package a plugin](docs/develop.md#package-a-plugin).
 
-**Add a file type (parser).** There is no parser registry yet, so open an issue first. The parser goes in `adapters/`
-and runs in the extraction thread: register it in `EXTRACTION_TASKS` (`adapters/extraction-tasks.ts`), add its
-function to `IN_THREAD_PARSERS` and its module to `PARSER_MODULES` in `adapters/extraction-isolation.test.ts`, call it
-from the pipeline through `adapters/extraction.ts`, and route the media type in `classifyFilePayload`
-(`adapters/parsers.ts`) and `ingest/stage-parse.ts`. Byte decoding and PDF text live in `packages/document-parsing`.
+**Add a model provider or MCP tool.** Register the provider under a new id and select it with the port's setting
+(`adapters/fixtures/example-embedding-plugin.mjs`). A new built-in protocol goes in `adapters/` and the port's
+`create*FromEnv`. Plugin tools use `api.mcpTool.register`. Their `run` receives only `forward` and `signal` as
+context and forwards requests to `/v2` as the caller (`cloud-api/mcp/plugin-tools.ts`).
+
+**Add a text-like file type.** Adapt `adapters/fixtures/example-ics-parser-plugin.mjs` as your `plugin.mjs`. Use
+`api.parser.register(id, { extensions, mediaTypes, parse })` with at least one unclaimed extension or media type.
+Built-in formats are reserved. The extraction worker loads the plugin file and calls `parse({ filename, mime, bytes })`
+under its time and memory limits. Return `{ content }` with text or add `format: "markdown"`.
+The CLI checks parser registration. To verify output, replace the sample MCP tool test with a test that imports
+`checkFileParser` from `@mirabase/plugin-api` and asserts `(await checkFileParser(id, parser, { sample })).ok`
+for a representative file. See [Add a file parser](docs/develop.md#add-a-file-parser) for the registry and worker tests.
+
+**Add a built-in parser for a new modality.** Route it in `adapters/parsers.ts` and `ingest/stage-parse.ts`.
+Register it in `EXTRACTION_TASKS` (`adapters/extraction-tasks.ts`) and call it through `adapters/extraction.ts`.
+Update `IN_THREAD_PARSERS` and `PARSER_MODULES` in `adapters/extraction-isolation.test.ts`.
+
+**Add a processing hook.** Use `api.hooks.register` with `beforeIngest` for parsed text or `afterRetrieve` to drop
+or rewrite results in an authorized context pack. See `adapters/fixtures/example-pii-redaction-plugin.mjs` and
+[hook coverage](docs/providers.md#hooks).
 
 **Add a `/v2` route.** Describe it in TypeSpec under `schema/developer/` and compile; register the handler in the
 matching `cloud-api/resources/developer-*-routes.ts` with the use case in its own module; call `requireCapability`,
