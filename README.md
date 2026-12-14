@@ -1,5 +1,9 @@
 <p align="center"><img src="docs/assets/brand/mirabase-banner-dark.webp" alt="Mirabase" width="600"></p>
 
+**Mirabase is an open-source, self-hostable file system, knowledge base and long-term memory for AI agents.** Claude Code, Codex and other clients share a Space over MCP or the REST API, each with its own permissions.
+
+[Try it locally](#run-it-in-one-container) · [Connect an agent](#connect-your-agent-or-your-code) · [Deploy on a server](#deploy) · [See how we measure it](docs/benchmarks.md)
+
 <p align="center">
   <a href="https://github.com/mirabase/mirabase/actions/workflows/ci.yml"><img src="https://github.com/mirabase/mirabase/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/mirabase/mirabase"><img src="https://api.scorecard.dev/projects/github.com/mirabase/mirabase/badge" alt="OpenSSF Scorecard"></a>
@@ -7,6 +11,8 @@
   <a href="https://mcptry.com/servers/io.github.mirabase/mirabase"><img src="https://mcptry.com/badge/io.github.mirabase/mirabase" alt="mcptry"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
 </p>
+<details><summary>Community, packages and MCP install buttons for Mirabase Cloud</summary>
+
 <p align="center">
   <a href="https://www.npmjs.com/package/@mirabase/sdk"><img src="https://img.shields.io/npm/v/@mirabase/sdk?label=npm" alt="npm: @mirabase/sdk"></a>
   <a href="https://pypi.org/project/mirabase/"><img src="https://img.shields.io/pypi/v/mirabase?label=PyPI" alt="PyPI: mirabase"></a>
@@ -24,24 +30,21 @@
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-mirabase-mirabase-9d96dd51/badge.svg)](https://www.tensorblock.co/mcp/servers/github-mirabase-mirabase-9d96dd51)
 
+</details>
+
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a></p>
 
 <p align="center"><a href="https://mirabase.io">Website</a> · <a href="https://mirabase.io/developers">Docs</a> · <a href="https://mirabase.io/roadmap">Roadmap</a> · <a href="https://mirabase.io/roadmap/overview">Engineering Overview</a></p>
 
-**Mirabase is the open-source agentic Dropbox: one engine that gives AI agents a file system, a knowledge base and long-term memory.**
+Suppose your team changes the release date in `launch.md` from Friday to Monday. The next agent can search the latest version, inspect the diff and call `POST /v2/retrieval/context` for cited passages within a token budget. Connect a language model to extract memories in the background, each linked to the source version and sentence.
 
-**The problem: context fragmentation.** An agent's context is scattered across files, knowledge and memory, and across the agents that share the work; each piece sits in its own store and drifts out of date. Mirabase manages context in one place, outside the agents: files, knowledge and memory are built on the same data, and Claude Code, Codex and any other MCP client read and write the same Space. When you switch agents or hand work over, the next one starts from the same files, knowledge and memory.
-
-- **Versioned files.** Agents write files and conversations over REST or MCP; every change is a version you can diff and revert.
-- **Extracted knowledge.** Every version is parsed and indexed, so search by meaning works at once.
-- **Memory with provenance.** Memories extracted from files and conversations cite the version and sentence they came from, and follow the file when it changes. Memories you write directly can carry sources.
-- **The context compiler.** One call returns the passages and memories a task needs, with their sources, within a token budget: in a LoCoMo test, 82% fewer input tokens than the whole conversation, at 96% of its accuracy ([Benchmarks](#benchmarks)).
+In a [LoCoMo evaluation](#benchmarks) with Claude Haiku, the context compiler reduced average input per question from 31,299 to 5,510 tokens. Accuracy went from 86.10% to 82.92% on the same 1,540 non-adversarial questions.
 
 <img alt="Film: a blue word between 'Memory and' and 'for agents.' cycles through files, versions, branches, permissions, Spaces and knowledge, then settles on more. The architecture diagram then lights up one part at a time under four captions: Files first (Versioned files), Indexed history (Extracted knowledge), Cited memory (Memory with provenance) and Compiled to fit (Context compiler). An arrow back to 'Your agent or app' shows the compiler returning one context pack per task within a token budget, with every item cited. It ends on 'Optimal context for your agents.' and mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
 ## Quickstart
 
-Choose where Mirabase runs, then connect your agent or your code.
+To try a write, version history and search without a model key, [run one Docker container](#run-it-in-one-container). To set up a coding assistant, [let your agent install the starter](#let-your-agent-set-it-up).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-en-dark.svg">
@@ -122,10 +125,16 @@ To try Mirabase with one command, the [`mirabase/mirabase`](https://hub.docker.c
 ```bash
 docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.3
 docker logs -f mirabase                                               # wait for "Mirabase is ready", then Ctrl-C
-eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # loads the API URL and key
+docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-The first start downloads the embedding model (610 MiB) into the volume. No language model is connected, so answers and memories stay off until you set one. This image is for trying Mirabase out: for real data, use your own embedding service and language model, and run the database on its own ([Deploy](#deploy)).
+The first start downloads the embedding model (610 MiB) into the volume. The demo writes and edits `/demo/launch.md`. Look for the edited version and “We ship the Quokka release on Monday.” in step 4. Skipping memories and answers is expected until you connect a language model.
+
+Use this image for local trials. To add a model, [pass the model settings on docker run](docs/self-hosting.md#the-all-in-one-image) and reuse the same volume. The `setup-models.sh` hint in the 0.11.3 demo is for Compose only. If you need the SDK or CLI, load the root key in a separate administration shell. Keep it out of agent configurations.
+
+```bash
+eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
+```
 
 ### Use Mirabase Cloud
 
@@ -137,7 +146,8 @@ The clients work with a self-hosted engine and with Mirabase Cloud. They connect
 
 | Client | Command | Needs |
 | --- | --- | --- |
-| MCP in your coding agents | `npx @mirabase/mcp install` | Node.js 22 or newer; an API key, plus `--api-url` for your own engine ([details](docs/mcp.md#all-clients-on-this-machine)) |
+| Self-hosted MCP | `npx @mirabase/mcp install --api-url "${MIRABASE_API_URL:?}" --key-env AGENT_KEY --dry-run` | Node.js 22+. [Issue a dedicated agent key](docs/mcp.md#give-the-agent-its-own-key), check the preview address, then remove `--dry-run` |
+| Mirabase Cloud MCP | `npx @mirabase/mcp install` | Node.js 22+ and a Cloud key ([details](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`, plus `MIRABASE_API_URL` for your own engine ([Use from code](#use-from-code)) |
 | CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS or Linux; `MIRABASE_API_KEY`, plus `MIRABASE_API_URL` for your own engine ([CLI](docs/sdks.md#cli)) |
 
@@ -588,7 +598,16 @@ All three systems ran in the same evaluation framework (EverOS) with the same an
 
 ## Deploy
 
-For real data, run the one-machine stack: the engine with its database, vector index and object store, set up by one script. Stop the starter first if it runs (`docker compose -f compose.quickstart.yml down` in its directory keeps its data): both use port 4010. From a clone, or from the `mirabase` directory you already have (then skip the first line):
+**Do I need to install PostgreSQL and Qdrant?** Both Docker setups start the services they need. The AWS template runs in your own account. [Mirabase Cloud](docs/editions.md) manages storage for you.
+
+| Deployment | PostgreSQL | Vector search | Original files |
+| --- | --- | --- | --- |
+| [One container](#run-it-in-one-container) or [Compose starter](compose.quickstart.yml) | Included locally | The engine scores vectors stored in PostgreSQL. Qdrant is optional for larger deployments. | Local volume |
+| [Full one-machine Compose](docker-compose.yml) | Local container | Qdrant on the same host | Local SeaweedFS |
+| [Self-hosted on AWS](docs/self-hosting.md#aws) | The template creates RDS | PostgreSQL by default, or supply an existing Qdrant endpoint via `VectorIndexUrl` | S3 |
+| [Kubernetes](docs/self-hosting.md#kubernetes) | Bring your own | Bring Qdrant by default, or use PostgreSQL with the minimal values | S3-compatible store or persistent volume |
+
+For real data, run the one-machine stack: the engine with its database, vector index and object store, set up by one script. Free port 4010 first. Use `docker stop mirabase` for the single container or `docker compose -f compose.quickstart.yml down` for the starter. Both keep the data volume. From a clone, or from the `mirabase` directory you already have (then skip the first line):
 
 ```bash
 git clone https://github.com/mirabase/mirabase.git && cd mirabase

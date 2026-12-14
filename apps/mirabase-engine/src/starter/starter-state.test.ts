@@ -97,6 +97,8 @@ test("the banner names the commands of the form the starter runs in", () => {
   expect(allInOne).toContain("set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY on docker run")
   expect(allInOne).not.toContain("compose.quickstart.yml")
   expect(allInOne).not.toContain("setup-models.sh")
+  expect(allInOne).toContain("docker exec <container> node /app/dist/starter/main.js demo")
+  expect(allInOne).not.toContain("fixed database passwords")
   const standIn = starterBanner({ credentials, openedTenant: false, lock }, { ...env, LLM_BASE_URL: "http://stub:4414/v1", LLM_MODEL: "stub-answer" })
   expect(standIn).toContain("NOT a language model")
   expect(standIn).not.toContain("setup-models.sh")

@@ -38,6 +38,8 @@ COPY deploy/all-in-one/start.sh deploy/all-in-one/notice.sh deploy/all-in-one/em
 RUN chmod 0755 /opt/mirabase/all-in-one/start.sh /opt/mirabase/all-in-one/notice.sh
 
 ENV MIRABASE_STORAGE_ROOT=/var/lib/mirabase
+# A demo launched by docker exec does not inherit exports from the entrypoint.
+ENV MIRABASE_STARTER_FORM=all-in-one
 VOLUME /var/lib/mirabase
 EXPOSE 4010
 STOPSIGNAL SIGTERM

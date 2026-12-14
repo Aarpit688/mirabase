@@ -26,7 +26,8 @@ test("write, edit, versions and diff, then the steps that need a model say so", 
     const target = new URL(String(url))
     return app.request(`${target.pathname}${target.search}`, init)
   }) as typeof fetch
-  const run = () => runStarterDemo({
+  const run = (form: "compose" | "all-in-one" = "compose") => runStarterDemo({
+    form,
     credentials: { api_url: "http://engine.test", api_key: token, tenant_id: "tenant-acme", space_id: "col_x", key_id: "key_x" },
     localUrl: "http://engine.test",
     modelConfigured: false,
@@ -48,8 +49,11 @@ test("write, edit, versions and diff, then the steps that need a model say so", 
   expect(text).not.toContain("stand-in")
   // A rerun finds the same Space by its external id and adds versions to the same file.
   lines.length = 0
-  await run()
+  await run("all-in-one")
   expect(lines.join("\n")).toMatch(/3\. History of \/demo\/launch\.md: 4 versions/u)
+  expect(lines.join("\n")).toContain("same data volume")
+  expect(lines.join("\n")).toContain("LLM_BASE_URL, LLM_MODEL and LLM_API_KEY set on docker run")
+  expect(lines.join("\n")).not.toContain("setup-models.sh")
 })
 
 test("with the stand-in model the demo says so before the first step and on the two steps it fakes", async () => {

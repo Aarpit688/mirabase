@@ -1,5 +1,9 @@
 <p align="center"><img src="docs/assets/brand/mirabase-banner-dark.webp" alt="Mirabase" width="600"></p>
 
+**Mirabase 是可自托管的开源 AI Agent 文件系统、知识库和长期记忆服务。** Claude Code、Codex 和其他客户端通过 MCP 或 REST API 共享同一个 Space，按各自的权限读取资料。
+
+[本机试用](#在单个容器中运行) · [接入 Agent](#接入-agent-或代码) · [部署到服务器](#部署) · [查看评测方法](docs/benchmarks.md)
+
 <p align="center">
   <a href="https://github.com/mirabase/mirabase/actions/workflows/ci.yml"><img src="https://github.com/mirabase/mirabase/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/mirabase/mirabase"><img src="https://api.scorecard.dev/projects/github.com/mirabase/mirabase/badge" alt="OpenSSF Scorecard"></a>
@@ -7,6 +11,8 @@
   <a href="https://mcptry.com/servers/io.github.mirabase/mirabase"><img src="https://mcptry.com/badge/io.github.mirabase/mirabase" alt="mcptry"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
 </p>
+<details><summary>社区、软件包和 Mirabase Cloud 的 MCP 安装按钮</summary>
+
 <p align="center">
   <a href="https://www.npmjs.com/package/@mirabase/sdk"><img src="https://img.shields.io/npm/v/@mirabase/sdk?label=npm" alt="npm: @mirabase/sdk"></a>
   <a href="https://pypi.org/project/mirabase/"><img src="https://img.shields.io/pypi/v/mirabase?label=PyPI" alt="PyPI: mirabase"></a>
@@ -24,24 +30,21 @@
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-mirabase-mirabase-9d96dd51/badge.svg)](https://www.tensorblock.co/mcp/servers/github-mirabase-mirabase-9d96dd51)
 
+</details>
+
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a></p>
 
 <p align="center"><a href="https://mirabase.io/zh">官网</a> · <a href="https://mirabase.io/zh/developers">文档</a> · <a href="https://mirabase.io/zh/roadmap">路线图</a> · <a href="https://mirabase.io/zh/roadmap/overview">工程总览</a></p>
 
-**Mirabase 是开源的 Agentic Dropbox：用一个引擎为 AI Agent 提供文件系统、知识库和长期记忆。**
+例如，团队把 `launch.md` 中的发布日期从周五改到周一。另一个 Agent 接手时，可以搜索最新版、核对原文和版本差异，再通过 `POST /v2/retrieval/context` 在指定的 token 预算内获取带引用的上下文。连接语言模型后，后台还能提取记忆，并记录每条记忆对应的文件版本和原句。
 
-**要解决的问题：上下文碎片化。** Agent 的上下文分散在文件、知识和记忆里，也分散在协作的多个 Agent 之间，各存一处，彼此渐渐对不上。Mirabase 在 Agent 之外统一、集中地管理上下文：文件、知识、记忆建在同一份数据上，Claude Code、Codex 和其他 MCP 客户端读写同一个 Space。切换 Agent 或交接工作时，接手的 Agent 从同一份文件、知识和记忆开始。
-
-- **带版本的文件。** Agent 通过 REST 或 MCP 写入文件和对话，每次改动都会生成一个可对比、可回滚的版本。
-- **提取的知识。** 每个版本都会被解析并建立索引，写入后即可按语义检索。
-- **可溯源的记忆。** 从文件和对话中提取的记忆都注明来源的版本和原句，文件改动后，记忆也会随之更新。你直接写入的记忆可以附带来源。
-- **上下文编译器。** 一次调用即可在 token 预算内返回任务所需的片段和记忆，并附上出处：在一项 LoCoMo 测试中，输入 token 比传入整个对话少 82%，准确率达到后者的 96%（[基准评测](#基准评测)）。
+[LoCoMo 评测](#基准评测)中，Claude Haiku 使用上下文编译器后，每题平均输入从 31,299 降到 5,510 个 token，准确率从 86.10% 变为 82.92%。两组都使用了 1,540 道非对抗问题。
 
 <img alt="短片：在“Memory and”和“for agents.”之间，蓝色的词依次换成 files、versions、branches、permissions、Spaces 和 knowledge，最后停在 more。随后架构图在四个标题下逐层点亮：Files first（带版本的文件）、Indexed history（提取的知识）、Cited memory（可溯源的记忆）和 Compiled to fit（上下文编译器）。一个箭头从编译器指回“Your agent or app”，表示编译器在 token 预算内为每个任务返回一份上下文包，每一项都带引用。结尾是“Optimal context for your agents.”和 mirabase.io。" src="docs/assets/films/00-layers-compiler.gif" width="820">
 
 ## 快速开始
 
-先选择 Mirabase 运行在哪里，再接入 Agent 或代码。
+先在本机试用？[用 Docker 启动单容器](#在单个容器中运行)，无需模型密钥即可写入、查看历史和搜索。要连接编码助手，可以直接[让 Agent 完成配置](#让-agent-帮你完成配置)。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-zh-CN-dark.svg">
@@ -117,10 +120,16 @@ docker compose -f compose.quickstart.yml up -d --wait
 ```bash
 docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.3
 docker logs -f mirabase                                               # 等待出现 "Mirabase is ready" 后按 Ctrl-C
-eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # 加载 API URL 和密钥
+docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-首次启动会将嵌入模型（610 MiB）下载到数据卷中。默认未连接语言模型，因此在配置之前，回答和记忆功能将保持关闭。此镜像仅用于试用 Mirabase：处理实际数据时，请使用你自己的嵌入服务和语言模型，并独立运行数据库（[部署](#部署)）。
+首次启动会把嵌入模型（610 MiB）下载到数据卷。演示会写入并修改 `/demo/launch.md`。第 4 步应显示新版本和 “We ship the Quokka release on Monday.”。未配置语言模型时，跳过记忆和回答两步属于正常现象。
+
+这个镜像仅供本机试用。要配置模型，请按[单容器说明](docs/self-hosting.md#the-all-in-one-image)在 `docker run` 时传入模型设置并沿用原数据卷。0.11.3 演示末尾提到的 `setup-models.sh` 仅用于 Compose。需要用 SDK 或 CLI 管理本地实例时，再在单独的管理终端加载根密钥，切勿把它交给 Agent。
+
+```bash
+eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
+```
 
 ### 使用 Mirabase Cloud
 
@@ -132,7 +141,8 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # 加载 A
 
 | 客户端 | 命令 | 需要 |
 | --- | --- | --- |
-| 编码 Agent（MCP） | `npx @mirabase/mcp install` | Node.js 22 或更高版本、API 密钥，连接自己的引擎时加 `--api-url`（[详情](docs/mcp.md#all-clients-on-this-machine)） |
+| 自托管 MCP | `npx @mirabase/mcp install --api-url "${MIRABASE_API_URL:?}" --key-env AGENT_KEY --dry-run` | Node.js 22+。先[签发 Agent 专用密钥](docs/mcp.md#give-the-agent-its-own-key)，确认预览中的地址后去掉 `--dry-run` |
+| Mirabase Cloud MCP | `npx @mirabase/mcp install` | Node.js 22+ 和 Cloud 密钥（[详情](docs/mcp.md#all-clients-on-this-machine)） |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`，连接自己的引擎时加 `MIRABASE_API_URL`（[在代码中使用](#在代码中使用)） |
 | CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS 或 Linux、`MIRABASE_API_KEY`，连接自己的引擎时加 `MIRABASE_API_URL`（[CLI](docs/sdks.md#cli)） |
 
@@ -581,7 +591,16 @@ LoCoMo，1,540 道题：
 
 ## 部署
 
-存放真实数据请使用单机服务栈：引擎及其数据库、向量索引和对象存储，由一个脚本完成配置。如果入门环境正在运行，请先停止它（在它的目录中运行 `docker compose -f compose.quickstart.yml down`，数据会保留）：两者都使用 4010 端口。从克隆的仓库开始；如果已经有 `mirabase` 目录，跳过第一行，在该目录中运行其余命令：
+**自托管要单独安装 PostgreSQL 和 Qdrant 吗？** 选择 Docker 方案时，所需服务会随部署启动。AWS 模板用于你自己的 AWS 账号，Mirabase Cloud 的存储由服务方管理。
+
+| 部署方式 | PostgreSQL | 向量检索 | 文件原件 |
+| --- | --- | --- | --- |
+| [单容器](#在单个容器中运行)或 [Compose 入门环境](compose.quickstart.yml) | 本机自带 | 引擎读取 PostgreSQL 中的向量做精确检索，无需 Qdrant | 本地数据卷 |
+| [完整单机 Compose](docker-compose.yml) | 本机容器 | 同机 Qdrant 容器 | 同机 SeaweedFS |
+| [AWS 自托管](docs/self-hosting.md#aws) | 模板创建 RDS | 默认使用 PostgreSQL 中的向量，也可通过 `VectorIndexUrl` 接入已有 Qdrant | S3 |
+| [Kubernetes](docs/self-hosting.md#kubernetes) | 自备 | 默认自备 Qdrant，精简配置使用 PostgreSQL | S3 兼容存储或持久卷 |
+
+存放真实数据请使用单机服务栈：引擎及其数据库、向量索引和对象存储，由一个脚本完成配置。请先释放 4010 端口。单容器用 `docker stop mirabase`，Compose 入门环境用 `docker compose -f compose.quickstart.yml down`。两种方式都会保留数据卷。从克隆的仓库开始；如果已经有 `mirabase` 目录，跳过第一行，在该目录中运行其余命令：
 
 ```bash
 git clone https://github.com/mirabase/mirabase.git && cd mirabase

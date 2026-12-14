@@ -66,6 +66,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   the Compose quickstart's and `setup-models.sh`.
 - The all-in-one image's two other starter messages (the `env` command run before the first start has finished, and a
   volume whose key file is missing) name the image's own steps instead of Compose commands.
+- The all-in-one startup message and demo give commands for that container. The English and Simplified Chinese
+  quickstarts show how to check a file edit before connecting an agent and where each deployment stores data.
 - The copy-paste MCP configs in `integrations/mcp/hosts/` read the agent's key from `AGENT_KEY`, as `docs/mcp.md` and
   `examples/mcp-setup` do, instead of `MIRABASE_API_KEY`. A config you already copied keeps working as it is. The
   `@mirabase/mcp` installer and `mirabase connect` still default to `MIRABASE_API_KEY`, so until you pass

@@ -77,6 +77,7 @@ The `mirabase/mirabase` image runs the same starter in one container: the engine
 ```bash
 docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:<version>
 docker logs -f mirabase                                               # wait for "Mirabase is ready", then Ctrl-C
+docker exec mirabase node /app/dist/starter/main.js demo              # optional, writes and edits /demo/launch.md
 eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # MIRABASE_API_URL and the root key
 ```
 

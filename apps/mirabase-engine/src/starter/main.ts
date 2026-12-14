@@ -79,6 +79,7 @@ try {
       credentials,
       localUrl: `http://127.0.0.1:${process.env["MIRABASE_PORT"]?.trim() || "4010"}`,
       modelConfigured: (process.env["LLM_BASE_URL"]?.trim() ?? "") !== "",
+      form: starterForm(process.env),
       standIn: usesStandInModel(process.env),
       write: (line) => console.log(line),
     })

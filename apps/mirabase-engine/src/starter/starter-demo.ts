@@ -22,6 +22,7 @@ export type DemoOptions = {
   readonly write: (line: string) => void
   /** Whether this engine has a chat model (`LLM_BASE_URL`): without one nothing extracts memories or answers. */
   readonly modelConfigured: boolean
+  readonly form?: "compose" | "all-in-one"
   /**
    * Whether that model is the starter's stand-in (`LLM_MODEL=stub-answer`). The demo is where users judge the answers,
    * so it says before the first step (`STAND_IN_NOTICE`), on the two steps and under the answer that these came from
@@ -118,11 +119,12 @@ export async function runStarterDemo(options: DemoOptions): Promise<void> {
   }
 
   // 5. Memories extracted from the file, each pointing at the version it came from.
-  const connect = "./scripts/setup-models.sh"
+  const connect = options.form === "all-in-one"
+    ? "Recreate the container with the same data volume and LLM_BASE_URL, LLM_MODEL and LLM_API_KEY set on docker run."
+    : "./scripts/setup-models.sh"
   if (!options.modelConfigured) {
     out("5. Memories extracted from the file")
-    out("   skipped: no language model is connected, so nothing extracts memories. Connect one (a provider key in your")
-    out(`   shell, or Ollama on this machine): ${connect}`)
+    out("   skipped: no language model is connected. Files, versions and search still work.")
   } else {
     out(standIn
       ? "5. Memories extracted from the file (by the stand-in: sentences copied from it; processing runs in the background)"
@@ -155,8 +157,7 @@ export async function runStarterDemo(options: DemoOptions): Promise<void> {
     }
   } catch (error) {
     if (error instanceof DemoHttpError && error.code === "answer_not_configured") {
-      out("   skipped: no language model is connected (the API answers 503 answer_not_configured). The same command")
-      out("   connects one.")
+      out("   skipped: no language model is connected (the API answers 503 answer_not_configured).")
     } else {
       throw error
     }

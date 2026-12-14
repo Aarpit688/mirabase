@@ -179,11 +179,14 @@ export function starterBanner(prepared: StarterPrepared, env: NodeJS.ProcessEnv,
   if (!allInOne) {
     lines.push("  Models:     ./scripts/setup-models.sh finds a provider key or a local Ollama, asks, writes .env and checks each model")
   }
-  lines.push("  Not for real data: fixed database passwords and plain HTTP. Keep it on this machine (docs/self-hosting.md)")
+  lines.push(allInOne
+    ? "  For local trials only. The API uses plain HTTP. Keep it on this machine (docs/self-hosting.md)"
+    : "  Not for real data: fixed database passwords and plain HTTP. Keep it on this machine (docs/self-hosting.md)")
   if (allInOne) {
     // The image's own `env` command (deploy/all-in-one/start.sh), run in the container; `docker exec` without `-t`
     // gives `eval` no carriage returns.
     lines.push("  Next:       eval \"$(docker exec <container> /opt/mirabase/all-in-one/start.sh env)\"")
+    lines.push("              docker exec <container> node /app/dist/starter/main.js demo")
   } else {
     // `-T`: no pseudo-terminal. With one, the output that `eval` reads ends its lines with carriage returns, which some
     // shells keep in the values.
