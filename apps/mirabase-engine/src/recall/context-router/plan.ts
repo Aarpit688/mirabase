@@ -1,4 +1,5 @@
-import { MAX_NAME_BYTES, nameKey } from "../../paths/normalize.js"
+import { EngineError } from "../../engine-error.js"
+import { MAX_NAME_BYTES, nameKey, parsePath } from "../../paths/normalize.js"
 import type { TaskKind } from "./planner.js"
 
 /**
@@ -291,7 +292,7 @@ export type ContextPlan = {
   readonly budgets: SourceTable
   /** The sources to fetch from. */
   readonly sources: ReadonlySet<ContextSource>
-  /** Files named in the task, already normalized to `name_key`. */
+  /** Bare name keys or absolute paths with each segment normalized to `name_key`. */
   readonly namedFiles: readonly string[]
   readonly rulesFired: readonly string[]
 }
@@ -311,21 +312,78 @@ const TOKEN_SEPARATOR = /[\s"'`“”‘’「」『』《》（）()[\]{}<>,，
  * extracted separately.
  */
 const ASCII_PATH_RUN = /[A-Za-z0-9_\-./]+/gu
+// An ASCII path against Han text can include a leading slash. Require a directory so 项目/README.md stays relative.
+const INLINE_PATH = /^\p{Script=Han}+(\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+)\p{Script=Han}*$/u
+// When the path itself contains Han characters, use an adjacent instruction to distinguish it from a relative path.
+const INSTRUCTION_PATH = /^\p{Script=Han}*(?:看(?:一下|下)?|读(?:取)?|检查|核对|参考|总结|分析|比较|对比|打开|修复|修改|对照|更新|查阅|查找|审查|解释|使用)(\/(?!\/).+)$/u
 const FILE_NAME = /^.+\.[A-Za-z0-9]{1,10}$/u
+const QUOTED_PATH = /"\/[^"\r\n]*"|'\/[^'\r\n]*'|`\/[^`\r\n]*`|“\/[^”\r\n]*”|‘\/[^’\r\n]*’|「\/[^」\r\n]*」|『\/[^』\r\n]*』|《\/[^》\r\n]*》/gu
 
-export function fileNamesIn(task: string): readonly string[] {
+/** Split prose around quoted paths, keeping spaces in their directory and file names and preserving task order. */
+function* fileTokens(task: string): Iterable<string> {
+  // A conjunction can separate two file paths without spaces, as in "/a/one.md和/b/two.md".
+  const split = (text: string) => text.replace(/(\.[A-Za-z0-9]{1,10})(?:和|与|以及)(?=\/)/gu, "$1 ").split(TOKEN_SEPARATOR)
+  let start = 0
+  for (const match of task.matchAll(QUOTED_PATH)) {
+    const path = match[0].slice(1, -1)
+    if (!FILE_NAME.test(path.slice(path.lastIndexOf("/") + 1))) continue
+    yield* split(task.slice(start, match.index))
+    yield path
+    start = match.index + match[0].length
+  }
+  yield* split(task.slice(start))
+}
+
+/** Only a literal, absolute file path in the task pins a directory. Planner suggestions stay bare names. */
+export function fileNamesIn(task: string, keepPaths = false): readonly string[] {
   const keys = new Set<string>()
-  for (const token of [...task.split(TOKEN_SEPARATOR), ...task.match(ASCII_PATH_RUN) ?? []]) {
+  function addBase(token: string): void {
     const trimmed = token.replace(/^[./]+|(?<![./])[./]+$/gu, "")
     const base = trimmed.split("/").at(-1) ?? ""
-    if (base === "" || Buffer.byteLength(base, "utf8") > MAX_NAME_BYTES) continue
+    if (base === "" || Buffer.byteLength(base, "utf8") > MAX_NAME_BYTES) return
     // Without an extension, only the last segment of a path counts (`/docs/plan`). A token with a dot that is not a
     // file name is a sentence stuck to it.
-    if (!FILE_NAME.test(base) && (base.includes(".") || !trimmed.includes("/"))) continue
+    if (!FILE_NAME.test(base) && (base.includes(".") || !trimmed.includes("/"))) return
     const key = nameKey(base)
-    if (key !== "") keys.add(key)
+    if (key !== "" && !key.includes("/")) keys.add(key)
   }
+  const fragments: string[] = []
+  for (const token of fileTokens(task)) {
+    // A URL loses its scheme at the colon. Its path does not name a local file.
+    if (token.startsWith("//")) continue
+    const absolute = token.startsWith("/") ? token : INLINE_PATH.exec(token)?.[1] ?? INSTRUCTION_PATH.exec(token)?.[1]
+    if (keepPaths && absolute !== undefined) {
+      const path = absolute.replace(/(?<!\.)\.+$/u, "").replace(/(\.[A-Za-z0-9]{1,10})\p{Script=Han}+$/u, "$1")
+      if (FILE_NAME.test(path.slice(path.lastIndexOf("/") + 1))) {
+        try {
+          keys.add(`/${parsePath(path).keys.join("/")}`)
+        } catch (error) {
+          if (!(error instanceof EngineError)) throw error
+        }
+        // Neither a valid path nor a malformed one should promote its basename via the ASCII pass.
+        continue
+      }
+    }
+    addBase(token)
+    fragments.push(...token.match(ASCII_PATH_RUN) ?? [])
+  }
+  for (const fragment of fragments) addBase(fragment)
   return [...keys].slice(0, MAX_NAMED_FILES)
+}
+
+/** The bare-name query also matches the stem before the first dot. A planner echoing either cannot widen a path. */
+function withPlannedFiles(ruleFiles: readonly string[], suggestions: readonly string[]): readonly string[] {
+  const covered = new Set<string>()
+  for (const path of ruleFiles) {
+    if (!path.startsWith("/")) continue
+    const leaf = path.slice(path.lastIndexOf("/") + 1)
+    // A planner can echo a quoted leaf without the quotes, so "annual report.md" also yields "report.md".
+    for (const alias of [leaf, ...fileNamesIn(leaf)]) {
+      covered.add(alias)
+      covered.add(alias.split(".")[0] ?? alias)
+    }
+  }
+  return [...new Set([...ruleFiles, ...suggestions.filter((name) => !covered.has(name))])].slice(0, MAX_NAMED_FILES)
 }
 
 /** The order of tests is fixed: audit is the narrowest, then coding, and research is the broadest. */
@@ -407,9 +465,9 @@ export function planContext(input: ContextPlanInput): ContextPlan {
   const budgetTokens = input.budgetTokens ?? defaultBudget
   const tier = input.tier ?? DEFAULT_TIER
   const rule = TIER_RULES[tier]
-  const ruleFiles = fileNamesIn(input.task)
+  const ruleFiles = fileNamesIn(input.task, true)
   const planned = input.planned
-  const namedFiles = planned === undefined ? ruleFiles : [...new Set([...ruleFiles, ...planned.files])].slice(0, MAX_NAMED_FILES)
+  const namedFiles = planned === undefined ? ruleFiles : withPlannedFiles(ruleFiles, planned.files)
   const purpose = input.purpose ?? (planned === undefined ? inferPurpose(input.task, ruleFiles) : purposeOfKind(planned.kind))
   const rulesFired = [
     input.purpose === undefined ? `purpose:${planned === undefined ? "inferred" : "planned"}:${purpose}` : "purpose:explicit",

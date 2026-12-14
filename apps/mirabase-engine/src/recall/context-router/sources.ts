@@ -1,6 +1,7 @@
 import type { Engine } from "../../engine.js"
 import { chunkHoldsByteCondition } from "../../memory/provenance-chunks.js"
 import { SKILL_FILE_KEY, SKILLS_KEY, SYSTEM_ROOT_KEY } from "../../paths/normalize.js"
+import { resolvePathKeysInSpaces } from "../../paths/resolve.js"
 import type { CandidateRef } from "../recall-candidates.js"
 import { compileCandidateFilter, type CandidateFilter } from "../recall-scope.js"
 
@@ -55,8 +56,8 @@ function refsInOrder(entryIds: readonly string[], chunks: ReadonlyMap<string, st
 }
 
 /**
- * Files named in the task: `name_key` matches exactly, or matches the stem when the name has no extension (`readme`
- * finds `README.md`).
+ * Resolve absolute file names before filling any remaining slots with bare names or stems (`readme` finds
+ * `README.md`). A missing path gets no substitute from another directory.
  */
 export async function namedFileCandidates(
   engine: Engine,
@@ -66,6 +67,25 @@ export async function namedFileCandidates(
 ): Promise<readonly CandidateRef[]> {
   const spaces = spacesOf(filter)
   if (names.length === 0 || spaces.length === 0) return []
+  const paths = names.filter((name) => name.startsWith("/")).map((name) => name.slice(1).split("/"))
+  const bare = names.filter((name) => !name.startsWith("/"))
+  const targets = await resolvePathKeysInSpaces(engine.db, filter.tenant, spaces, paths)
+  const exact = targets.flatMap((target) => target.kind === "file" && target.entry_id !== null ? [target.entry_id] : [])
+  const entries = new Set(exact.slice(0, limit))
+  if (bare.length > 0 && entries.size < limit) {
+    for (const id of await bareFileEntries(engine, filter.tenant, spaces, bare, limit)) entries.add(id)
+  }
+  const entryIds = [...entries].slice(0, limit)
+  return refsInOrder(entryIds, await firstChunks(engine, filter, entryIds))
+}
+
+async function bareFileEntries(
+  engine: Engine,
+  tenant: string,
+  spaces: readonly string[],
+  names: readonly string[],
+  limit: number,
+): Promise<readonly string[]> {
   const rows = await engine.db.query<{ readonly entry_id: string }>(
     `SELECT n.entry_id
        FROM path_nodes n
@@ -73,10 +93,9 @@ export async function namedFileCandidates(
         AND (n.name_key = ANY($3::text[]) OR split_part(n.name_key, '.', 1) = ANY($3::text[]))
       ORDER BY n.name_key, n.entry_id
       LIMIT $4`,
-    [filter.tenant, [...spaces], [...names], limit],
+    [tenant, [...spaces], [...names], limit],
   )
-  const entryIds = rows.rows.map((row) => row.entry_id)
-  return refsInOrder(entryIds, await firstChunks(engine, filter, entryIds))
+  return rows.rows.map((row) => row.entry_id)
 }
 
 /** Recent changes. Deletions have no content to return; each file keeps only its latest event. */

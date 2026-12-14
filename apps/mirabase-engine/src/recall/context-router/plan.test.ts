@@ -96,6 +96,26 @@ describe("file names in the task", () => {
     ["看一下 src/App.tsx 和 README.md", ["app.tsx", "readme.md"]],
     ["修复src/foo.ts的报错", ["foo.ts"]],
     ["《项目周报.md》写好了吗", ["项目周报.md"]],
+    ["查看《/项目/README.md》和 /Project/README.md.", ["/项目/readme.md", "/project/readme.md"]],
+    ['Read "/Year 2025/report.md" and README.md', ["/year 2025/report.md", "readme.md"]],
+    ["Open /a/b.md then `/Team Docs/Annual Report.MD` and '/Notes/Dec 2025.md'", ["/a/b.md", "/team docs/annual report.md", "/notes/dec 2025.md"]],
+    ["阅读“/客户 甲/年度 报告.md”和《/客户 乙/年度 报告.md》", ["/客户 甲/年度 报告.md", "/客户 乙/年度 报告.md"]],
+    ["请看/客户/合同.md", ["/客户/合同.md"]],
+    ["请核对/合同/README.md和/版本/README.md的差异", ["/合同/readme.md", "/版本/readme.md"]],
+    ["项目/合同.md", ["合同.md"]],
+    ["请解释/src/lib/foo.ts的含义", ["/src/lib/foo.ts"]],
+    ["使用/src/lib/foo.ts", ["/src/lib/foo.ts"]],
+    ["详解/src/lib/foo.ts的定义", ["/src/lib/foo.ts"]],
+    ['Read "https://example.org/docs/README.md" or "/Year 2025/../report.md"', []],
+    ["请参考/a/README.md并总结", ["/a/readme.md"]],
+    ["对比 /a/one.md和/b/two.md", ["/a/one.md", "/b/two.md"]],
+    ["比较/a/one.md与/b/two.md以及/c/three.md", ["/a/one.md", "/b/two.md", "/c/three.md"]],
+    ["/项目/README.md的要求", ["/项目/readme.md"]],
+    ["项目/README.md", ["readme.md"]],
+    ["Open /docs/A／B.md", []],
+    ["Open /README.md and README.md", ["/readme.md", "readme.md"]],
+    ["Open /Docs/FILE.md and /ＤＯＣＳ/File.md", ["/docs/file.md"]],
+    ["Read https://example.org/project/README.md and /../invalid.md", []],
     ["打开 /docs/plan", ["plan"]],
     ["没有任何文件", []],
   ] as const)("%s", (task, names) => {
@@ -105,6 +125,12 @@ describe("file names in the task", () => {
   test("keeps at most 16 named files", () => {
     const task = Array.from({ length: 40 }, (_, index) => `f${String(index)}.md`).join(" ")
     expect(plan({ task }).namedFiles).toHaveLength(16)
+  })
+
+  test("a planner repeating a path's leaf or stem cannot broaden the literal request", () => {
+    const planned = { kind: "debugging" as const, weights: {}, needSources: [], files: ["readme.md", "readme", "other.ts", "other.ts"] }
+    expect(plan({ task: "Open /Project/README.md", planned }).namedFiles).toEqual(["/project/readme.md", "other.ts"])
+    expect(plan({ task: 'Open "/Team Docs/Annual README.md"', planned }).namedFiles).toEqual(["/team docs/annual readme.md", "other.ts"])
   })
 })
 

@@ -111,3 +111,27 @@ The optional tools (dreaming, memory linking, the profile and the knowledge laye
 - Embeddings used a local word-hash stand-in and reranking used a word-overlap stand-in.
 - The evaluation code is not yet in this repository.
 - Latencies were measured against an in-process engine, not a deployed server.
+
+## Context packing regression fixtures
+
+Run the comparison on the same checkout with no network or models. Both arms use the same authorized candidates,
+scores, per-need matches, source limits and tokenizer. The first pack uses rank order alone. The second gives the
+packer the per-need matches. A pass requires the literal answer span to appear in a full item. The test also checks
+all visible item text, including pointers, and recounts the rendered budget.
+
+```sh
+pnpm --filter @mirabase/engine exec vitest run src/recall/context-router/evidence-quality.test.ts
+```
+
+| Standard task | Render | Budget | Rank alone | With per-need matches |
+| --- | --- | ---: | ---: | ---: |
+| Diagnose a webhook | compact | 500 | 1/2 | 2/2 |
+| Compare shipping quotes | JSON | 850 | 1/2 | 2/2 |
+| Read a named file with related evidence | compact | 650 | 2/3 | 3/3 |
+| Timeline | JSON | 1,500 | 3/3 | 3/3 |
+| Current cache setting and owner | compact | 750 | 2/2 | 2/2 |
+| Returns and a missing refund deadline | JSON | 1,000 | 1/2 | 1/2 |
+
+The last three outputs must be identical across arms. The refund deadline never appears among the candidates.
+These six synthetic development cases isolate packing. They have no held-out split, retrieval run, answering model,
+latency measure or independent judge. They cannot estimate the change in LoCoMo answer accuracy.

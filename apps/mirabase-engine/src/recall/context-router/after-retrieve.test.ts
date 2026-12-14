@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, test } from "vitest"
 
-import { CONTEXT_TOKENIZER } from "../../adapters/context-tokenizer.js"
+import { CONTEXT_TOKENIZER, countContextTokens } from "../../adapters/context-tokenizer.js"
 import { HookFailedError, hookRegistry, type ProcessingHooks } from "../../adapters/registry/hooks.js"
+import { contextPromptView } from "../../cloud-api/resources/developer-context-render.js"
 import type { MemoryContextSection } from "../../contracts/memory-context-contract.js"
+import { annotateRelativeDates } from "../relative-dates.js"
 import { applyAfterRetrieveHooks } from "./after-retrieve.js"
 import { packMeasures, type RoutedContext, type RoutedItem } from "./assemble.js"
+import { renderCompactContext } from "./compact-render.js"
 import { WHOLE_TEXT } from "./graded-detail.js"
 
 // The last step of context routing: the deployment's afterRetrieve hooks on a finished pack. A pack is built by hand
@@ -128,6 +131,40 @@ describe("afterRetrieve on a finished pack", () => {
     expect(hooked?.context.items).toEqual([])
     expect(hooked?.context.memory_view).toEqual({ sections: [] })
     expect(hooked?.context.memory_for_task).toBeUndefined()
+  })
+
+  test.each(["view", "task"] as const)("an oversized rewritten %s memory cannot exceed the JSON budget or evict the passage", async (kind) => {
+    const items = [item(1, "Launch today.")]
+    const context = { ...pack(items, { [kind]: [section("Brief.", "mem-1")] }), budget_tokens: 500 }
+    expect(context.tokens_used).toBeLessThan(context.budget_tokens)
+    register({ afterRetrieve: ({ results }) => results.map(({ id, text, kind }) => ({
+      id, text: kind === "memory" ? "long ".repeat(800) : text,
+    })) })
+    const result = (await apply(context))?.context
+    expect(result?.items).toEqual(items)
+    expect(result?.memory_view).toBeUndefined()
+    expect(result?.memory_view_etag).toBeUndefined()
+    expect(result?.memory_for_task).toBeUndefined()
+    expect(result?.route.sources.find(({ source }) => source === "memory")?.used).toBe(0)
+    expect(result?.tokens_used).toBeLessThanOrEqual(context.budget_tokens)
+  })
+
+  test("compact rewrites count resolved dates and an oversized memory cannot displace all evidence", async () => {
+    const plan = { metering: "compact", compactView: contextPromptView({}) } as const
+    const context = packMeasures.whole({
+      ...pack([item(1, "Launch today."), item(2, "Summary.")], { view: [section("Brief.", "mem-1")] }), budget_tokens: 500,
+    }, "pack-1", plan.metering, plan.compactView)
+    const stamp = "[2026-12-01 (Tue) 09:00] Ada: "
+    register({ afterRetrieve: ({ results }) => results.map(({ id, kind }) => ({
+      id, text: kind === "memory" ? "long ".repeat(600) : stamp + (id === "r1" ? "Launch today." : "today ".repeat(60)),
+    })) })
+    const result = (await applyAfterRetrieveHooks({ context, packId: "pack-1", plan, tenant: "tenant-a", task: "launch" }))?.context
+    expect(result?.items.map((passage) => passage.citation_id)).toEqual(["c1"])
+    expect(result?.memory_view).toBeUndefined()
+    expect(result?.memory_view_etag).toBeUndefined()
+    const rendered = renderCompactContext({ items: [item(1, annotateRelativeDates(stamp + "Launch today."))] })
+    expect(result?.tokens_used).toBe(countContextTokens(rendered))
+    expect(result?.route.unused_tokens).toBe(500 - countContextTokens(rendered))
   })
 
   test("a hook that names a result it was not given fails the request and returns nothing", async () => {

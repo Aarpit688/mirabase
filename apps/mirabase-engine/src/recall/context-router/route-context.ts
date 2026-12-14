@@ -49,9 +49,9 @@ import { selectAuthorizedRecallHits, toCandidateRef } from "../recall-selection.
 import type { CandidateFilter } from "../recall-scope.js"
 import type { ContextReadSelection } from "../context-scope.js"
 import type { ChunkHit } from "../chunk-hit.js"
-import { assembleContextPack, type AssembleInput, type ComputedTableOption, type MemoryViewInput, type RoutedContext, type RoutedFactMemory, type RoutedItem, type WholeSheetOption } from "./assemble.js"
+import { assembleContextPack, type AssembleInput, type ComputedTableOption, type MemoryViewInput, type PackMetering, type RoutedContext, type RoutedFactMemory, type RoutedItem, type WholeSheetOption } from "./assemble.js"
 import { contextTierDeadlineMs, CONTEXT_SOURCES, planContext, type ContextPlan, type ContextPlanInput } from "./plan.js"
-import { uncoveredNeeds } from "./coverage.js"
+import { showsHit, uncoveredNeeds, type CoverageNeed } from "./coverage.js"
 import { contextEntryShareLiftEnabled } from "./entry-share-lift.js"
 import { knowledgeHits, type KnowledgeFactReader, type KnowledgeMark } from "./knowledge-facts.js"
 import { cachedFeedbackMultipliers, contextFeedbackWeightsEnabled } from "./feedback-weights.js"
@@ -84,6 +84,7 @@ import { markedByDocument, namesOnlyAPlace, positionalReference, resolvePosition
 const AGGREGATE_TASK = /一共|总共|合计|总计|总和|总数|总量|多少台|多少个|多少件|多少条|多少笔|多少次|最多|最少|最高|最低|最大|最小|平均|排名|前几|占比|比例|分别|每个|各个|\b(?:total|sum|how many|most|least|highest|lowest|average|count|rank|top|each)\b/iu
 
 export type ContextRouteRequest = Pick<ContextPlanInput, "task" | "purpose" | "weights" | "tier" | "budgetTokens" | "candidateBudgetTokens" | "metering" | "defaultOff" | "detail"> & {
+  readonly compactView?: PackMetering["compactView"]
   readonly haveMemoryEtag?: string
   /**
    * Only `/v2/retrieval/answer` passes `false`: the memory source still yields items relevant to the question, but
@@ -840,11 +841,22 @@ export async function routeContext(
   ])
   // Per-need passes each merge only their top hits (`MAX_HITS_PER_NEED`); fallback clause passes merge everything, as
   // before planning existed.
-  const passChosen = passSelected.flatMap((selected, index) => !selected.rerankApplied ? []
-    : passes[index]?.need === undefined ? [selected]
-      : [{ ...selected, hits: selected.hits.toSorted((left, right) => right.score - left.score).slice(0, MAX_HITS_PER_NEED) }])
+  const ranked = (hits: readonly ChunkHit[]) => hits.toSorted((left, right) => right.score - left.score)
   const pinnedIds = new Set(pinned.map((ref) => ref.chunkId))
-  const retrievedHits = taskHitsWithKnobs(interleaveClauseHits(chosen.hits, passChosen.map((selected) => selected.hits)), knobs, chosen.rerankApplied, pinnedIds)
+  const passHits = passSelected.map((selected, index) => {
+    if (!selected.rerankApplied) return []
+    const hits = passes[index]?.need === undefined ? selected.hits : ranked(selected.hits).slice(0, MAX_HITS_PER_NEED)
+    // A failed whole-task rerank must not turn off min_score on the independently scored passes.
+    return chosen.rerankApplied ? hits : taskHitsWithKnobs(hits, knobs, true, pinnedIds)
+  })
+  const retrievedHits = taskHitsWithKnobs(interleaveClauseHits(chosen.hits, passHits), knobs, chosen.rerankApplied, pinnedIds)
+  // A below-floor lexical hit, or a chunk admitted only because it was pinned, can support a need by
+  // its visible terms. Neither is a positive reranker judgment. Keep the same bounded set per need.
+  const support = (hits: readonly ChunkHit[]) => ranked(hits.filter((hit) => rerankMinScore === undefined || hit.score >= rerankMinScore))
+    .slice(0, MAX_HITS_PER_NEED)
+  let needs: readonly CoverageNeed[] = singleNeed
+    ? [{ query: planned.needs[0]?.query ?? task, hits: chosen.rerankApplied ? support(chosen.hits.filter((hit) => wholeIds.has(hit.chunk_id))) : [] }]
+    : passes.map((pass, index) => ({ query: pass.query, hits: support(passHits[index] ?? []) }))
   // A place named in the task: the chunks there are nominated, authorized, and go in front of the hits similarity found.
   // What task retrieval found by itself. A chunk that is here only because it was pinned says nothing about the target.
   const retrievedIds = new Set(positional === undefined ? [] : [...gathered.refs, ...passGathered.flatMap((found) => found.refs)].map((ref) => ref.chunkId))
@@ -877,17 +889,16 @@ export async function routeContext(
   note(allNamed.map((ref) => ref.chunkId), "named_file")
   note(placedIds, "position")
   note(chosen.hits.map((hit) => hit.chunk_id), "task")
-  passSelected.forEach((selected, index) => {
-    if (!selected.rerankApplied) return
+  passHits.forEach((hits, index) => {
     const pass = passes[index]
-    note(selected.hits.map((hit) => hit.chunk_id), pass?.need === undefined ? `clause:${String(index + 1)}` : `need:${String(pass.need + 1)}`)
+    note(hits.map((hit) => hit.chunk_id), pass?.need === undefined ? `clause:${String(index + 1)}` : `need:${String(pass.need + 1)}`)
   })
   note(suggestedRefs.map((ref) => ref.chunkId), "suggested_file")
   note(changes.refs.map((ref) => ref.chunkId), "recent_change")
   note(profiles.map((ref) => ref.chunkId), "agent_profile")
   const finish = (hits: readonly ChunkHit[], extraRules: readonly string[], chunkIds: ReadonlySet<string>) => finishContextPack({
     engine, auth, request, allowedSpaces, traceId, signal, plan: planWithRules(plan, [...plannerRules, ...positionRules, ...extraRules]),
-    task, taskHits: hits, skills, profiles, changes, named: allNamed, pinned, fresh, boundary, selection, authority, filter,
+    task, taskHits: hits, coverageNeeds: needs, skills, profiles, changes, named: allNamed, pinned, fresh, boundary, selection, authority, filter,
     standingEntries: new Set(standingRefs.map((ref) => ref.entryId)),
     rerankMinScore, rerankApplied, taskChunkIds: chunkIds, effects: plannedRouting,
     ...(placed.place === undefined ? {} : { place: placed.place, placeCertain: placed.certain === true, placeClip: placed.clip ?? new Set<string>() }),
@@ -901,76 +912,97 @@ export async function routeContext(
     ...(entityRead === undefined ? {} : { entityRead }),
   })
   let finished = await finish(taskHits, [], taskChunkIds)
-  let coverage: NonNullable<ExplainPlan["coverage"]> | undefined
-  // The `deep` coverage check: for plan needs with no supporting item in the pack, one more pass runs (with candidates
-  // and rerank pool doubled), and the results are merged and packed again.
-  if (planned !== undefined && tier === "deep") {
-    const needHits = planned.needs.map((need, index) => {
-      const slot = passes.findIndex((pass) => pass.need === index)
-      const selected = slot < 0 ? (singleNeed ? chosen : undefined) : passSelected[slot]
-      return { query: need.query, hitVersions: new Set((selected?.rerankApplied === true ? selected.hits : []).map((hit) => `${hit.entry_id}\0${hit.version_id}`)) }
-    })
-    const gaps = uncoveredNeeds(needHits, finished.context.items)
-    const metrics = contextPlannerMetrics()
+  // A single wider pass for gaps in the actual pack. Reserve room for its fixed-size result rules
+  // before final metering. Only after packing and hooks can we say which gaps were filled.
+  const gaps = planned !== undefined && tier === "deep" ? uncoveredNeeds(needs, finished.context.items) : undefined
+  let skipped = false
+  if (gaps !== undefined) {
+    const gapRule = `coverage:gaps:${String(gaps.length)}`
     const timeLeft = 1 - (Date.now() - startedAt) / contextTierDeadlineMs("deep")
-    if (gaps.length === 0) {
-      metrics.coverage.inc({ outcome: "covered" }, planned.needs.length)
-      coverage = { gaps: 0, filled: 0 }
-      finished = finished.repack(["coverage:gaps:0"])
-    } else if (timeLeft < COVERAGE_MIN_TIME_LEFT) {
-      metrics.coverage.inc({ outcome: "skipped" }, gaps.length)
-      coverage = { gaps: gaps.length, filled: 0, skipped: "deadline" }
-      finished = finished.repack([`coverage:gaps:${String(gaps.length)}`, "coverage:skipped:deadline"])
+    if (gaps.length === 0) finished = finished.repack([gapRule])
+    else if (timeLeft < COVERAGE_MIN_TIME_LEFT) {
+      skipped = true
+      finished = finished.repack([gapRule, "coverage:skipped:deadline"])
     } else {
       const widerCount = Math.min(200, count * 2)
       const wider = { ...policy, candidatesPerBranch: widerCount, factCandidatesPerBranch: widerCount, rerankPool: pool * 2, rerankTopN: pool * 2 }
-      const gapPasses = gaps.map((index): ExtraPass => ({ query: planned.needs[index]?.query ?? task, need: index, ...(windowEvidence === undefined ? {} : { evidence: windowEvidence }) }))
+      const gapPasses = gaps.map((index): ExtraPass => ({ query: needs[index]?.query ?? task, need: index, ...(windowEvidence === undefined ? {} : { evidence: windowEvidence }) }))
       const gapFound = await Promise.all(gapPasses.map((pass) => gatherPass(pass.query, pass.evidence, wider)))
       const gapSelected = await Promise.all(gapPasses.map((pass, index) => {
         const found = gapFound[index] ?? { refs: [], degraded: false, selection: {} }
         return selectPass(pass, found, `coverage_${String(index + 1)}`, { pool: pool * 2, count: widerCount })
       }))
       signal?.throwIfAborted()
-      const packedVersions = new Set(finished.context.items.map((item) => `${item.entry_id}\0${item.version_id}`))
-      // Fill hits are placed just before the last item of their source's pack: their score is raised just above the
-      // lowest packed task hit, so they take the tail position and push out nothing ahead of it. The score only orders
-      // packing; relevance is still the rerank score.
-      const floorScore = Math.min(...taskHits.filter((hit) => packedVersions.has(`${hit.entry_id}\0${hit.version_id}`)).map((hit) => hit.score), Number.POSITIVE_INFINITY)
-      const fills = gapSelected.flatMap((selected) => (selected.rerankApplied ? selected.hits : [])
-        .filter((hit) => !packedVersions.has(`${hit.entry_id}\0${hit.version_id}`)).slice(0, COVERAGE_HITS_PER_GAP)
-        .map((hit) => (Number.isFinite(floorScore) && hit.score <= floorScore ? { ...hit, score: floorScore + 1e-6 } : hit)))
-      const filledNeeds = gapSelected.filter((selected) => selected.rerankApplied && selected.hits.some((hit) => !packedVersions.has(`${hit.entry_id}\0${hit.version_id}`))).length
-      if (fills.length === 0) {
-        metrics.coverage.inc({ outcome: "unfilled" }, gaps.length)
-        coverage = { gaps: gaps.length, filled: 0 }
-        finished = finished.repack([`coverage:gaps:${String(gaps.length)}`, "coverage:filled:0"])
-      } else {
-        const merged = [...new Map([...taskHits, ...fills].map((hit) => [hit.chunk_id, hit])).values()]
-        gapSelected.forEach((selected, index) => {
-          const need = gapPasses[index]?.need ?? 0
-          for (const hit of selected.hits) if (!selectedBy.has(hit.chunk_id)) selectedBy.set(hit.chunk_id, `coverage:${String(need + 1)}`)
-        })
+      const rules = [gapRule, "coverage:filled:0"]
+      const expanded = [...needs]
+      const fills = gapSelected.flatMap((selected, slot) => {
+        const index = gaps[slot]
+        if (!selected.rerankApplied || index === undefined) return []
+        const need = needs[index]
+        if (need === undefined) return []
+        const matched = support(selected.hits)
+        expanded[index] = { ...need, hits: [...matched, ...need.hits] }
+        // The wider pass may confirm a passage already delivered by a different query.
+        if (matched.some((hit) => finished.context.items.some((item) => showsHit(item, hit)))) return []
+        const candidates = ranked(selected.hits)
+          .filter((hit) => !finished.context.items.some((item) => showsHit(item, hit)))
+          .slice(0, COVERAGE_HITS_PER_GAP)
+        note(candidates.map((hit) => hit.chunk_id), `coverage:${String(index + 1)}`)
+        return candidates
+      })
+      needs = expanded
+      // Keep original scores and task hits. Apply the caller's hard limits across both passes, before
+      // final rehydration. A different chunk of an already represented version is still eligible.
+      const eligible = taskHitsWithKnobs(fills, knobs, true, pinnedIds)
+      const merged = taskHitsWithKnobs(interleaveClauseHits(taskHits, [eligible]), knobs, false, pinnedIds)
+      if (eligible.length === 0) finished = finished.repack(rules)
+      else {
         const chunkIds = new Set([...taskChunkIds, ...gapFound.flatMap((found) => found.refs.map((ref) => ref.chunkId))])
-        finished = await finish(merged, [`coverage:gaps:${String(gaps.length)}`, `coverage:filled:${String(filledNeeds)}`], chunkIds)
-        metrics.coverage.inc({ outcome: "filled" }, filledNeeds)
-        if (gaps.length > filledNeeds) metrics.coverage.inc({ outcome: "unfilled" }, gaps.length - filledNeeds)
-        coverage = { gaps: gaps.length, filled: filledNeeds }
+        const trial = await finish(merged, rules, chunkIds)
+        // Refuse a trade of an existing answer for a new one. The fallback repeats the budget
+        // check against the same rules, without another search or model call.
+        const missing = uncoveredNeeds(needs, trial.context.items)
+        finished = missing.length < gaps.length && missing.every((index) => gaps.includes(index)) ? trial : finished.repack(rules)
       }
     }
   }
-  if (explain !== undefined && plannerOn) explain.plan(explainPlanOf(outcome, planned, plan, coverage, rerankOn))
-  const { repack: _repack, ...result } = finished
+  const { repack: _repack, ...packed } = finished
   // The deployment's `afterRetrieve` hooks come last, on the finished pack (`after-retrieve.ts`): they can only drop
   // results or rewrite their text. `finalCheck` stays bound to the pack before the hooks (a superset of what is
   // returned), and the in-process matchers get the items as they were, since they match on the engine's text.
-  const hooked = await applyAfterRetrieveHooks({ context: result.context, packId: result.packId, plan: result.plan, tenant: auth.tenant_id, task: request.task, signal })
+  const hooked = await applyAfterRetrieveHooks({
+    context: packed.context, packId: packed.packId, plan: { metering: packed.plan.metering, compactView: request.compactView },
+    tenant: auth.tenant_id, task: request.task, signal,
+  })
+  let result = { ...packed, context: hooked?.context ?? packed.context }
+  let coverage: ExplainPlan["coverage"]
+  if (gaps !== undefined) {
+    const missing = uncoveredNeeds(needs, result.context.items)
+    const filled = skipped ? 0 : gaps.filter((index) => !missing.includes(index)).length
+    // Include any support lost to the final trim or a hook. gaps - filled is the number still missing.
+    const total = missing.length + filled
+    coverage = { gaps: total, filled, ...(skipped ? { skipped: "deadline" } : {}) }
+    const metrics = contextPlannerMetrics().coverage
+    if (needs.length > total) metrics.inc({ outcome: "covered" }, needs.length - total)
+    if (filled > 0) metrics.inc({ outcome: "filled" }, filled)
+    if (missing.length > 0) metrics.inc({ outcome: skipped ? "skipped" : "unfilled" }, missing.length)
+    // At most four planned needs. Substituting one digit for another costs exactly one token
+    // under the JSON tokenizer, and rules are absent from the compact prompt.
+    const update = (rule: string) => rule === "coverage:filled:0" ? `coverage:filled:${String(filled)}`
+      : rule.startsWith("coverage:gaps:") ? `coverage:gaps:${String(total)}` : rule
+    const { context, plan: finalPlan } = result
+    result = {
+      ...result, plan: { ...finalPlan, rulesFired: finalPlan.rulesFired.map(update) },
+      context: { ...context, route: { ...context.route, rules_fired: context.route.rules_fired.map(update) } },
+    }
+  }
+  if (explain !== undefined && plannerOn) explain.plan(explainPlanOf(outcome, planned, plan, coverage, rerankOn))
   if (hooked === undefined) return result
   const { servedFactIds, explainItems } = result
   type Matchable = Parameters<ContextRouteResult["servedFactIds"]>[0][number] & { readonly citation_id?: string }
   const asPacked = <T extends Matchable>(items: readonly T[]): readonly (T | RoutedItem)[] => items.map((item) => hooked.original(item) ?? item)
   return {
     ...result,
-    context: hooked.context,
     servedFactIds: (items) => servedFactIds(asPacked(items)),
     ...(explainItems === undefined ? {} : { explainItems: (items) => explainItems(asPacked(items)) }),
   }
@@ -1031,6 +1063,7 @@ async function finishContextPack(input: {
   readonly plan: ContextPlan
   readonly task: string
   readonly taskHits: readonly ChunkHit[]
+  readonly coverageNeeds: readonly CoverageNeed[]
   readonly skills: SkillCandidates
   readonly profiles: readonly CandidateRef[]
   readonly changes: ChangeCandidates
@@ -1215,8 +1248,15 @@ async function finishContextPack(input: {
   }
   const itemOrigin = contextItemOriginMode(engine.env)
   const entities = input.entityRead === undefined ? undefined : await input.entityRead
+  const maskItems = (items: readonly RoutedItem[]): RoutedItem[] => {
+    // Entity cards were masked line by line already. The item's own Space is only that of its first line.
+    const masked = maskItemsByDirectives(items, directives).map((item, index) => items[index]?.[ENTITY_CARD] === undefined ? item : items[index] ?? item)
+    return withoutMaskedKnowledge(items, masked)
+  }
   const assembleInput: AssembleInput = {
     plan, task, packId: traceId, hits: ordered, statedDates, itemOrigin,
+    ...(reorder ? {} : { coverageNeeds: input.coverageNeeds }),
+    ...(directives.length === 0 ? {} : { maskItems }),
     taskChunkIds: taskChunks,
     pinnedChunkIds: new Set(input.pinned.map((ref) => ref.chunkId)),
     namedEntryIds: new Set(input.named.map((ref) => ref.entryId)),
@@ -1246,11 +1286,7 @@ async function finishContextPack(input: {
   // Packs the same input again with a few more fixed rules (the outcome of the `deep` coverage check). Packing is pure
   // and `tokens_used` must include the rule strings, so they cannot be appended to a finished pack.
   const packed = (packPlan: ContextPlan): FinishedPack => {
-    const assembled = assembleContextPack({ ...assembleInput, plan: packPlan })
-    // Entity cards were masked line by line already; the item's own Space is only that of its first line.
-    const masked = directives.length === 0 ? assembled.items
-      : maskItemsByDirectives(assembled.items, directives).map((item, index) => assembled.items[index]?.[ENTITY_CARD] === undefined ? item : assembled.items[index] ?? item)
-    const context = directives.length === 0 ? assembled : { ...assembled, items: withoutMaskedKnowledge(assembled.items, masked) }
+    const context = assembleContextPack({ ...assembleInput, plan: { ...packPlan, compactView: request.compactView } })
     return {
       plan: packPlan, packId: traceId, context,
       finalCheck: () => confirmStillAuthorized({
@@ -1344,7 +1380,7 @@ async function knowledgeItems(input: {
  * sentence. A masked excerpt also loses the passage it was cut from (`withoutWholeTextWhereMasked`). Other items are as
  * masking left them.
  */
-function withoutMaskedKnowledge(before: readonly RoutedItem[], masked: readonly RoutedItem[]): readonly RoutedItem[] {
+function withoutMaskedKnowledge(before: readonly RoutedItem[], masked: readonly RoutedItem[]): RoutedItem[] {
   const after = withoutWholeTextWhereMasked(before, masked)
   return after.map((item, index) => {
     if (item.selected_by !== "knowledge" || item.memory === undefined || before[index]?.text === item.text) return item

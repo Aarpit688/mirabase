@@ -1,9 +1,8 @@
 import { hookRegistry, runAfterRetrieve, type RetrievedResult } from "../../adapters/registry/hooks.js"
 import type { MemoryContextSection } from "../../contracts/memory-context-contract.js"
-import { packMeasures, type RoutedContext, type RoutedItem } from "./assemble.js"
+import { packMeasures, type PackMetering, type RoutedContext, type RoutedItem } from "./assemble.js"
 import { WHOLE_TEXT } from "./graded-detail.js"
 import { ITEM_ORIGIN } from "./item-origin.js"
-import type { ContextPlan } from "./plan.js"
 import type { ContextSource } from "./plan.js"
 
 /**
@@ -41,7 +40,7 @@ type Slot =
 export async function applyAfterRetrieveHooks(input: {
   readonly context: RoutedContext
   readonly packId: string
-  readonly plan: Pick<ContextPlan, "metering">
+  readonly plan: PackMetering
   readonly tenant: string
   readonly task: string
   readonly signal?: AbortSignal | undefined
@@ -110,11 +109,12 @@ export async function applyAfterRetrieveHooks(input: {
   const taskAfter = sectionsAfter("task", taskMemory)
 
   const { memory_view: _view, memory_for_task: _task, ...bare } = context
-  const build = (list: readonly RoutedItem[], trimmed: number): RoutedContext => {
+  const { memory_view_etag: _etag, ...withoutView } = bare
+  const build = (list: readonly RoutedItem[], trimmed: number, withMemory = true): RoutedContext => {
     const used = (source: ContextSource, from: readonly RoutedItem[]): number =>
       from.filter((item) => item.source === source).reduce((sum, item) => sum + packMeasures.item(plan, item), 0)
-    const memoryDelta = packMeasures.view(plan, viewAfter) - packMeasures.view(plan, view)
-      + packMeasures.taskMemory(plan, taskAfter) - packMeasures.taskMemory(plan, taskMemory)
+    const memoryDelta = packMeasures.view(plan, withMemory ? viewAfter : []) - packMeasures.view(plan, view)
+      + packMeasures.taskMemory(plan, withMemory ? taskAfter : []) - packMeasures.taskMemory(plan, taskMemory)
     let freed = 0
     const sources = context.route.sources.map((report) => {
       const delta = used(report.source, list) - used(report.source, context.items) + (report.source === "memory" ? memoryDelta : 0)
@@ -131,22 +131,33 @@ export async function applyAfterRetrieveHooks(input: {
       ...(trimmed === 0 ? [] : [`hooks:after_retrieve:trimmed:${String(trimmed)}`]),
     ]
     return packMeasures.whole({
-      ...bare,
+      ...(withMemory ? bare : withoutView),
       // An emptied view is still "the view was sent": the caller's etag stays valid for what this deployment gives it.
-      ...(context.memory_view === undefined ? {} : { memory_view: { sections: viewAfter } }),
-      ...(context.memory_for_task === undefined || taskAfter.length === 0 ? {} : { memory_for_task: { sections: taskAfter } }),
+      ...(!withMemory || context.memory_view === undefined ? {} : { memory_view: { sections: viewAfter } }),
+      ...(!withMemory || context.memory_for_task === undefined || taskAfter.length === 0 ? {} : { memory_for_task: { sections: taskAfter } }),
       items: list,
       route: { ...context.route, rules_fired: [...context.route.rules_fired, ...rules], sources, unused_tokens: Math.max(0, context.route.unused_tokens + freed) },
-    }, packId, plan.metering)
+    }, packId, plan.metering, plan.compactView)
   }
   // A rewrite may be longer than what it replaced. The budget is the caller's; items go from the end until it holds.
   let trimmed = 0
   let hooked = build(items, trimmed)
-  while (hooked.tokens_used > Math.max(context.budget_tokens, context.tokens_used) && items.length > 0) {
+  const limit = plan.metering === "compact" ? context.budget_tokens : Math.max(context.budget_tokens, context.tokens_used)
+  // A rewritten memory block can exceed the entire prompt budget even with no passages. Drop it with its ETag first.
+  const omitMemory = hooked.tokens_used > limit && viewAfter.length + taskAfter.length > 0
+    && build([], items.length).tokens_used > limit
+  if (omitMemory) {
+    trimmed += viewAfter.length + taskAfter.length
+    hooked = build(items, trimmed, false)
+  }
+  while (hooked.tokens_used > limit && items.length > 0) {
     const last = items[items.length - 1]
     items = packMeasures.withoutCitation(items.slice(0, -1), last?.citation_id ?? "")
     trimmed += 1
-    hooked = build(items, trimmed)
+    hooked = build(items, trimmed, !omitMemory)
+  }
+  if (plan.metering === "compact") {
+    hooked = { ...hooked, route: { ...hooked.route, unused_tokens: Math.max(0, hooked.budget_tokens - hooked.tokens_used) } }
   }
   const originals = new Map(context.items.map((item) => [item.citation_id, item]))
   return { context: hooked, original: (item) => (item.citation_id === undefined ? undefined : originals.get(item.citation_id)) }

@@ -83,26 +83,38 @@ export async function resolvePathInSpaces(
   spaceIds: readonly string[],
   path: ParsedPath,
 ): Promise<readonly SpacePathTarget[]> {
-  if (path.keys.length === 0 || spaceIds.length === 0) return []
+  return resolvePathKeysInSpaces(db, tenantId, spaceIds, [path.keys])
+}
+
+/** Walk all requested paths together. A normalized path segment cannot contain a slash. */
+export async function resolvePathKeysInSpaces(
+  db: Queryable,
+  tenantId: string,
+  spaceIds: readonly string[],
+  paths: readonly (readonly string[])[],
+): Promise<readonly SpacePathTarget[]> {
+  const requested = paths.filter((keys) => keys.length > 0).map((keys) => keys.join("/"))
+  if (requested.length === 0 || spaceIds.length === 0) return []
   const rows = await db.query<SpacePathTarget>(
     `WITH RECURSIVE walk AS (
-       SELECT n.space_id, n.id, n.kind, n.entry_id, 1 AS depth
-         FROM path_nodes AS n
-        WHERE n.tenant = $1 AND n.space_id = ANY($2::text[]) AND COALESCE(n.parent_id, '') = ''
-          AND n.name_key = ($3::text[])[1]
+       SELECT n.space_id, n.id, n.kind, n.entry_id, 1 AS depth, string_to_array(request.path, '/') AS keys, request.position
+         FROM unnest($3::text[]) WITH ORDINALITY AS request(path, position)
+         JOIN path_nodes AS n
+           ON n.tenant = $1 AND n.space_id = ANY($2::text[]) AND COALESCE(n.parent_id, '') = ''
+          AND n.name_key = split_part(request.path, '/', 1)
        UNION ALL
-       SELECT c.space_id, c.id, c.kind, c.entry_id, walk.depth + 1
+       SELECT c.space_id, c.id, c.kind, c.entry_id, walk.depth + 1, walk.keys, walk.position
          FROM walk
          JOIN path_nodes AS c
            ON c.tenant = $1 AND c.space_id = walk.space_id AND COALESCE(c.parent_id, '') = walk.id
-          AND c.name_key = ($3::text[])[walk.depth + 1]
-        WHERE walk.depth < cardinality($3::text[])
+          AND c.name_key = walk.keys[walk.depth + 1]
+        WHERE walk.depth < cardinality(walk.keys)
      )
      SELECT walk.space_id, walk.id, walk.kind, walk.entry_id
        FROM walk LEFT JOIN entries AS e ON e.id = walk.entry_id
-      WHERE walk.depth = cardinality($3::text[]) AND COALESCE(e.deleted, FALSE) = FALSE
-      ORDER BY walk.space_id`,
-    [tenantId, [...spaceIds], path.keys],
+      WHERE walk.depth = cardinality(walk.keys) AND COALESCE(e.deleted, FALSE) = FALSE
+      ORDER BY walk.position, walk.space_id`,
+    [tenantId, [...spaceIds], requested],
   )
   return rows.rows
 }

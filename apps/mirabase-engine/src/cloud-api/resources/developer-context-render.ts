@@ -1,5 +1,27 @@
 import { memoryCitationId, memorySourceOf, taskMemoryCitationId } from "../../recall/context-router/compact-render.js"
+import type { PackMetering } from "../../recall/context-router/assemble.js"
+import { annotateRelativeDates } from "../../recall/relative-dates.js"
+import { answerMasksSecrets, timeAnchorsEnabled } from "../../memory/capability-switches.js"
+import { maskedEvidenceText, maskedMemoryJson } from "../evidence-masking.js"
 import type { DeveloperContextResponse } from "./developer-retrieval-contract.js"
+
+/** Packing and final rendering must see the same text. Keep repeated estimates local to this request. */
+export function contextPromptView(env: Readonly<Record<string, string | undefined>>): PackMetering["compactView"] {
+  const anchors = timeAnchorsEnabled(env)
+  const mask = answerMasksSecrets(env)
+  if (!anchors && !mask) return undefined
+  const passages = new Map<string, string>()
+  return {
+    passage(text) {
+      const known = passages.get(text)
+      if (known !== undefined) return known
+      const shown = maskedEvidenceText(anchors ? annotateRelativeDates(text) : text, mask)
+      passages.set(text, shown)
+      return shown
+    },
+    memory: (value) => maskedMemoryJson(value, mask),
+  }
+}
 
 /**
  * Text rendering of a context pack (`POST /v2/retrieval/context` with `render: "text"`): the same content laid out as

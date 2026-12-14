@@ -72,6 +72,8 @@ A request is validated before the resource it names is looked up, so a malformed
 
 The three retrieval calls name their input differently: `POST /v2/retrieval/search` takes `query`, `POST /v2/retrieval/context` takes `task`, and `POST /v2/retrieval/answer` takes `question`. Another name is `422 validation_error`.
 
+When a context task names an absolute file path such as `/a/README.md`, only that path in the selected Spaces gets the named-file boost. A bare `README.md` can match several directories. Other retrieval sources can still return relevant passages. Use the request scope and key permissions to limit access.
+
 ## Pagination
 
 Lists return `{data, next_cursor}`. Pass `cursor=<next_cursor>` until `next_cursor` is absent. `limit` is the page size: 20 by default, 100 at most. Search is not paginated: its `limit` is the number of results, 20 by default and 50 at most.

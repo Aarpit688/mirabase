@@ -12,7 +12,7 @@ import type { EvidenceLedger } from "../evidence-ledger.js"
 import { freshHitPacked, type FreshTextHit } from "../fresh-text.js"
 import type { ChunkHit } from "../chunk-hit.js"
 import { compactItemBlock, compactMemoryBlock, compactTaskMemoryBlock, renderCompactContext } from "./compact-render.js"
-import { needTerms } from "./coverage.js"
+import { needTerms, reserveNeedEvidence, uncoveredNeeds, type CoverageNeed } from "./coverage.js"
 import { asCardOrPointer, gradeDetail, markSuperseded, normalized, pointerCount, pointerSlots, WHOLE_TEXT, withoutRepeats, type EntryCard } from "./graded-detail.js"
 import { chooseByOrigin, ITEM_ORIGIN, originOf, type ItemOrigin, type ItemOriginMode, type WithItemOrigin } from "./item-origin.js"
 import { CONTEXT_SOURCES, ITEM_ORDER, reflowBudgets, type ContextPlan, type ContextSource, type SourceDemand, type SourceTable } from "./plan.js"
@@ -185,14 +185,26 @@ export type ComputedTableOption = {
   readonly brief: string
 }
 
+/** The prompt can add dates and mask text. Budget that projection while keeping the source passages intact. */
+export type PackMetering = Pick<ContextPlan, "metering"> & {
+  readonly compactView?: {
+    readonly passage: (text: string) => string
+    readonly memory: <T>(value: T) => T
+  } | undefined
+}
+
 export type AssembleInput = {
-  readonly plan: ContextPlan
+  readonly plan: ContextPlan & PackMetering
+  /** Apply forget directives after excerpts are chosen, before the final budget check. */
+  readonly maskItems?: (items: readonly RoutedItem[]) => RoutedItem[]
   /** `MIRABASE_CONTEXT_ITEM_ORIGIN` (`item-origin.ts`); absent is `off`, the first-sentence rule alone. */
   readonly itemOrigin?: ItemOriginMode
   readonly task: string
   readonly packId: string
   /** Authorized hits, including table projections. */
   readonly hits: readonly ChunkHit[]
+  /** Independent reranked needs or clauses, for allocating full passages within the knowledge budget. */
+  readonly coverageNeeds?: readonly CoverageNeed[]
   /** Chunks from task retrieval: `knowledge` and task-matched memories come only from these. */
   readonly taskChunkIds: ReadonlySet<string>
   /** Chunks nominated by path or by changes. They did not pass the selection floor and are judged by score here. */
@@ -493,22 +505,27 @@ function tokensOf(value: unknown): number {
  * the whole text. A block measured inside a JSON array costs a few extra tokens for quotes and escapes, which serve as
  * slack.
  */
-function meteredShape(plan: Pick<ContextPlan, "metering">, item: RoutedItem): unknown {
-  return plan.metering === "compact" ? compactItemBlock(item) : item
+function meteredShape(plan: PackMetering, item: RoutedItem): unknown {
+  return plan.metering === "compact" ? compactItemBlock(promptItem(item, plan.compactView)) : item
 }
 
-function itemTokens(plan: Pick<ContextPlan, "metering">, item: RoutedItem): number {
+function promptItem(item: RoutedItem, view: PackMetering["compactView"]): RoutedItem {
+  if (view === undefined) return item
+  return { ...item, text: view.passage(item.text), ...(item.memory === undefined ? {} : { memory: view.memory(item.memory) }) }
+}
+
+function itemTokens(plan: PackMetering, item: RoutedItem): number {
   return tokensOf(meteredShape(plan, item))
 }
 
-function viewTokensOf(plan: Pick<ContextPlan, "metering">, sections: readonly MemoryContextSection[]): number {
+function viewTokensOf(plan: PackMetering, sections: readonly MemoryContextSection[]): number {
   if (sections.length === 0) return 0
-  return plan.metering === "compact" ? countContextTokensMemoized(compactMemoryBlock(sections)) : tokensOf(sections)
+  return plan.metering === "compact" ? countContextTokensMemoized(compactMemoryBlock(plan.compactView?.memory(sections) ?? sections)) : tokensOf(sections)
 }
 
-function taskMemoryTokensOf(plan: Pick<ContextPlan, "metering">, sections: readonly MemoryContextSection[]): number {
+function taskMemoryTokensOf(plan: PackMetering, sections: readonly MemoryContextSection[]): number {
   if (sections.length === 0) return 0
-  return plan.metering === "compact" ? countContextTokensMemoized(compactTaskMemoryBlock(sections)) : tokensOf(sections)
+  return plan.metering === "compact" ? countContextTokensMemoized(compactTaskMemoryBlock(plan.compactView?.memory(sections) ?? sections)) : tokensOf(sections)
 }
 
 /** The memory a section states: the account memory, or the memory entry. */
@@ -525,7 +542,7 @@ function offeredTaskMemories(input: Pick<AssembleInput, "memoryView" | "taskMemo
 }
 
 /** The strongest task memories whose block fits in `room` tokens. */
-function fitTaskMemories(plan: Pick<ContextPlan, "metering">, sections: readonly MemoryContextSection[], room: number): readonly MemoryContextSection[] {
+function fitTaskMemories(plan: PackMetering, sections: readonly MemoryContextSection[], room: number): readonly MemoryContextSection[] {
   for (let count = sections.length; count > 0; count -= 1) {
     const kept = sections.slice(0, count)
     if (taskMemoryTokensOf(plan, kept) <= room) return kept
@@ -625,8 +642,10 @@ function routedItemOf(
     ...(hit?.context?.memoryKind == null ? {} : { memory_kind: hit.context.memoryKind }),
     ...(change === undefined ? {} : { change }),
     ...(memory === undefined ? {} : { memory }),
+    // The entry map cannot distinguish passages from two needs in the same file.
     detail: "full", selected_by: fact?.knowledge === true ? "knowledge"
-      : placed.length > 0 && showsPlacedChunk(item, placed, mode) ? "position" : reasonOf(input, source, hit),
+      : placed.length > 0 && showsPlacedChunk(item, placed, mode) ? "position"
+        : reasonOf(input, source, hit, origin?.chunkIds.length === 1 ? origin.chunkIds[0] : undefined),
     ...(origin === undefined ? {} : { [ITEM_ORIGIN]: origin }),
   }
 }
@@ -635,10 +654,10 @@ const DEFAULT_REASON: Readonly<Record<ContextSource, string>> = {
   memory: "task", agent_profile: "agent_profile", skills: "skill_index", files: "named_file", changes: "recent_change", knowledge: "task",
 }
 
-function reasonOf(input: AssembleInput, source: ContextSource, hit: ChunkHit | undefined): string {
+function reasonOf(input: AssembleInput, source: ContextSource, hit: ChunkHit | undefined, chunkId = hit?.chunk_id): string {
   if (hit !== undefined && "wholeTableEntries" in input && (input as Assembling).wholeTableEntries.has(hit.entry_id)) return "whole_table"
   if (source === "changes") return "recent_change"
-  return (hit === undefined ? undefined : input.selectedBy?.get(hit.chunk_id)) ?? DEFAULT_REASON[source]
+  return (chunkId === undefined ? undefined : input.selectedBy?.get(chunkId)) ?? DEFAULT_REASON[source]
 }
 
 /**
@@ -758,7 +777,7 @@ function packSourceWith(input: Assembling, source: ContextSource, hits: readonly
 }
 
 /** Index and fresh-buffer items go in or out whole: one that does not fit is skipped, never trimmed. */
-function fitWhole(plan: Pick<ContextPlan, "metering">, items: readonly RoutedItem[], cap: number): { readonly kept: readonly RoutedItem[]; readonly omitted: number } {
+function fitWhole(plan: PackMetering, items: readonly RoutedItem[], cap: number): { readonly kept: readonly RoutedItem[]; readonly omitted: number } {
   const kept: RoutedItem[] = []
   let used = 0
   for (const item of items) {
@@ -865,9 +884,17 @@ function fitResponse(build: (items: readonly RoutedItem[], withView: boolean) =>
  * that trailing number differs between rounds, so a meter that recounts only the changed part is used (`count`, equal
  * to a full recount).
  */
-function measured(response: RoutedContext, packId: string, count: ContextTokenMeter, metering: ContextPlan["metering"] = "json"): RoutedContext {
+function measured(response: RoutedContext, packId: string, count: ContextTokenMeter, plan: PackMetering): RoutedContext {
   // Compact metering measures the text itself, which does not contain `tokens_used`, so no iteration is needed.
-  if (metering === "compact") return { ...response, tokens_used: count(renderCompactContext(response)) }
+  if (plan.metering === "compact") {
+    const view = plan.compactView
+    const prompt = view === undefined ? response : {
+      items: response.items.map((item) => promptItem(item, view)),
+      memory_view: view.memory(response.memory_view),
+      memory_for_task: view.memory(response.memory_for_task),
+    }
+    return { ...response, tokens_used: count(renderCompactContext(prompt)) }
+  }
   let tokens = 0
   for (let iteration = 0; iteration < 8; iteration++) {
     const next = count(JSON.stringify({ pack_id: packId, ...response, tokens_used: tokens }))
@@ -1260,6 +1287,28 @@ function entityRules(items: readonly RoutedItem[], entities: EntityChoice): read
 }
 
 export function assembleContextPack(given: AssembleInput): RoutedContext {
+  const first = assembleOnce(given)
+  const needs = given.coverageNeeds
+  // Preserve explicit placement, temporal order, conflict pairs and whole sheets. A second local pack must improve
+  // full-passage coverage without losing a previously supported need, even one covered by a pointer.
+  if (needs === undefined || needs.length < 2 || given.plan.time !== "none" || (given.wholeSheets?.length ?? 0) > 0
+      || (given.ledger?.conflictPairs?.length ?? 0) > 0
+      || (given.selectedBy !== undefined && [...given.selectedBy.values()].includes("position"))) return first
+  const full = first.items.filter((item) => item.detail === "full")
+  // Only packSource's passages have chunk origins. Fresh text, computed tables, and entity cards
+  // have already taken their room before these passages compete for the remaining slots.
+  const slots = full.filter((item) => item.source === "knowledge" && originOf(item) !== undefined).length
+  if (slots < 2) return first
+  const missing = uncoveredNeeds(needs, full)
+  if (!missing.some((index) => needs[index]?.hits.some((hit) => given.taskChunkIds.has(hit.chunk_id)))) return first
+  const trial = assembleOnce(given, slots)
+  const remaining = uncoveredNeeds(needs, trial.items.filter((item) => item.detail === "full"))
+  if (remaining.length >= missing.length || remaining.some((index) => !missing.includes(index))) return first
+  const gaps = uncoveredNeeds(needs, first.items)
+  return uncoveredNeeds(needs, trial.items).every((index) => gaps.includes(index)) ? trial : first
+}
+
+function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContext {
   const computed = chooseComputed(given)
   const entities = chooseEntityCards(given, computed.tokens)
   // What leads each source: aggregates, and in the knowledge source the entity cards after them.
@@ -1279,7 +1328,18 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
     if (source === "skills") continue
     const taken = lead[source] + (source === "memory" ? viewTokens : source === "knowledge" ? fresh.kept.reduce((total, item) => total + itemTokens(plan, item), 0) : 0)
     const hits = source === "knowledge" ? withSpilledNamedHits(input, split, packs.files) : split.hits[source]
-    packs[source] = packSource(input, source, hits, caps[source] - taken)
+    const offered = source === "knowledge" && reserveSlots !== undefined
+      ? reserveNeedEvidence(hits, input.coverageNeeds ?? [], reserveSlots, input.pinnedChunkIds) : hits
+    const pack = packSource(input, source, offered, caps[source] - taken)
+    if (offered === hits) packs[source] = pack
+    else {
+      const kept = new Set(offered.map((hit) => hit.chunk_id))
+      const dropped = hits.filter((hit) => !kept.has(hit.chunk_id))
+      packs[source] = {
+        ...pack, omitted: pack.omitted + dropped.length,
+        maxOmittedScore: Math.max(pack.maxOmittedScore ?? -Infinity, ...dropped.map((hit) => hit.score)),
+      }
+    }
   }
 
   const perSource = emptySources<SlicedItem[]>(() => [])
@@ -1306,6 +1366,7 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
     ordered = numbered(perSource)
   }
   ordered = finishItems(input, split, ordered, (items, source) => usedBy(items, source) <= caps[source])
+  if (input.maskItems !== undefined) ordered = input.maskItems(ordered)
   // A mark added while finishing (`newer_source`, a duplicate flag) can lengthen an item: the source drops its last item.
   for (let over = overBudget(ordered, caps, usedBy); over !== undefined; over = overBudget(ordered, caps, usedBy)) {
     const source = over
@@ -1372,7 +1433,7 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
       omitted: { count: omittedCount, max_score: scores.length === 0 ? null : Math.max(...scores) },
       scope_used: { space_ids: sorted(new Set(items.flatMap((item) => item.space_id ?? []))) },
       partial: input.partial,
-    }, input.packId, responseMeter, plan.metering)
+    }, input.packId, responseMeter, plan)
   }
   const response = fitResponse(build, ordered)
   return { ...response, route: { ...response.route, unused_tokens: Math.max(0, plan.budgetTokens - response.tokens_used) } }
@@ -1389,6 +1450,6 @@ export const packMeasures = {
   taskMemory: taskMemoryTokensOf,
   withoutCitation,
   /** `tokens_used` of a whole response, recounted from scratch. */
-  whole: (response: RoutedContext, packId: string, metering: ContextPlan["metering"]): RoutedContext =>
-    measured(response, packId, createContextTokenMeter(), metering),
+  whole: (response: RoutedContext, packId: string, metering: ContextPlan["metering"], compactView?: PackMetering["compactView"]): RoutedContext =>
+    measured(response, packId, createContextTokenMeter(), { metering, compactView }),
 } as const

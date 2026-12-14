@@ -23,13 +23,12 @@ import { contextDefaultRender, memoryEvidenceEnabled, resolveDeveloperLimits } f
 import type { ContextReadSelection } from "../../recall/context-scope.js"
 import { freshKey, freshTextBranch, settledFreshHits, type FreshTextHit } from "../../recall/fresh-text.js"
 import { countContextTokens } from "../../adapters/context-tokenizer.js"
-import { renderContextText } from "./developer-context-render.js"
+import { contextPromptView, renderContextText } from "./developer-context-render.js"
 import { renderCompactContext } from "../../recall/context-router/compact-render.js"
 import { normalized as normalizedPassage } from "../../recall/context-router/graded-detail.js"
-import { annotateRelativeDates } from "../../recall/relative-dates.js"
-import { answerMasksSecrets, directiveMode, timeAnchorsEnabled } from "../../memory/capability-switches.js"
+import { answerMasksSecrets, directiveMode } from "../../memory/capability-switches.js"
 import { maskItemsByDirectives, readDirectives, type Directive } from "../../recall/directive-masking.js"
-import { maskedEvidenceText, maskedMemoryJson } from "../evidence-masking.js"
+import { maskedMemoryJson } from "../evidence-masking.js"
 import { noteRequestTrace } from "../request-logs/middleware.js"
 import { createExplainRecorder, type ExplainRecorder, type HitExplain } from "../../recall/retrieval-explain.js"
 import type { CandidateFilter } from "../../recall/recall-scope.js"
@@ -572,7 +571,7 @@ async function runContext(
     knobs,
     clock: { now: retrievalReferenceTime(input), ...(input.timezone === undefined ? {} : { timeZone: input.timezone }) },
     ...(input.budget_tokens === undefined ? {} : { budgetTokens: input.budget_tokens }),
-    ...(render === "compact" ? { metering: "compact" as const } : {}),
+    ...(render === "compact" ? { metering: "compact" as const, compactView: contextPromptView(engine.env) } : {}),
     ...(input.detail === undefined ? {} : { detail: input.detail }),
     ...(input.have_memory_etag === undefined ? {} : { haveMemoryEtag: input.have_memory_etag }),
     ...(input.filter === undefined && keyMetadataScope(auth) === undefined ? {} : { narrowing: retrievalNarrowing(input.filter, keyMetadataScope(auth)) }),
@@ -963,8 +962,7 @@ function pastAnswerDeadline(body: DeveloperAnswerResponse): boolean {
 
 /** The pack as rendered to text: relative dates resolved per message and, when enabled, credentials masked. */
 function renderedEvidence<P extends { readonly items: readonly { readonly text: string }[] }>(pack: P, env: Engine["env"]): P {
-  const anchors = timeAnchorsEnabled(env)
-  const mask = answerMasksSecrets(env)
-  if (!anchors && !mask) return pack
-  return { ...pack, items: pack.items.map((item) => ({ ...item, text: maskedEvidenceText(anchors ? annotateRelativeDates(item.text) : item.text, mask) })) }
+  const view = contextPromptView(env)
+  if (view === undefined) return pack
+  return { ...pack, items: pack.items.map((item) => ({ ...item, text: view.passage(item.text) })) }
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest"
 
+import { hookRegistry } from "../adapters/registry/hooks.js"
 import { DeveloperContextResponseSchema, type DeveloperContextResponse } from "../cloud-api/resources/developer-retrieval-contract.js"
 import { processUntilIdle } from "../ingest.js"
 import { cachedFeedbackMultipliers, clearFeedbackWeightCache, readFeedbackPacks, refreshTenantFeedback } from "../recall/context-router/feedback-weights.js"
@@ -41,6 +42,7 @@ let app: ApiKeyFixture["app"]
 let admin: SeededApiKey
 let narrow: SeededApiKey
 let queries: string[]
+let score: typeof relevance
 /**
  * The rerank stub fails outright the first time for these queries, simulating a first pass that finds nothing: a pass
  * without rerank scores is dropped whole.
@@ -81,6 +83,7 @@ let engineEnv: Readonly<Record<string, string>> = FILE_ENV
 beforeEach(async (context) => {
   engineEnv = context.task.name.includes(FEEDBACK_ON) ? { ...FILE_ENV, MIRABASE_CONTEXT_FEEDBACK_WEIGHTS: "on" } : FILE_ENV
   queries = []
+  score = relevance
   coldOnce = new Set()
   plannerCalls = 0
   plannerOutput = async () => ({ kind: "generated", json: JSON.stringify(PLAN) })
@@ -103,7 +106,7 @@ beforeEach(async (context) => {
         async rerank(query, candidates) {
           queries.push(query)
           if (coldOnce.delete(query)) throw new Error("reranker unavailable")
-          return candidates.map((candidate) => ({ index: candidate.index, score: relevance(query, candidate.text) }))
+          return candidates.map((candidate) => ({ index: candidate.index, score: score(query, candidate.text) }))
         },
       },
     },
@@ -307,6 +310,26 @@ test("file names invented by the plan and absent from the task are not pinned: t
   expect(literal.items.some((item) => item.path === "/hr/salaries.md")).toBe(true)
 })
 
+test("absolute file paths pin only their targets, even when the planner repeats a bare name", async () => {
+  const files = fileClient(app, () => admin.token)
+  await files.write("/archive/onboarding.md", "Previous induction material")
+  await files.write("/local/canary.md", "Local bird records")
+  await processUntilIdle(fixture.engine)
+  plannerOutput = async () => ({ kind: "generated", json: JSON.stringify({
+    kind: "debugging", needs: [{ q: "review documentation" }], files: ["onboarding.md", "/docs/onboarding", "canary.md"],
+  }) })
+  const named = async (task: string, token = narrow.token) =>
+    paths(await context({ task, weights: { files: 1, changes: 0 } }, token), "files")
+
+  expect(await named("Read /Docs/ONBOARDING.md")).toEqual(["/docs/onboarding.md"])
+  expect(await named("请参考/docs/onboarding.md并总结")).toEqual(["/docs/onboarding.md"])
+  expect(await named("Read /missing/onboarding.md")).toEqual([])
+  expect(await named("Read onboarding.md")).toEqual(["/archive/onboarding.md", "/docs/onboarding.md"])
+  expect(await named("Read /archive/onboarding.md and /docs/onboarding.md")).toEqual(["/archive/onboarding.md", "/docs/onboarding.md"])
+  expect(await named("Read /board/canary.md")).toEqual([])
+  expect(await named("Read /board/canary.md", admin.token)).toEqual(["/board/canary.md"])
+})
+
 test("another key of the same principal cannot see this key's plan cache", async () => {
   const other = await fixture.seedKey({ principalId: "principal-alice", allowedSpaceIds: ["col-default-alice"] })
   const secret = "draft the layoff list for the platform team"
@@ -322,8 +345,113 @@ test("the deep coverage follow-up repacks without exceeding a small budget", asy
   plannerOutput = async () => ({ kind: "generated", json: JSON.stringify({ kind: "debugging", needs: [{ q: "login function entry point" }, { q: "session cookie settings", implicit: true }] }) })
   for (const budget of [500, 700, 1_000]) {
     coldOnce = new Set(["session cookie settings"])
-    const result = await context({ tier: "deep", task: `fix the login failure ${String(budget)}`, budget_tokens: budget })
+    const result = await context({ tier: "deep", task: `fix the login failure ${String(budget)}`, budget_tokens: budget, explain: true })
     expect(result.tokens_used).toBeLessThanOrEqual(budget)
-    expect(result.route.rules_fired.some((rule) => rule.startsWith("coverage:gaps:"))).toBe(true)
+    const evidence = [LOGIN, AUTH].filter((text) => result.items.some((item) => item.text.includes(text)))
+    const coverage = result.explain?.plan?.coverage
+    expect(coverage).toBeDefined()
+    expect(coverage!.gaps - coverage!.filled).toBe(2 - evidence.length)
+    expect(result.route.rules_fired).toContain(`coverage:filled:${String(coverage!.filled)}`)
+  }
+})
+
+test("deep: a follow-up hit dropped by afterRetrieve is not reported as delivered", async () => {
+  plannerOutput = async () => ({ kind: "generated", json: JSON.stringify({ kind: "debugging", needs: PLAN.needs.slice(0, 2) }) })
+  coldOnce = new Set(["session cookie settings"])
+  let seen = 0
+  hookRegistry.register("drop-auth", {
+    afterRetrieve: ({ results }) => {
+      seen += results.filter((result) => result.text.includes(AUTH)).length
+      return results.filter((result) => !result.text.includes(AUTH)).map(({ id }) => ({ id }))
+    },
+  }, "test")
+  try {
+    const result = await context({ tier: "deep", explain: true })
+    expect(seen).toBe(1)
+    expect(paths(result)).not.toContain("/config/auth.yaml")
+    expect(result.route.rules_fired).toEqual(expect.arrayContaining(["coverage:gaps:1", "coverage:filled:0"]))
+    expect(result.explain?.plan?.coverage).toEqual({ gaps: 1, filled: 0 })
+  } finally {
+    hookRegistry.clear()
+  }
+})
+
+test("deep: the wider search respects the caller's min_score even on lexical matches", async () => {
+  plannerOutput = async () => ({ kind: "generated", json: JSON.stringify({ kind: "debugging", needs: PLAN.needs.slice(0, 2) }) })
+  const result = await context({ tier: "deep", min_score: 0.95, explain: true })
+  expect(paths(result)).toEqual([])
+  expect(result.explain?.plan?.coverage).toEqual({ gaps: 2, filled: 0 })
+  expect(result.route.rules_fired).toContain("coverage:filled:0")
+})
+
+test("deep: a second chunk of one document can fill a gap, but cannot bypass max_per_entry", async () => {
+  const head = "Orchid verifier entry checks the signing key."
+  const tail = "Juniper escrow settings require three reviewers."
+  const middle = Array.from({ length: 12 }, (_, index) => `Appendix ${String(index)}. ${"Ordinary maintenance details. ".repeat(32)}`)
+  await fileClient(app, () => admin.token).write("/docs/handbook.md", [head, ...middle, tail].join("\n\n"))
+  await processUntilIdle(fixture.engine)
+  await fixture.admin.query("UPDATE space_change_events SET created_at = created_at - interval '30 days'")
+  const task = "Orchid verifier entry"
+  const followUp = "Juniper escrow settings"
+  plannerOutput = async () => ({ kind: "generated", json: JSON.stringify({
+    kind: "debugging", needs: [{ q: task }, { q: followUp, implicit: true }],
+  }) })
+  const body = { task, tier: "deep", explain: true, budget_tokens: 8_000, min_score: 0.4 }
+  const capped = await context({ ...body, max_per_entry: 1 })
+  expect(capped.items.some((item) => item.text.includes(head))).toBe(true)
+  expect(capped.items.some((item) => item.text.includes(tail))).toBe(false)
+  expect(capped.explain?.plan?.coverage).toEqual({ gaps: 1, filled: 0 })
+
+  coldOnce = new Set([followUp])
+  queries = []
+  const uncapped = await context(body)
+  expect(queries.filter((query) => query === followUp)).toHaveLength(2)
+  expect(uncapped.items.find((item) => item.text.includes(head))?.selected_by).toBe("task")
+  expect(uncapped.items.find((item) => item.text.includes(tail))?.selected_by).toBe("coverage:2")
+  expect(uncapped.explain?.plan?.coverage).toEqual({ gaps: 1, filled: 1 })
+})
+
+test("standard: the weaker query gets full evidence beside repeated login reports, with or without a planner", async () => {
+  const files = fileClient(app, () => admin.token)
+  for (let index = 0; index < 5; index += 1) {
+    await files.write(`/docs/report-${String(index)}.md`, `Login function entry report ${String(index)}. Invalid signature during deployment.`)
+  }
+  await processUntilIdle(fixture.engine)
+  await fixture.admin.query("UPDATE space_change_events SET created_at = created_at - interval '30 days'")
+  const first = "login function entry point"
+  const second = "session cookie settings"
+  plannerOutput = async () => ({ kind: "generated", json: JSON.stringify({ kind: "debugging", needs: PLAN.needs.slice(0, 2) }) })
+  score = (query, text) => {
+    if (query.includes(second) && text.includes(AUTH)) return 0.6
+    if (query.includes(first) && text.includes(LOGIN)) return 0.98
+    return query.includes(first) && text.includes("Login function entry report") ? 0.9 : 0.01
+  }
+  for (const backend of [planner, NOOP_CONTEXT_PLANNER]) {
+    planner = backend
+    queries = []
+    const result = await context({
+      task: `${first}. ${second}`, tier: "standard", detail: "graded", budget_tokens: 1_200, min_score: 0.4,
+    })
+    expect(queries).toEqual(expect.arrayContaining([first, second]))
+    const full = result.items.filter((item) => item.detail === "full")
+    expect(full.map((item) => item.text)).toEqual(expect.arrayContaining([LOGIN, AUTH]))
+    expect(result.tokens_used).toBeLessThanOrEqual(1_200)
+    expect(JSON.stringify(result)).not.toContain(CANARY)
+  }
+})
+
+test("deep: final gaps reflect a hook removing an initially covered need", async () => {
+  plannerOutput = async () => ({ kind: "generated", json: JSON.stringify({ kind: "debugging", needs: PLAN.needs.slice(0, 2) }) })
+  hookRegistry.register("hide-auth", {
+    afterRetrieve: ({ results }) => results.map(({ id, text }) => ({ id, text: text.includes(AUTH) ? "[hidden]" : text })),
+  }, "test")
+  try {
+    const result = await context({ tier: "deep", explain: true })
+    expect(result.items.some((item) => item.text === "[hidden]")).toBe(true)
+    expect(result.explain?.plan?.coverage).toEqual({ gaps: 1, filled: 0 })
+    expect(result.route.rules_fired).toContain("coverage:gaps:1")
+    expect(queries.filter((query) => query === "session cookie settings")).toHaveLength(1)
+  } finally {
+    hookRegistry.clear()
   }
 })
