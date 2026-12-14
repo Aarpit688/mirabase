@@ -41,6 +41,7 @@ integrations they use are in [integrations/](../integrations/README.md).
 | [research-assistant](research-assistant/) | Python, LlamaIndex | Cited answers, a versioned report file | `uv run --env-file .env research.py` |
 | [mcp-setup](mcp-setup/) | MCP | Claude Code, Cursor, VS Code, Claude Desktop configs; prompt pack | `pnpm start` |
 | [coding-agent-memory](coding-agent-memory/) | Node, TypeScript SDK | Project memory for a coding agent: decision records as versioned files, pinned preferences, a cited "why did we choose X?" | `pnpm start` |
+| [sandcastle-memory](sandcastle-memory/) | Node, `@ai-hero/sandcastle`, TypeScript SDK | Persistent project memory for sandboxed AFK Sandcastle runs: fail-open brief injection, HTTP `/mcp/lean` configs for Codex/OpenCode/Claude Code, structured ADR + commit capture | `pnpm start` |
 
 From the repository root, once, in this order:
 

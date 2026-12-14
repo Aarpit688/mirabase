@@ -7,3 +7,4 @@ packages:
   - "mcp-setup"
   - "core-loop"
   - "coding-agent-memory"
+  - "sandcastle-memory"

@@ -195,6 +195,7 @@ jobs:
         run: |
           pnpm -C examples -r typecheck
           pnpm -C examples/coding-agent-memory test
+          pnpm -C examples/sandcastle-memory test
       - name: Python examples install from their lockfiles
         run: |
           (cd examples/core-loop && uv sync --locked)
