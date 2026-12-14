@@ -297,3 +297,65 @@ func editTOML(text, table string) (next string, ok bool) {
 	}
 	return next, true
 }
+
+// The comment lines around the block connect owns in a dsh patch file. integrations/mcp writes the same two lines.
+const (
+	cordisBegin = "# >>> " + serverName + ": Mirabase MCP server (written by the Mirabase installer, which replaces this block)"
+	cordisEnd   = "# <<< " + serverName
+)
+
+var cordisOwnID = regexp.MustCompile(`^\s*(?:-\s+)?id:\s*["']?` + serverName + `["']?\s*(?:#.*)?$`)
+
+// editCordisPatch sets the mirabase block in a dsh patch file (cordis.patch.yml, a YAML list of patches). It is
+// edited as text: the block between the two marker comments is replaced where it stands, or added at the end, and
+// every other line stays. ok is false when that cannot be done safely: the file is not a block list starting at the
+// first column (a list in flow style, a mapping), the block's end marker is missing, or a mirabase entry was added by
+// hand outside the block (a second one would be a duplicate).
+func editCordisPatch(text, insert string) (next string, ok bool) {
+	block := cordisBegin + "\n" + strings.TrimSuffix(insert, "\n") + "\n" + cordisEnd
+	lines := strings.Split(text, "\n")
+	start, stop := -1, -1
+	for i, line := range lines {
+		if start < 0 && strings.TrimRight(line, " \t\r") == cordisBegin {
+			start = i
+		} else if start >= 0 && strings.TrimRight(line, " \t\r") == cordisEnd {
+			stop = i
+			break
+		}
+	}
+	if start >= 0 && stop < 0 {
+		return "", false
+	}
+	rest := lines
+	if start >= 0 {
+		rest = append(append([]string{}, lines[:start]...), lines[stop+1:]...)
+	}
+	for _, line := range rest {
+		if cordisOwnID.MatchString(line) {
+			return "", false
+		}
+	}
+	for _, line := range rest {
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if strings.TrimRight(line, "\r") != "-" && !strings.HasPrefix(line, "- ") && !strings.HasPrefix(line, "-\t") {
+			return "", false
+		}
+		break
+	}
+	if start >= 0 {
+		out := append(append(append([]string{}, lines[:start]...), block), lines[stop+1:]...)
+		next = strings.Join(out, "\n")
+		if !strings.HasSuffix(next, "\n") {
+			next += "\n"
+		}
+		return next, true
+	}
+	body := strings.TrimRight(text, "\n")
+	if strings.TrimSpace(body) == "" {
+		return block + "\n", true
+	}
+	return body + "\n\n" + block + "\n", true
+}

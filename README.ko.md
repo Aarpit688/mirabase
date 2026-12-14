@@ -607,7 +607,7 @@ Mirabase는 원본 파일을 단일 진실 공급원으로 삼아 거기서 버�
 
 <details><summary>클라이언트별 차이</summary>
 
-`npx @mirabase/mcp install`은 Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop용 설정을 작성합니다. 기본적으로 플러그인의 훅은 Claude Code에서만 실행됩니다. 훅이 없으면 Codex는 MCP로 연결하고 `AGENTS.md`의 한 섹션을 읽으며, 대화는 저장되지 않습니다. Cursor 및 기타 MCP 전용 클라이언트는 훅 없이 도구만 사용하므로 인계 기록과 편집 임대가 없습니다.
+`npx @mirabase/mcp install`은 Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness용 설정을 작성합니다. 기본적으로 플러그인의 훅은 Claude Code에서만 실행됩니다. 훅이 없으면 Codex는 MCP로 연결하고 `AGENTS.md`의 한 섹션을 읽으며, 대화는 저장되지 않습니다. Cursor 및 기타 MCP 전용 클라이언트는 훅 없이 도구만 사용하므로 인계 기록과 편집 임대가 없습니다.
 
 `mirabase-team init`은 역할(lead, worker, reviewer, reader)마다 에이전트를 하나씩 만들고, 각각 자체 키와 표시 이름을 가집니다. worker는 다른 에이전트의 파일을 제안을 통해 변경하고, reader는 읽기만 합니다. `assign --codex`는 Codex 체크아웃에 같은 훅을 설정합니다. 인계 기록과 편집 임대가 작동하고, 대화도 Claude Code처럼 Space에 저장됩니다. 명령은 [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)에 있습니다.
 
@@ -736,7 +736,7 @@ Mirabase Cloud는 같은 엔진과 API를 [mirabase.io](https://mirabase.io)에�
 
 | 분류 | 포함 항목 |
 |---|---|
-| 에이전트 클라이언트 | `/mcp`의 MCP 서버, Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop용 설정과 설치 스크립트([integrations/mcp](integrations/mcp/)), 스킬과 훅이 포함된 에이전트 플러그인([mirabase/skills](https://github.com/mirabase/skills)) |
+| 에이전트 클라이언트 | `/mcp`의 MCP 서버, Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness용 설정과 설치 스크립트([integrations/mcp](integrations/mcp/)), 스킬과 훅이 포함된 에이전트 플러그인([mirabase/skills](https://github.com/mirabase/skills)) |
 | SDK | TypeScript(`@mirabase/sdk`), Python(`mirabase`), Go 및 Space를 마운트하고 동기화하는 Go CLI([docs/sdks.md](docs/sdks.md#cli)) |
 | TypeScript 프레임워크 | Vercel AI SDK, LangChain.js, LangGraph.js, OpenAI Agents SDK, Mastra |
 | Python 프레임워크 | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI, Google ADK |

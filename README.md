@@ -622,7 +622,7 @@ Each agent can have its own key and a viewer or editor role, and works on the sa
 
 <details><summary>Client differences</summary>
 
-`npx @mirabase/mcp install` writes the configuration for Claude Code, Codex, Cursor, Windsurf, VS Code and Claude Desktop. By default the plugin's hooks run only in Claude Code. Without them, Codex connects over MCP and reads a section in `AGENTS.md`, and its conversations are not saved. Cursor and other MCP-only clients get the tools without hooks, so they have no handoffs or edit leases.
+`npx @mirabase/mcp install` writes the configuration for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness. By default the plugin's hooks run only in Claude Code. Without them, Codex connects over MCP and reads a section in `AGENTS.md`, and its conversations are not saved. Cursor and other MCP-only clients get the tools without hooks, so they have no handoffs or edit leases.
 
 `mirabase-team init` creates one agent per role (lead, worker, reviewer, reader), each with its own key and display name; the worker changes other agents' files through proposals, and the reader only reads. `assign --codex` gives a Codex checkout the same hooks: its handoffs and edit leases work, and its conversations are saved to the Space like Claude Code's. The commands are in [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project).
 
@@ -760,7 +760,7 @@ MCP for coding agents, SDKs for TypeScript, Python and Go, a CLI, and adapters f
 
 | Category | Included |
 |---|---|
-| Agent clients | MCP server at `/mcp`; configs and an installer for Claude Code, Codex, Cursor, Windsurf, VS Code and Claude Desktop ([integrations/mcp](integrations/mcp/)); an agent plugin with skills and hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
+| Agent clients | MCP server at `/mcp`; configs and an installer for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness ([integrations/mcp](integrations/mcp/)); an agent plugin with skills and hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
 | SDKs | TypeScript (`@mirabase/sdk`), Python (`mirabase`), Go, and a Go CLI that mounts and syncs a Space ([docs/sdks.md](docs/sdks.md#cli)) |
 | TypeScript frameworks | Vercel AI SDK, LangChain.js, LangGraph.js, OpenAI Agents SDK, Mastra |
 | Python frameworks | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI, Google ADK |

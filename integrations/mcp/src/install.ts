@@ -20,6 +20,9 @@ import {
   claudeDesktopConfig,
   codexConfigToml,
   cursorServer,
+  DEEPSEEK_HARNESS_PATCH_FILE,
+  deepseekHarnessInsert,
+  deepseekHarnessName,
   HOSTS,
   type Host,
   type McpLinkOptions,
@@ -30,7 +33,7 @@ import {
 export interface InstallEnvironment {
   readonly home: string;
   readonly platform: NodeJS.Platform;
-  /** Only `APPDATA`, `XDG_CONFIG_HOME` and `CODEX_HOME` are read. */
+  /** Only `APPDATA`, `XDG_CONFIG_HOME`, `CODEX_HOME` and `DSH_HOME` are read. */
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Where project files go. */
   readonly cwd: string;
@@ -65,6 +68,7 @@ const NAMES: Record<Host, string> = {
   windsurf: "Windsurf",
   vscode: "VS Code",
   "claude-desktop": "Claude Desktop",
+  "deepseek-harness": "DeepSeek Harness",
 };
 
 export function hostName(host: Host): string {
@@ -91,6 +95,8 @@ export function userFiles(environment: InstallEnvironment): Record<Host, readonl
     windsurf: [join(home, ".codeium", "windsurf", "mcp_config.json"), join(shared, "mcp_config.json")],
     vscode: [join(config, "Code", "User", "mcp.json")],
     "claude-desktop": [join(config, "Claude", "claude_desktop_config.json")],
+    // The home patch layer, read by every dsh profile.
+    "deepseek-harness": [join(env.DSH_HOME ?? join(home, ".dsh"), DEEPSEEK_HARNESS_PATCH_FILE)],
   };
 }
 
@@ -171,6 +177,39 @@ export function editToml(text: string | undefined, name: string, table: string):
   return out.endsWith("\n") ? out : `${out}\n`;
 }
 
+/** The comment lines around the block the installer owns in a dsh patch file. */
+export function cordisMarkers(name: string): { begin: string; end: string } {
+  return { begin: `# >>> ${name}: Mirabase MCP server (written by the Mirabase installer, which replaces this block)`, end: `# <<< ${name}` };
+}
+
+/**
+ * A dsh patch file (`cordis.patch.yml`: a YAML list of patches) with the installer's block set to `insert`, or
+ * undefined when it cannot be done safely as text. Edited as text, like `config.toml`: the block between the two
+ * marker comments is replaced where it stands, or added at the end; the rest of the file, comments included, is kept.
+ * Left alone: a file that is not a block list starting at the first column, a block whose end marker is missing, and
+ * an entry with this id outside the block (one added by hand: a second would be a duplicate).
+ */
+export function editCordisPatch(text: string | undefined, name: string, insert: string): string | undefined {
+  const { begin, end } = cordisMarkers(name);
+  const block = `${begin}\n${insert.replace(/\n$/u, "")}\n${end}`;
+  const lines = (text ?? "").split("\n");
+  const start = lines.findIndex((line) => line.trimEnd() === begin);
+  const stop = start < 0 ? -1 : lines.findIndex((line, index) => index > start && line.trimEnd() === end);
+  if (start >= 0 && stop < 0) return undefined;
+  const outside = start < 0 ? lines : [...lines.slice(0, start), ...lines.slice(stop + 1)];
+  // The id is read with a fixed pattern and compared as a string, so no character of the name acts as a pattern.
+  if (outside.some((line) => /^\s*(?:-\s+)?id:\s*["']?([^"'\s#]+)["']?\s*(?:#.*)?$/u.exec(line)?.[1] === name)) return undefined;
+  const content = outside.filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
+  if (content.length > 0 && !/^-(\s|$)/u.test(content[0] as string)) return undefined;
+  if (start >= 0) {
+    const out = [...lines.slice(0, start), block, ...lines.slice(stop + 1)].join("\n");
+    return out.endsWith("\n") ? out : `${out}\n`;
+  }
+  let body = text ?? "";
+  while (body.endsWith("\n")) body = body.slice(0, -1);
+  return body.trim() === "" ? `${block}\n` : `${body}\n\n${block}\n`;
+}
+
 function read(file: string): string | undefined {
   return existsSync(file) ? readFileSync(file, "utf8") : undefined;
 }
@@ -246,6 +285,24 @@ function codexStep(file: string, options: InstallOptions): InstallStep {
   return apply("codex", file, editToml(read(file), name, table), table, options);
 }
 
+const DSH_NOTE = "dsh reads the key from the environment it starts in (or $DSH_HOME/.env). Every profile picks the server up when it next starts.";
+
+function deepseekHarnessStep(file: string, options: InstallOptions): InstallStep {
+  const name = deepseekHarnessName(options.name);
+  const insert = deepseekHarnessInsert(options);
+  const next = editCordisPatch(read(file), name, insert);
+  if (next === undefined) {
+    return {
+      host: "deepseek-harness",
+      status: "manual",
+      file,
+      snippet: insert,
+      note: `This file is not a YAML list of patches this installer can extend, or it already has a ${name} entry it did not write, so it was left as it is. Add this item to it by hand.`,
+    };
+  }
+  return apply("deepseek-harness", file, next, insert, options, DSH_NOTE);
+}
+
 function userSteps(host: Host, environment: InstallEnvironment, options: InstallOptions): InstallStep[] {
   const files = userFiles(environment)[host];
   const first = files[0] as string;
@@ -274,6 +331,8 @@ function userSteps(host: Host, environment: InstallEnvironment, options: Install
       return [vscodeStep(first, options)];
     case "claude-desktop":
       return [desktopStep(first, options)];
+    case "deepseek-harness":
+      return [deepseekHarnessStep(first, options)];
     default:
       return [{ host, status: "skipped", note: `No user-level config is known for ${name}.` }];
   }

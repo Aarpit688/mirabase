@@ -20,6 +20,13 @@
  *   variable, not `${…}`), or `codex mcp add <name> --url <url> --bearer-token-env-var <VAR>`.
  * - Windsurf: `mcpServers.<name>` with `serverUrl` and `headers`; `${env:NAME}` is expanded in both.
  *
+ * Added 2026-12-14, as documented in deepseek-ai/deepseek-harness for dsh 0.3.0:
+ * - DeepSeek Harness (`dsh`): a Cordis patch (YAML) whose `insert` item is one `@deepseek-ai/dsh-mcp-client` entry
+ *   with `transport: streamable-http`, `url` and `headers`; a `!!js` scalar is evaluated when the entry starts, so
+ *   `process.env.NAME` reads the key (packages/mcp/mcp-client/README.md). It is passed with
+ *   `dsh <profile> --patch <file>` or kept in `$DSH_HOME/cordis.patch.yml` for every profile
+ *   (docs/user/guide/mcp-memory.md).
+ *
  * The default endpoint is `/mcp/lean` (a handful of tools for memory and files, which costs an agent the fewest
  * tokens per turn); `tools: "full"` is `/mcp`, the whole list.
  */
@@ -178,6 +185,55 @@ export function windsurfServer(options?: McpLinkOptions) {
   return { serverUrl: url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
 }
 
+/** The patch layer a `dsh` home or profile reads (`$DSH_HOME/cordis.patch.yml`, `$DSH_HOME/profiles/<name>/…`). */
+export const DEEPSEEK_HARNESS_PATCH_FILE = "cordis.patch.yml";
+
+/**
+ * The server's name in DeepSeek Harness. dsh takes `[A-Za-z0-9_-]{1,32}`, fewer names than the other hosts, so a `.`
+ * becomes `_` and the name is cut to 32 characters, as dsh itself does with tool names.
+ */
+export function deepseekHarnessName(name = "mirabase"): string {
+  return name.replaceAll(".", "_").slice(0, 32);
+}
+
+/**
+ * The `- insert:` item of a Cordis patch that adds the server to DeepSeek Harness (`dsh`): one
+ * `@deepseek-ai/dsh-mcp-client` entry over Streamable HTTP. The header is a `!!js` expression that dsh evaluates when
+ * the entry starts, so the key comes from the environment dsh starts in (its `.env` files included) and is never in
+ * the file. `${credential:NAME}` templates would also read dsh's credential store, but the headless profile runs
+ * without that store and refuses them, so the entry would not start there.
+ */
+export function deepseekHarnessInsert(options?: McpLinkOptions): string {
+  const { url, keyEnv } = resolve(options);
+  const name = deepseekHarnessName(options?.name);
+  // JSON strings are YAML double-quoted scalars (U+2028 and U+2029 escaped, as the Go CLI writes them); the name and
+  // the variable need no quoting. An unset variable sends "Bearer " (refused with 401) rather than "Bearer undefined".
+  return [
+    "- insert:",
+    `    - id: ${name}`,
+    '      name: "@deepseek-ai/dsh-mcp-client"',
+    "      config:",
+    `        serverName: ${name}`,
+    "        transport: streamable-http",
+    `        url: ${JSON.stringify(url).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")}`,
+    "        headers:",
+    `          Authorization: !!js '\`Bearer \${process.env.${keyEnv} ?? ""}\`'`,
+    "",
+  ].join("\n");
+}
+
+/** A Cordis patch file for `dsh <profile> --patch <file>`: the insert item, with a note on where the key comes from. */
+export function deepseekHarnessPatch(options?: McpLinkOptions): string {
+  const { keyEnv } = resolve(options);
+  return [
+    "# Mirabase for DeepSeek Harness (dsh): one MCP server entry, as a Cordis patch.",
+    "# Use it with `dsh <profile> --patch <this file>`, or keep it for every profile in $DSH_HOME/cordis.patch.yml",
+    "# (`npx @mirabase/mcp install --host deepseek-harness` or `mirabase connect deepseek-harness` merges it there).",
+    `# No key is written here: dsh reads ${keyEnv} from the environment it starts in, or from $DSH_HOME/.env.`,
+    deepseekHarnessInsert(options),
+  ].join("\n");
+}
+
 /** Every link and snippet at once, for a quick-start page. */
 export function installAssets(options?: McpLinkOptions) {
   return {
@@ -192,11 +248,12 @@ export function installAssets(options?: McpLinkOptions) {
     claudeDesktop: { config: claudeDesktopConfig(options) },
     codex: { command: codexAddCommand(options), configToml: codexConfigToml(options) },
     windsurf: { config: { mcpServers: { [resolve(options).name]: windsurfServer(options) } } },
+    deepseekHarness: { patch: deepseekHarnessPatch(options) },
   };
 }
 
 /** The hosts there is a folder for under `hosts/`. */
-export const HOSTS = ["claude-code", "codex", "cursor", "windsurf", "vscode", "claude-desktop"] as const;
+export const HOSTS = ["claude-code", "codex", "cursor", "windsurf", "vscode", "claude-desktop", "deepseek-harness"] as const;
 export type Host = (typeof HOSTS)[number];
 
 /** The generated files of each host, by file name. The package ships them in `hosts/<host>/`, beside a README. */
@@ -215,6 +272,7 @@ export function hostFiles(options?: McpLinkOptions): Record<Host, Record<string,
       "add.sh": script(assets.vscode.command),
     },
     "claude-desktop": { "claude_desktop_config.json": json(assets.claudeDesktop.config) },
+    "deepseek-harness": { "mirabase.cordis.yml": assets.deepseekHarness.patch },
   };
 }
 

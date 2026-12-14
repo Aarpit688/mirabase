@@ -33,7 +33,7 @@ exec -T engine node dist/starter/main.js env)"` in a checkout sets both) and cre
 | `mirabase ls [path] --space <id>` | Lists a folder of main; `-R` for everything below it. A key that can only read is enough |
 | `mirabase cat <path> --space <id>` | Prints a file of main; `--text` prints the parsed text, `--offset` and `--max-chars` a part of it |
 | `mirabase pull <dir> --space <id>` | Downloads main, or one folder of it (`--path`), and on later runs only what changed. Keeps files you edited unless `--force`; deletes nothing |
-| `mirabase connect <host>` | Adds the MCP endpoint to Claude Code, Codex, Cursor, VS Code, Windsurf or Claude Desktop. Needs and writes no key |
+| `mirabase connect <host>` | Adds the MCP endpoint to Claude Code, Codex, Cursor, VS Code, Windsurf, Claude Desktop or DeepSeek Harness. Needs and writes no key |
 | `mirabase sync <dir> --space <id>` | Pulls, watches and pushes a directory, without FUSE; `--once` for one round |
 | `mirabase mount <dir> --space <id>` | Mounts the Space as a folder with FUSE; `--read-only`; `mirabase unmount <dir>` ends it |
 | `mirabase drain [dir]` | Waits until every local write is uploaded; `--timeout 5m` limits the wait, `--ack` clears the failure and overwrite reports once printed |

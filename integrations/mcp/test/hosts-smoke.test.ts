@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { parse } from "yaml";
 
 import { type Host, hostFiles } from "../src/index.js";
 
@@ -90,6 +91,15 @@ const readers: Record<Host, (files: Record<string, string>) => Target> = {
     const [name, value] = header.replace(/\$\{(\w+)\}/gu, (_, variable: string) => env[variable] ?? "").split(/:(.*)/su);
     expect(name).toBe("Authorization");
     return { url: url as string, authorization: value as string };
+  },
+  "deepseek-harness": (files) => {
+    // dsh evaluates a `!!js` scalar as JavaScript when the entry starts, with the process environment it was given.
+    const [layer] = parse(files["mirabase.cordis.yml"] as string, { customTags: [{ tag: "tag:yaml.org,2002:js", resolve: (source: string) => ({ js: source }) }] });
+    const entry = layer.insert[0];
+    expect(entry.name).toBe("@deepseek-ai/dsh-mcp-client");
+    expect(entry.config.transport).toBe("streamable-http");
+    const authorization = new Function("process", `return ${entry.config.headers.Authorization.js}`)({ env: environment }) as string;
+    return { url: entry.config.url, authorization };
   },
 };
 

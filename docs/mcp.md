@@ -155,7 +155,7 @@ With an API key, each client needs two things: the server's address and the agen
 
 - **Keys, or sign-in on Mirabase Cloud.** A self-hosted engine accepts API keys only: a client that can send an `Authorization` header connects, and a connector that offers only OAuth sign-in (it takes a URL and no request header), such as ChatGPT's, cannot. Mirabase Cloud also supports OAuth sign-in: such a connector signs in, and you approve it in the Mirabase console ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud), [Hosted chat apps](#hosted-chat-apps)).
 - **Tool names.** The commands here use `/mcp` with an API key, whose tools are named `mira.*`: the names this page, the plugin's skills and its Codex section use. A client that [signs in](#sign-in-on-mirabase-cloud) at `/mcp` gets the lean set instead; it needs `/mcp/full` for the `mira.*` tools. `/mcp/lean` is a separate set of six tools with other names (`mira_search`, `mira_save`, …; see [Toolsets](#toolsets)); use it only with instructions written for those names.
-- **More clients.** [integrations/mcp](../integrations/mcp/) has a config file for each of Claude Code, Codex, Cursor, Windsurf, VS Code and Claude Desktop, and an [installer](#all-clients-on-this-machine) that writes them.
+- **More clients.** [integrations/mcp](../integrations/mcp/) has a config file for each of Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness, and an [installer](#all-clients-on-this-machine) that writes them.
 
 ### Claude Code
 
@@ -225,6 +225,31 @@ If your Codex version does not load skills, or you want the rules in the reposit
 
 - Its first line, `Mirabase Space: ext:<repository name>`, must name the Space the key was issued for: `default`, or the `ext:…` Space you created [above](#give-the-agent-its-own-key). The agent's key cannot create a Space.
 - The section writes project memories and corrects memories, which need `memory:confirm`. With a key that has only `knowledge:read` and `knowledge:write`, those calls are refused with 403 and the section falls back to one file, `/PROJECT.md`, after asking you.
+
+### DeepSeek Harness
+
+What you need: DeepSeek Harness, the `dsh` command (checked on 0.3.0-rc.2), and Node.js 22 or newer for `npx`, or the [CLI](sdks.md#cli).
+
+dsh connects an MCP server through a Cordis patch: a YAML file with one `@deepseek-ai/dsh-mcp-client` entry. The installer adds that entry to `~/.dsh/cordis.patch.yml` (`$DSH_HOME/cordis.patch.yml`), the file every profile reads, between two marker comments, and replaces only that block when run again:
+
+```bash
+npx @mirabase/mcp install --host deepseek-harness --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full
+```
+
+or, without Node.js, `mirabase connect deepseek-harness --key-env AGENT_KEY --tools full`. If that file holds something the installer cannot edit safely (a `mirabase` entry you added by hand, or a file that is not a patch list), it leaves the file alone and prints the entry for you to merge. To try it for one run without touching your settings, write the file and pass it with `--patch`:
+
+```bash
+node integrations/mcp/dist/cli.js write-configs /tmp/mirabase-dsh --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full
+dsh web --patch /tmp/mirabase-dsh/deepseek-harness/mirabase.cordis.yml
+```
+
+The entry holds the variable's name, not the key: its header is a `!!js` expression that dsh evaluates when the entry starts. Start dsh from a shell where `AGENT_KEY` is exported, or put the line `AGENT_KEY=<the agent's key>` in `~/.dsh/.env` and make that file readable only by you (`chmod 600 ~/.dsh/.env`). Without the key the server answers `401` and dsh starts without the Mirabase tools. `dsh --profile headless --dump-config` shows the composed entry without starting a session. dsh has no project-level config, so there is no `--project` form for it.
+
+Then install the skills. dsh reads Agent Skills from `~/.agents/skills/` (the folder Codex reads too), `~/.dsh/skills/`, and `.agents/skills/` or `.dsh/skills/` in a repository; copy the skill folders of mirabase/skills there as in the [Codex section](#codex). It reads instructions from `AGENTS.md` (and `CLAUDE.md`) in the project and its parents, and from `~/.agents/AGENTS.md` and `~/.dsh/AGENTS.md`, so the [codex/AGENTS.md](https://github.com/mirabase/skills/blob/main/codex/AGENTS.md) section works here the same way.
+
+- **Tool names.** dsh names a tool `mcp__<server>__<tool>` and allows only letters, digits, `_` and `-`, so on `/mcp` a dotted name gets the dot replaced and a short hash added: `mira.recall` becomes `mcp__mirabase__mira_recall_<hash>`. The skills say `mira.recall`, and the agent calls the renamed tool all the same; on `/mcp/lean` the names (`mira_search`, …) are kept.
+- **No hooks.** The plugin's hooks, which save each conversation and put the Space's memory in front of the agent at session start, do not run in dsh. Its bridge for Claude Code hooks is experimental and not installed with the CLI, and it gives a hook no transcript and no session end. The `mirabase` skill tells the agent to save the conversation itself, which needs a key that writes; the agent reads the memory through the tools.
+- **Credentials store.** dsh's `${credential:…}` references need its credentials provider, which the `headless` profile leaves out; the environment variable works in every profile.
 
 ### Cursor
 
@@ -324,7 +349,7 @@ export MIRABASE_API_URL
 mirabase connect cursor --key-env AGENT_KEY --tools full --dry-run
 ```
 
-The clients it knows are `claude-code`, `codex`, `cursor`, `windsurf`, `vscode` and `claude-desktop`. For `claude-code` it prints the `claude mcp add` command for you to run.
+The clients it knows are `claude-code`, `codex`, `cursor`, `windsurf`, `vscode`, `claude-desktop` and `deepseek-harness`. For `claude-code` it prints the `claude mcp add` command for you to run.
 
 **From this checkout**, with Node.js 24 and pnpm: `integrations/` is a pnpm workspace of its own, so build the installer from inside it:
 

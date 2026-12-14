@@ -92,6 +92,13 @@ func (e Env) userFiles(host string) []string {
 		return []string{filepath.Join(config, "Code", "User", "mcp.json")}
 	case "claude-desktop":
 		return []string{filepath.Join(config, "Claude", "claude_desktop_config.json")}
+	case "deepseek-harness":
+		// The home patch layer, which every dsh profile reads.
+		home := e.Getenv("DSH_HOME")
+		if home == "" {
+			home = filepath.Join(e.Home, ".dsh")
+		}
+		return []string{filepath.Join(home, "cordis.patch.yml")}
 	}
 	return nil
 }
@@ -225,6 +232,8 @@ func outside(dir, file string) (string, bool) {
 
 const notPlainJSON = "This file is not plain JSON (comments or a syntax error), or the place for the entry holds something else, so it was left as it is. Add the entry by hand."
 
+const notPatchList = "This file is not a YAML list of patches that can be extended safely, or it already has a mirabase entry that was not written here, so it was left as it is. Add this item to it by hand."
+
 const notSimpleTOML = "This file already defines a mirabase server in a form that cannot be edited safely as text, so it was left as it is. Set these two keys in it by hand."
 
 // apply turns an edit into a step, writing the file unless this is a dry run.
@@ -252,8 +261,11 @@ func apply(host, file, next string, changed, ok, existed bool, snippet, note str
 }
 
 func manualNote(file string) string {
-	if filepath.Ext(file) == ".toml" {
+	switch filepath.Ext(file) {
+	case ".toml":
 		return notSimpleTOML
+	case ".yml":
+		return notPatchList
 	}
 	return notPlainJSON
 }
@@ -349,6 +361,19 @@ func codexStep(file string, r resolved, o Options, note string) (Step, error) {
 	return apply("codex", file, next, next != text, ok, existed, table, note, o)
 }
 
+const dshNote = "dsh reads the key from the environment it starts in (or $DSH_HOME/.env). Every profile picks the server up when it next starts."
+
+// dshStep merges the insert item into dsh's home patch layer.
+func dshStep(file string, r resolved, o Options) (Step, error) {
+	text, existed, err := read(file)
+	if err != nil {
+		return Step{}, fmt.Errorf("%s: %w", file, err)
+	}
+	insert := dshInsert(r)
+	next, ok := editCordisPatch(text, insert)
+	return apply("deepseek-harness", file, next, next != text, ok, existed, insert, dshNote, o)
+}
+
 // claudeCodeUserStep is the command to run, and nothing more. Claude Code's user-level servers live in a state file
 // the program rewrites itself, and its command stores the key in that file: so the command is left for the person to
 // run, it is never run from here, and ~/.claude.json is neither read nor written.
@@ -392,6 +417,8 @@ func (e Env) userSteps(r resolved, o Options) ([]Step, error) {
 		return steps, nil
 	case "vscode":
 		return one(vscodeStep(files[0], r, o))
+	case "deepseek-harness":
+		return one(dshStep(files[0], r, o))
 	default:
 		return one(desktopStep(files[0], r, o))
 	}

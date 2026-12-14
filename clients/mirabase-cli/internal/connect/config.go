@@ -1,5 +1,5 @@
 // Package connect adds this server's MCP endpoint to an agent host (Claude Code, Codex, Cursor, VS Code, Windsurf,
-// Claude Desktop) by editing the host's own config file. It starts no other program and makes no network request.
+// Claude Desktop, DeepSeek Harness) by editing the host's own config file. It starts no other program and makes no network request.
 //
 // It is the Go counterpart of integrations/mcp (src/index.ts and src/install.ts) and follows the same rules: no key
 // is written to any file (an entry names the environment variable; VS Code asks for the key; Claude Desktop gets a
@@ -21,11 +21,11 @@ import (
 )
 
 // Hosts are the agent hosts connect knows, in the order of integrations/mcp.
-var Hosts = []string{"claude-code", "codex", "cursor", "windsurf", "vscode", "claude-desktop"}
+var Hosts = []string{"claude-code", "codex", "cursor", "windsurf", "vscode", "claude-desktop", "deepseek-harness"}
 
 var hostNames = map[string]string{
 	"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "windsurf": "Windsurf", "vscode": "VS Code",
-	"claude-desktop": "Claude Desktop",
+	"claude-desktop": "Claude Desktop", "deepseek-harness": "DeepSeek Harness",
 }
 
 // HostName is the host's name as people write it.
@@ -167,6 +167,22 @@ func claudeDesktopServer(r resolved, authHeader string) json.RawMessage {
 // codexTable is the table for config.toml: Codex reads the key from the variable named in bearer_token_env_var.
 func codexTable(r resolved) string {
 	return fmt.Sprintf("[mcp_servers.%s]\nurl = %s\nbearer_token_env_var = %s\n", serverName, encode(r.url), encode(r.keyEnv))
+}
+
+// dshInsert is the insert item of a Cordis patch for DeepSeek Harness (dsh): one @deepseek-ai/dsh-mcp-client entry.
+// The header is a !!js expression dsh evaluates when the entry starts, so the key comes from the environment dsh starts
+// in (its .env files included); an unset variable sends "Bearer ", which the server refuses. The URL is a JSON string,
+// which is also a YAML double-quoted scalar.
+func dshInsert(r resolved) string {
+	return "- insert:\n" +
+		"    - id: " + serverName + "\n" +
+		"      name: \"@deepseek-ai/dsh-mcp-client\"\n" +
+		"      config:\n" +
+		"        serverName: " + serverName + "\n" +
+		"        transport: streamable-http\n" +
+		"        url: " + string(encode(r.url)) + "\n" +
+		"        headers:\n" +
+		"          Authorization: !!js '`Bearer ${process.env." + r.keyEnv + " ?? \"\"}`'\n"
 }
 
 var plainShellWord = regexp.MustCompile(`^[A-Za-z0-9_./:%+=,~@-]+$`)

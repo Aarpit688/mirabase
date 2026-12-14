@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import { parseDocument } from "yaml";
 
 import {
   claudeCodeCommand,
@@ -12,6 +13,9 @@ import {
   codexAddCommand,
   codexConfigToml,
   cursorInstallLink,
+  deepseekHarnessInsert,
+  deepseekHarnessName,
+  deepseekHarnessPatch,
   HOSTS,
   hostFiles,
   installAssets,
@@ -112,6 +116,49 @@ describe("Codex and Windsurf", () => {
 
   test("Windsurf: serverUrl with the key from the environment", () => {
     expect(windsurfServer()).toEqual({ serverUrl: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer ${env:MIRABASE_API_KEY}" } });
+  });
+});
+
+describe("DeepSeek Harness", () => {
+  /** The patch as dsh's Cordis loader reads it: a YAML list, with `!!js` scalars kept as expressions. */
+  const patch = (text: string) => {
+    const document = parseDocument(text, { customTags: [{ tag: "tag:yaml.org,2002:js", resolve: (source: string) => ({ js: source }) }] });
+    expect(document.errors).toEqual([]);
+    return document.toJS() as { insert: { id: string; name: string; config: Record<string, any> }[] }[];
+  };
+
+  test("one dsh-mcp-client entry over Streamable HTTP; the key is read from the environment when the entry starts", () => {
+    const [layer] = patch(deepseekHarnessPatch());
+    expect(layer?.insert).toEqual([
+      {
+        id: "mirabase",
+        name: "@deepseek-ai/dsh-mcp-client",
+        config: {
+          serverName: "mirabase",
+          transport: "streamable-http",
+          url: "https://api.mirabase.io/mcp/lean",
+          headers: { Authorization: { js: '`Bearer ${process.env.MIRABASE_API_KEY ?? ""}`' } },
+        },
+      },
+    ]);
+    // The expression dsh evaluates: the key from the environment, and an empty bearer (refused) when it is unset.
+    const header = (env: Record<string, string>) => new Function("process", `return ${layer?.insert[0]?.config.headers.Authorization.js}`)({ env });
+    expect(header({ MIRABASE_API_KEY: "k" })).toBe("Bearer k");
+    expect(header({})).toBe("Bearer ");
+    expect(deepseekHarnessInsert({ keyEnv: "AGENT_KEY", tools: "full" })).toContain("process.env.AGENT_KEY");
+    expect(patch(deepseekHarnessInsert({ tools: "full" }))[0]?.insert[0]?.config.url).toBe("https://api.mirabase.io/mcp");
+  });
+
+  test("a URL with quotes or a hash stays one YAML string; a name dsh does not take is mapped into its alphabet", () => {
+    const url = "https://api.example.com/mcp?q='x'#\"y\"";
+    expect(patch(deepseekHarnessInsert({ url }))[0]?.insert[0]?.config.url).toBe(url);
+    expect(deepseekHarnessInsert({ url: "https://api.example.com/mcp?q=\u2028" })).toContain('url: "https://api.example.com/mcp?q=\\u2028"');
+    expect(deepseekHarnessInsert({ name: "mirabase-full" })).toContain("serverName: mirabase-full");
+    expect(patch(deepseekHarnessInsert({ name: "mira.base" }))[0]?.insert[0]).toMatchObject({ id: "mira_base", config: { serverName: "mira_base" } });
+    expect(deepseekHarnessName("m".repeat(64))).toBe("m".repeat(32));
+    // The other hosts' files are still written for a name only they take.
+    expect(hostFiles({ name: "mira.base" }).cursor["mcp.json"]).toContain('"mira.base"');
+    expect(hostFiles({ name: "mira.base" })["deepseek-harness"]["mirabase.cordis.yml"]).toContain("serverName: mira_base");
   });
 });
 

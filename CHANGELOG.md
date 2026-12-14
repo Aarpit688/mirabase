@@ -67,6 +67,11 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   (`memory_blocks`) and archival memory inside an agent (`passages`, `archival_memory`) are read.
 - Console (`mirabase web`): Cmd+K (Ctrl+K) opens a quick-jump palette for the console's pages and the theme and
   language switches.
+- DeepSeek Harness (`dsh`) as an MCP client: `integrations/mcp/hosts/deepseek-harness/mirabase.cordis.yml` is a Cordis
+  patch with the `mirabase` server, and `npx @mirabase/mcp install --host deepseek-harness` and
+  `mirabase connect deepseek-harness` add it to `~/.dsh/cordis.patch.yml` between marker comments, which every dsh
+  profile reads. The key comes from the environment or `~/.dsh/.env`, never from the file. The skills install into
+  `~/.agents/skills`; the plugin's hooks do not run in dsh. See [DeepSeek Harness](docs/mcp.md#deepseek-harness).
 
 ### Changed
 

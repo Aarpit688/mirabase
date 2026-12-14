@@ -112,6 +112,10 @@ func TestShapesMatchTheTypeScriptInstaller(t *testing.T) {
 	if got, want := codexTable(r), readFile(t, filepath.Join(hosts, "codex/config.toml")); got != want {
 		t.Errorf("codex table:\n%s\nwant\n%s", got, want)
 	}
+	// The dsh file is the insert item under a few comment lines.
+	if got, want := dshInsert(r), readFile(t, filepath.Join(hosts, "deepseek-harness/mirabase.cordis.yml")); !strings.HasSuffix(want, "\n"+got) {
+		t.Errorf("dsh insert:\n%s\nwant the end of\n%s", got, want)
+	}
 	// add.sh adds for the current project; connect adds for the user, as the installer's own step does.
 	want := strings.TrimSpace(strings.TrimPrefix(readFile(t, filepath.Join(hosts, "claude-code/add.sh")), "#!/bin/sh"))
 	if got := strings.Replace(claudeCodeCommand(r), " --scope user", "", 1); got != want {
@@ -499,5 +503,95 @@ func TestOptionsAreRefusedBeforeAnythingIsWritten(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(r.env.Home); len(ents) != 0 {
 		t.Fatalf("something was written: %v", ents)
+	}
+}
+
+const dshWant = `- insert:
+    - id: mirabase
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: mirabase
+        transport: streamable-http
+        url: "https://api.mirabase.io/mcp/lean"
+        headers:
+          Authorization: !!js '` + "`Bearer ${process.env.MIRABASE_API_KEY ?? \"\"}`" + `'
+`
+
+// DeepSeek Harness: the item goes into the home patch layer between two marker lines; the person's own patches stay,
+// and a second run changes nothing. The marker lines are the ones integrations/mcp writes (src/install.ts).
+func TestDeepSeekHarnessHomePatch(t *testing.T) {
+	r := setup(t)
+	if cordisBegin != "# >>> mirabase: Mirabase MCP server (written by the Mirabase installer, which replaces this block)" || cordisEnd != "# <<< mirabase" {
+		t.Fatalf("markers changed: %q %q", cordisBegin, cordisEnd)
+	}
+	file := filepath.Join(r.env.Home, ".dsh", "cordis.patch.yml")
+	s := r.one(Options{Host: "deepseek-harness"})
+	if s.Status != Written || s.File != file || !strings.Contains(s.Note, "environment") {
+		t.Fatalf("%+v", s)
+	}
+	block := cordisBegin + "\n" + dshWant + cordisEnd + "\n"
+	if got := readFile(t, file); got != block {
+		t.Fatalf("file:\n%s", got)
+	}
+	if fi, _ := os.Stat(file); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", fi.Mode().Perm())
+	}
+	if s := r.one(Options{Host: "deepseek-harness"}); s.Status != Unchanged {
+		t.Fatalf("second run: %+v", s)
+	}
+	// The person's patches before and after the block are kept; the block is replaced where it stands.
+	before := "# my settings\n- id: web-search\n  disabled: true\n"
+	after := "- id: other\n  disabled: true\n"
+	os.WriteFile(file, []byte(before+"\n"+block+after), 0o600)
+	if s := r.one(Options{Host: "deepseek-harness", Tools: "full"}); s.Status != Written {
+		t.Fatalf("%+v", s)
+	}
+	full := strings.Replace(block, "/mcp/lean", "/mcp", 1)
+	if got := readFile(t, file); got != before+"\n"+full+after {
+		t.Fatalf("file:\n%s", got)
+	}
+	// The first run made the file, so the first backup is of the file as the person left it.
+	if got := readFile(t, file+".mirabase-backup"); got != before+"\n"+block+after {
+		t.Fatalf("backup:\n%s", got)
+	}
+	// DSH_HOME moves the file; --project has none to write.
+	vars := map[string]string{"DSH_HOME": filepath.Join(r.env.Home, "elsewhere")}
+	r.env.Getenv = func(k string) string { return vars[k] }
+	if s := r.one(Options{Host: "deepseek-harness"}); s.File != filepath.Join(r.env.Home, "elsewhere", "cordis.patch.yml") || s.Status != Written {
+		t.Fatalf("DSH_HOME: %+v", s)
+	}
+	if s := r.one(Options{Host: "deepseek-harness", Project: true}); s.Status != Skipped {
+		t.Fatalf("project: %+v", s)
+	}
+	r.assertNoKeyOnDisk()
+}
+
+// A patch file the block cannot be added to safely is left alone, and the item is given to add by hand.
+func TestDeepSeekHarnessFileItCannotEditSafelyIsLeftAlone(t *testing.T) {
+	r := setup(t)
+	file := filepath.Join(r.env.Home, ".dsh", "cordis.patch.yml")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	for name, text := range map[string]string{
+		"entry added by hand":  "- insert:\n    - id: mirabase\n      name: x\n",
+		"quoted id, commented": "- insert:\n    - name: x\n      id: 'mirabase'  # mine\n",
+		"flow list":            "[]\n",
+		"mapping":              "insert: []\n",
+		"indented list":        "  - id: web-search\n    disabled: true\n",
+		"end marker missing":   cordisBegin + "\n- insert: []\n",
+	} {
+		os.WriteFile(file, []byte(text), 0o600)
+		for _, dry := range []bool{true, false} {
+			s := r.one(Options{Host: "deepseek-harness", DryRun: dry})
+			if s.Status != Manual || s.Snippet != dshWant || !strings.Contains(s.Note, "by hand") || readFile(t, file) != text {
+				t.Errorf("%s (dry=%v): %+v\n%s", name, dry, s, readFile(t, file))
+			}
+		}
+	}
+	// Another server whose id only starts the same is someone else's, and comments alone are an empty list.
+	for _, before := range []string{"- id: mirabase-dev\n  disabled: true\n", "# nothing yet\n"} {
+		os.WriteFile(file, []byte(before), 0o600)
+		if s := r.one(Options{Host: "deepseek-harness"}); s.Status != Written || readFile(t, file) != before+"\n"+cordisBegin+"\n"+dshWant+cordisEnd+"\n" {
+			t.Errorf("%q: %+v\n%s", before, s, readFile(t, file))
+		}
 	}
 }

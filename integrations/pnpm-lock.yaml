@@ -88,7 +88,11 @@ importers:
         specifier: 7.0.173
         version: 7.0.173(zod@4.6.7)
 
-  mcp: {}
+  mcp:
+    devDependencies:
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   migrate:
     devDependencies:

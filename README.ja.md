@@ -610,7 +610,7 @@ Mirabase はソースファイルを信頼できる唯一の情報源として�
 
 <details><summary>クライアントごとの違い</summary>
 
-`npx @mirabase/mcp install` は Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop の設定を書き込みます。デフォルトでは、プラグインのフックは Claude Code でのみ動作します。フックがない場合、Codex は MCP で接続して `AGENTS.md` の 1 セクションを読み込み、会話は保存されません。Cursor などの MCP のみのクライアントはフックなしでツールを使えるため、引き継ぎメモと編集リースはありません。
+`npx @mirabase/mcp install` は Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop、DeepSeek Harness の設定を書き込みます。デフォルトでは、プラグインのフックは Claude Code でのみ動作します。フックがない場合、Codex は MCP で接続して `AGENTS.md` の 1 セクションを読み込み、会話は保存されません。Cursor などの MCP のみのクライアントはフックなしでツールを使えるため、引き継ぎメモと編集リースはありません。
 
 `mirabase-team init` はロール（lead、worker、reviewer、reader）ごとにエージェントを 1 つ作成し、それぞれに専用のキーと表示名を持たせます。worker は他のエージェントのファイルを提案を通じて変更し、reader は読み取りのみ行います。`assign --codex` は Codex のチェックアウトに同じフックを設定します。引き継ぎメモと編集リースが有効になり、会話も Claude Code と同じように Space に保存されます。コマンドは [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project) にあります。
 
@@ -739,7 +739,7 @@ Mirabase Cloud は、同じエンジンと API をホスト型サービスとし
 
 | カテゴリ | 内容 |
 |---|---|
-| エージェントクライアント | `/mcp` の MCP サーバー。Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 向けの設定とインストーラー（[integrations/mcp](integrations/mcp/)）。スキルとフックを備えたエージェントプラグイン（[mirabase/skills](https://github.com/mirabase/skills)） |
+| エージェントクライアント | `/mcp` の MCP サーバー。Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop、DeepSeek Harness 向けの設定とインストーラー（[integrations/mcp](integrations/mcp/)）。スキルとフックを備えたエージェントプラグイン（[mirabase/skills](https://github.com/mirabase/skills)） |
 | SDK | TypeScript（`@mirabase/sdk`）、Python（`mirabase`）、Go、および Space をマウントして同期する Go 製 CLI（[docs/sdks.md](docs/sdks.md#cli)） |
 | TypeScript フレームワーク | Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK、Mastra |
 | Python フレームワーク | LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI、Google ADK |

@@ -612,7 +612,7 @@ Jeder Agent kann einen eigenen Schlüssel und eine Rolle als viewer oder editor 
 
 <details><summary>Unterschiede zwischen Clients</summary>
 
-`npx @mirabase/mcp install` schreibt die Konfiguration für Claude Code, Codex, Cursor, Windsurf, VS Code und Claude Desktop. Standardmäßig laufen die Hooks des Plugins nur in Claude Code. Ohne sie verbindet sich Codex über MCP und liest einen Abschnitt in `AGENTS.md`, und seine Gespräche werden nicht gespeichert. Cursor und andere reine MCP-Clients erhalten die Tools ohne Hooks und haben daher keine Übergaben und keine Bearbeitungs-Leases.
+`npx @mirabase/mcp install` schreibt die Konfiguration für Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop und DeepSeek Harness. Standardmäßig laufen die Hooks des Plugins nur in Claude Code. Ohne sie verbindet sich Codex über MCP und liest einen Abschnitt in `AGENTS.md`, und seine Gespräche werden nicht gespeichert. Cursor und andere reine MCP-Clients erhalten die Tools ohne Hooks und haben daher keine Übergaben und keine Bearbeitungs-Leases.
 
 `mirabase-team init` legt pro Rolle (lead, worker, reviewer, reader) einen Agenten an, jeden mit eigenem Schlüssel und Anzeigenamen; der worker ändert Dateien anderer Agenten über Vorschläge, und der reader liest nur. `assign --codex` gibt einem Codex-Checkout dieselben Hooks: Seine Übergaben und Bearbeitungs-Leases funktionieren, und seine Gespräche werden wie bei Claude Code im Space gespeichert. Die Befehle stehen in [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project).
 
@@ -741,7 +741,7 @@ MCP für Coding-Agenten, SDKs für TypeScript, Python und Go, eine CLI und Adapt
 
 | Kategorie | Enthalten |
 |---|---|
-| Agenten-Clients | MCP-Server unter `/mcp`; Konfigurationen und Installer für Claude Code, Codex, Cursor, Windsurf, VS Code und Claude Desktop ([integrations/mcp](integrations/mcp/)); ein Agenten-Plugin mit Skills und Hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
+| Agenten-Clients | MCP-Server unter `/mcp`; Konfigurationen und Installer für Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop und DeepSeek Harness ([integrations/mcp](integrations/mcp/)); ein Agenten-Plugin mit Skills und Hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
 | SDKs | TypeScript (`@mirabase/sdk`), Python (`mirabase`), Go sowie eine Go-CLI, die einen Space einbindet und synchronisiert ([docs/sdks.md](docs/sdks.md#cli)) |
 | TypeScript-Frameworks | Vercel AI SDK, LangChain.js, LangGraph.js, OpenAI Agents SDK, Mastra |
 | Python-Frameworks | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI, Google ADK |

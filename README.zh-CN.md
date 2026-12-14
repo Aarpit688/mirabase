@@ -615,7 +615,7 @@ Mirabase 以源文件为唯一可信来源，版本、检索段落和记忆都�
 
 <details><summary>客户端差异</summary>
 
-`npx @mirabase/mcp install` 会为 Claude Code、Codex、Cursor、Windsurf、VS Code 和 Claude Desktop 写入配置。默认情况下，插件的钩子只在 Claude Code 中运行。没有钩子时，Codex 通过 MCP 连接并读取 `AGENTS.md` 中的一节，它的会话内容不会保存。Cursor 和其他仅支持 MCP 的客户端可以使用工具，但没有钩子，因此没有交接记录和编辑租约。
+`npx @mirabase/mcp install` 会为 Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 和 DeepSeek Harness 写入配置。默认情况下，插件的钩子只在 Claude Code 中运行。没有钩子时，Codex 通过 MCP 连接并读取 `AGENTS.md` 中的一节，它的会话内容不会保存。Cursor 和其他仅支持 MCP 的客户端可以使用工具，但没有钩子，因此没有交接记录和编辑租约。
 
 `mirabase-team init` 为每个角色（lead、worker、reviewer、reader）各创建一个 Agent，每个 Agent 有自己的密钥和显示名称；worker 通过提案修改其他 Agent 的文件，reader 只能读取。`assign --codex` 为 Codex 的检出目录配置同样的钩子：交接记录和编辑租约生效，会话内容也会像 Claude Code 一样保存到 Space。具体命令见 [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)。
 
@@ -753,7 +753,7 @@ Mirabase Cloud 在 [mirabase.io](https://mirabase.io) 以托管服务的形式�
 
 | 类别 | 包含内容 |
 |---|---|
-| Agent 客户端 | `/mcp` 处的 MCP 服务，面向 Claude Code、Codex、Cursor、Windsurf、VS Code 和 Claude Desktop 的配置与安装器（[integrations/mcp](integrations/mcp/)），以及包含 skills 和 hooks 的 Agent 插件（[mirabase/skills](https://github.com/mirabase/skills)） |
+| Agent 客户端 | `/mcp` 处的 MCP 服务，面向 Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 和 DeepSeek Harness 的配置与安装器（[integrations/mcp](integrations/mcp/)），以及包含 skills 和 hooks 的 Agent 插件（[mirabase/skills](https://github.com/mirabase/skills)） |
 | SDK | TypeScript（`@mirabase/sdk`）、Python（`mirabase`）、Go，以及用于挂载和同步 Space 的 Go CLI（[docs/sdks.md](docs/sdks.md#cli)） |
 | TypeScript 框架 | Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK、Mastra |
 | Python 框架 | LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI、Google ADK |

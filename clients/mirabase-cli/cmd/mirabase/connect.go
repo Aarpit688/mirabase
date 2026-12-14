@@ -21,7 +21,8 @@ const connectHelp = `
 Add this server's MCP endpoint (MIRABASE_API_URL, default ` + api.DefaultBaseURL + `) to an agent host, so the agent can
 search, read and save in Mirabase. It edits the host's own config file, and only the mirabase entry in it; a file that
 changes is first copied to <file>.mirabase-backup. No key is written by this command: the entry names the environment
-variable, VS Code asks for the key once, and Claude Desktop gets a placeholder to replace by hand. For Claude Code it
+variable, VS Code asks for the key once, and Claude Desktop gets a placeholder to replace by hand. For DeepSeek Harness
+it adds an item to $DSH_HOME/cordis.patch.yml (default ~/.dsh), which every dsh profile reads. For Claude Code it
 prints Claude Code's own command, claude mcp add, for you to run (that command keeps the key in ~/.claude.json, so
 it is never run from here); with --project it writes .mcp.json, which holds no key.
 
@@ -29,7 +30,8 @@ It shows the plan and asks before changing anything. Without a terminal nothing 
 Running it again changes nothing. Examples:
   mirabase connect cursor
   mirabase connect claude-code --project
-  mirabase connect codex --tools full --dry-run`
+  mirabase connect codex --tools full --dry-run
+  mirabase connect deepseek-harness --key-env AGENT_KEY`
 
 var stepLabels = map[string]string{
 	connect.Written: "updated", connect.Unchanged: "already set", connect.WouldWrite: "will update",
