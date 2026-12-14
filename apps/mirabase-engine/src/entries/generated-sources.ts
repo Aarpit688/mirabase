@@ -1,7 +1,7 @@
-import { z } from "zod"
 import type { Queryable } from "@mirabase/database"
 import type { WriteActor } from "../authority/write-authority.js"
 import { entrySpaceAccessPredicate, type SpaceAccessMode } from "../access/space-access.js"
+import { GeneratedSourcesSchema, type GeneratedSource } from "../contracts/entry-wire-schemas.js"
 import { EngineError } from "../engine-error.js"
 import { parseProcessingArtifactId } from "../processing-contracts.js"
 import { beginRun, recordArtifact, recordDerivations, succeedRun } from "../processing/lineage.js"
@@ -9,10 +9,7 @@ import { hashParts } from "../processing/lineage-hash.js"
 import type { LineageDb } from "../processing/lineage-types.js"
 import { agentMemoryVisibilitySql } from "./agent-memory-policy.js"
 
-export const GeneratedSourcesSchema = z.array(z.object({
-  entry_id: z.string().min(1).max(256), version_id: z.string().min(1).max(256),
-}).strict()).max(128)
-export type GeneratedSource = z.infer<typeof GeneratedSourcesSchema>[number]
+export { GeneratedSourcesSchema, type GeneratedSource }
 
 type SourceAuthority = {
   /** Internal predicate compiled from the request's narrowed folder scope. */

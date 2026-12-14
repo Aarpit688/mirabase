@@ -1,6 +1,6 @@
 import { PermanentProcessingError, type FilePayload, type ParsedDocument, type TableGrid } from "@mirabase/document-parsing"
 import { CONTENT_MAX_CHARS } from "../contract.js"
-import { markdownHeader, markdownRow, type TableMetadata } from "../tables/model.js"
+import { markdownHeader, markdownRow, type TableMetadata } from "../contracts/table-model.js"
 import { csvTable } from "./table-csv.js"
 import { xlsxTables } from "./table-xlsx.js"
 

@@ -1,11 +1,7 @@
 import { z } from "zod"
 import { DeletionStatusSchema, EntryStatusSchema } from "../contract.js"
-export const DeduplicatedIntoSchema = z.object({ entry_id: z.string(), version_id: z.string(),
-  reason: z.enum(["same_source", "same_original", "same_filename", "near_duplicate"]) }).strict()
-export const DuplicateResolutionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("keep_both") }).strict(),
-  z.object({ action: z.literal("replace"), entry_id: z.string().min(1).max(256), base_version_id: z.string().min(1).max(256) }).strict(),
-])
+import { DeduplicatedIntoSchema, DuplicateResolutionSchema } from "../contracts/entry-wire-schemas.js"
+export { DeduplicatedIntoSchema, DuplicateResolutionSchema }
 /** Stored internally in the existing command ledger; preserve the exact version on retries. */
 export const DurableEntryReceiptSchema = z.object({
   version_created: z.boolean().optional(), checkbox_only: z.boolean().optional(),

@@ -1,7 +1,7 @@
 import { z } from "zod"
-import { cloudInputString } from "./requests/cloud-input-string.js"
+import { cloudInputString } from "./contracts/cloud-input-string.js"
 
-import type { EvidenceLedger, UndeterminedReason } from "./recall/evidence-ledger.js"
+import type { EvidenceLedger, UndeterminedReason } from "./contracts/evidence-ledger-types.js"
 
 // Zod mirror of schema/*.tsp in the mirabase repo. The playground facade
 // forwards /v1/* verbatim, so field names here are the public contract.
@@ -134,7 +134,7 @@ export type EntryReceipt = {
   readonly version_created?: boolean
   readonly checkbox_only?: boolean
   readonly needs_confirmation?: boolean
-  readonly deduplicated_into?: import("./entries/write-deduplication.js").DeduplicatedInto
+  readonly deduplicated_into?: import("./contracts/entry-wire-schemas.js").DeduplicatedInto
   readonly proposal?: { readonly proposal_id: string; readonly base_version_id: string; readonly proposed_version_id: string }
   readonly entry_id: string
   readonly version_id: string

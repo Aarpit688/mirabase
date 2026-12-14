@@ -1,4 +1,4 @@
-import type { Db, Queryable, Transaction } from "@mirabase/database"
+import type { Db, Queryable } from "@mirabase/database"
 import { runAcrossAllTenants } from "@mirabase/database"
 
 import { EngineError } from "../engine-error.js"
@@ -14,11 +14,13 @@ import {
   unconfirmedUsage,
   type ProviderCall,
   type ProviderCallContext,
-  type ProviderCallEstimate,
   type ProviderAdmissionOptions,
   type ProviderCallAdmission,
   type ProviderCallEstimator,
   type ProviderCallRecorder,
+  type ProviderCallUsage,
+  type ProviderReservation,
+  type ProviderSpendGate,
 } from "../observability/provider-calls.js"
 import { decodeUsageCursor, encodeUsageCursor, LLM_USAGE_VISIBILITY_DELAY_SECONDS } from "./llm-usage-events.js"
 
@@ -52,34 +54,7 @@ export type ProviderCallEventRecorder = ProviderCallRecorder & {
   readonly dropped: number
 }
 
-/**
- * Per-tenant model usage gate. `reserve` reserves before a call is sent and throws `ModelQuotaExceededError` when the
- * estimate does not fit; it returns `undefined`, without evaluating `estimate`, for an unmetered tenant. The
- * reservation carries its id and the computed estimate, which settlement uses to record usage that cannot be confirmed
- * (`unconfirmedUsage`).
- *
- * `release` settles a reservation and may be called repeatedly. It removes the reservation and, in the same transaction
- * and only if this call actually removed it, calls `charge`, which the recorder uses to write the estimated row.
- * Implemented in `developer-api/model-budget.ts`.
- */
-export interface ProviderSpendGate {
-  reserve(tenant: string, estimate: ProviderCallEstimator, ttlSeconds: number): Promise<ProviderReservation | undefined>
-  /**
-   * `usage` is what this call really used: the rows it recorded plus the estimated row for the part it could not account
-   * for (`unconfirmedUsage`). The free plan's gate ignores it (it re-reads the ledger); the prepaid-token gate debits it.
-   */
-  release(
-    tenant: string,
-    reservationId: string,
-    charge?: (tx: Transaction) => Promise<void>,
-    usage?: readonly ProviderCallUsage[],
-  ): Promise<void>
-}
-
-/** One call's usage as the spend gate sees it at settlement. */
-export type ProviderCallUsage = Pick<ProviderCall, "stage" | "inputTokens" | "outputTokens" | "totalTokens" | "units" | "unit">
-
-export type ProviderReservation = { readonly id: string; readonly estimate: ProviderCallEstimate }
+export type { ProviderCallUsage, ProviderReservation, ProviderSpendGate }
 
 /**
  * Default `expires_at` of a reservation: 35 minutes, which covers the longest model call (the 30 minute streaming limit

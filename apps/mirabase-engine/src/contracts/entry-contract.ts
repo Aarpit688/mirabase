@@ -1,15 +1,18 @@
-import { DiarizationSchema } from "../recognition/diarization-contract.js"
-import { GeneratedSourcesSchema } from "../entries/generated-sources.js"
-import { PublicTableMetadataSchema } from "../tables/model.js"
+import { DiarizationSchema } from "../processing-contracts/diarization.js"
+import { PublicTableMetadataSchema } from "./table-model.js"
 import { z } from "zod"
 import { EvidenceLocatorSchema } from "@mirabase/evidence"
 import { ReadAnchorSchema, ReadWindowSchema } from "./read-anchor-contract.js"
-import { NativeNoteMetadataSchema } from "../entries/native-note.js"
-import { DeduplicatedIntoSchema, DuplicateResolutionSchema } from "../entries/write-receipt.js"
+import {
+  DeduplicatedIntoSchema,
+  DuplicateResolutionSchema,
+  GeneratedSourcesSchema,
+  NativeNoteMetadataSchema,
+} from "./entry-wire-schemas.js"
 
 import { CONTENT_MAX_CHARS } from "../contract.js"
-import { cloudInputString } from "../requests/cloud-input-string.js"
-import { snapshotHtmlInput } from "../adapters/styled-snapshot.js"
+import { cloudInputString } from "./cloud-input-string.js"
+import { snapshotHtmlInput } from "./snapshot-html-input.js"
 import {
   AcceptedStateSchema,
   ProcessingStageSchema,

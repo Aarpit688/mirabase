@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 
-import { currentTenantScope } from "@mirabase/database"
+import { currentTenantScope, type Transaction } from "@mirabase/database"
 
 import { currentContext } from "./context.js"
 import { callMicroUsd } from "../costs/call-spend.js"
@@ -532,4 +532,33 @@ export function providerOfUrl(url: string, fallback: ProviderName): ProviderName
 /** About 2 characters per token, the same basis as `llm_usage_events`. */
 export function estimateTokensFromChars(chars: number): number {
   return Number.isFinite(chars) && chars > 0 ? Math.ceil(chars / 2) : 0
+}
+
+/** One call's usage as the spend gate sees it at settlement. */
+export type ProviderCallUsage = Pick<ProviderCall, "stage" | "inputTokens" | "outputTokens" | "totalTokens" | "units" | "unit">
+
+export type ProviderReservation = { readonly id: string; readonly estimate: ProviderCallEstimate }
+
+/**
+ * Per-tenant model usage gate. `reserve` reserves before a call is sent and throws `ModelQuotaExceededError` when the
+ * estimate does not fit; it returns `undefined`, without evaluating `estimate`, for an unmetered tenant. The
+ * reservation carries its id and the computed estimate, which settlement uses to record usage that cannot be confirmed
+ * (`unconfirmedUsage`).
+ *
+ * `release` settles a reservation and may be called repeatedly. It removes the reservation and, in the same transaction
+ * and only if this call actually removed it, calls `charge`, which the recorder uses to write the estimated row.
+ * Implemented in `developer-api/model-budget.ts`.
+ */
+export interface ProviderSpendGate {
+  reserve(tenant: string, estimate: ProviderCallEstimator, ttlSeconds: number): Promise<ProviderReservation | undefined>
+  /**
+   * `usage` is what this call really used: the rows it recorded plus the estimated row for the part it could not account
+   * for (`unconfirmedUsage`). The free plan's gate ignores it (it re-reads the ledger); the prepaid-token gate debits it.
+   */
+  release(
+    tenant: string,
+    reservationId: string,
+    charge?: (tx: Transaction) => Promise<void>,
+    usage?: readonly ProviderCallUsage[],
+  ): Promise<void>
 }

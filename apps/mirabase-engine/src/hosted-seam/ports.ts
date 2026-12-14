@@ -3,7 +3,7 @@ import type { Db, Queryable, Transaction } from "@mirabase/database"
 import type { OperatorNotifier } from "../costs/operator-notifier.js"
 import type { Engine } from "../engine.js"
 import type { DeveloperApiLimits } from "../developer-api/config.js"
-import type { ProviderSpendGate } from "../lifecycle/provider-call-events.js"
+import type { ProviderSpendGate } from "../observability/provider-calls.js"
 
 /**
  * The hosted seam, deep half: what the hosted service adds below the HTTP composition —

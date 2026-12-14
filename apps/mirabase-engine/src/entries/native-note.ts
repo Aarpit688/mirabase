@@ -1,20 +1,38 @@
 import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { z } from "zod"
+import {
+	NATIVE_NOTE_FORMAT,
+	NATIVE_NOTE_ID,
+	NATIVE_NOTE_MAX_BYTES,
+	NATIVE_NOTE_MAX_IMAGE_BYTES,
+	NATIVE_NOTE_MAX_IMAGE_PIXELS,
+	NATIVE_NOTE_MAX_TOTAL_IMAGE_BYTES,
+	NATIVE_NOTE_MEDIA_TYPE,
+	NativeNoteImageMetadataSchema,
+	NativeNoteMetadataSchema,
+	type NativeNoteImageMetadata,
+	type NativeNoteMetadata,
+} from "../contracts/entry-wire-schemas.js"
 import { EngineError } from "../engine-error.js"
 
 /** One version original owns the text and all images; there are no separate or hidden image entries. */
-export const NATIVE_NOTE_MEDIA_TYPE = "application/vnd.mirabase.note+json"
-export const NATIVE_NOTE_FORMAT = "mirabase.note/1"
-export const NATIVE_NOTE_MAX_BYTES = 29 * 1024 * 1024
-export const NATIVE_NOTE_MAX_IMAGE_BYTES = 10 * 1024 * 1024
-export const NATIVE_NOTE_MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024
-export const NATIVE_NOTE_MAX_IMAGE_PIXELS = 16_000_000
+export {
+	NATIVE_NOTE_MEDIA_TYPE,
+	NATIVE_NOTE_FORMAT,
+	NATIVE_NOTE_MAX_BYTES,
+	NATIVE_NOTE_MAX_IMAGE_BYTES,
+	NATIVE_NOTE_MAX_TOTAL_IMAGE_BYTES,
+	NATIVE_NOTE_MAX_IMAGE_PIXELS,
+	NativeNoteImageMetadataSchema,
+	NativeNoteMetadataSchema,
+	type NativeNoteImageMetadata,
+	type NativeNoteMetadata,
+}
 const MAX_TOTAL_PIXELS = 64_000_000
-const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u
 const ImageWire = z
 	.object({
-		asset_id: z.string().regex(ID),
+		asset_id: z.string().regex(NATIVE_NOTE_ID),
 		file_name: z
 			.string()
 			.min(1)
@@ -31,39 +49,12 @@ const ImageWire = z
 const Wire = z
 	.object({
 		format: z.literal(NATIVE_NOTE_FORMAT),
-		draft_id: z.string().regex(ID),
+		draft_id: z.string().regex(NATIVE_NOTE_ID),
 		text: z.string().max(200_000),
 		images: z.array(ImageWire).min(1).max(20),
 	})
 	.strict()
 
-export const NativeNoteImageMetadataSchema = z
-	.object({
-		asset_id: z.string().regex(ID),
-		file_name: z.string().min(1).max(255),
-		media_type: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]),
-		sha256: z.string().regex(/^[0-9a-f]{64}$/u),
-		content_length: z
-			.number()
-			.int()
-			.positive()
-			.max(NATIVE_NOTE_MAX_IMAGE_BYTES),
-		width: z.number().int().positive(),
-		height: z.number().int().positive(),
-	})
-	.strict()
-export const NativeNoteMetadataSchema = z
-	.object({
-		format: z.literal(NATIVE_NOTE_FORMAT),
-		draft_id: z.string().regex(ID),
-		text: z.string().max(200_000),
-		images: z.array(NativeNoteImageMetadataSchema).min(1).max(20),
-	})
-	.strict()
-export type NativeNoteImageMetadata = z.infer<
-	typeof NativeNoteImageMetadataSchema
->
-export type NativeNoteMetadata = z.infer<typeof NativeNoteMetadataSchema>
 export type NativeNoteImage = NativeNoteImageMetadata & {
 	readonly bytes: Uint8Array
 }

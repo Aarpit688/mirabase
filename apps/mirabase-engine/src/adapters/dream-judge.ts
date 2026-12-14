@@ -1,10 +1,20 @@
-import { DREAM_JUDGE_SYSTEM_PROMPT, dreamPromptTokens } from "../dreaming/d4-prompt.js"
-import { DREAM_JUDGE_PROMPT_VERSION, NOOP_DREAM_JUDGE, NO_DREAM_USAGE, type DreamJudge, type DreamJudgeResult, type DreamUsage } from "../dreaming/d4-judge.js"
+import { DREAM_JUDGE_SYSTEM_PROMPT } from "../prompts/dream-judge.js"
+import { DREAM_JUDGE_PROMPT_VERSION, NOOP_DREAM_JUDGE, NO_DREAM_USAGE, type DreamJudge, type DreamJudgeResult, type DreamUsage } from "../processing-contracts/dream-judge.js"
 import { countContextTokens } from "./context-tokenizer.js"
 import {
   createJsonExtractorFromEnv, isFactExtractorConfigured, ProviderCallsAbortedError, type FactExtractor, type LlmTelemetryOptions,
   type ProviderCall,
 } from "./llm.js"
+
+const SYSTEM_PROMPT_TOKENS = countContextTokens(DREAM_JUDGE_SYSTEM_PROMPT)
+
+/**
+ * Tokens sent to the model for a group (system plus user prompt, counted by `countContextTokens`). The cost gate and
+ * the usage ledger both use it so their units agree.
+ */
+export function dreamPromptTokens(prompt: string): number {
+  return SYSTEM_PROMPT_TOKENS + countContextTokens(prompt)
+}
 
 /**
  * Production implementation of the dreaming model judge: a third prompt on the same `LLM_*` / `LLM_FALLBACK_*`

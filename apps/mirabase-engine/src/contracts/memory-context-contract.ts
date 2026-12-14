@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { cloudInputString } from "../requests/cloud-input-string.js"
+import { cloudInputString } from "./cloud-input-string.js"
 
 export const MemoryContextPurposeSchema = z.enum(["assistant", "agent_start", "answer", "companion"])
 export const MemoryContextRequestSchema = z.object({

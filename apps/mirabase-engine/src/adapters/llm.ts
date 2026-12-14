@@ -1,7 +1,7 @@
 import { countContextTokens } from "./context-tokenizer.js"
 import { randomBytes } from "node:crypto"
 
-import { outputLanguageInstruction, type AnswerOutputLanguage } from "../recall/answer-output-language.js"
+import { outputLanguageInstruction, type AnswerOutputLanguage } from "../prompts/answer-output-language.js"
 import type { ContentRole, UserRelation } from "../memory-model/event-tags.js"
 import { log } from "../observability/logger.js"
 import {

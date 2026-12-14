@@ -549,6 +549,12 @@ The settings to read first. Every other variable has a default that suits most d
 | `LLM_PROVIDER` | Advanced |  |  | Provider label recorded in the processing stage-cache identity; falls back to `LLM_BASE_URL` and does not affect how requests are sent. | `src/processing/stage-cache.ts` |
 | `MIRABASE_LEGACY_LINEAGE_BACKFILL` | Advanced | `on` |  | `off` skips the startup backfill of lineage for entries written before the processing layer recorded lineage (it runs in processes with the worker role). The current pipeline records lineage itself, so on a database written only by it (the developer line) the backfill only records it a second time, and its per-version state hash grows with the tenant's size. `on` runs it, as before. | `src/processing/lineage-backfill.ts` |
 
+## engine/processing-contracts
+
+| Variable | Tier | Default | Secret | Description | Read in |
+|---|---|---|---|---|---|
+| `MIRABASE_LEXICAL_INDEX` | Advanced | `"off"` |  | `on` reads lexical candidates through the side index of migration 0128 once `lexical-index enable` has built it (PostgreSQL 17; vacuum round needs `MIRABASE_JOB_NOTIFY_DATABASE_URL`); `off` sends the pre-0128 statement byte for byte and runs no side-index work; other values fail startup. | `src/processing-contracts/lexical-index-switch.ts` |
+
 ## engine/recall
 
 | Variable | Tier | Default | Secret | Description | Read in |
@@ -557,7 +563,6 @@ The settings to read first. Every other variable has a default that suits most d
 | `MIRABASE_CONTEXT_FEEDBACK_WEIGHTS` | Advanced | `"off"` |  | `on` lets a tenant's own context-pack feedback shift source shares at `standard` and `deep` (bounded multipliers 0.8–1.25, no single principal above a quarter of the signal, computed in the background); `off` (default) ignores feedback. Read only when the Developer API is on. | `src/recall/context-router/feedback-weights.ts` |
 | `MIRABASE_CONTEXT_ITEM_ORIGIN` | Advanced | `"shadow"` |  | Context items keep the chunks and facts they were packed from in-process. `shadow` (default) still matches items to chunks by their first sentence and only counts disagreements in `mirabase_context_item_origin_mismatch_total`; `on` matches by the origin and adds `origin` under a context item's `explain`; `off` does neither and records no origin in context traces. | `src/recall/context-router/item-origin.ts` |
 | `MIRABASE_CONTEXT_KNOWLEDGE` | Advanced | `"on"` |  | `on` (default): with the knowledge map and evidence read path on, context and answer packs give a passage as the document fact that covers it (quote, statement, source counts, `selected_by: knowledge`); `off` keeps passages. Not under `as_of` or for history tasks. | `src/recall/context-router/knowledge-facts.ts` |
-| `MIRABASE_LEXICAL_INDEX` | Advanced | `"off"` |  | `on` reads lexical candidates through the side index of migration 0128 once `lexical-index enable` has built it (PostgreSQL 17; vacuum round needs `MIRABASE_JOB_NOTIFY_DATABASE_URL`); `off` sends the pre-0128 statement byte for byte and runs no side-index work; other values fail startup. | `src/recall/lexical-index-switch.ts` |
 | `MIRABASE_WEB_SEARCH` | Advanced | `"tinyfish"` |  | Not used by this build: the developer API never searches the web. Leave it unset. | `src/recall/websearch.ts`, `packages/plugin-api/src/plugin.ts` |
 | `TINYFISH_API_KEY` | Advanced |  | yes | Not used by this build: the developer API never searches the web. Leave it unset. | `src/recall/websearch.ts` |
 

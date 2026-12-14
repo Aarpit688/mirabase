@@ -4,7 +4,7 @@ import type { Queryable } from "../db/db-contract.js"
 import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
 import { unknownQueryParameter } from "../requests/unknown-query.js"
-import { decodeUsageCursor, encodeUsageCursor, utcTimestampText } from "../lifecycle/llm-usage-events.js"
+import { decodeUsageCursor, encodeUsageCursor, utcTimestampText } from "../db/usage-cursor.js"
 import { REQUEST_LOG_CLIENTS } from "./client.js"
 
 /**

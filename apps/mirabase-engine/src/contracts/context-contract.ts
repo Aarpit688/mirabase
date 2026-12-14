@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { EvidenceLocatorSchema } from "@mirabase/evidence"
-import { cloudInputString } from "../requests/cloud-input-string.js"
+import { cloudInputString } from "./cloud-input-string.js"
 
 const Id = cloudInputString(256, "trim", "nonempty")
 const Ids = z.array(Id).min(1).max(64)

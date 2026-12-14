@@ -2,13 +2,9 @@ import { parseHtml } from "./dom.js"
 
 import { neutralizeUnclosedQuotes, replaceQuoted } from "../security/quoted-strings.js"
 
-/** Same limit as clipping and the API, in UTF-8 bytes. A broken reading copy must not reject the content write. */
-export const MAX_SNAPSHOT_HTML_BYTES = 6_000_000
+import { MAX_SNAPSHOT_HTML_BYTES, snapshotHtmlInput } from "../contracts/snapshot-html-input.js"
 
-export function snapshotHtmlInput(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.trim() === "" || !value.isWellFormed() || value.includes("\0")) return undefined
-  return Buffer.byteLength(value, "utf8") <= MAX_SNAPSHOT_HTML_BYTES ? value : undefined
-}
+export { MAX_SNAPSHOT_HTML_BYTES, snapshotHtmlInput }
 
 const DROP_ELEMENTS = new Set([
   "script", "noscript", "template", "iframe", "object", "embed", "applet", "base",

@@ -11,14 +11,8 @@ import { followUpAntecedents } from "./answer-history.js"
  */
 export const DEFAULT_ANSWER_TIMEZONE = "UTC"
 
-export function isValidTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone })
-    return true
-  } catch {
-    return false
-  }
-}
+import { isValidTimeZone } from "../contracts/time-zone.js"
+export { isValidTimeZone }
 
 export function resolveAnswerTimezone(
   requested: string | undefined,

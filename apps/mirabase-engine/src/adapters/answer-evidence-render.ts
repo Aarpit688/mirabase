@@ -1,4 +1,4 @@
-import { OWNER_NOTE_SOURCE_TYPE } from "../entries/source-types.js"
+import { OWNER_NOTE_SOURCE_TYPE } from "../contracts/source-types.js"
 import { foldRepeatedTurnStamps } from "../recall/context-router/compact-render.js"
 import type { ContentRole, UserRelation } from "../memory-model/event-tags.js"
 

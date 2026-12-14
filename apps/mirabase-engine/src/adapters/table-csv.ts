@@ -1,5 +1,5 @@
 import { decodeTextBytes, type FilePayload, type TableCell, type TableGrid, type TableRow } from "@mirabase/document-parsing"
-import { MAX_TABLE_CELL_CHARS, MAX_TABLE_CELLS, MAX_TABLE_GRID_BYTES, tableCellStorageBytes, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, describeSheet, type TableSheet } from "../tables/model.js"
+import { MAX_TABLE_CELL_CHARS, MAX_TABLE_CELLS, MAX_TABLE_GRID_BYTES, tableCellStorageBytes, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, describeSheet, type TableSheet } from "../contracts/table-model.js"
 
 export function delimitedFormat(file: Pick<FilePayload, "filename" | "mime">): "csv" | "tsv" | undefined {
   const mime = file.mime.split(";", 1)[0]?.trim().toLowerCase()

@@ -5,7 +5,7 @@ import { stat } from "node:fs/promises"
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
-import { DiarizationError, type DiarizationSubReason } from "../recognition/diarization-contract.js"
+import { DiarizationError, type DiarizationSubReason } from "../processing-contracts/diarization.js"
 import { s3ConnectionConfigFromEnv, type ObjectStoreEnv } from "./factory.js"
 import { validateS3Options } from "./s3-support.js"
 

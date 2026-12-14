@@ -1,7 +1,7 @@
 import { z } from "zod"
 
-import { cloudInputString } from "../requests/cloud-input-string.js"
-import { AccountMemoryKindSchema } from "../memory-store/contract.js"
+import { cloudInputString } from "./cloud-input-string.js"
+import { AccountMemoryKindSchema } from "../memory-model/account-memory-kinds.js"
 
 const IdSchema = cloudInputString(256, "trim", "nonempty")
 const BodyIdempotencyKeySchema = cloudInputString(512, "trim", "nonempty")

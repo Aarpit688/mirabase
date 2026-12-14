@@ -19,11 +19,8 @@ import { withCaptureFile } from "./capture-file.js"
 import { versionAuthorship } from "./version-metadata.js"
 import type { EmbeddedTexts } from "./embedding-handoff.js"
 
-export type DeduplicationReason = "same_source" | "same_original" | "same_filename" | "near_duplicate"
-export type DeduplicatedInto = { readonly entry_id: string; readonly version_id: string; readonly reason: DeduplicationReason }
-export type DuplicateResolution = { readonly action: "keep_both" } | {
-  readonly action: "replace"; readonly entry_id: string; readonly base_version_id: string
-}
+import type { DeduplicationReason, DeduplicatedInto, DuplicateResolution } from "../contracts/entry-wire-schemas.js"
+export type { DeduplicationReason, DeduplicatedInto, DuplicateResolution }
 
 /** Identity hash of the captured input, not a claim about parsed document text. */
 export function dedupeInputHash(input: CaptureInput): string | undefined {

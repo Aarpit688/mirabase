@@ -1,4 +1,4 @@
-import type { DiarizationDiagnostic, DiarizationReason } from "../recognition/diarization-contract.js"
+import type { DiarizationDiagnostic, DiarizationReason } from "../processing-contracts/diarization.js"
 import { log } from "./logger.js"
 import { asrFiletransFallback } from "./metric-defs.js"
 

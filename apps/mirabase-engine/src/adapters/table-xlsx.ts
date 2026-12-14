@@ -1,6 +1,6 @@
 import { posix } from "node:path"
 import type { TableCell, TableGrid } from "@mirabase/document-parsing"
-import { MAX_TABLE_CELLS, MAX_TABLE_GRID_BYTES, tableCellStorageBytes, MAX_TABLE_CELL_CHARS, MAX_TABLE_SHEETS, cellAddress, describeSheet, type TableSheet } from "../tables/model.js"
+import { MAX_TABLE_CELLS, MAX_TABLE_GRID_BYTES, tableCellStorageBytes, MAX_TABLE_CELL_CHARS, MAX_TABLE_SHEETS, cellAddress, describeSheet, type TableSheet } from "../contracts/table-model.js"
 import { readArchiveParts } from "./office.js"
 import { childNamed, childrenNamed, elementsNamed, parseIntakeXml, type IntakeXmlDocument } from "./intake-xml.js"
 import { BUILTIN_NUMBER_FORMATS, formatTableNumber } from "./table-number-format.js"

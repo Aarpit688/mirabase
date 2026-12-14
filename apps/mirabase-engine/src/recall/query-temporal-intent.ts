@@ -2,7 +2,8 @@ import { normalizeTemporalExpression, type TemporalContext } from "../consolidat
 import type { TimeHint } from "../consolidation/timeparse.js"
 import { parseTimeHintInZone } from "./answer-dates.js"
 
-export type TemporalMode = "current" | "as_of" | "range" | "unspecified"
+import type { TemporalMode } from "../contracts/evidence-ledger-types.js"
+export type { TemporalMode }
 
 const CURRENT_WORDS = /现在|目前|如今|仍然|\b(?:now|currently|still)\b|\bmy\s+current\b/i
 const STILL = /还(?:在|住|用|是|喜欢|做|当)/u
