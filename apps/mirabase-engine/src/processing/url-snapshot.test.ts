@@ -13,6 +13,19 @@ test("reading a snapshot decodes HTML entities exactly once, including its citat
   expect(article.text).toBe(`<tag> &#39; " ' &amp;`)
 })
 
+test("a snapshot's text reads the page's entities once, as a browser shows them", async () => {
+  const page = "<article><p>a &lt; b &gt; c, Say &quot;hi&quot;, it&#39;s AT&amp;T, code: &amp;lt;tag&amp;gt;</p></article>"
+  const transport: SnapshotTransport = {
+    limits: DEFAULT_SNAPSHOT_LIMITS,
+    validateUrl: (url) => Promise.resolve(new URL(url)),
+    request: ({ url }) => Promise.resolve({
+      url, status: 200, headers: { "content-type": "text/html" }, body: new TextEncoder().encode(page),
+    }),
+  }
+  const snapshot = await extractUrlSnapshot("https://example.org/", { transport })
+  expect(snapshot.text).toBe(`a < b > c, Say "hi", it's AT&T, code: &lt;tag&gt;`)
+})
+
 test("snapshot rendering keeps the selected article and its version-bound anchor after isolated extraction", async () => {
   const page = "<title>Release &amp; dates</title><body>Outside<article><p>更新</p><style>hidden</style></article></body>"
   const transport: SnapshotTransport = {

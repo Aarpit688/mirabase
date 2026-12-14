@@ -23,7 +23,7 @@ const ENTITIES: Readonly<Record<string, string>> = {
   "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'",
 }
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   // Decode once, preserving literally quoted entities such as &amp;lt; in code examples.
   return value.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gu, (match) => ENTITIES[match] ?? match)
 }

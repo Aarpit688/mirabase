@@ -5,7 +5,7 @@ import {
   type SnapshotTransport,
 } from "../adapters/snapshot.js"
 import { isolatedReadableArticle } from "../adapters/extraction.js"
-import { firstElementMarkup, removeUnsafeContent, textFromMarkup } from "../adapters/snapshot-article.js"
+import { decodeEntities, firstElementMarkup, removeUnsafeContent, textFromMarkup } from "../adapters/snapshot-article.js"
 import { hashBytes } from "../processing-contracts/hashing.js"
 import { throughLast } from "../security/closed-spans.js"
 
@@ -245,7 +245,9 @@ export async function extractUrlSnapshot(url: string, options: UrlSnapshotOption
     sourceUrl,
     finalUrl: page.finalUrl,
     title,
-    text: textFromMarkup(safeArticle),
+    // sanitizeMarkup escapes the page's text, which is still entity-encoded as served, so the text is decoded twice:
+    // once for the escaping, once for the page's own entities (`a &lt; b` on the page reads `a < b`).
+    text: decodeEntities(textFromMarkup(safeArticle)),
     html,
     bytes,
     byteLength: bytes.byteLength,
