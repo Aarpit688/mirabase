@@ -671,7 +671,8 @@ jobs:
           node examples/quickstart.mjs
           # Install the SDK from this checkout. The pinned build backend is its only build dependency.
           python -m pip install --only-binary :all: --require-hashes -r scripts/publish/python-build-requirements.txt
-          python -m pip install --no-index --no-build-isolation ./sdk-python
+          python -m pip wheel --no-deps --no-index --no-build-isolation -q -w "$RUNNER_TEMP/sdk-wheel" ./sdk-python
+          python -m pip install --no-index "$RUNNER_TEMP"/sdk-wheel/mirabase-*.whl
           python examples/quickstart.py
       - name: Remove the starter
         if: always()
