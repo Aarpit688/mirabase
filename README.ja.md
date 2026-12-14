@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/brand/mirabase-banner-dark.webp" alt="Mirabase" width="600"></p>
 
 <p align="center"><img alt="Mirabase コンソールのメモリグラフ。まずマップ全体を表示し、ポインタがメモリ「The Tern launch is on March 18.」に移ると、その 3 つのソースファイルがハイライトされます。ビューがその周辺にズームインし、ソースファイルの一覧を表示するカードが開き、最後にマップ全体までズームアウトします。" src="docs/assets/films/console-graph.gif" width="820"></p>
-<p align="center"><sub>ローカルのコンソール（`mirabase web`）のメモリグラフ。サンプルデータは架空のチームのものです。</sub></p>
+<p align="center"><sub>ローカルのコンソール（<code>mirabase web</code>）のメモリグラフ。サンプルデータは架空のチームのものです。</sub></p>
 
 <!-- badges:start -->
 <p align="center">
@@ -104,7 +104,7 @@
 
 <p align="center"><a href="https://mirabase.io">ウェブサイト</a> · <a href="https://mirabase.io/developers">ドキュメント</a> · <a href="https://mirabase.io/roadmap">ロードマップ</a> · <a href="https://mirabase.io/roadmap/overview">エンジニアリング概要</a></p>
 
-**Mirabase はオープンソースの Agentic Dropbox です。AI エージェントにファイルシステム、ナレッジベース、長期メモリを提供する、単一のエンジンです。**
+**Mirabase は、エージェントにより良いコンテキストを与えるために必要なすべてを備えたオープンソースエンジンです。バージョン管理されたファイルシステム、ナレッジベース、長期メモリ、そして Context Compiler を 1 つのエンジンで提供します。**
 
 **課題：コンテキストの断片化。** エージェントのコンテキストはファイル、ナレッジ、メモリに分散し、作業を分担する複数のエージェント間にも散らばっています。それぞれが別々のストアに置かれ、次第に古くなっていきます。Mirabase はエージェントの外側でコンテキストを一元管理します。ファイル、ナレッジ、メモリを同じデータ上に構築し、Claude Code、Codex、その他の MCP クライアントが同じ Space を読み書きします。エージェントを切り替えたり作業を引き継いだりしても、次のエージェントは同じファイル、ナレッジ、メモリから作業を始めます。
 
@@ -246,7 +246,7 @@ docs/mcp.md を読んでください。どの MCP クライアントを使って
 含めず、キーの全文は出力しないでください。
 ```
 
-手動で行う場合: エンジンは `$MIRABASE_API_URL/mcp` で MCP エンドポイントを提供しています。ルートキーにはキー発行を含むテナント全体の権限があるため、常駐クライアントには決して設定しないでください。エージェントごとに、必要な Space とフォルダにスコープを絞った専用のキーを発行してください。具体的には、ルートキーでエージェントのプリンシパルを作成し、`actor_id` がそのプリンシパルで、`allowed_space_ids` にその Space を列挙したキーを発行して、エージェントを各 Space のメンバーにします。アクセス権限は、プリンシパルとキーの両方に設定する `grant_capabilities` で決まります。読み取りのみの場合は `knowledge:read` と `viewer` ロール、書き込みには `knowledge:write` と `editor` ロール、回答には `knowledge:answer`、プラグインとプロジェクトメモリには `memory:confirm` を使います。コマンドは [docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key) にあります。Mirabase Cloud では、エージェントのキーをコンソールで作成します。エージェントのキーを `AGENT_KEY` に設定したうえで、使用するクライアントにサーバーを追加します。
+1 コマンドで設定する場合は、`./scripts/self-host.sh agent --starter`（上記）を実行します。手動で行う場合: エンジンは `$MIRABASE_API_URL/mcp` で MCP エンドポイントを提供しています。ルートキーにはキー発行を含むテナント全体の権限があるため、常駐クライアントには決して設定しないでください。エージェントごとに、必要な Space とフォルダにスコープを絞った専用のキーを発行してください。具体的には、ルートキーでエージェントのプリンシパルを作成し、`actor_id` がそのプリンシパルで、`allowed_space_ids` にその Space を列挙したキーを発行して、エージェントを各 Space のメンバーにします。アクセス権限は、プリンシパルとキーの両方に設定する `grant_capabilities` で決まります。読み取りのみの場合は `knowledge:read` と `viewer` ロール、書き込みには `knowledge:write` と `editor` ロール、回答には `knowledge:answer`、プラグインとプロジェクトメモリには `memory:confirm` を使います。コマンドは [docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key) にあります。Mirabase Cloud では、エージェントのキーをコンソールで作成します。エージェントのキーを `AGENT_KEY` に設定したうえで、使用するクライアントにサーバーを追加します。
 
 **Claude Code**
 
@@ -742,7 +742,7 @@ Mirabase Cloud は、同じエンジンと API をホスト型サービスとし
 | エージェントクライアント | `/mcp` の MCP サーバー。Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 向けの設定とインストーラー（[integrations/mcp](integrations/mcp/)）。スキルとフックを備えたエージェントプラグイン（[mirabase/skills](https://github.com/mirabase/skills)） |
 | SDK | TypeScript（`@mirabase/sdk`）、Python（`mirabase`）、Go、および Space をマウントして同期する Go 製 CLI（[docs/sdks.md](docs/sdks.md#cli)） |
 | TypeScript フレームワーク | Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK、Mastra |
-| Python フレームワーク | LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI |
+| Python フレームワーク | LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI、Google ADK |
 | サンプル | ファイルとのチャット、ブランチレビュー、ユーザーごとのメモリ、リサーチアシスタント、コーディングエージェント用メモリ（[examples](examples/README.md)） |
 
 このチェックアウトから SDK と CLI をビルドする手順は [docs/sdks.md](docs/sdks.md) を、フレームワークアダプタについては [integrations/README.md](integrations/README.md) を参照してください。
@@ -764,11 +764,11 @@ npm install -g @mirabase/cli
 
 ## Mirabase の拡張
 
-API、MCP サーバー、スキル、変更フィードと Webhook、またはモデルプロバイダーのプラグインで Mirabase を拡張できます。コードそのものに手を入れる場合や、スキル、モデルプロバイダー、MCP ツール、ファイルパーサーを追加する場合は、[docs/develop.md](docs/develop.md) から始めてください。
+API、MCP サーバー、スキル、変更フィードと Webhook、またはプラグイン（モデルプロバイダー、ファイルパーサー、処理フック）で Mirabase を拡張できます。コードそのものに手を入れる場合や、スキル、モデルプロバイダー、MCP ツール、ファイルパーサー、処理フックを追加する場合は、[docs/develop.md](docs/develop.md) から始めてください。
 
 <details><summary>拡張ポイントとレシピ</summary>
 
-Mirabase は次の方法で拡張できます。HTTP API（`/v2`。`GET /v2/openapi.yaml` と、エージェント向けの `GET /llms.txt` で記述）、MCP サーバー（`/mcp`。ツールセットと、`/mcp/lean` のより小さなインターフェース）、Space に保存するスキル、Claude Code プラグイン（[mirabase/skills](https://github.com/mirabase/skills)。設定は [docs/mcp.md](docs/mcp.md#claude-code)）、変更フィードと Webhook、モデルプロバイダープラグイン（[docs/providers.md](docs/providers.md)）。手順と、まだ拡張できない部分は [docs/architecture.md](docs/architecture.md#extending-mirabase) にあります。
+Mirabase は次の方法で拡張できます。HTTP API（`/v2`。`GET /v2/openapi.yaml` と、エージェント向けの `GET /llms.txt` で記述）、MCP サーバー（`/mcp`。ツールセットと、`/mcp/lean` のより小さなインターフェース）、Space に保存するスキル、Claude Code プラグイン（[mirabase/skills](https://github.com/mirabase/skills)。設定は [docs/mcp.md](docs/mcp.md#claude-code)）、変更フィードと Webhook、モデルプロバイダーのプラグイン（[docs/providers.md](docs/providers.md)）、ファイルパーサーと処理フックのプラグイン。手順と、まだ拡張できない部分は [docs/architecture.md](docs/architecture.md#extending-mirabase) にあります。
 
 </details>
 

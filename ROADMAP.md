@@ -2,8 +2,8 @@
 
 The roadmap is in [docs/roadmap.md](docs/roadmap.md): what we plan to work on in the first weeks after the release,
 what comes after, and what we do not plan to do. It lists decided directions only, without dates.
-Extension points that are planned rather than available today (a plugin SDK, registries for file types, chunkers and
-memory kinds, processing hooks) are listed there; what can be extended today is in the
+Extension points that are planned rather than available today (publishing the plugin SDK to npm, registries for chunkers,
+memory kinds, retrieval sources, vector indexes and object stores, and additional hook points) are listed there; what can be extended today is in the
 [README](README.md#extending-mirabase).
 
 Where each component stands is on the [Engineering Overview](https://mirabase.io/roadmap/overview): its code, its guide and what is

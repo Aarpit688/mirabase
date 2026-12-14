@@ -197,7 +197,7 @@ Writing a memory does not compare it with the memories already there. Two memori
 A Space can carry standing instructions for memory extraction and its own memory types. Nothing is set by default, and then extraction is unchanged. Only the Space owner sets them, with `PATCH /v2/spaces/{space_id}`:
 
 ```bash
-curl -X PATCH "$MIRABASE_URL/v2/spaces/$SPACE_ID" \
+curl -X PATCH "$MIRABASE_API_URL/v2/spaces/$SPACE_ID" \
   -H "Authorization: Bearer $MIRABASE_API_KEY" -H "Content-Type: application/json" \
   -d '{
     "extraction": {

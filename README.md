@@ -1,11 +1,11 @@
 <p align="center"><img src="docs/assets/brand/mirabase-banner-dark.webp" alt="Mirabase" width="600"></p>
 
-**Mirabase is an open-source, self-hostable file system, knowledge base and long-term memory for AI agents.** Claude Code, Codex and other clients share a Space over MCP or the REST API, each with its own permissions.
+**Mirabase is everything you need to give your agents better context: one open-source engine for versioned files, a knowledge base, long-term memory, and the Context Compiler—coherent across your agent network.** Claude Code, Codex and other clients share a Space over MCP or the REST API, each with its own permissions.
 
 [Try it locally](#run-it-in-one-container) · [Connect an agent](#connect-your-agent-or-your-code) · [Deploy on a server](#deploy) · [See how we measure it](docs/benchmarks.md)
 
 <p align="center"><img alt="The Mirabase console's memory graph: the whole map, then the pointer moves to the memory 'The Tern launch is on March 18.' and its three source files light up, the view zooms in around it, its card opens listing those sources, and the view zooms back out to the whole map." src="docs/assets/films/console-graph.gif" width="820"></p>
-<p align="center"><sub>The memory graph in the local console (`mirabase web`), with sample data from an invented team.</sub></p>
+<p align="center"><sub>The memory graph in the local console (<code>mirabase web</code>), with sample data from an invented team.</sub></p>
 
 <!-- badges:start -->
 <p align="center">
@@ -110,9 +110,16 @@
 
 Suppose your team changes the release date in `launch.md` from Friday to Monday. The next agent can search the latest version, inspect the diff and call `POST /v2/retrieval/context` for cited passages within a token budget. Connect a language model to extract memories in the background, each linked to the source version and sentence.
 
-In a [LoCoMo evaluation](#benchmarks) with Claude Haiku, the context compiler reduced average input per question from 31,299 to 5,510 tokens. Accuracy went from 86.10% to 82.92% on the same 1,540 non-adversarial questions.
+In a [LoCoMo evaluation](#benchmarks) with Claude Haiku, the Context Compiler reduced average input per question from 31,299 to 5,510 tokens. Accuracy went from 86.10% to 82.92% on the same 1,540 non-adversarial questions.
 
-<img alt="Film: a blue word between 'Memory and' and 'for agents.' cycles through files, versions, branches, permissions, Spaces and knowledge, then settles on more. The architecture diagram then lights up one part at a time under four captions: Files first (Versioned files), Indexed history (Extracted knowledge), Cited memory (Memory with provenance) and Compiled to fit (Context compiler). An arrow back to 'Your agent or app' shows the compiler returning one context pack per task within a token budget, with every item cited. It ends on 'Optimal context for your agents.' and mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
+**The problem: split systems and drifting context.** Files, search indexes, memory stores, and each agent's notes are kept apart. When a source file changes, the memories built from it are not updated, and agents in the same network act on different facts. Mirabase ties one context layer to the source: files, knowledge, and memory are built on the same data, and memories update in the background after files change, once a language model is connected, so Claude Code, Codex, and any other MCP client read and write the same Space. When you switch agents or hand work over, the next one starts from the same files, knowledge, and memory.
+
+- **File system.** Agents write files and conversations over REST or MCP; every change is a version you can diff and revert.
+- **Knowledge base.** Every version is parsed and indexed, so search by meaning works at once.
+- **Long-term memory.** Memories extracted from files and conversations cite the version and sentence they came from, and follow the file when it changes. Memories you write directly can carry sources.
+- **Context Compiler.** One call returns the passages and memories a task needs, with their sources, within a token budget: in a LoCoMo test, 82% fewer input tokens than full-context, at 96% of its accuracy ([Benchmarks](#benchmarks)).
+
+<img alt="Film: a blue word between 'Memory and' and 'for agents.' cycles through files, versions, branches, permissions, Spaces and knowledge, then settles on more. The architecture diagram then lights up one part at a time under four captions: Files first (File system), Indexed history (Knowledge base), Cited memory (Long-term memory) and Compiled to fit (Context Compiler). An arrow back to 'Your agent or app' shows the compiler returning one context pack per task within a token budget, with every item cited. It ends on 'Optimal context for your agents.' and mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
 ## Quickstart
 
@@ -384,20 +391,20 @@ Stop the starter with `docker compose -f compose.quickstart.yml down` (add `-v` 
   - [Other starting points](#other-starting-points)
 - **Learn**
   - [How it works](#how-it-works)
-    - [Versioned files](#1-versioned-files)
-    - [Extracted knowledge](#2-extracted-knowledge)
-    - [Memory with provenance](#3-memory-with-provenance)
-    - [The context compiler](#the-context-compiler)
+    - [File system](#1-file-system)
+    - [Knowledge base](#2-knowledge-base)
+    - [Long-term memory](#3-long-term-memory)
+    - [Context Compiler](#context-compiler)
     - [Why files are the core](#why-files-are-the-core)
   - [Share a Space across agents](#share-a-space-across-agents)
   - [Why Mirabase](#why-mirabase)
   - [Benchmarks](#benchmarks)
-  - [What is not here yet](#what-is-not-here-yet)
 - **Deploy and extend**
   - [Deploy](#deploy)
   - [Mirabase Cloud](#mirabase-cloud)
   - [Integrations](#integrations)
   - [Extending Mirabase](#extending-mirabase)
+  - [What is not here yet](#what-is-not-here-yet)
 - **Get involved**
   - [Roadmap and feature requests](#roadmap-and-feature-requests)
   - [Contributing](#contributing)
@@ -487,7 +494,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
   -d '{"task": "when do we ship, and who owns the launch?", "budget_tokens": 2000}'
 ```
 
-The search response returns `/notes/plan.md` with the `version_id` from the write. The last call is the context compiler: it takes `task` (search takes `query`) and returns one pack for that task within `budget_tokens`, with `rendered.text` ready to put into a prompt and `items` that cite the file and version.
+The search response returns `/notes/plan.md` with the `version_id` from the write. The last call is the Context Compiler: it takes `task` (search takes `query`) and returns one pack for that task within `budget_tokens`, with `rendered.text` ready to put into a prompt and `items` that cite the file and version.
 
 </details>
 
@@ -505,7 +512,7 @@ The examples above show a few calls. For every other operation (memories, answer
 
 On the starter, the API is on `http://127.0.0.1:4010` (`MIRABASE_PORT` changes it), so the first two are `$MIRABASE_API_URL/llms.txt` and `$MIRABASE_API_URL/v2/openapi.yaml`.
 
-Request bodies differ by operation: search takes `query`, the context compiler takes `task`, and answers take `question`. Answers need the `knowledge:answer` capability and a model. Merging a branch requires an `Idempotency-Key` header and a `message` in the body ([docs/api.md](docs/api.md#concurrency-and-retries)). `DELETE /v2/memories/{memory_id}` forgets a memory in a way that can be undone: `POST /v2/memories/{memory_id}/restore` brings it back within 30 days by default. `DELETE /v2/memories/{memory_id}?mode=erase` erases it for good. Check field names in the OpenAPI document rather than guessing them from another operation.
+Request bodies differ by operation: search takes `query`, the Context Compiler takes `task`, and answers take `question`. Answers need the `knowledge:answer` capability and a model. Merging a branch requires an `Idempotency-Key` header and a `message` in the body ([docs/api.md](docs/api.md#concurrency-and-retries)). `DELETE /v2/memories/{memory_id}` forgets a memory in a way that can be undone: `POST /v2/memories/{memory_id}/restore` brings it back within 30 days by default. `DELETE /v2/memories/{memory_id}?mode=erase` erases it for good. Check field names in the OpenAPI document rather than guessing them from another operation.
 
 </details>
 
@@ -523,12 +530,12 @@ Request bodies differ by operation: search takes `query`, the context compiler t
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/layers-dark.svg">
-  <img alt="The three layers of a Space and the context compiler: an agent writes files and conversations; they are stored as versioned files, parsed and indexed into knowledge, and turned into memories that cite a file version and a sentence; the context compiler draws on all three and returns one cited context pack per task within a token budget." src="docs/assets/layers-light.svg" width="680">
+  <img alt="The three layers of a Space and the Context Compiler: an agent writes files and conversations; they are stored as versioned files, parsed and indexed into knowledge, and turned into memories that cite a file version and a sentence; the Context Compiler draws on all three and returns one cited context pack per task within a token budget." src="docs/assets/layers-light.svg" width="680">
 </picture>
 
-A Space keeps three layers over the same data, each built on the one before. The context compiler reads across all three and returns one cited pack per task.
+A Space keeps three layers over the same data, each built on the one before. The Context Compiler reads across all three and returns one cited pack per task.
 
-### 1. Versioned files
+### 1. File system
 
 <img alt="Film: three agents share a Space, each with its own key and role. The coder writes code directly, the researcher's edit to the plan waits for approval, every change lands in the change feed, and a file is reverted to an earlier version." src="docs/assets/films/01-file-system.gif" width="820">
 
@@ -540,7 +547,7 @@ In the film, three agents share a Space, each with its own key and role. The cod
 
 </details>
 
-### 2. Extracted knowledge
+### 2. Knowledge base
 
 <img alt="Film: the optional knowledge map groups a Space's facts by topic, links files that name the same people and companies, marks a duplicate and a superseded contract, sums a table column without a model, and returns a fact citing launch.md at version 2." src="docs/assets/films/02-knowledge-base.gif" width="820">
 
@@ -552,7 +559,7 @@ In the film, the optional knowledge map (off by default) groups a Space's facts 
 
 </details>
 
-### 3. Memory with provenance
+### 3. Long-term memory
 
 <img alt="Film: chat lines become memories that quote their source. After a move from Berlin to Lisbon, the Berlin memory stays in history and reads return Lisbon; a request to forget a phone number hides it with an undo; a new session uses the saved preferences." src="docs/assets/films/03-memory.gif" width="820">
 
@@ -564,7 +571,7 @@ In the film, chat lines become memories that quote their source. After a move fr
 
 </details>
 
-### The context compiler
+### Context Compiler
 
 <img alt="Film: a task has more context than its 4,000-token budget, and POST /v2/retrieval/context compiles a cited context pack within it. On LoCoMo with Claude Haiku answering, 5,510 input tokens per question instead of 31,299 for the whole conversation, at 82.92% accuracy against 86.10%." src="docs/assets/films/04-context-compiler.gif" width="820">
 
@@ -639,18 +646,18 @@ Mirabase takes the place of a memory service, file storage and a RAG pipeline wi
 
 ## Benchmarks
 
-Two LoCoMo measurements: with the current API, input tokens and accuracy compared with giving the model the whole conversation (the chart at the top); with the older v1 API, accuracy compared with MemOS and Mem0: 82.21%, 80.76% and 64.20%.
+Two LoCoMo measurements: with the current API, input tokens and accuracy compared with giving the model the whole conversation (the chart in [See it work](#see-it-work)); with the older v1 API, accuracy compared with MemOS and Mem0: 82.21%, 80.76% and 64.20%.
 
 <details><summary>Input tokens</summary>
 
-Compared with giving the model the whole conversation, Mirabase uses 82% fewer input tokens and keeps 96% of the accuracy (LoCoMo, Claude Haiku answering; the chart is at the top of this README).
+Compared with giving the model the whole conversation, Mirabase uses 82% fewer input tokens and keeps 96% of the accuracy (LoCoMo, Claude Haiku answering; the chart is in [See it work](#see-it-work)).
 
 | Setup (LoCoMo, Claude Haiku answering) | Accuracy | Input tokens per question |
 | --- | --- | --- |
 | Whole conversation in the prompt | 86.10% | 31,299 |
 | Mirabase context (deep tier, 4,000-token budget) | 82.92% | 5,510 |
 
-Input tokens include the full answer prompt: instructions, question, and context. The token comparison ran on this repository's `/v2` API (2026-12-02); the first table (1,540 questions) ran on the older v1 API. LoCoMo has no held-out split, and the harness and per-question outputs are not in this repository yet ([settings and caveats](docs/benchmarks.md)).
+Input tokens include the full answer prompt: instructions, question, and context. The token comparison ran on this repository's `/v2` API (2026-12-02); the accuracy comparison with MemOS and Mem0 below (1,540 questions) ran on the older v1 API. LoCoMo has no held-out split, and the harness and per-question outputs are not in this repository yet ([settings and caveats](docs/benchmarks.md)).
 
 </details>
 
@@ -756,7 +763,7 @@ MCP for coding agents, SDKs for TypeScript, Python and Go, a CLI, and adapters f
 | Agent clients | MCP server at `/mcp`; configs and an installer for Claude Code, Codex, Cursor, Windsurf, VS Code and Claude Desktop ([integrations/mcp](integrations/mcp/)); an agent plugin with skills and hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
 | SDKs | TypeScript (`@mirabase/sdk`), Python (`mirabase`), Go, and a Go CLI that mounts and syncs a Space ([docs/sdks.md](docs/sdks.md#cli)) |
 | TypeScript frameworks | Vercel AI SDK, LangChain.js, LangGraph.js, OpenAI Agents SDK, Mastra |
-| Python frameworks | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI |
+| Python frameworks | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI, Google ADK |
 | Examples | Chat with your files, branch review, per-user memory, a research assistant, memory for a coding agent ([examples](examples/README.md)) |
 
 See [docs/sdks.md](docs/sdks.md) to build the SDKs and CLI from this checkout, and [integrations/README.md](integrations/README.md) for framework adapters.
@@ -782,7 +789,7 @@ Extend Mirabase through the API, the MCP server, skills, the change feed and web
 
 <details><summary>Extension points and recipes</summary>
 
-Mirabase can be extended through the HTTP API (`/v2`, described by `GET /v2/openapi.yaml` and, for agents, `GET /llms.txt`), the MCP server (`/mcp`, with toolsets and a smaller surface at `/mcp/lean`), skills stored in a Space, the Claude Code plugin ([mirabase/skills](https://github.com/mirabase/skills), set up in [docs/mcp.md](docs/mcp.md#claude-code)), the change feed and webhooks, and model provider plugins ([docs/providers.md](docs/providers.md)). [docs/architecture.md](docs/architecture.md#extending-mirabase) has the recipes and lists what is not extensible yet.
+Mirabase can be extended through the HTTP API (`/v2`, described by `GET /v2/openapi.yaml` and, for agents, `GET /llms.txt`), the MCP server (`/mcp`, with toolsets and a smaller surface at `/mcp/lean`), skills stored in a Space, the Claude Code plugin ([mirabase/skills](https://github.com/mirabase/skills), set up in [docs/mcp.md](docs/mcp.md#claude-code)), the change feed and webhooks, model provider plugins ([docs/providers.md](docs/providers.md)), and plugins that add file parsers and processing hooks. [docs/architecture.md](docs/architecture.md#extending-mirabase) has the recipes and lists what is not extensible yet.
 
 </details>
 

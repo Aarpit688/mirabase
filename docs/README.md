@@ -1,6 +1,6 @@
 # Mirabase documentation
 
-Mirabase is the open-source agentic Dropbox: one self-hosted engine that gives AI agents a file system, a knowledge base and long-term memory, behind one API and MCP server. Agents put anything in and get it back in the shape a task needs: the original with every version, searchable knowledge, memories that cite their source, and context compiled within a token budget. [Architecture](architecture.md) shows how the three layers (files, knowledge, memory) and the context compiler form one chain.
+Mirabase is everything you need to give your agents better context: one open-source engine for versioned files, a knowledge base, long-term memory, and the Context Compiler, behind one API and MCP server. Agents put anything in and get it back in the shape a task needs: the original with every version, searchable knowledge, memories that cite their source, and context compiled within a token budget. [Architecture](architecture.md) shows how the three layers (files, knowledge, memory) and the context compiler form one chain.
 
 Start with the [Quickstart](quickstart.md). The pages marked "also on mirabase.io" are published at [mirabase.io/developers](https://mirabase.io/developers) from these files, in English and Chinese; [Writing documentation](contributing-docs.md) has the format. Look up any term in the [Glossary](glossary.md).
 

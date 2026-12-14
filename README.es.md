@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/brand/mirabase-banner-dark.webp" alt="Mirabase" width="600"></p>
 
 <p align="center"><img alt="El grafo de memorias de la consola de Mirabase: primero el mapa completo; luego el puntero pasa a la memoria 'The Tern launch is on March 18.' y se iluminan sus tres archivos fuente, la vista se amplía en torno a esa memoria, se abre su tarjeta con esas fuentes y la vista se aleja de nuevo hasta el mapa completo." src="docs/assets/films/console-graph.gif" width="820"></p>
-<p align="center"><sub>El grafo de memorias en la consola local (`mirabase web`), con datos de ejemplo de un equipo inventado.</sub></p>
+<p align="center"><sub>El grafo de memorias en la consola local (<code>mirabase web</code>), con datos de ejemplo de un equipo inventado.</sub></p>
 
 <!-- badges:start -->
 <p align="center">
@@ -102,9 +102,9 @@
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a></p>
 
-<p align="center"><a href="https://mirabase.io">Sitio web</a> · <a href="https://mirabase.io/developers">Documentación</a> · <a href="https://mirabase.io/roadmap">Hoja de ruta</a> · <a href="https://mirabase.io/roadmap/overview">Visión general de ingeniería</a></p>
+<p align="center"><a href="https://mirabase.io/es">Sitio web</a> · <a href="https://mirabase.io/developers">Documentación</a> · <a href="https://mirabase.io/roadmap">Hoja de ruta</a> · <a href="https://mirabase.io/roadmap/overview">Visión general de ingeniería</a></p>
 
-**Mirabase es el Agentic Dropbox de código abierto: un único motor que da a los agentes de IA un sistema de archivos, una base de conocimiento y memoria a largo plazo.**
+**Mirabase es todo lo que necesitas para dar mejor contexto a tus agentes: un único motor de código abierto para archivos versionados, una base de conocimiento, memoria a largo plazo y el Context Compiler.**
 
 **El problema: la fragmentación del contexto.** El contexto de un agente está disperso entre archivos, conocimiento y memoria, y entre los agentes que comparten el trabajo; cada parte se guarda en su propio almacén y se va desactualizando. Mirabase gestiona el contexto en un solo lugar, fuera de los agentes: archivos, conocimiento y memoria se construyen sobre los mismos datos, y Claude Code, Codex y cualquier otro cliente MCP leen y escriben en el mismo Space. Cuando cambias de agente o pasas el trabajo a otro, el siguiente empieza con los mismos archivos, conocimiento y memoria.
 
@@ -247,7 +247,7 @@ cliente al servidor MCP local con ella. Nunca pongas la clave raíz en la config
 un cliente ni imprimas claves completas.
 ```
 
-Para hacerlo a mano: el motor expone un endpoint MCP en `$MIRABASE_API_URL/mcp`. Nunca pongas la clave raíz en un cliente de larga duración; tiene privilegios totales sobre el tenant, incluida la emisión de claves. Asigna a cada agente su propia clave con alcance limitado a los Spaces y carpetas que necesita: con la clave raíz, crea un principal de agente, emite una clave cuyo `actor_id` sea ese principal y cuyo `allowed_space_ids` enumere sus Spaces, y haz al agente miembro de cada Space. El acceso se define con `grant_capabilities` tanto en el principal como en la clave: `knowledge:read` con el rol `viewer` para solo leer, `knowledge:write` con el rol `editor` para escribir, `knowledge:answer` para las respuestas y `memory:confirm` para el plugin y la memoria del proyecto. [docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key) contiene los comandos. En Mirabase Cloud, crea la clave del agente en la consola. Con la clave del agente en `AGENT_KEY`, añade el servidor a tu cliente:
+En un comando: `./scripts/self-host.sh agent --starter` (arriba). Para hacerlo a mano: el motor expone un endpoint MCP en `$MIRABASE_API_URL/mcp`. Nunca pongas la clave raíz en un cliente de larga duración; tiene privilegios totales sobre el tenant, incluida la emisión de claves. Asigna a cada agente su propia clave con alcance limitado a los Spaces y carpetas que necesita: con la clave raíz, crea un principal de agente, emite una clave cuyo `actor_id` sea ese principal y cuyo `allowed_space_ids` enumere sus Spaces, y haz al agente miembro de cada Space. El acceso se define con `grant_capabilities` tanto en el principal como en la clave: `knowledge:read` con el rol `viewer` para solo leer, `knowledge:write` con el rol `editor` para escribir, `knowledge:answer` para las respuestas y `memory:confirm` para el plugin y la memoria del proyecto. [docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key) contiene los comandos. En Mirabase Cloud, crea la clave del agente en la consola. Con la clave del agente en `AGENT_KEY`, añade el servidor a tu cliente:
 
 **Claude Code**
 
@@ -621,7 +621,7 @@ Configuración: [docs/mcp.md](docs/mcp.md#connect-a-client). Reglas para varios 
 
 ## Por qué Mirabase
 
-Mirabase sustituye a un servicio de memoria, un almacenamiento de archivos y un pipeline de RAG conectados entre sí ([comparativa](https://mirabase.io/compare)).
+Mirabase sustituye a un servicio de memoria, un almacenamiento de archivos y un pipeline de RAG conectados entre sí ([comparativa](https://mirabase.io/es/compare)).
 
 <details><summary>Cinco motivos para elegir Mirabase</summary>
 
@@ -743,7 +743,7 @@ MCP para agentes de programación, SDK para TypeScript, Python y Go, una CLI y a
 | Clientes de agentes | Servidor MCP en `/mcp`; configuraciones y un instalador para Claude Code, Codex, Cursor, Windsurf, VS Code y Claude Desktop ([integrations/mcp](integrations/mcp/)); un plugin de agente con skills y hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
 | SDK | TypeScript (`@mirabase/sdk`), Python (`mirabase`), Go y una CLI en Go que monta y sincroniza un Space ([docs/sdks.md](docs/sdks.md#cli)) |
 | Frameworks de TypeScript | Vercel AI SDK, LangChain.js, LangGraph.js, OpenAI Agents SDK, Mastra |
-| Frameworks de Python | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI |
+| Frameworks de Python | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI, Google ADK |
 | Ejemplos | Chat con tus archivos, revisión de ramas, memoria por usuario, asistente de investigación, memoria para un agente de programación ([ejemplos](examples/README.md)) |
 
 Consulta [docs/sdks.md](docs/sdks.md) para compilar los SDK y la CLI desde esta copia local, e [integrations/README.md](integrations/README.md) para los adaptadores de frameworks.
@@ -765,11 +765,11 @@ También puedes descargar el archivo comprimido para tu plataforma desde la [pá
 
 ## Extender Mirabase
 
-Amplía Mirabase con la API, el servidor MCP, las skills, el flujo de cambios y los webhooks, o un plugin de proveedor de modelos. Para trabajar en el propio código, o para añadir una skill, un proveedor de modelos, una herramienta MCP o un parser de archivos, empieza por [docs/develop.md](docs/develop.md).
+Amplía Mirabase con la API, el servidor MCP, las skills, el flujo de cambios y los webhooks, o un plugin: un proveedor de modelos, un parser de archivos o un hook de procesamiento. Para trabajar en el propio código, o para añadir una skill, un proveedor de modelos, una herramienta MCP, un parser de archivos o un hook de procesamiento, empieza por [docs/develop.md](docs/develop.md).
 
 <details><summary>Puntos de extensión y guías</summary>
 
-Mirabase se puede extender mediante la API HTTP (`/v2`, descrita por `GET /v2/openapi.yaml` y, para agentes, por `GET /llms.txt`), el servidor MCP (`/mcp`, con conjuntos de herramientas y una superficie más pequeña en `/mcp/lean`), skills guardadas en un Space, el plugin de Claude Code ([mirabase/skills](https://github.com/mirabase/skills), configuración en [docs/mcp.md](docs/mcp.md#claude-code)), el flujo de cambios y los webhooks, y plugins de proveedores de modelos ([docs/providers.md](docs/providers.md)). [docs/architecture.md](docs/architecture.md#extending-mirabase) contiene las recetas e indica lo que aún no es extensible.
+Mirabase se puede extender mediante la API HTTP (`/v2`, descrita por `GET /v2/openapi.yaml` y, para agentes, por `GET /llms.txt`), el servidor MCP (`/mcp`, con conjuntos de herramientas y una superficie más pequeña en `/mcp/lean`), skills guardadas en un Space, el plugin de Claude Code ([mirabase/skills](https://github.com/mirabase/skills), configuración en [docs/mcp.md](docs/mcp.md#claude-code)), el flujo de cambios y los webhooks, y plugins de proveedores de modelos ([docs/providers.md](docs/providers.md)), parsers de archivos y hooks de procesamiento. [docs/architecture.md](docs/architecture.md#extending-mirabase) contiene las recetas e indica lo que aún no es extensible.
 
 </details>
 

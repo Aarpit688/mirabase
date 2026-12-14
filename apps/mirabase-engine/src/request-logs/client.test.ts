@@ -23,6 +23,8 @@ test("an MCP session id carries the client's own name and version and reads back
   expect(detectClient("claude-code/2.0.1 (cli)", "mcp", "not-ours")).toEqual({ client: "mcp", version: "claude-code/2.0.1" })
   // The session id is only read for MCP requests.
   expect(detectClient("curl/8.7.1", undefined, id)).toEqual({ client: "curl", version: "8.7.1" })
+  expect(detectClient("mirabase-go/0.4.0", undefined)).toEqual({ client: "go", version: "0.4.0" })
+  expect(detectClient("Go-http-client/2.0", undefined)).toEqual({ client: "go", version: "2.0" })
   expect(detectClient("curl/8.7.1", "console", id)).toEqual({ client: "console" })
 })
 

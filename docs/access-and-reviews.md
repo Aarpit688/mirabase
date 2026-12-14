@@ -8,7 +8,7 @@ On a self-hosted engine, open the console with `mirabase web` ([the console](sdk
 |---|---|---|
 | Members | Self-hosted console, under Manage | Lists the people and agents of the engine, adds a person, changes capabilities, removes access |
 | Manage access | Spaces page, both editions | Sets each member's role, write mode and folders in one Space |
-| Reviews | Both editions, under Manage | Lists the file changes that wait for a decision, shows each as a diff, approves or rejects |
+| Reviews | Self-hosted console, under Manage | Lists the file changes that wait for a decision, shows each as a diff, approves or rejects |
 
 ## The model in four terms
 

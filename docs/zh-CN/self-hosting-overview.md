@@ -80,7 +80,7 @@ export OPENAI_API_KEY=...   # or ANTHROPIC_API_KEY, GEMINI_API_KEY, DASHSCOPE_AP
 - `./scripts/setup-models.sh` 在 shell 中查找供应商 Key，或查找本机的 Ollama 或 LM Studio 服务，先显示要写入的设置并征得确认，然后重启引擎并逐个调用模型检查。`--check` 只运行检查。
 - 使用本机硬件上的模型：`./scripts/setup-models.sh --provider ollama` 或 `--provider lmstudio`。脚本同时设置 `LLM_MAX_INFLIGHT`，即模型服务能同时处理的请求数。见 [Use a local model](../local-models.md)。
 - 其他兼容 OpenAI 的服务：`./scripts/setup-models.sh --provider custom --llm-base-url URL --llm-model NAME --llm-api-key-env VAR`，或手动设置 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` 和 `LLM_PROTOCOL`（`openai`、`anthropic` 或 `gemini`），见 [Models](../configuration.md#models)。
-- 内置适配器支持兼容 OpenAI 的服务（包括 Ollama 和 llama.cpp）、Anthropic、Gemini、TEI、DashScope 和 Jina。只有这些都不支持的服务才需要编写 [供应商插件](https://mirabase.io/zh/developers/build#provider-plugins)，见 [docs/providers.md](../providers.md)。
+- 内置适配器支持兼容 OpenAI 的服务（包括 Ollama 和 llama.cpp）、Anthropic、Gemini、TEI、DashScope 和 Jina。只有这些都不支持的服务才需要编写[供应商插件](https://mirabase.io/zh/developers/build#provider-plugins)，见 [docs/providers.md](../providers.md)。
 - DashScope 预设只调用新加坡（国际）地域。使用中国内地地域的 Key 时，把预设指向内地端点，并关闭 OCR 和转写：`./scripts/setup-models.sh --provider dashscope --llm-base-url https://dashscope.aliyuncs.com/compatible-mode/v1 --ocr off --transcription off`。见 [DashScope keys from mainland China](../configuration.md#dashscope-keys-from-mainland-china)。
 - 在写入正式数据之前选定向量模型。更换后，后台会重新嵌入全部内容，完成之前按语义检索找不到旧文件；向量维度不同（不是 1024）时还要设置 `MIRABASE_EMBED_DIM`，见 [Changing the embedding model](../providers.md#embedding)。
 - 更换语言模型不会重做已有的记忆：新模型只用于此后写入或修改的文件，重新处理内容未变的文件会保留原有记忆。替身模型（`./scripts/setup-models.sh --provider stand-in`）生成的记忆（每个文件每句一条）也是如此。要在入门环境中从头开始，运行 `docker compose -f compose.quickstart.yml down -v && docker compose -f compose.quickstart.yml up -d --wait`，这会删除其中的文件和 Key。

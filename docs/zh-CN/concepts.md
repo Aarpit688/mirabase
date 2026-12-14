@@ -201,7 +201,7 @@ Entry 是一份来源的稳定身份：文件、网址或一段文本。每次�
 为 Space 设置长期提炼指引和自定义记忆类型。默认为空，提炼行为不变。仅 Space 所有者可设置，使用 `PATCH /v2/spaces/{space_id}` 的 `extraction` 字段：
 
 ```bash
-curl -X PATCH "$MIRABASE_URL/v2/spaces/$SPACE_ID" \
+curl -X PATCH "$MIRABASE_API_URL/v2/spaces/$SPACE_ID" \
   -H "Authorization: Bearer $MIRABASE_API_KEY" -H "Content-Type: application/json" \
   -d '{
     "extraction": {

@@ -24,7 +24,7 @@ const PRODUCTS: readonly (readonly [RegExp, RequestLogClient])[] = [
   [/^PostmanRuntime\/(\S+)/u, "postman"],
   [/^(?:python-requests|python-httpx|aiohttp|Python-urllib)\/(\S+)/u, "python"],
   [/^(?:node|undici|node-fetch|axios)(?:\/(\S+))?/u, "node"],
-  [/^Go-http-client\/(\S+)/u, "go"],
+  [/^(?:mirabase-go|Go-http-client)\/(\S+)/u, "go"],
 ]
 
 const MCP_SESSION = /^ms1_[0-9a-f]{24}_([a-z0-9][a-z0-9-]{0,39})(?:_([0-9A-Za-z][0-9A-Za-z.+_-]{0,31}))?$/u
