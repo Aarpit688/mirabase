@@ -36,7 +36,7 @@ import { visibleFactRowsSql } from "./memory-view.js"
 
 export const ENTITIES_DEFAULT_LIMIT = 20
 export const ENTITIES_MAX_LIMIT = 100
-/** Facts of one entity considered for the detail read, before visibility. */
+/** Newest readable facts of one entity retained for the detail read. */
 export const ENTITY_FACT_SCAN = 5_000
 
 const ENTITY_ID = /^ent_[0-9a-f]{32}$/u
@@ -69,15 +69,13 @@ export function entityNotFound(): EngineError {
 /** Rows counted: what the knowledge items list as facts. Applied to the output of `visibleFactRowsSql`. */
 const COUNTED = "vis.scope = 'project' AND vis.status IN ('confirmed', 'candidate')"
 
-/** The join from a visible fact `vis` to the entities its own open typed claim names, with the observation's time. */
-function mentionJoin(tenant: string): string {
-  return `JOIN claims AS c ON c.tenant = ${tenant} AND c.source_fact_id = vis.id AND c.recorded_to IS NULL AND c.typing = 'typed'
-       JOIN claim_evidence AS ce ON ce.tenant = c.tenant AND ce.claim_id = c.id
+/** Entities the open typed claim itself names, with the observation's time. */
+const OPEN_TYPED = "c.recorded_to IS NULL AND c.typing = 'typed'"
+const CLAIM_MENTIONS = `JOIN claim_evidence AS ce ON ce.tenant = c.tenant AND ce.claim_id = c.id
        JOIN entity_mentions AS m ON m.tenant = ce.tenant AND m.observation_id = ce.observation_id
         AND m.surface_text IN (c.predicate ->> 'subject', c.predicate ->> 'object')
        JOIN canonical_entities AS en ON en.tenant = m.tenant AND en.id = m.entity_id
        JOIN observations AS o ON o.tenant = m.tenant AND o.id = m.observation_id`
-}
 
 const SEEN = "COALESCE(o.observed_at, o.recorded_at)"
 
@@ -120,7 +118,8 @@ export async function listKnowledgeEntities(engine: Engine, auth: AuthContext, s
     `/* knowledge-entities */ SELECT en.id, en.entity_type, min(m.surface_text) AS name, count(DISTINCT vis.id)::int AS facts,
             ${utcTimestampText(`min(${SEEN})`)} AS first_seen, ${utcTimestampText(`max(${SEEN})`)} AS last_seen
        FROM (${visible}) AS vis
-       ${mentionJoin(tenant)}
+       JOIN claims AS c ON c.tenant = ${tenant} AND c.source_fact_id = vis.id AND ${OPEN_TYPED}
+       ${CLAIM_MENTIONS}
       WHERE ${COUNTED}
       GROUP BY en.id, en.entity_type
       ORDER BY count(DISTINCT vis.id) DESC, min(m.surface_text), en.id
@@ -152,9 +151,8 @@ function quoteOf(row: Pick<FactRow, "fact_sources" | "entry_id">): string | unde
 
 /**
  * One entity with the facts the caller can read, newest mention first. `spaceId` narrows to one Space (which the route
- * has checked); without it, every Space the caller can read. Two statements: the candidate facts from the entity's
- * mentions (tenant wide, ids only, never returned), then those facts through `visibleFactRowsSql` with their mentions of
- * this entity, which is where every returned value comes from.
+ * has checked); without it, every Space the caller can read. Group mentions by fact first, so repeated mentions don't
+ * multiply the visibility joins. Only readable facts compete for the limit and have their source JSON fetched.
  */
 export async function readKnowledgeEntity(engine: Engine, auth: AuthContext, entityId: string, spaceId: string | undefined): Promise<{
   readonly entity: KnowledgeEntity
@@ -162,31 +160,29 @@ export async function readKnowledgeEntity(engine: Engine, auth: AuthContext, ent
 }> {
   if (!ENTITY_ID.test(entityId)) throw entityNotFound()
   const rows = await bounded(engine, auth, async (tx: Queryable) => {
-    const candidates = (await tx.query<{ readonly fact_id: string }>(
-      `/* knowledge-entity-candidates */ SELECT DISTINCT c.source_fact_id AS fact_id
-         FROM entity_mentions AS m
-         JOIN claim_evidence AS ce ON ce.tenant = m.tenant AND ce.observation_id = m.observation_id
-         JOIN claims AS c ON c.tenant = ce.tenant AND c.id = ce.claim_id AND c.recorded_to IS NULL AND c.typing = 'typed'
-          AND m.surface_text IN (c.predicate ->> 'subject', c.predicate ->> 'object')
-        WHERE m.tenant = $1 AND m.entity_id = $2
-        ORDER BY c.source_fact_id
-        LIMIT ${String(ENTITY_FACT_SCAN)}`,
-      [auth.tenant_id, entityId],
-    )).rows.map((row) => row.fact_id)
-    if (candidates.length === 0) return []
     const params: unknown[] = []
-    const visible = visibleFactRowsSql(params, auth, { memoryIds: candidates, ...(spaceId === undefined ? {} : { spaceId }) })
+    const visible = visibleFactRowsSql(params, auth, spaceId === undefined ? {} : { spaceId })
     const tenant = `$${String(params.push(auth.tenant_id))}`
     const entity = `$${String(params.push(entityId))}`
     return (await tx.query<FactRow>(
-      `/* knowledge-entity-facts */ SELECT vis.id, vis.entry_id, vis.space_id, vis.kind, vis.status, vis.text, f.sources AS fact_sources,
-              en.entity_type, min(m.surface_text) AS name,
-              ${utcTimestampText(`min(${SEEN})`)} AS first_seen, ${utcTimestampText(`max(${SEEN})`)} AS last_seen
+      `/* knowledge-entity-facts */ WITH mentions AS (
+         SELECT c.source_fact_id, en.entity_type, min(m.surface_text) AS name,
+                min(${SEEN}) AS first_seen, max(${SEEN}) AS last_seen
+           FROM claims AS c
+           ${CLAIM_MENTIONS}
+          WHERE c.tenant = ${tenant} AND ${OPEN_TYPED} AND en.id = ${entity}
+          GROUP BY c.source_fact_id, en.entity_type
+       )
+       SELECT vis.id, vis.entry_id, vis.space_id, vis.kind, vis.status, vis.text,
+              (SELECT f.sources FROM facts f WHERE f.tenant = ${tenant} AND f.id = vis.id) AS fact_sources,
+              m.entity_type, m.name,
+              ${utcTimestampText("m.first_seen")} AS first_seen, ${utcTimestampText("m.last_seen")} AS last_seen
          FROM (${visible}) AS vis
-         JOIN facts AS f ON f.tenant = ${tenant} AND f.id = vis.id
-         ${mentionJoin(tenant)}
-        WHERE ${COUNTED} AND en.id = ${entity}
-        GROUP BY vis.id, vis.entry_id, vis.space_id, vis.kind, vis.status, vis.text, f.sources, en.entity_type`,
+         JOIN mentions AS m ON m.source_fact_id = vis.id
+        WHERE ${COUNTED}
+        GROUP BY vis.id, vis.entry_id, vis.space_id, vis.kind, vis.status, vis.text, m.entity_type, m.name, m.first_seen, m.last_seen
+        ORDER BY m.last_seen DESC NULLS LAST, vis.id
+        LIMIT ${String(ENTITY_FACT_SCAN)}`,
       params,
     )).rows
   })
@@ -202,7 +198,7 @@ export async function readKnowledgeEntity(engine: Engine, auth: AuthContext, ent
       ...(row.first_seen === null ? {} : { first_seen_at: row.first_seen }),
       ...(row.last_seen === null ? {} : { last_seen_at: row.last_seen }),
     }
-  }).toSorted((left, right) => (right.last_seen_at ?? "").localeCompare(left.last_seen_at ?? "") || left.memory_id.localeCompare(right.memory_id))
+  })
   const seen = rows.flatMap((row) => [row.first_seen, row.last_seen]).filter((at): at is string => at !== null).toSorted()
   const first = rows[0]!
   const entity = entityOf({

@@ -35,14 +35,30 @@ const ACTIVE_TENANT = (alias: string): string =>
 
 export type DueEntry = { readonly tenant: string; readonly entryId: string }
 
-/** `superseded`: entries holding distilled facts whose rows went `stale` longer ago than the grace. */
+/**
+ * Filter before LIMIT so a permanently supported fact cannot take the same slot every round. Test support
+ * per fact, since one entry can have both a due fact and a protected one. The sweep still checks ownership, support
+ * and the grace again under the entry lock (`retireStaleEntryMemories`).
+ */
 export async function findSupersededEntries(db: Db, policy: ForgettingPolicy, limit: number): Promise<readonly DueEntry[]> {
   return runAcrossAllTenants("due-work-scan", async () => (await db.query<{ readonly tenant: string; readonly entry_id: string }>(
     `SELECT DISTINCT p.tenant, p.entry_id
        FROM memory_provenance AS p
+       JOIN entries AS e ON e.tenant = p.tenant AND e.id = p.entry_id AND e.deleted = FALSE
       WHERE p.state = 'stale' AND p.memory_kind = 'fact' AND p.origin = 'source'
         AND p.state_changed_at <= now() - make_interval(secs => $1)
+        -- Only the owning entry can retire distill:<entry>:<nonempty extraction id> (entryIdOfDistilledFact).
         AND left(p.memory_id, ${String(DISTILLED_FACT_ID_PREFIX.length)}) = '${DISTILLED_FACT_ID_PREFIX}'
+        AND p.entry_id <> '' AND split_part(p.memory_id, ':', 2) = p.entry_id
+        AND length(p.memory_id) > length(p.entry_id) + ${String(DISTILLED_FACT_ID_PREFIX.length + 1)}
+        AND NOT EXISTS (
+          SELECT 1 FROM memory_provenance AS support
+           WHERE support.tenant = p.tenant AND support.memory_kind = 'fact' AND support.memory_id = p.memory_id
+             AND support.origin = 'source'
+             AND (support.state = 'live' OR (support.state = 'stale' AND (
+               support.entry_id <> p.entry_id OR support.state_changed_at > now() - make_interval(secs => $1)
+             )))
+        )
         AND ${ACTIVE_TENANT("p")}
       ORDER BY p.tenant, p.entry_id
       LIMIT $2`,

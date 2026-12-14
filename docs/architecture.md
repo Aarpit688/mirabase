@@ -86,6 +86,12 @@ flowchart TB
 
 Candidates are only leads: before anything is returned, each one is checked again in the main database for access and for being the current version. A file merged from a branch is cited at its previous version until the merged version is indexed (usually seconds); `files.stat(...).knowledgeState === "indexed"` tells you when. Every citation in an answer names a path, a version and a position; citations without a supporting passage are removed, and an answer left with none abstains. A search returns the ranked hits, and a context request the packed context.
 
+Entity detail reads group repeated mentions and apply the caller's current entry and Space permissions before
+selecting up to 5,000 facts by newest mention. Mentions outside the selected Spaces cannot displace a visible
+fact. The stale-memory sweep similarly checks the support of each individual fact before limiting its batch.
+It checks support and the grace period again under the entry lock before retiring a memory. Retirement and
+permanent erasure remain separate operations.
+
 ### An agent on a branch
 
 ```mermaid
