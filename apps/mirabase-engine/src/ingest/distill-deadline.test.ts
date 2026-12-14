@@ -169,7 +169,11 @@ async function resumeFrom(entryId: string, model: { readonly prompts: readonly s
   await db().query("UPDATE jobs SET run_after = now() WHERE entry_id = $1 AND status = 'queued' AND stage = 'distill'", [entryId])
   await processUntilIdle(engine!)
   expect(await distillJob(entryId)).toMatchObject({ status: "done" })
-  return model.prompts.slice(firstRound)
+  // No partial reply can survive settlement. A retry must also send each remaining window only once.
+  expect(await savedWindowReplies(entryId)).toBe(0)
+  const resumed = model.prompts.slice(firstRound)
+  expect(new Set(resumed).size).toBe(resumed.length)
+  return resumed
 }
 
 /** A limit no run here reaches by the clock: `heldDeadline` fires it. */
