@@ -6,7 +6,8 @@ import type { ContextEntityRouteConfig } from "../../developer-api/knowledge-ont
 import { entityCard, type CardClaim, type CardGroup, type EntityCard } from "../../ontology/card.js"
 import { lookupEntities, MAX_GROUPS_PER_NAME } from "../../ontology/entity-lookup.js"
 import { dictionaryProbes, quotedNames } from "../../ontology/name-lookup.js"
-import { viewerWithin } from "../../ontology/viewer.js"
+import { withCardScope } from "../../ontology/identity-store.js"
+import { entryScopeWithin, viewerWithin, type Viewer } from "../../ontology/viewer.js"
 import { readEntryPaths } from "../../paths/resolve.js"
 import type { RoutedItem } from "./assemble.js"
 import { ENTITY_CARD, type EntityCardLine } from "./entity-card-item.js"
@@ -126,7 +127,9 @@ export async function routeEntities(input: EntityRouteInput): Promise<EntityRout
   if (running >= input.config.concurrency) return skippedEntityRoute("busy")
   running += 1
   const started = performance.now()
-  const work = buildCards(input, names, kind, text).finally(() => {
+  const controller = new AbortController()
+  const signal = input.signal === undefined ? controller.signal : AbortSignal.any([input.signal, controller.signal])
+  const work = buildCards({ ...input, signal }, names, kind, text).finally(() => {
     running -= 1
     contextEntityMetrics().phases.observe({ phase: "total" }, seconds(started))
   })
@@ -134,7 +137,10 @@ export async function routeEntities(input: EntityRouteInput): Promise<EntityRout
   const deadline = new Promise<"deadline">((resolve) => { timer = setTimeout(() => { resolve("deadline") }, input.config.budgetMs) })
   try {
     const settled = await Promise.race([work.then((built) => built, () => "error" as const), deadline])
-    if (settled === "deadline") return skippedEntityRoute("deadline")
+    if (settled === "deadline") {
+      controller.abort()
+      return skippedEntityRoute("deadline")
+    }
     if (settled === "error") return skippedEntityRoute("error")
     const notes = [
       ...(settled.ambiguous > 0 ? [`entity:ambiguous:${String(settled.ambiguous)}`] : []),
@@ -162,55 +168,74 @@ type BuiltCards = {
 }
 
 async function buildCards(input: EntityRouteInput, names: readonly string[], kind: QuestionKind, text: boolean): Promise<BuiltCards> {
-  return await input.db.transaction(async (tx) => {
+  return await input.db.transaction(async (connection) => {
+    // A checked-out connection can arrive after the deadline. Stop at the next statement boundary, including
+    // inside identity expansion, while retaining the concurrency slot until the in-flight statement settles.
+    const tx: Queryable = {
+      query: (sql, params) => {
+        input.signal?.throwIfAborted()
+        return connection.query(sql, params)
+      },
+      exec: (sql) => {
+        input.signal?.throwIfAborted()
+        return connection.exec(sql)
+      },
+    }
     await tx.query(`SET LOCAL statement_timeout = ${String(Math.max(STATEMENT_TIMEOUT_MS, input.config.budgetMs))}`)
     const viewer = await viewerWithin(tx, input.auth, input.allowedSpaces)
-    if (viewer.spaceIds?.length === 0) return { cards: [], ambiguous: 0, refused: 0 }
-    let phase = performance.now()
+    const none: BuiltCards = { cards: [], ambiguous: 0, refused: 0 }
+    if (viewer.spaceIds?.length === 0) return none
     input.signal?.throwIfAborted()
-    const lookup = await lookupEntities(tx, viewer, { names, ...(text ? { text: input.task } : {}) })
-    const ids = lookup.entities.slice(0, MAX_ENTITIES).map((entity) => entity.id)
-    const ambiguousIds = new Set(lookup.entities.filter((entity) => entity.ambiguous).map((entity) => entity.id))
-    const partialIds = new Set(lookup.entities.filter((entity) => entity.partial).map((entity) => entity.id))
-    const empty = { cards: [], ambiguous: lookup.ambiguousProbes, refused: lookup.refusedProbes }
-    contextEntityMetrics().phases.observe({ phase: "link" }, seconds(phase))
-    if (ids.length === 0) return empty
-    phase = performance.now()
-    const cards: EntityCard[] = []
-    const ambiguousCards = new Set<string>()
-    const partialCards = new Set<string>()
-    for (const id of ids) {
-      input.signal?.throwIfAborted()
-      try {
-        const card = await entityCard(tx, viewer, id, { includeUnverified: input.includeUnverified, includeHistory: kind === "history", lean: true })
-        if (ambiguousIds.has(id)) ambiguousCards.add(card.id)
-        if (partialIds.has(id)) partialCards.add(card.id)
-        if (!cards.some((known) => known.id === card.id)) cards.push(card)
-      } catch (error) {
-        // Not visible any more between the lookup and the card (the same 404 as an unknown id): no card.
-        if (!(error instanceof EngineError && error.status === 404)) throw error
-      }
-    }
-    contextEntityMetrics().phases.observe({ phase: "cards" }, seconds(phase))
-    await input.afterCards?.()
-    phase = performance.now()
-    const entryIds = [...new Set(cards.flatMap((card) => [
-      ...(card.head_source === undefined ? [] : [card.head_source.entry_id]),
-      ...claimsOf(card, kind).map((claim) => claim.source.entry_id),
-    ]))]
-    const [paths, spaces] = await Promise.all([
-      readEntryPaths(tx, viewer.tenant, entryIds),
-      entrySpaces(tx, viewer.tenant, entryIds),
-    ])
-    const sources = new Map(entryIds.map((id): [string, Source] => [id, { ...optional("path", paths.get(id)?.path), ...optional("space_id", spaces.get(id)) }]))
-    const wanted = wantedPredicates(input.task)
-    const options = cards.flatMap((card) => {
-      const option = renderCard(card, kind, wanted, sources, { ambiguous: ambiguousCards.has(card.id), partial: partialCards.has(card.id) })
-      return option === undefined ? [] : [option]
-    })
-    contextEntityMetrics().phases.observe({ phase: "pack" }, seconds(phase))
-    return { ...empty, cards: options }
+    return await withCardScope(tx, viewer.tenant, viewer.scope, (scope) =>
+      readCards(tx, { ...viewer, scope }, input, names, kind, text)) ?? none
   })
+}
+
+async function readCards(
+  tx: Queryable, viewer: Viewer, input: EntityRouteInput, names: readonly string[], kind: QuestionKind, text: boolean,
+): Promise<BuiltCards> {
+  let phase = performance.now()
+  input.signal?.throwIfAborted()
+  const lookup = await lookupEntities(tx, viewer, { names, ...(text ? { text: input.task } : {}) })
+  const ids = lookup.entities.slice(0, MAX_ENTITIES).map((entity) => entity.id)
+  const ambiguousIds = new Set(lookup.entities.filter((entity) => entity.ambiguous).map((entity) => entity.id))
+  const partialIds = new Set(lookup.entities.filter((entity) => entity.partial).map((entity) => entity.id))
+  const empty = { cards: [], ambiguous: lookup.ambiguousProbes, refused: lookup.refusedProbes }
+  contextEntityMetrics().phases.observe({ phase: "link" }, seconds(phase))
+  if (ids.length === 0) return empty
+  phase = performance.now()
+  const cards: EntityCard[] = []
+  const ambiguousCards = new Set<string>()
+  const partialCards = new Set<string>()
+  for (const id of ids) {
+    input.signal?.throwIfAborted()
+    try {
+      const card = await entityCard(tx, viewer, id, { includeUnverified: input.includeUnverified, includeHistory: kind === "history", lean: true })
+      if (ambiguousIds.has(id)) ambiguousCards.add(card.id)
+      if (partialIds.has(id)) partialCards.add(card.id)
+      if (!cards.some((known) => known.id === card.id)) cards.push(card)
+    } catch (error) {
+      // Not visible any more between the lookup and the card (the same 404 as an unknown id): no card.
+      if (!(error instanceof EngineError && error.status === 404)) throw error
+    }
+  }
+  contextEntityMetrics().phases.observe({ phase: "cards" }, seconds(phase))
+  await input.afterCards?.()
+  phase = performance.now()
+  const entryIds = [...new Set(cards.flatMap((card) => [
+    ...(card.head_source === undefined ? [] : [card.head_source.entry_id]),
+    ...claimsOf(card, kind).map((claim) => claim.source.entry_id),
+  ]))]
+  const paths = await readEntryPaths(tx, viewer.tenant, entryIds)
+  const spaces = await entrySpaces(tx, viewer.tenant, entryIds)
+  const sources = new Map(entryIds.map((id): [string, Source] => [id, { ...optional("path", paths.get(id)?.path), ...optional("space_id", spaces.get(id)) }]))
+  const wanted = wantedPredicates(input.task)
+  const options = cards.flatMap((card) => {
+    const option = renderCard(card, kind, wanted, sources, { ambiguous: ambiguousCards.has(card.id), partial: partialCards.has(card.id) })
+    return option === undefined ? [] : [option]
+  })
+  contextEntityMetrics().phases.observe({ phase: "pack" }, seconds(phase))
+  return { ...empty, cards: options }
 }
 
 function optional<K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> {
@@ -363,12 +388,12 @@ export async function entityCardSourcesHeld(
   if (sources.length === 0) return true
   const ids = [...new Set(sources.map((source) => source.entry_id))]
   const current = await db.transaction(async (tx) => {
-    const viewer = await viewerWithin(tx, auth, allowedSpaces)
-    const params: unknown[] = [viewer.tenant, ids]
-    const readable = viewer.scope.sql(params, "e")
+    const params: unknown[] = [auth.tenant_id, ids]
+    const readable = entryScopeWithin(auth, allowedSpaces).sql(params, "e")
     const rows = await tx.query<{ readonly id: string; readonly current_version_id: string | null }>(
       `SELECT e.id, e.current_version_id FROM entries e
-        WHERE e.tenant = $1 AND e.id = ANY($2::text[]) AND e.deleted = FALSE AND e.deletion_mode IS DISTINCT FROM 'purge' AND ${readable}`,
+        WHERE e.tenant = $1 AND e.id = ANY($2::text[]) AND e.deleted = FALSE AND e.deletion_mode IS DISTINCT FROM 'purge'
+          AND e.memory_exclude = FALSE AND e.superseded_by IS NULL AND ${readable}`,
       params,
     )
     return new Map(rows.rows.map((row) => [row.id, row.current_version_id]))

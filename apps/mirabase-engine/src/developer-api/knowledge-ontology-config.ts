@@ -9,8 +9,8 @@ type Env = Readonly<Record<string, string | undefined>>
  * API off the value is not read; with the developer API on it is checked (anything else fails at startup with a message
  * naming only the variable), and it takes effect only when `MIRABASE_KNOWLEDGE_MAP` is `on` too, otherwise it is `off`.
  *
- * What reads the mode: the Context Compiler's entity route (`on` only, `cloud-api/resources/developer-retrieval-routes.ts`
- * and the startup check in `engine.ts`). Extraction has no worker caller yet, so `shadow` behaves as `off` for now.
+ * The relate worker extracts explicit statements from published project documents in `shadow` and `on`. Only `on`
+ * enables the Context Compiler's entity route (`cloud-api/resources/developer-retrieval-routes.ts`).
  */
 export const KNOWLEDGE_ONTOLOGY_ENV = "MIRABASE_KNOWLEDGE_ONTOLOGY"
 

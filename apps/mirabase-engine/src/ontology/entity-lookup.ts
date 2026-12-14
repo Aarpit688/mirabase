@@ -305,12 +305,14 @@ async function identitiesOf(db: Queryable, viewer: Viewer, found: readonly Found
  */
 export async function lookupEntities(db: Queryable, viewer: Viewer, query: LookupQuery): Promise<LookupOutcome> {
   const found: Found[] = []
-  for (const name of [...new Set(query.names.map((raw) => raw.trim()).filter((raw) => raw !== ""))]) {
-    const key = nameKey(name)
-    if (key === "") continue
-    const [byName, byKey] = [await namesEqual(db, viewer, [key], query.type), await keysEqual(db, viewer, keyProbesOf(name), query.type)]
+  // The window in namesEqual is per probe. Batch the read but keep the caller's order and each probe's refusal.
+  const names = [...new Set(query.names.map((raw) => raw.trim()).filter((raw) => raw !== ""))]
+    .map((name) => ({ name, key: nameKey(name) })).filter(({ key }) => key !== "")
+  const byName = await namesEqual(db, viewer, names.map(({ key }) => key), query.type)
+  for (const { name, key } of names) {
+    const byKey = await keysEqual(db, viewer, keyProbesOf(name), query.type)
     const exact = [...(byName.byProbe.get(key) ?? []), ...[...byKey.byProbe.values()].flat()]
-    if (byName.saturated.size > 0 || byKey.saturated.size > 0) { found.push({ match: "exact", seeds: [], refused: true }); continue }
+    if (byName.saturated.has(key) || byKey.saturated.size > 0) { found.push({ match: "exact", seeds: [], refused: true }); continue }
     if (exact.length > 0) { found.push({ match: "exact", seeds: exact }); continue }
     const contained = await namesContaining(db, viewer, key, query.type)
     if (contained.saturated.size > 0) found.push({ match: "contained", seeds: [], refused: true })

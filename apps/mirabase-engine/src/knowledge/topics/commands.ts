@@ -6,7 +6,8 @@ import { ownerSpaceAccessMode, spaceAccessPredicate } from "../../access/space-a
 import type { Engine } from "../../engine.js"
 import { EngineError } from "../../engine-error.js"
 import { insertManualKnowledgeRun, KNOWLEDGE_UNDO_WINDOW_DAYS } from "../runs-store.js"
-import { factTopicInputSql, topicInputSql } from "./load.js"
+import { topicInputSql } from "../project-fact-source.js"
+import { factTopicInputSql } from "./load.js"
 
 /**
  * The owner's commands on topics, engine-internal (no route in phase 2a; the route layer that exposes them adds

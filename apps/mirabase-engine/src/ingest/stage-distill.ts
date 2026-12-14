@@ -76,6 +76,7 @@ import { nextMonthStart } from "../developer-api/plans.js"
 import { freePlanTenantSql } from "../jobs/plan-sql.js"
 import { planPolicy, type DistillLimits } from "../hosted-seam/plan-policy.js"
 import type { JobRow } from "./job-row.js"
+import { refreshEntryKnowledge } from "./ontology-worker.js"
 import {
   acquireStagePacingLock,
   deferWhileSoftDeleted,
@@ -650,6 +651,10 @@ export async function applyMemoryExclude(
     return
   }
   if (input.versionId === null) return
+  // Re-inclusion does not publish. Refresh the current text under the entry lock without rerunning supersession.
+  await refreshEntryKnowledge(tx, engine, {
+    tenant: input.tenant, entryId: input.entryId, versionId: input.versionId,
+  })
   await scheduleIfEnabled(tx, engine, {
     tenant: input.tenant,
     entryId: input.entryId,

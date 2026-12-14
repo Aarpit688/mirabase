@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
-import type { Db } from "../db/db-contract.js"
+import type { Db, Queryable } from "../db/db-contract.js"
 import { openDb } from "../db/db.js"
 import { lookupEntities, MAX_GROUPS_PER_NAME, SEEDS_PER_PROBE, type LookupOutcome } from "./entity-lookup.js"
-import { VIEW_GROUP_CAP } from "./identity-store.js"
+import { loadViewerIdentity, VIEW_GROUP_CAP, withCardScope } from "./identity-store.js"
 import { readableEntries, seedEntry, seedSpace, testTenant } from "./ontology-db-test-support.js"
 import type { Viewer } from "./viewer.js"
 import { writeFixtureEntry, type FixtureEntity } from "./viewer-test-support.js"
@@ -72,7 +72,53 @@ afterAll(async () => {
   await db.close()
 })
 
+test("one identity read keeps all names and keys without multiplying rows or including a hidden seed", async () => {
+  const entry = `${T}_aliases`
+  const version = `${entry}_v1`
+  await seedEntry(db, T, SPACE, entry, version)
+  const aliases = Array.from({ length: VIEW_GROUP_CAP + 1 }, (_, i) => `alias${String(i)}`)
+  const extra = await writeFixtureEntry(db, T, {
+    entry, space: SPACE, version, claims: [],
+    entities: [{
+      label: "extra", type: "Person", name: "Wei Zhang",
+      names: aliases.map((surface) => ({ kind: "short", surface })),
+      keys: [...aliases.map((alias) => ({ kind: "email" as const, value: `${alias}@example.org` })), { kind: "employee_id", value: "E1001" }],
+    }],
+  })
+  const rowsPerRead: number[] = []
+  const measured: Queryable = {
+    exec: (sql) => db.exec(sql),
+    async query<Row>(sql: string, params?: readonly unknown[]) {
+      const result = await db.query<Row>(sql, params)
+      rowsPerRead.push(result.rows.length)
+      return result
+    },
+  }
+  const first = ids.get("zw1") ?? ""
+  const second = extra.get("extra") ?? ""
+  const identity = await loadViewerIdentity(measured, T, readableEntries([`${T}_people`, entry]), [second, ids.get("zw3") ?? "", first])
+  expect(identity.groups).toEqual([{ id: first, members: [first, second] }])
+  // Two visible seeds, no expansion, then two entities with one name and key each plus the extra aliases and emails.
+  expect(rowsPerRead).toEqual([2, 0, 6 + 2 * aliases.length])
+})
+
 describe("names given by the planner or quoted", () => {
+  test("a bounded card read rechecks its sources and drops even ambiguity counts if a grant changed", async () => {
+    const readable = [`${T}_people`]
+    const scope = readableEntries(readable)
+    const outcome = await db.transaction((tx) => withCardScope(tx, T, scope, async (bound) => {
+      expect(bound).not.toBe(scope)
+      const result = await lookupEntities(tx, { tenant: T, scope: bound }, { names: ["张伟", "华东物流"] })
+      expect(found(result)).toEqual([["zw1", true], ["zw2", true]])
+      readable.length = 0
+      return result
+    }))
+    expect(outcome).toBeUndefined()
+    const full = viewer(["people", "hidden"])
+    const unrestricted = await db.transaction((tx) => withCardScope(tx, T, full.scope, (bound) =>
+      lookupEntities(tx, { tenant: T, scope: bound }, { names: ["张伟"] })))
+    expect(unrestricted?.entities).toHaveLength(3)
+  })
   test("two people called 张伟 stay two, both marked ambiguous; the hidden third is not counted", async () => {
     const outcome = await lookupEntities(db, viewer(), { names: ["张伟"] })
     expect(found(outcome)).toEqual([["zw1", true], ["zw2", true]])
@@ -194,6 +240,30 @@ describe("limits count identity groups, never rows", () => {
     const outcome = await lookupEntities(db, bigViewer(), { names: ["财务部"] })
     expect(outcome.entities).toEqual([])
     expect(outcome.refusedProbes).toBe(1)
+  })
+  test("when a graph exceeds the card cache limit every lookup uses the full predicate", async () => {
+    const full = bigViewer()
+    const result = await db.transaction((tx) => withCardScope(tx, T, full.scope, (bound) => {
+      expect(bound).toBe(full.scope)
+      return lookupEntities(tx, { tenant: T, scope: bound }, { names: ["周敏", "财务部"] })
+    }))
+    expect(result?.refusedProbes).toBe(1)
+    expect(result?.ambiguousProbes).toBe(1)
+  })
+  test("one exact-name read preserves input order, visibility and a separate limit for every name", async () => {
+    let reads = 0
+    const measured: Queryable = {
+      exec: (sql) => db.exec(sql),
+      query<Row>(sql: string, params?: readonly unknown[]) {
+        if (sql.includes("/* ontology-lookup-names */")) reads++
+        return db.query<Row>(sql, params)
+      },
+    }
+    const outcome = await lookupEntities(measured, bigViewer(), { names: ["华东物流", "财务部", "张伟", "Kevin Lam", "华东物流"] })
+    expect(found(outcome)).toEqual([["hd", false], ["zw1", true], ["zw2", true], ["lx", false]])
+    expect(outcome.refusedProbes).toBe(1)
+    expect(outcome.ambiguousProbes).toBe(1)
+    expect(reads).toBe(1)
   })
   test("in a text, a name with many rows takes no other name's place", async () => {
     const outcome = await lookupEntities(db, bigViewer(), { names: [], text: "财务部的周敏是谁" })

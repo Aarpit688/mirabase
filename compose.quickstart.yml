@@ -223,6 +223,8 @@ services:
       # Memory dreaming: background consolidation that proposes merges and corrections for review, with no model call
       # (its model-judged stage, MIRABASE_MEMORY_DREAM_D4, stays off).
       MIRABASE_MEMORY_DREAMING: ${MIRABASE_MEMORY_DREAMING:-on}
+      # With the knowledge map enabled, "shadow" extracts typed facts and "on" also serves entity cards in context.
+      MIRABASE_KNOWLEDGE_ONTOLOGY: ${MIRABASE_KNOWLEDGE_ONTOLOGY:-off}
       # Topics in the knowledge map call the chat model: ./scripts/setup-models.sh turns them on in `.env` once a chat
       # model has passed its check.
       MIRABASE_KNOWLEDGE_TOPICS: ${MIRABASE_KNOWLEDGE_TOPICS:-off}

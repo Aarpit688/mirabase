@@ -19,22 +19,70 @@ import type { IdentityKeyKind } from "./model.js"
 export const VIEW_GROUP_CAP = 64
 export const EXPANSION_ROUNDS = 3
 
+const cardIds = Symbol("visible card entities")
+
 /** The caller's read predicate over an `entries` row. `params` is appended to in place. */
 export type EntryScope = {
+  /** Present only in the callback of withCardScope. */
+  readonly [cardIds]?: readonly string[]
   readonly sql: (params: unknown[], entryAlias: string) => string
 }
 
 /** SQL: the local entity under `alias` is visible under `scope`. Appends to `params`; `$1` must be the tenant. */
 export function visibleEntitySql(params: unknown[], scope: EntryScope, alias: string): string {
+  const ids = scope[cardIds]
+  if (ids !== undefined) {
+    return `${alias}.tenant = $1 AND ${alias}.status = 'active' AND ${alias}.id = ANY($${String(params.push(ids))}::text[])`
+  }
   return `${alias}.tenant = $1 AND ${alias}.status = 'active' AND EXISTS (
       SELECT 1 FROM entries vis_e
         JOIN versions vis_v ON vis_v.id = vis_e.current_version_id AND vis_v.entry_id = vis_e.id
        WHERE vis_e.tenant = ${alias}.tenant AND vis_e.id = ${alias}.entry_id
          AND vis_e.deleted = FALSE AND vis_e.deletion_mode IS DISTINCT FROM 'purge'
+         AND vis_e.memory_exclude = FALSE AND vis_e.superseded_by IS NULL
          AND vis_v.status = 'published' AND vis_v.index_state = 'indexed'
          AND EXISTS (SELECT 1 FROM knowledge_entity_mentions vis_m
                       WHERE vis_m.tenant = ${alias}.tenant AND vis_m.entity_id = ${alias}.id AND vis_m.version_id = vis_e.current_version_id)
          AND ${scope.sql(params, "vis_e")})`
+}
+
+/**
+ * A route can test the same entry permissions dozens of times across name, identity and claim reads. For small
+ * graphs only, resolve the complete set of visible entities for this request and transaction. Over the cap use
+ * the original SQL predicate everywhere. No partial list and no reuse across viewers or requests.
+ *
+ * Recheck the original predicate and version of every dependency before returning even the ambiguity counts.
+ * This supplements the context compiler's final check of the sources of the rendered lines.
+ */
+const CARD_ENTITY_LIMIT = 128
+
+export async function withCardScope<T>(
+  tx: Queryable, tenant: string, scope: EntryScope, run: (bound: EntryScope) => Promise<T>,
+): Promise<T | undefined> {
+  const read = async (ids?: readonly string[]) => {
+    const params: unknown[] = [tenant]
+    const visible = visibleEntitySql(params, scope, "ke")
+    const within = ids === undefined ? "" : `AND ke.id = ANY($${String(params.push(ids))}::text[])`
+    const rows = await tx.query<{ readonly id: string; readonly version_id: string; readonly space_id: string }>(
+      `/* ontology-card-sources */ SELECT ke.id, src.current_version_id AS version_id, src.collection_id AS space_id
+         FROM knowledge_entities ke JOIN entries src ON src.tenant = ke.tenant AND src.id = ke.entry_id
+        WHERE ${visible} ${within}
+        LIMIT ${String(CARD_ENTITY_LIMIT + 1)}`, params,
+    )
+    return rows.rows
+  }
+  const sources = await read()
+  if (sources.length > CARD_ENTITY_LIMIT) return run(scope)
+  if (sources.length === 0) return undefined
+  const byId = new Map(sources.map((row) => [row.id, row]))
+  const ids = [...byId.keys()]
+  const result = await run({ sql: scope.sql, [cardIds]: ids })
+  const current = await read(ids)
+  if (current.length !== sources.length || current.some((row) => {
+    const before = byId.get(row.id)
+    return before?.version_id !== row.version_id || before.space_id !== row.space_id
+  })) return undefined
+  return result
 }
 
 /** The ids among `ids` that are visible to the caller, in `seq` order. */
@@ -76,30 +124,49 @@ async function expansion(db: Queryable, tenant: string, scope: EntryScope, curre
   return rows.rows.map((row) => row.id)
 }
 
-type CandidateRow = { readonly id: string; readonly entity_type: string; readonly seq: string | number }
-type NameRow = { readonly entity_id: string; readonly kind: IdentityName["kind"]; readonly name_key: string; readonly defined_for: string | null }
-type KeyRow = { readonly entity_id: string; readonly key_kind: IdentityKeyKind; readonly key_value: string }
-type AssertionRow = { readonly kind: ManualDecision["kind"]; readonly subject_entity_id: string; readonly object_entity_id: string }
+type CandidateRow = { readonly id: string; readonly value: string } & (
+  | { readonly part: "entity"; readonly kind: string }
+  | { readonly part: "name"; readonly kind: IdentityName["kind"]; readonly defined_for: string | null }
+  | { readonly part: "key"; readonly kind: IdentityKeyKind }
+  | { readonly part: "assertion"; readonly kind: ManualDecision["kind"] }
+)
 
-/** Names, keys and the manual decisions among the given (already visible) entities. */
+/**
+ * One round trip for at most VIEW_GROUP_CAP visible entities. UNION ALL keeps the row count additive even when
+ * an entity has many names and keys. All keys matter to identity matching and vetoes, so none are cut off.
+ */
 async function candidatesOf(db: Queryable, tenant: string, ids: readonly string[]): Promise<{ candidates: IdentityCandidate[]; manual: ManualDecision[] }> {
-  const [entities, names, keys, assertions] = await Promise.all([
-    db.query<CandidateRow>("SELECT id, entity_type, seq FROM knowledge_entities WHERE tenant = $1 AND id = ANY($2::text[])", [tenant, ids]),
-    db.query<NameRow>("SELECT entity_id, kind, name_key, defined_for FROM knowledge_entity_names WHERE tenant = $1 AND entity_id = ANY($2::text[])", [tenant, ids]),
-    db.query<KeyRow>("SELECT entity_id, key_kind, key_value FROM knowledge_entity_keys WHERE tenant = $1 AND entity_id = ANY($2::text[])", [tenant, ids]),
-    db.query<AssertionRow>(
-      `SELECT kind, subject_entity_id, object_entity_id FROM knowledge_entity_assertions
-        WHERE tenant = $1 AND status = 'active' AND subject_entity_id = ANY($2::text[]) AND object_entity_id = ANY($2::text[])`,
-      [tenant, ids],
-    ),
-  ])
-  const candidates = entities.rows.map((row): IdentityCandidate => ({
-    id: row.id, type: row.entity_type, seq: Number(row.seq),
-    names: names.rows.filter((name) => name.entity_id === row.id)
-      .map((name) => ({ kind: name.kind, nameKey: name.name_key, ...(name.defined_for === null ? {} : { definedFor: name.defined_for }) })),
-    keys: keys.rows.filter((key) => key.entity_id === row.id).map((key) => ({ kind: key.key_kind, value: key.key_value })),
-  }))
-  const manual = assertions.rows.map((row): ManualDecision => ({ kind: row.kind, subject: row.subject_entity_id, object: row.object_entity_id }))
+  if (ids.length === 0) return { candidates: [], manual: [] }
+  const result = await db.query<CandidateRow>(
+    `/* ontology-identity-candidates */
+     SELECT 'entity' AS part, id, entity_type AS kind, seq::text AS value, NULL::text AS defined_for
+       FROM knowledge_entities WHERE tenant = $1 AND id = ANY($2::text[])
+     UNION ALL
+     SELECT 'name', entity_id, kind, name_key, defined_for
+       FROM knowledge_entity_names WHERE tenant = $1 AND entity_id = ANY($2::text[])
+     UNION ALL
+     SELECT 'key', entity_id, key_kind, key_value, NULL
+       FROM knowledge_entity_keys WHERE tenant = $1 AND entity_id = ANY($2::text[])
+     UNION ALL
+     SELECT 'assertion', subject_entity_id, kind, object_entity_id, NULL
+       FROM knowledge_entity_assertions
+      WHERE tenant = $1 AND status = 'active' AND subject_entity_id = ANY($2::text[]) AND object_entity_id = ANY($2::text[])`,
+    [tenant, ids],
+  )
+  const candidates: IdentityCandidate[] = []
+  const manual: ManualDecision[] = []
+  for (const [id, parts] of Map.groupBy(result.rows, (row) => row.id)) {
+    const entity = parts.find((row) => row.part === "entity")
+    if (entity === undefined) continue
+    const names: IdentityName[] = []
+    const keys: { kind: IdentityKeyKind; value: string }[] = []
+    for (const row of parts) {
+      if (row.part === "name") names.push({ kind: row.kind, nameKey: row.value, ...(row.defined_for === null ? {} : { definedFor: row.defined_for }) })
+      if (row.part === "key") keys.push({ kind: row.kind, value: row.value })
+      if (row.part === "assertion") manual.push({ kind: row.kind, subject: id, object: row.value })
+    }
+    candidates.push({ id, type: entity.kind, seq: Number(entity.value), names, keys })
+  }
   return { candidates, manual }
 }
 

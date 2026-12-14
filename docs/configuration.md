@@ -281,6 +281,85 @@ Images and audio are recognized by commands that the engine runs in its own envi
 
 The image has ffmpeg and poppler, which these commands use to decode images, split long audio and render PDF pages. Your own command works too: it prints JSON on standard output in the shapes defined in `apps/mirabase-engine/src/adapters/recognition-schemas/`, exits 75 when the provider rate-limits and 65 when the file can never be recognized.
 
+### Typed knowledge
+
+Set `MIRABASE_DEVELOPER_API=on` and `MIRABASE_KNOWLEDGE_MAP=on` on both the API and the worker. Set
+`MIRABASE_KNOWLEDGE_ONTOLOGY` to the same mode on both and restart them.
+
+| Mode | Extract on processing | Offer entity cards to the context compiler |
+| --- | --- | --- |
+| `off` (default) | No | No |
+| `shadow` | Yes | No |
+| `on` | Yes | Yes, within the caller's scope |
+
+To try it in `on` mode, write this text to a project file such as `/contracts/purchase.md` and let the
+worker finish processing it. Use a key that can read that file.
+
+```text
+合同编号：CY-001
+合同名称：采购合同
+到期日：2026-06-30
+续签负责人：张伟
+```
+
+Send this body to `POST /v2/retrieval/context`. Look for `selected_by: "knowledge_entity"` and the
+source version in the returned items. The regular passage search can also return the file in all three modes.
+
+```json
+{"task":"采购合同 CY-001 什么时候到期？谁负责续签？","tier":"standard","render":"compact"}
+```
+
+The built-in extractor recognizes explicit English and Chinese fields and a limited set of full sentences
+such as "Alice Chen reports to Bob Li." Separate field records with a blank line. Contracts, dates, amounts,
+parties, owners, employees, reporting lines and departments are supported. A recognized field must pass the
+type and identity checks. Use ISO calendar dates or timestamps with a time zone for validity bounds.
+The validator accepts years 0001–9999 both as written and in UTC, offsets up to ±15:59, and precision
+through milliseconds. It rejects finer nonzero fractions so that card reads preserve the original window.
+Unverified claims keep their source spans and versions. Check them against the original before acting.
+
+For example, `Employee: Alice Chen | Manager: Bob Li` and `Alice Chen reports to Bob Li.` produce the
+same directed reporting relationship. A contract's execution contact (`经办人`), renewal owner and
+unspecified owner carry different responsibility categories. Keep the category when evaluating a relation.
+The regression suite compares literal subject, predicate and object across 60 synthetic development cases
+and checks the evidence spans. Run it with the command below. Its score measures those patterns only.
+It cannot estimate accuracy on a new customer's records.
+
+```sh
+pnpm --filter @mirabase/engine exec vitest run --config vitest.unit.config.ts src/ontology/extract
+```
+
+For a separate evaluation, save a UTF-8 JSON array like this in `cases.json` outside version control.
+Label every directed relation in scope, with empty lists for negative examples. The four predicates are
+`reports_to`, `member_of`, `part_of` and `responsible_for`. Use the exact entity display names. This
+comparison does not score qualifiers, dates, entity resolution across records or evidence spans.
+
+```json
+[
+  {"lang":"en","text":"Lee Chan reports to Ava Song.","triples":[["Lee Chan","reports_to","Ava Song"]],"predicted":[]},
+  {"lang":"zh","text":"周明不负责合同 A-2。","triples":[],"predicted":[]}
+]
+```
+
+Run the first two commands to score the current build. To compare another extractor, record its outputs
+in each row's `predicted` array and use the last command. Both modes run locally and report micro precision,
+recall and F1 overall and by language. Counts use unique directed triples per document. A zero denominator
+returns `null`. Freeze the labels before comparing systems and reserve fresh documents for final testing.
+
+```sh
+pnpm --filter @mirabase/engine build
+node scripts/quality/ontology-relations.mjs cases.json
+node scripts/quality/ontology-relations.mjs cases.json --recorded
+```
+
+- The worker processes project files, notes and web documents. Private memory, task records and documents
+  excluded from memory processing do not supply typed facts. Manual and other extractors' records are left intact.
+- This extractor makes no model calls. It skips ambiguous records and code fences. It declines a document over
+  131,072 UTF-16 code units, a non-code line over 512 units or more than 256 recognized fields. Free-form prose
+  outside the supported patterns may yield no cards. The full document remains available to ordinary search.
+- Switching modes does not backfill or erase stored records. To process an older entry, use the existing
+  `POST /v2/entries/{entry_id}/reprocess` operation. This creates a new version and runs normal processing,
+  including any configured model calls and their costs. To stop serving and extracting cards, switch to `off`.
+
 ## Optional layers
 
 Seven parts of Mirabase are switches of the deployment. The engine leaves each off unless its variable is `on`. A

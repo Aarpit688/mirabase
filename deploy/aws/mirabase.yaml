@@ -32,7 +32,7 @@ Metadata:
       - Label: { default: Models }
         Parameters: [EmbeddingUrl, EmbeddingModel, EmbeddingApiKeySecretArn, LlmBaseUrl, LlmModel, LlmProtocol, LlmApiKeySecretArn]
       - Label: { default: Optional layers }
-        Parameters: [KnowledgeMap, MemoryLinking, MemoryProfile, Experience, MemoryEvidence, MemoryDreaming]
+        Parameters: [KnowledgeMap, KnowledgeOntology, MemoryLinking, MemoryProfile, Experience, MemoryEvidence, MemoryDreaming]
       - Label: { default: Database }
         Parameters: [DbInstanceClass, DbAllocatedStorage, DbMultiAz, DatabaseCaVersion]
       - Label: { default: Originals }
@@ -150,6 +150,13 @@ Parameters:
     Description: >-
       The knowledge layer: a map of what each Space holds and knowledge items with their evidence. On, as Mirabase
       Cloud runs it; no model call.
+  KnowledgeOntology:
+    Type: String
+    Default: "off"
+    AllowedValues: ["off", "shadow", "on"]
+    Description: >-
+      Requires KnowledgeMap=on. Set to "shadow" to extract typed facts from project files
+      or "on" to also serve entity cards in context.
   MemoryLinking:
     Type: String
     Default: "on"
@@ -845,6 +852,7 @@ Resources:
             - { Name: MIRABASE_ORPHAN_UPLOAD_CLEANUP_BATCH_SIZE, Value: "100" }
             - { Name: MIRABASE_IDEMPOTENCY_SWEEP_BATCH_SIZE, Value: "100" }
             - { Name: MIRABASE_KNOWLEDGE_MAP, Value: !Ref KnowledgeMap }
+            - { Name: MIRABASE_KNOWLEDGE_ONTOLOGY, Value: !Ref KnowledgeOntology }
             - { Name: MIRABASE_MEMORY_LINKING, Value: !Ref MemoryLinking }
             - { Name: MIRABASE_MEMORY_PROFILE, Value: !Ref MemoryProfile }
             - { Name: MIRABASE_EXPERIENCE, Value: !Ref Experience }
@@ -922,6 +930,7 @@ Resources:
             - { Name: MIRABASE_ORPHAN_UPLOAD_CLEANUP_BATCH_SIZE, Value: "100" }
             - { Name: MIRABASE_IDEMPOTENCY_SWEEP_BATCH_SIZE, Value: "100" }
             - { Name: MIRABASE_KNOWLEDGE_MAP, Value: !Ref KnowledgeMap }
+            - { Name: MIRABASE_KNOWLEDGE_ONTOLOGY, Value: !Ref KnowledgeOntology }
             - { Name: MIRABASE_MEMORY_LINKING, Value: !Ref MemoryLinking }
             - { Name: MIRABASE_MEMORY_PROFILE, Value: !Ref MemoryProfile }
             - { Name: MIRABASE_EXPERIENCE, Value: !Ref Experience }

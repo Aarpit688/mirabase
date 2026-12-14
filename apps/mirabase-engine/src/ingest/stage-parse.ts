@@ -42,6 +42,7 @@ import { applyBeforeIngest, HOOK_TITLE_SOURCE } from "./before-ingest.js"
 import { captureText, loadCapture, type LoadedCapture } from "./capture-source.js"
 import { insertJob } from "./enqueue.js"
 import type { JobRow } from "./job-row.js"
+import { refreshEntryKnowledge } from "./ontology-worker.js"
 import { entryRetiredForProcessing } from "./stage-deletion.js"
 import { reconcileDistillationWithoutPublish } from "./stage-distill.js"
 import { releaseSupersededBy } from "./stage-relate.js"
@@ -556,7 +557,7 @@ async function adoptEmptiedEdit(tx: Transaction, engine: Engine, job: JobRow): P
     previousVersionId: before.rows[0]?.current_version_id ?? null,
   })
   await scheduleProjectionRemoval(tx, engine, { tenant: job.tenant, entryIds: [job.entry_id] })
-  // Also releases the supersessions decided for the previous version, as a publish does (`stage-publish.ts`). This
-  // version recalls nothing, and no relate will run later to restore the entries it hides.
+  // This version has no centroid and will not publish. Release supersessions and retire prior typed facts here.
   await releaseSupersededBy(tx, engine, { tenant: job.tenant, entryId: job.entry_id, keepMemoryCorrections: true })
+  await refreshEntryKnowledge(tx, engine, job)
 }

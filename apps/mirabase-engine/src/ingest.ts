@@ -9,7 +9,7 @@
 //   parse    -> ingest/stage-parse.ts
 //   index    -> ingest/stage-index.ts (chunks, embeddings and centroid, all or nothing)
 //   publish  -> ingest/stage-publish.ts (switches current_version_id atomically)
-//   relate   -> ingest/stage-relate.ts (near-duplicate centroid means supersede)
+//   relate   -> ingest/stage-relate.ts (near-duplicate supersession and optional typed knowledge extraction)
 //   snapshot -> ingest/stage-snapshot.ts (side stage for urls, best effort)
 //   cleanup / purge -> ingest/stage-deletion.ts
 //

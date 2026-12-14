@@ -9,6 +9,7 @@ import { scheduleProjectionRemoval, scheduleProjectionRestore } from "../search-
 import { DOCUMENT_ATTACHMENT_SOURCE_TYPE } from "../recall/recall-scope.js"
 import { labelLaneSql, labelScopeDimensions } from "../entries/label-lanes.js"
 import type { JobRow } from "./job-row.js"
+import { refreshEntryKnowledge } from "./ontology-worker.js"
 import { MIN_SUMMARY_CHARS } from "./side-stage-policy.js"
 import { entryRetiredForProcessing } from "./stage-deletion.js"
 
@@ -38,6 +39,8 @@ export const SUPERSEDE_NO_IDENTITY_MIN_CHARS = MIN_SUMMARY_CHARS
 // identical to the freshly published one is treated as superseded — recall
 // stops returning it, but nothing is deleted (L0 stays intact).
 export async function runRelate(engine: Engine, job: JobRow): Promise<void> {
+  // Extraction is independent of centroid availability, candidate count and duplicate resolution.
+  const refresh = (tx: Transaction) => refreshEntryKnowledge(tx, engine, job)
   // Compare only within one embedding model: vectors from different models do not share a space. The value comes from
   // `vec_f32` only; the legacy `vec` column was dropped in migration 0039.
   const own = await engine.db.query<{
@@ -59,7 +62,7 @@ export async function runRelate(engine: Engine, job: JobRow): Promise<void> {
   )
   const row = own.rows[0]
   if (row === undefined) {
-    await commitFencedJob(engine.db, job, () => Promise.resolve())
+    await commitFencedJob(engine.db, job, refresh)
     return
   }
   // Memory episodes are append-only evidence. Two conversations can be nearly
@@ -68,13 +71,13 @@ export async function runRelate(engine: Engine, job: JobRow): Promise<void> {
   // memory supersession belong to the memory write contract, never centroid
   // similarity. Knowledge documents retain heuristic update detection below.
   if (row.tier === "memory") {
-    await commitFencedJob(engine.db, job, () => Promise.resolve())
+    await commitFencedJob(engine.db, job, refresh)
     return
   }
   // Document attachments (`recall-scope.ts`) are not knowledge and never supersede each other: the same image pasted
   // into two drafts must stay in both.
   if (row.source_type === DOCUMENT_ATTACHMENT_SOURCE_TYPE || row.source_type === "agent_profile" || row.keep_both) {
-    await commitFencedJob(engine.db, job, () => Promise.resolve())
+    await commitFencedJob(engine.db, job, refresh)
     return
   }
 
@@ -84,7 +87,7 @@ export async function runRelate(engine: Engine, job: JobRow): Promise<void> {
   const centroidIndex = engine.entryCentroidCandidateIndex
   if (centroidIndex === undefined) {
     log.warn("stage_relate.supersede_skipped", { reason: "dense_candidate_index_unavailable", entry_id: job.entry_id })
-    await commitFencedJob(engine.db, job, () => Promise.resolve())
+    await commitFencedJob(engine.db, job, refresh)
     return
   }
   const candidates = await centroidIndex.searchCentroids({
@@ -95,7 +98,7 @@ export async function runRelate(engine: Engine, job: JobRow): Promise<void> {
   })
   const candidateEntries = candidates.filter((candidate) => candidate.entryId !== job.entry_id)
   if (candidateEntries.length === 0) {
-    await commitFencedJob(engine.db, job, () => Promise.resolve())
+    await commitFencedJob(engine.db, job, refresh)
     return
   }
 
@@ -125,6 +128,7 @@ export async function runRelate(engine: Engine, job: JobRow): Promise<void> {
     )
     // A deleted entry supersedes nothing (see `entryRetiredForProcessing`).
     if (await entryRetiredForProcessing(tx, job)) return
+    await refresh(tx)
     const superseded = await tx.query<{ readonly id: string }>(
       `WITH qdrant_candidates AS (
          SELECT * FROM unnest($7::text[], $8::float8[], $10::text[]) AS t(entry_id, similarity, version_id)

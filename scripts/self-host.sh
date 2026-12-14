@@ -484,6 +484,9 @@ MIRABASE_EXPERIENCE=on
 MIRABASE_MEMORY_EVIDENCE=on
 MIRABASE_MEMORY_DREAMING=on
 
+# With the knowledge map enabled, "shadow" extracts typed facts and "on" also serves entity cards in context.
+MIRABASE_KNOWLEDGE_ONTOLOGY=off
+
 # Models. \`./scripts/self-host.sh models\` writes this part and checks it live; docs/configuration.md explains it.
 #
 # Embeddings: the bundled model (the \`embeddings\` service: Qwen3-Embedding-0.6B on the CPU, 1024 dimensions), so

@@ -2,7 +2,7 @@ import type { Queryable, Transaction } from "../db/db-contract.js"
 import { EngineError } from "../engine-error.js"
 import type { OwnerCommandContext } from "./commands.js"
 import { currentValues, RULE_PREDICATES, type CurrentClaim, type CurrentGroup, claimVerification } from "./current.js"
-import { loadViewerIdentity, visibleEntityIds, visibleEntitySql } from "./identity-store.js"
+import { loadViewerIdentity, visibleEntitySql } from "./identity-store.js"
 import { nameKey } from "./local-key.js"
 import type { NormalizedValue } from "./values.js"
 import { readableSpaceSql, usableClaimSql, type Viewer } from "./viewer.js"
@@ -81,7 +81,8 @@ type ClaimRow = {
   readonly extractor_kind: string
 }
 
-const ISO = (column: string): string => `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`
+// Preserve sub-second windows while keeping the original wire format for whole seconds.
+const ISO = (column: string): string => `replace(to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), '.000Z', 'Z')`
 
 /**
  * The usable claims whose subject or object is one of `members` (or, with `objectsOnly`, whose object is one of them),
@@ -217,9 +218,9 @@ type Grouped = {
 
 /** The caller's group of a visible entity; undefined when the entity is not visible. */
 async function groupOfVisible(db: Queryable, viewer: Viewer, id: string): Promise<Grouped | undefined> {
-  const visible = await visibleEntityIds(db, viewer.tenant, viewer.scope, [id])
-  if (visible.length === 0) return undefined
+  // loadViewerIdentity starts with the current viewer's visibility check, including for a single seed.
   const identity = await loadViewerIdentity(db, viewer.tenant, viewer.scope, [id])
+  if (!identity.candidates.includes(id)) return undefined
   const root = identity.groupOf.get(id) ?? id
   const members = identity.groups.find((group) => group.id === root)?.members ?? [id]
   return { representative: root, members, truncated: identity.truncated }

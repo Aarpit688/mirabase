@@ -187,6 +187,26 @@ describe("bounds: the route never fails a request", () => {
     expect(entityRoutesRunning()).toBe(0)
   })
 
+  test("a connection acquired after the deadline issues no queries and releases its slot", async () => {
+    let reads = 0
+    const pool = Promise.withResolvers<void>()
+    const db: EntityRouteInput["db"] = {
+      transaction: async (run) => {
+        await pool.promise
+        return run({
+          query: () => { reads += 1; throw new Error("late query") },
+          exec: () => { throw new Error("unexpected DDL") },
+        })
+      },
+    }
+    expect((await routeEntities(input(db))).rules).toEqual(["entity:skipped:deadline"])
+    expect(entityRoutesRunning()).toBe(1)
+    pool.resolve()
+    await sleep(0)
+    expect(reads).toBe(0)
+    expect(entityRoutesRunning()).toBe(0)
+  })
+
   test("busy: one more than the concurrency is skipped, not queued", async () => {
     const first = routeEntities(input(slowDb(100), { config: { budgetMs: 500, concurrency: 1 } }))
     expect(await routeEntities(input(slowDb(0)))).toEqual({ cards: [], rules: ["entity:skipped:busy"] })

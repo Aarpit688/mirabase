@@ -1,15 +1,13 @@
-import { entryIsTaskRecordSql } from "../../paths/task-records-sql.js"
 import type { Queryable, Transaction } from "@mirabase/database"
 
 import { DISTILLED_FACT_ID_PREFIX, liveFactSql } from "../../consolidation/entry-distillation.js"
 import { SUPERSEDED_CANDIDATE_STATE_PREFIX, SUPERSEDED_STATE_PREFIX } from "../../consolidation/fact-links.js"
-import { entryCellSql } from "../../dreaming/cells.js"
 import { labelLaneSql, labelScopeDimensions } from "../../entries/label-lanes.js"
-import { AGENT_CONVERSATION_SOURCE_TYPE, ACCOUNT_MEMORY_SOURCE_TYPE, DOCUMENT_ATTACHMENT_SOURCE_TYPE, OWNER_NOTE_SOURCE_TYPE } from "../../entries/source-types.js"
 import { withdrawnAtUserRequestSql } from "../../memory/provenance.js"
 import { documentLanguage } from "../../memory-model/document-language.js"
 import { statementKeySql } from "../../memory-model/statement-key.js"
 import type { TopicNamingFact } from "../../adapters/topic-naming-prompt.js"
+import { projectFactSourceSql } from "../project-fact-source.js"
 import type { TopicMember, TopicUnit } from "./cluster.js"
 import { normalize } from "./vectors.js"
 
@@ -35,36 +33,13 @@ import { normalize } from "./vectors.js"
  * (`vectors-cache.ts`) and the rest counted as pending.
  */
 
-export const EXCLUDED_SOURCE_TYPES = [
-  AGENT_CONVERSATION_SOURCE_TYPE, DOCUMENT_ATTACHMENT_SOURCE_TYPE, ACCOUNT_MEMORY_SOURCE_TYPE, OWNER_NOTE_SOURCE_TYPE,
-  "agent_profile",
-] as const
-
-/** The source types whose facts the knowledge map lists (`knowledge-view.ts` `DOCUMENT_SOURCE_TYPES`). */
-export const FACT_SOURCE_TYPES = ["file", "note", "web"] as const
-
-/**
- * SQL for an entry that may be a topic input; `alias` must be a constant from the call site. Task records (the shared
- * rule `entryIsTaskRecordSql`) are system files and never inputs; a record is excluded from distillation by definition,
- * so the `memory_exclude` test already keeps it out, and the record test stays as the rule's statement.
- */
-export function topicInputSql(alias: string): string {
-  return `(${alias}.deleted = FALSE AND ${alias}.tier = 'knowledge' AND ${alias}.superseded_by IS NULL
-    AND ${alias}.memory_exclude = FALSE AND ${alias}.current_version_id IS NOT NULL
-    AND ${alias}.source_type <> ALL(ARRAY[${EXCLUDED_SOURCE_TYPES.map((type) => `'${type}'`).join(", ")}]::text[])
-    AND (${alias}.memory_scope IS NULL OR left(${alias}.memory_scope, 6) <> 'agent:')
-    AND NOT ${entryIsTaskRecordSql(alias)})`
-}
-
 /**
  * SQL for a fact `f` that may be a topic input, with its source entry `e` and that entry's ledger row `ledger` (all
  * three constants from the call site). The one definition of an input: the load, the landing re-check and the undo
  * restore all use it.
  */
 export function factTopicInputSql(f: string, e: string, ledger: string): string {
-  return `(${topicInputSql(e)} AND ${e}.memory_kind IS NULL
-    AND ${e}.source_type = ANY(ARRAY[${FACT_SOURCE_TYPES.map((type) => `'${type}'`).join(", ")}]::text[])
-    AND ${entryCellSql(e)} = 'project'
+  return `(${projectFactSourceSql(e)}
     AND ${f}.tenant = ${e}.tenant AND ${f}.id LIKE '${DISTILLED_FACT_ID_PREFIX}%' AND split_part(${f}.id, ':', 2) = ${e}.id
     AND ${ledger}.tenant = ${e}.tenant AND ${ledger}.entry_id = ${e}.id AND ${f}.id = ANY(${ledger}.fact_ids)
     AND ${liveFactSql(f)}

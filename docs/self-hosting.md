@@ -19,6 +19,8 @@ Three stacks run on one machine. They use different settings files, and the firs
 
 [Configuration](configuration.md#where-to-put-settings) says how each one reads its settings.
 
+**Entity cards in context packs** are off by default. With the knowledge map enabled, set `MIRABASE_KNOWLEDGE_ONTOLOGY=shadow` to extract and store explicit facts from project files, or `on` to also serve cards. Use the starter's `.env` or the one-machine stack's `.self-host/engine.env`. Helm's `config.MIRABASE_KNOWLEDGE_ONTOLOGY` (quote the value in YAML) and the AWS `KnowledgeOntology` parameter each set the mode for both the API and workers.
+
 ## What you need
 
 For the starter and the one-machine Compose stack. `./scripts/self-host.sh doctor` (add `--starter` for the starter) checks this list on your machine, then the running stack and its models.

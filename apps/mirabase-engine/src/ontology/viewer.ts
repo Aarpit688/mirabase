@@ -94,16 +94,21 @@ export function readableSpaceSql(params: unknown[], viewer: Viewer, column: stri
  * read stays unreadable.
  */
 export async function viewerWithin(db: Queryable, auth: AuthContext, spaceIds: readonly string[]): Promise<Viewer> {
-  const base = await viewerOf(db, auth)
   const allowed = new Set(spaceIds)
   return {
-    tenant: base.tenant,
-    spaceIds: (base.spaceIds ?? []).filter((space) => allowed.has(space)),
-    scope: {
-      sql: (params, alias) => {
-        const visible = base.scope.sql(params, alias)
-        return `(${visible} AND ${alias}.collection_id = ANY($${String(params.push([...spaceIds]))}::text[]))`
-      },
+    tenant: auth.tenant_id,
+    spaceIds: (await readableSpaces(db, auth)).filter((space) => allowed.has(space)),
+    scope: entryScopeWithin(auth, spaceIds),
+  }
+}
+
+/** Use the identical entry predicate when a final source check needs no independent list of Space ids. */
+export function entryScopeWithin(auth: AuthContext, spaceIds: readonly string[]): EntryScope {
+  const base = entryScopeOf(auth)
+  return {
+    sql: (params, alias) => {
+      const visible = base.sql(params, alias)
+      return `(${visible} AND ${alias}.collection_id = ANY($${String(params.push([...spaceIds]))}::text[]))`
     },
   }
 }

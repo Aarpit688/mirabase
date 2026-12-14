@@ -38,6 +38,10 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Added
 
+- Automatic extraction of explicit contract and organization facts from English and Chinese project documents.
+  Set `MIRABASE_KNOWLEDGE_ONTOLOGY=shadow` to store them, or `on` to also serve entity cards. The default is `off`.
+- More efficient entity card lookups through batched identity reads and request-local visibility checks.
+  Superseded and memory-excluded documents stop supplying cards immediately.
 - `display_name` on principals: set it with `POST /v2/principals` or `PATCH /v2/principals/{principal_id}` (1 to 64
   characters, `null` clears it). `GET /v2/whoami` adds `display_name` and `key_name`; the actors of
   `GET /v2/spaces/{space_id}/activity` carry `display_name`; change events carry `actor_display_name`.
@@ -108,6 +112,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
     fits the request, even beyond its source's share; `route.rules_fired` then includes `table:whole_for_aggregate`.
   - A question about the current state ("who owns it now") over a long document packs the best matching part and the
     last part of the document, so a later correction or update in the same document is in reach.
+- Typed knowledge claims check each validity bound as an ISO date or a timestamp with a time zone. Identity
+  properties follow the same normalization rules whether supplied as typed strings or plain text.
 - New Qdrant collections are created with int8 scalar quantization: an int8 copy of the dense vectors stays in RAM,
   the original vectors and the sparse index go to disk, and every vector search rescores the top candidates with the
   originals (`MIRABASE_QDRANT_OVERSAMPLING`, default 2), so scores stay exact cosine similarities. No migration.

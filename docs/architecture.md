@@ -131,6 +131,12 @@ The agent's changes stay on the branch and main does not change. When the agent'
 
 `search` returns ranked passages without packing, and `answer` writes from a context pack; both use the same candidate search and checks.
 
+When typed entity cards are enabled, name and identity reads share the list of up to 128 visible entities for a
+single request. Larger sets use the full access predicate on each lookup. The small-set path rechecks the original
+entries, versions and Spaces before returning cards or counts. The compiler checks cited versions again before
+delivery. Deleted, superseded and memory-excluded entries cannot supply cards. Expired requests start no further
+statements, and an in-flight query holds its concurrency slot until it finishes.
+
 ## Code map
 
 Everything below is in `apps/mirabase-engine/src/` unless the path says otherwise. The engine is one package; its

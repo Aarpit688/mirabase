@@ -84,3 +84,19 @@ test("a page cut by the limit still decides the cut predicate from all of it: th
   expect(page.data).toHaveLength(CARD_CLAIM_LIMIT)
   expect(page.data.every((claim) => claim.status === "conflict")).toBe(true)
 }, 120_000)
+
+test("a sub-second claim is visible only inside its half-open business window", async () => {
+  const start = "2024-02-01T06:00:00.123Z"
+  const end = "2024-02-01T06:00:00.456Z"
+  const ids = await write("timed", {
+    entities: [{ label: "p", type: "Person", name: "Dana" }],
+    claims: [{ s: "p", p: "title", v: "Director", validFrom: "2024-02-01T08:00:00.123+02:00", validTo: end }],
+  })
+  const at = async (validAt: string) => {
+    const card = await entityCard(db, viewer("timed"), ids.get("p") ?? "", { validAt })
+    return card.values.flatMap((group) => group.claims)
+  }
+  expect(await at("2024-02-01T06:00:00.122Z")).toEqual([])
+  expect(await at(start)).toMatchObject([{ valid_from: start, valid_to: end, status: "current" }])
+  expect(await at(end)).toEqual([])
+})

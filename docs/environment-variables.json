@@ -1256,7 +1256,7 @@
       "tier": "common"
     },
     "MIRABASE_KNOWLEDGE_ONTOLOGY": {
-      "description": "Typed knowledge (the ontology layer): `off`, `shadow` (store typed entities and claims, serve nothing) or `on` (also serve them: entity cards in Context Compiler packs; no API route, spec or SDK change). Extraction is not wired to the worker yet, so `shadow` behaves as `off`. Read only when the Developer API is on, and takes effect only when `MIRABASE_KNOWLEDGE_MAP` is `on` too.",
+      "description": "With the Developer API and `MIRABASE_KNOWLEDGE_MAP=on`, set the same mode on API and worker. `off` disables typed knowledge. `shadow` extracts explicit facts from project documents during processing. `on` also serves source-backed entity cards in context packs. Changing modes does not backfill earlier documents.",
       "default": "\"off\"",
       "tier": "advanced"
     },

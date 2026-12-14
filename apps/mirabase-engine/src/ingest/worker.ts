@@ -140,7 +140,7 @@ async function runStage(engine: Engine, job: JobRow): Promise<void> {
       return applyProjectionJob(engine, job)
     case "relate":
       return runRelate(engine, job)
-    // Classify does not go through lineage (`runLineageStage`): like relate it produces no artifact and does not
+    // Classify does not go through lineage (`runLineageStage`): it produces no artifact and does not
     // advance content status. Failures retry with backoff and never touch the version (jobs/transitions.ts).
     case "classify":
       return runClassify(engine, job)

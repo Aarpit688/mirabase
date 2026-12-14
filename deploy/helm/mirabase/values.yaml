@@ -84,6 +84,8 @@ config:
   MIRABASE_EXPERIENCE: "on"
   MIRABASE_MEMORY_EVIDENCE: "on"
   MIRABASE_MEMORY_DREAMING: "on"
+  # With the knowledge map enabled, "shadow" extracts typed facts and "on" also serves entity cards in context.
+  MIRABASE_KNOWLEDGE_ONTOLOGY: "off"
 
 # The public URL clients reach the API at (also written into /llms.txt and error links).
 publicBaseUrl: ""
