@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "vitest"
 
 import type { Db } from "@mirabase/database"
 import type { ExtractionResult, FactExtractor } from "../adapters/llm.js"
+import { sweepExpiredForgottenMemories } from "../cloud-api/forgotten-retention.js"
+import { withEngineTenant } from "../engine.js"
 import { processUntilIdle } from "../ingest.js"
 import { distillationReply, scriptedClassifier, textParsers } from "../ingest/distill-test-support.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
@@ -96,6 +98,76 @@ async function factId(entryId: string, statement: string): Promise<string> {
 }
 
 const forget = (id: string): Promise<Response> => send("DELETE", `/v2/memories/${encodeURIComponent(id)}`)
+
+// The scan and the preliminary reads have finished. Let the other connection commit a change just before the
+// worker opens its erase transaction. A check outside that transaction would already be out of date.
+async function sweepAfterWrite(write: () => Promise<void>): Promise<number> {
+  let committed: Promise<void> | undefined
+  const db: Db = {
+    ...worker.engine.db,
+    transaction: async (work) => {
+      committed ??= write()
+      await committed
+      return worker.engine.db.transaction(work)
+    },
+  }
+  const erased = await sweepExpiredForgottenMemories({ ...worker.engine, db })
+  // The sweep handles per-memory failures. Surface any assertion that failed inside the interleaved write.
+  expect(committed).toBeDefined()
+  await committed
+  return erased
+}
+
+test.each(["fact", "entry"])("retention leaves a restored %s and a later forget of it alone", async (kind) => {
+  let id: string
+  if (kind === "fact") {
+    const source = await ingest(`${FIRST}。\n第二句。`)
+    await processUntilIdle(worker.engine)
+    id = await factId(source, FORGOTTEN)
+  } else {
+    const response = await send("POST", "/v2/memories", { scope: "project", space_id: TREE_SPACE, kind: "decision", text: FIRST })
+    expect(response.status).toBe(201)
+    id = (await response.json() as { id: string }).id
+    await processUntilIdle(worker.engine)
+  }
+  const path = `/v2/memories/${encodeURIComponent(id)}`
+  const expire = async () => {
+    await poller.query(
+      `UPDATE memory_relations SET created_at = date_trunc('second', now()) - interval '31 days' + interval '123456 microseconds'
+        WHERE relation = 'forgotten' AND related_memory_id = $1`, [id],
+    )
+  }
+  const restore = async () => {
+    expect((await send("POST", `${path}/restore`)).status).toBe(200)
+  }
+
+  expect((await forget(id)).status).toBe(200)
+  await expire()
+  expect(await sweepAfterWrite(restore)).toBe(0)
+  expect((await send("GET", path)).status).toBe(200)
+  expect((await poller.query("SELECT 1 FROM fact_suppressions")).rows).toEqual([])
+
+  expect((await forget(id)).status).toBe(200)
+  await expire()
+  expect(await sweepAfterWrite(async () => {
+    await restore()
+    expect((await forget(id)).status).toBe(200)
+  })).toBe(0)
+  expect((await poller.query(
+    "SELECT erase_attempts, erase_retry_at FROM memory_relations WHERE relation = 'forgotten' AND related_memory_id = $1", [id],
+  )).rows).toEqual([{ erase_attempts: null, erase_retry_at: null }])
+  await restore()
+
+  // A still-due forget is erased exactly once, including timestamps more precise than a JavaScript Date.
+  expect((await forget(id)).status).toBe(200)
+  await expire()
+  // Replace the fixture's all-tenant binding with the worker's normal process tenant, distinct from the owner.
+  const processEngine = withEngineTenant(worker.engine, worker.engine.tenant)
+  expect(processEngine.tenant).not.toBe(TREE_TENANT)
+  expect(await sweepExpiredForgottenMemories(processEngine)).toBe(1)
+  expect(await sweepExpiredForgottenMemories(processEngine)).toBe(0)
+  expect((await send("POST", `${path}/restore`)).status).toBe(404)
+})
 
 test("forget waits for a distillation that passed the suppression check but has not committed, then removes the statement it wrote", async () => {
   const first = await ingest(`${FIRST}。\n第一篇的第二句。`)

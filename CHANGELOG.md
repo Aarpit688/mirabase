@@ -147,6 +147,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   any, instead of "Processing 2 of 2 sources" with Queued 0 and Ready 0 beside rows that read Indexed. That bucket is labelled
   "Indexed, finishing" when other sources are still queued.
 - Console, memory graph: a Space whose memories have no source file no longer shows "Indexed 0/0".
+- A pending retention sweep leaves restored memories alone. Forgetting one again starts a fresh retention period,
+  even if a worker already selected it for erasure.
 - One memory distillation can no longer hold its place in the queue for hours. With a slow local model, a run could
   last over an hour while other files waited, because each model call kept streaming and no limit covered the whole
   run. A run now stops after `MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS` (default 1800, 0 turns it off), frees its place

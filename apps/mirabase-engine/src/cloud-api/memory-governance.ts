@@ -207,13 +207,14 @@ const FORGOTTEN_TARGET_SQL = `(f.status = 'deleted' AND EXISTS (SELECT 1 FROM me
  * readable through `?status=superseded|rejected`, and a forgotten fact keeps its text for a restore; erasing is the only
  * way to remove either. The id contains the source entry, so ownership needs no separate check.
  */
-export async function readForgettableFact(tx: Transaction, tenant: string, entryId: string, factId: string): Promise<FactRow> {
+export async function readForgettableFact(tx: Transaction, tenant: string, entryId: string, factId: string, forgottenOnly = false): Promise<FactRow> {
+  const target = forgottenOnly ? FORGOTTEN_TARGET_SQL
+    : `((f.id = ANY(d.fact_ids) AND ${liveFactSql("f")}) OR ${closedFactSql("f")} OR ${FORGOTTEN_TARGET_SQL})`
   const row = (await tx.query<FactRow>(
     `SELECT f.id, f.kind, f.statement, f.review_state, f.valid_from, f.sources
        FROM facts f
        LEFT JOIN entry_distillations d ON d.tenant = f.tenant AND d.entry_id = $2
-      WHERE f.tenant = $1 AND f.id = $3
-        AND ((f.id = ANY(d.fact_ids) AND ${liveFactSql("f")}) OR ${closedFactSql("f")} OR ${FORGOTTEN_TARGET_SQL})`,
+      WHERE f.tenant = $1 AND f.id = $3 AND ${target}`,
     [tenant, entryId, factId],
   )).rows[0]
   if (row === undefined) throw memoryNotFound()
@@ -649,12 +650,15 @@ export const MemoryForgetReceiptSchema = z.object({
 export type MemoryForgetReceipt = Readonly<z.infer<typeof MemoryForgetReceiptSchema>>
 
 /**
- * How an erase runs. `retention`: the sweep of forgotten memories (`forgotten-retention.ts`) erases what the forget
+ * The sweep of forgotten memories (`forgotten-retention.ts`) erases what the forget
  * recorded and nothing else. Its source entry may be in the trash since (privacy wins over the trash: the text goes). Copies of the sentence that are in effect now were not hidden by that forget (said
  * again since, or outside its maker's reach), so they are neither erased nor suppressed: while one exists, the erased
  * facts are suppressed under their own entries only, not with the Space fingerprint.
  */
-export type EraseMode = { readonly retention?: boolean }
+export type EraseMode = {
+  /** Only for the retention worker. Locks the exact forget selected by the scan or aborts this transaction. */
+  readonly checkRetention?: (tx: Transaction) => Promise<void>
+}
 
 /**
  * Erases a distilled fact for good. The target is a fact in effect, a closed one, or one forgotten through the API
@@ -669,7 +673,7 @@ async function eraseFact(
   entryId: string,
   mode: EraseMode = {},
 ): Promise<MemoryForgetReceipt> {
-  const retention = mode.retention === true
+  const retention = mode.checkRetention !== undefined
   const visible = await readVisibleEntry(engine.db, auth, entryId, retention ? { includeDeleted: true } : {})
   if (visible === undefined) throw memoryNotFound()
   const { spaceId } = visible
@@ -679,7 +683,8 @@ async function eraseFact(
   return withSpaceWriteSlot(context.limiter, auth, spaceId, () => retryWhileRowBusy(() => spaceWriteTransaction(scoped, async (tx) => {
     const write = await openEntryWrite(tx, scoped, auth, { access: "trash", spaceId })
     const entry = await lockFactEntry(write, entryId, retention ? { includeDeleted: true } : {})
-    const fact = await readForgettableFact(tx, auth.tenant_id, entryId, factId)
+    await mode.checkRetention?.(tx)
+    const fact = await readForgettableFact(tx, auth.tenant_id, entryId, factId, retention)
     if (fact.kind === "directive") await refuseForgetRequestWithRetiredMemories(tx, auth.tenant_id, factId)
     const inTx = engineInTransaction(scoped, tx)
     // Copies are those the caller may read; the suppression covers the Space only when no copy stands outside that.
@@ -824,6 +829,7 @@ async function eraseMemoryEntry(
   auth: AuthContext,
   context: EntryCommandContext,
   entryId: string,
+  mode: EraseMode,
 ): Promise<MemoryForgetReceipt> {
   // A forgotten memory is a tombstone in the trash and is erased from there.
   const visible = await readVisibleEntry(engine.db, auth, entryId, { includeDeleted: true })
@@ -834,6 +840,8 @@ async function eraseMemoryEntry(
     const write = await openEntryWrite(tx, scoped, auth, { access: "trash", spaceId })
     const { entry } = await lockOwnedEntry(write, entryId, { includeDeleted: true })
     assertMemoryEntry(entry)
+    await mode.checkRetention?.(tx)
+    if (mode.checkRetention !== undefined && !entry.deleted) throw memoryNotFound()
     // Already being purged: erased before, and a second erase is a 404 like a second forget was.
     if (entry.deletion_mode === "purge") throw memoryNotFound()
     const inTx = engineInTransaction(scoped, tx)
@@ -871,6 +879,8 @@ export async function eraseMemory(
   const target = memoryTargetOf(memoryId)
   switch (target.kind) {
     case "account": {
+      // Account memories are erased immediately and never have a retention period.
+      if (mode.checkRetention !== undefined) throw memoryNotFound()
       const receipt = await forgetAccountMemory(engine, auth, memoryId)
       await forgetMemoryReplays(scopeEngine(engine, auth).db, auth.tenant_id, [memoryId])
       return { memory_id: receipt.memory_id, status: "erased", restorable: false }
@@ -878,6 +888,6 @@ export async function eraseMemory(
     case "fact":
       return eraseFact(engine, auth, context, memoryId, target.entryId, mode)
     case "entry":
-      return eraseMemoryEntry(engine, auth, context, target.entryId)
+      return eraseMemoryEntry(engine, auth, context, target.entryId, mode)
   }
 }
