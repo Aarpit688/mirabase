@@ -1,9 +1,12 @@
+import { sourceQuoteMatches } from "@mirabase/evidence"
+
 import type { ChatOnceResult } from "../adapters/llm.js"
 import { isTruncatedFinishReason, type ChatMessage, type LlmEndpoint } from "../adapters/llm-protocol.js"
 import { parseFacts } from "../consolidation/consolidation-facts.js"
-import { DISTILL_WINDOW_MAX_CHARS } from "../consolidation/entry-distill-windows.js"
+import { eventText } from "../consolidation/content-attribution.js"
+import { DISTILL_WINDOW_MAX_CHARS, distillWindowRuns } from "../consolidation/entry-distill-windows.js"
 import { entryDistillationPrompt, type EntryDistillationInput } from "../consolidation/entry-distillation.js"
-import { distillSystemPrompt } from "../ingest/stage-distill.js"
+import { distillSystemPrompt, documentMemoryInput } from "../ingest/stage-distill.js"
 import { singlePassPrompt } from "../ingest/stage-summarize.js"
 import { safeErrorText } from "../observability/redaction.js"
 import { FACT_EXTRACTION_SYSTEM_PROMPT } from "../prompts/fact-extraction.js"
@@ -91,11 +94,11 @@ function sampleInput(developer: boolean): EntryDistillationInput {
       content: { kind: "file", title: "garden-planning.md", text: DEEP_CHECK_SAMPLE },
     },
     attribution: undefined,
-    memoryConfirmed: false,
+    memoryConfirmed: developer,
     timezone: "UTC",
     textLimit: DISTILL_WINDOW_MAX_CHARS,
     ...distillSystemPrompt(developer, false, false),
-    ...(developer ? { dateWeekday: true } : {}),
+    ...(developer ? { dateWeekday: true, documentMemory: documentMemoryInput({ content: DEEP_CHECK_SAMPLE, occurred_at: null }) } : {}),
   }
 }
 
@@ -107,9 +110,11 @@ function sampleInput(developer: boolean): EntryDistillationInput {
 export async function deepDistillation(call: DeepCall, developer: boolean): Promise<DeepOutcome> {
   const what = `memories from a ${SAMPLE_TEXT}`
   const input = sampleInput(developer)
+  // A /v2 file this long goes through the window planner, which sends the body alone as a text event.
+  const window = developer ? distillWindowRuns(input, DEEP_CHECK_SAMPLE)[0] : undefined
   const messages = [
     { role: "system", content: input.systemPrompt ?? FACT_EXTRACTION_SYSTEM_PROMPT },
-    { role: "user", content: entryDistillationPrompt(input) },
+    { role: "user", content: window?.prompt ?? entryDistillationPrompt(input) },
   ]
   const sent = await send(call, what, messages, true)
   if (!("result" in sent)) return sent
@@ -124,6 +129,13 @@ export async function deepDistillation(call: DeepCall, developer: boolean): Prom
   if (parsed.facts.length === 0) {
     return { status: "warn", detail: `${call.where}: ${what}: the reply parsed but held no memory (${facts})` }
   }
+  // Check whether at least one citation points back into the text sent to the model. This cannot verify the claim.
+  const text = eventText(window?.input.event ?? input.event, DISTILL_WINDOW_MAX_CHARS)
+  const cited = parsed.facts.some((fact) => fact.sources?.some((source) =>
+    source.rawEventId === input.event.id && sourceQuoteMatches(text, source.quote)))
+  if (!cited) {
+    return { status: "warn", detail: `${call.where}: ${what}: no memory cited the sample event with a verbatim quote (${facts})` }
+  }
   const count = parsed.facts.length
-  return { status: "ok", detail: `${call.where}: ${what}: ${String(count)} ${count === 1 ? "memory" : "memories"} (${facts})` }
+  return { status: "ok", detail: `${call.where}: ${what}: ${String(count)} ${count === 1 ? "memory" : "memories"} (${facts}), sample quote found, accuracy untested` }
 }

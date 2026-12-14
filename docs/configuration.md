@@ -68,11 +68,15 @@ embeddings    ok       local:qwen3-embedding-0.6b, 1024 dimensions, 44 ms
 llm           ok       deepseek-flash at api.deepseek.com (openai); for answers; max_tokens 2048, finish stop
 llm           ok       deepseek-flash at api.deepseek.com (openai); for distillation, summaries; max_tokens 8192, finish stop
 deep-summary  ok       deepseek-flash at api.deepseek.com (openai): summary of a 5,941-character sample: finish stop, 1,214 characters, 6.1 s
-deep-distill  ok       deepseek-flash at api.deepseek.com (openai): memories from a 5,941-character sample: 9 memories (finish stop, 2,870 characters, 11.4 s)
+deep-distill  ok       deepseek-flash at api.deepseek.com (openai): memories from a 5,941-character sample: 9 memories (finish stop, 2,870 characters, 11.4 s), sample quote found, accuracy untested
 reranker      off      none: results are ordered by the fused text and vector scores
 ocr           off      none: images and scanned PDFs are stored, their text is not extracted
 transcription off      none: audio and video are stored, their speech is not transcribed
 ```
+
+With the Developer API enabled, `deep-distill` uses the first window of the sample document and the file extraction
+prompt. A parsed response with no memory citing the sample event and a matching quote gets a warning. One matching
+quote shows the model can return a citation. Check the facts, relation direction and dates separately on your own data.
 
 Each `llm` line names what the endpoint is used for and the output cap it is sent with (a `for planning` line appears only when `MIRABASE_CONTEXT_PLANNER` is on, [Models](models.md#the-context-planner)). `failed` shows the provider's reason (a wrong model name or key is a 404 or 401 on that line, a setting the model refuses is `unsupported_parameter` with its name); `warn` means the model reasons at length even for a one-line reply, which can leave summaries and memories empty (see [Reasoning models](#reasoning-models)). `./scripts/setup-models.sh --check` runs the short calls alone and `--check --deep` adds the sample; `./scripts/self-host.sh doctor` includes the check and `doctor --deep` the sample. The script does not leave settings that failed in place. With the engine running it first checks the new settings from inside the engine without writing them: a wrong key, model name or address stops there, and `.env` (or `.self-host/engine.env`) and the running engine are untouched. After the write and the restart it runs the full check; when a model fails that, it puts the previous settings file back, restarts the engine with it and exits with a status other than 0 (`--no-rollback` keeps the new settings anyway, for a model you want despite a failed check). The exit status is 0 only when every configured model passed; in a pipeline such as `./scripts/setup-models.sh --yes | tee log`, read it with `set -o pipefail` or `${PIPESTATUS[0]}`, because the shell reports the last command's. For scripts and agents: `--yes` asks nothing and takes the first provider found, `--provider` names one, and every choice has a flag (`--help` lists them).
 

@@ -3,7 +3,9 @@ import { describe, expect, test } from "vitest"
 import { createHashEmbedder, type Embedder } from "../adapters/embedding.js"
 import type { ChatOnceResult } from "../adapters/llm.js"
 import type { ChatMessage, LlmEndpoint } from "../adapters/llm-protocol.js"
+import { promptEvent } from "../ingest/distill-test-support.js"
 import { SINGLE_PASS_CHAR_LIMIT } from "../ingest/stage-summarize.js"
+import { DEVELOPER_FACT_EXTRACTION_SYSTEM_PROMPT, DOCUMENT_DATE_ANCHORS, FACT_EXTRACTION_SYSTEM_PROMPT } from "../prompts/fact-extraction.js"
 import { checkModels, formatModelRows, type ModelRow, type ModelsCheckChat } from "./models-check.js"
 import { OCR_TEST_TEXT, ocrTestImage } from "./models-check-ocr.js"
 import { DEEP_CHECK_SAMPLE } from "./models-check-sample.js"
@@ -207,7 +209,43 @@ describe("checkModels deep", () => {
     expect(summary?.jsonMode).toBe(false)
     const distill = sent.find((call) => call.messages[1]?.content.includes("Raw events (1):") === true)
     expect(distill?.jsonMode).toBe(true)
-    expect(distill?.messages[1]?.content).toContain("Harbor Lane community garden")
+    expect(distill?.messages[0]?.content).toBe(FACT_EXTRACTION_SYSTEM_PROMPT)
+    const prompt = distill?.messages[1]?.content ?? ""
+    expect(promptEvent(prompt)).toMatchObject({ kind: "file", memoryConfirmed: false, text: `garden-planning.md\n${DEEP_CHECK_SAMPLE}` })
+    expect(prompt).not.toContain(DOCUMENT_DATE_ANCHORS.stored)
+  })
+
+  test("the developer API checks an undated file with the document rules and the complete text window", async () => {
+    const { chat, sent } = deepChat({ ok: true, text: JSON.stringify({ memoryFacts: [fact] }), finishReason: "stop" })
+    const rows = await checkModels({
+      ...base, ...main, MIRABASE_DEVELOPER_API: "on", MIRABASE_MEMORY_EVIDENCE: "on",
+    }, { embedder: () => vectors(1024), chat }, { deep: true })
+
+    const row = rows.find((item) => item.slot === "deep-distill")
+    expect(row?.status).toBe("ok")
+    expect(row?.detail).toContain("sample quote found, accuracy untested")
+    const distill = sent.filter((call) => call.messages[1]?.content.includes("Raw events (1):") === true)
+    expect(distill).toHaveLength(1)
+    expect(distill[0]?.jsonMode).toBe(true)
+    expect(distill[0]?.messages[0]?.content).toBe(DEVELOPER_FACT_EXTRACTION_SYSTEM_PROMPT)
+    const prompt = distill[0]?.messages[1]?.content ?? ""
+    expect(promptEvent(prompt)).toMatchObject({ kind: "text", memoryConfirmed: true, text: DEEP_CHECK_SAMPLE })
+    expect(prompt).toContain(DOCUMENT_DATE_ANCHORS.stored)
+    expect(prompt).toContain("English (en)")
+  })
+
+  test.each([
+    ["invented quote", [{ rawEventId: "models-check-sample", quote: "A new oak tree costs 180 euros" }]],
+    ["wrong event", [{ rawEventId: "another-event", quote: "45 euros" }]],
+    ["blank quote", [{ rawEventId: "models-check-sample", quote: " " }]],
+    ["missing sources", []],
+  ] as const)("a parsed reply with no usable sample citation warns (%s)", async (_case, sources) => {
+    const { chat } = deepChat({ ok: true, text: JSON.stringify({ memoryFacts: [{ ...fact, sources }] }), finishReason: "stop" })
+    const rows = await checkModels({ ...base, ...main, MIRABASE_DEVELOPER_API: "on" }, { embedder: () => vectors(1024), chat }, { deep: true })
+    const row = rows.find((item) => item.slot === "deep-distill")
+    expect(row?.status).toBe("warn")
+    expect(row?.detail).toContain("no memory cited the sample event with a verbatim quote")
+    expect(row?.detail).not.toContain("oak tree")
   })
 
   test("fails distillation on a reply cut at the output cap, and names the class of an unparsable one", async () => {

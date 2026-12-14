@@ -96,6 +96,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   codes are unchanged.
 - `mirabase sync --help` and `mirabase mount --help` say that the directory is the root of the Space and that main
   changes only after `mirabase branch merge`.
+- The deep model check uses the document window prompt for Developer API deployments and warns if no extracted
+  memory cites the sample event with a matching quote. The check makes the same number of model calls.
 - Parser version 3 → 4 (`PARSER_VERSION` in `@mirabase/document-parsing`). In a PDF's text layer, Kangxi radical and
   CJK radical supplement code points are folded to the unified ideographs (`⾦额` becomes `金额`), so keyword and vector
   search match them. A PDF metadata title that is the file name of another format (`q4-review.html`, `notes.md`) gives

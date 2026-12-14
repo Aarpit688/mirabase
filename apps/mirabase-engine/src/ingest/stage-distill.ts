@@ -464,7 +464,7 @@ export function documentMemory(env: EnvMap, row: { readonly source_type: string;
  * `dated`: the writer gave the document a date of its own (`occurred_at`), which `rawEvent` sends as capturedAt. Without
  * it capturedAt is only the storage time, and relative times must not be resolved against it.
  */
-function documentMemoryInput(row: Pick<DistillTargetRow, "content" | "occurred_at">): { readonly language?: string; readonly dated?: true } {
+export function documentMemoryInput(row: Pick<DistillTargetRow, "content" | "occurred_at">): { readonly language?: string; readonly dated?: true } {
   const language = documentLanguage(row.content ?? "")
   return { ...(language === undefined ? {} : { language }), ...(row.occurred_at === null ? {} : { dated: true as const }) }
 }
