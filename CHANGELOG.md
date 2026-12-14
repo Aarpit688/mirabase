@@ -144,6 +144,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 - Console, Memory page: a search narrows the tab counts, the graph and the table together, so they agree with the
   "N matching" label, and the graph keeps the names of the matching memories and their sources. Before, the label
   counted matches while the counts and the table still showed every memory, and the graph showed no names at all.
+- Overlapping extraction windows keep facts that differ by a sign, currency or other meaningful punctuation
+  separate. A relation to one of those facts keeps the right endpoint.
 - Console, Files page: when every source is indexed and only background steps are still running, the progress line
   says "2 of 2 sources indexed · background processing still running for 2", plus the number of failed sources if
   any, instead of "Processing 2 of 2 sources" with Queued 0 and Ready 0 beside rows that read Indexed. That bucket is labelled

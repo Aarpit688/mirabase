@@ -185,6 +185,10 @@ the one-machine Compose stack, the Helm chart and the AWS template turn on, as M
 and the source stack leave it off. Distilling a long conversation window by window makes more model calls; to go back,
 set `MIRABASE_MEMORY_EVIDENCE=off` in the stack's settings (the table above) and restart.
 
+**Overlapping windows.** When two windows report the same fact for the same start time, the engine combines their
+sources. It ignores differences in case, whitespace and a final full stop. It keeps signs and symbols so that
+`+15%` and `-15%`, or `C++` and `C#`, keep separate evidence and relations.
+
 **When a memory applies.** A memory written without `applies_when` gets its cues from the same model after it is
 published (`MIRABASE_AUTO_CUES`, on by default; it starts `MIRABASE_AUTO_CUES_DELAY_SECONDS` after the publish, 15 by
 default). Cues the writer gives are kept as they are, and no model is asked. A write's status does not wait for this

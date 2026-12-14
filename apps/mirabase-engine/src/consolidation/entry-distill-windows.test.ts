@@ -163,6 +163,34 @@ describe("mergeWindowBatches", () => {
     expect(merged.facts.map((row) => row.id)).toEqual(["w0:a", "w1:a"])
   })
 
+  test.each([
+    ["The SDK supports C++.", "The SDK supports C#."],
+    ["The runtime is .NET.", "The runtime is NET."],
+    ["Delta is +15%.", "Delta is -15%."],
+    ["The fee is $25.", "The fee is €25."],
+    ["See § 4.2.", "See § 4-2."],
+    ["The interval is [1, 5).", "The interval is (1, 5]."],
+  ])("keeps the evidence and endpoints of %s and %s separate", (left, right) => {
+    const first = fact("w0:a", left, left)
+    const second = fact("w1:b", right, right)
+    const relation = { subjectFactId: "w1:a", predicate: "contrasts with", objectFactId: second.id, sources: second.sources }
+    const merged = mergeWindowBatches([
+      { facts: [first], relations: [] },
+      { facts: [fact("w1:a", left, left), second], relations: [relation] },
+    ])
+    expect(merged.facts).toEqual([first, second])
+    expect(merged.relations).toEqual([{ ...relation, subjectFactId: first.id }])
+  })
+
+  test("spacing and a final full stop can vary across repeated statements with symbols", () => {
+    const merged = mergeWindowBatches([
+      { facts: [fact("w0:a", "支持 C++。", "q1")], relations: [] },
+      { facts: [fact("w1:a", "  支持   C++  ", "q2")], relations: [] },
+    ])
+    expect(merged.facts.map((row) => row.id)).toEqual(["w0:a"])
+    expect(merged.facts[0]?.sources?.map((source) => source.quote)).toEqual(["q1", "q2"])
+  })
+
   test("a relation whose endpoints merge into one fact is dropped and duplicate relations merge sources", () => {
     const relation = (subject: string, object: string, quote: string) => ({
       subjectFactId: subject, predicate: "引出", objectFactId: object, sources: [{ rawEventId: "ent", quote }],

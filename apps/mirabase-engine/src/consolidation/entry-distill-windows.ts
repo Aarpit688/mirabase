@@ -175,10 +175,14 @@ export function windowedDistillationFingerprint(runs: readonly DistillWindowRun[
   return hashParts(["entry-distill-windows-v1", ...runs.map((run) => run.fingerprint)])
 }
 
-/** The same sentence at two different times is two facts, so `validFrom` is part of the key. */
+/**
+ * Overlapping windows can differ in casing, whitespace and a final full stop. Keep other punctuation and symbols:
+ * merging "C++" with "C#" or "+15%" with "-15%" would also redirect their evidence and relation endpoints.
+ * The same sentence at two different times is two facts, so `validFrom` is part of the key.
+ */
 function factIdentity(fact: MemoryFactInput): string {
-  const words = normalizeForMatch(fact.statement).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-  return JSON.stringify([words, fact.validFrom ?? null])
+  const statement = normalizeForMatch(fact.statement).toLowerCase().trim().replace(/\s+/gu, " ").replace(/([^\s.。])[.。]$/u, "$1")
+  return JSON.stringify([statement, fact.validFrom ?? null])
 }
 
 function unionSources<T extends { readonly rawEventId?: string; readonly quote?: string }>(
