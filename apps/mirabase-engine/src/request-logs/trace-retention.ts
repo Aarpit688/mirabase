@@ -1,6 +1,5 @@
-import { runAcrossAllTenants } from "@mirabase/database"
+import { runAcrossAllTenants, type Db } from "@mirabase/database"
 
-import type { Engine } from "../engine.js"
 import { requestLogRetentionDays } from "./store.js"
 
 const MAX_RETENTION_DAYS = 90
@@ -44,7 +43,7 @@ const RETENTION_MAX_BATCHES = 100
  * the user's own history and exported.
  */
 export async function sweepExpiredTraceQueries(
-  engine: Pick<Engine, "db" | "env">,
+  engine: { readonly db: Db; readonly env: Readonly<Record<string, string | undefined>> },
   input: { readonly signal?: AbortSignal; readonly retentionDays?: number } = {},
 ): Promise<number> {
   const days = input.retentionDays ?? traceQueryRetentionDays(engine.env)
@@ -88,7 +87,7 @@ export async function sweepExpiredTraceQueries(
  * migration.
  */
 async function sweepExpiredTraceAnswers(
-  engine: Pick<Engine, "db" | "env">,
+  engine: { readonly db: Db },
   input: { readonly days: number; readonly signal?: AbortSignal },
 ): Promise<number> {
   let cleared = 0

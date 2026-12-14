@@ -238,7 +238,9 @@ export async function failLeasedJob(db: Db, lease: JobLease, error: Error): Prom
     // Backoff must stay at the job level: sleeping inside the embedder would hold the lease while the heartbeat renews
     // it, and the content would hang in processing.
     const rateLimited = error instanceof ProviderRateLimitError
-    const rateLimitSeconds = rateLimited ? resolveRateLimitBackoffSeconds(error) : null
+    const rateLimitSeconds = rateLimited
+      ? resolveRateLimitBackoffSeconds(error, (fields) => log.error("provider.retry_after_out_of_range", fields))
+      : null
     // The thrower may set the earliest retry time (`DeferredRetryError`, model failures of side stages): attempts are
     // spent as usual and only the 2^n seconds are replaced. A rate limit takes precedence because it has its own lower
     // bound.

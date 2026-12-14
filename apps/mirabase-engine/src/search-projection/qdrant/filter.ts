@@ -1,6 +1,7 @@
-import { ACCOUNT_MEMORY_SOURCE_TYPE, DOCUMENT_ATTACHMENT_SOURCE_TYPE, type CandidateFilter } from "../../recall/recall-scope.js"
+import type { CandidateFilter } from "../../contracts/candidate-filter.js"
+import { ACCOUNT_MEMORY_SOURCE_TYPE, DOCUMENT_ATTACHMENT_SOURCE_TYPE } from "../../contracts/source-types.js"
+import { labelExpressionPushdown } from "../../db/label-expression.js"
 import { FIELD } from "./collection.js"
-import { labelExpressionPushdown } from "../../recall/label-expression.js"
 
 /**
  * Qdrant rendering of `CandidateFilter`.

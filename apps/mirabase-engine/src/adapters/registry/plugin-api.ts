@@ -28,7 +28,7 @@ export type {
 } from "./ports.js"
 export type { EmbedKind } from "../embedding.js"
 export type { RerankCandidate, RerankResult } from "../rerank.js"
-export type { WebSearchResult } from "../../recall/websearch.js"
+export type { WebSearchResult } from "../../processing-contracts/websearch.js"
 
 export type { FileParser, FileParserOutput } from "./file-parsers.js"
 export type { FilePayload } from "@mirabase/document-parsing"

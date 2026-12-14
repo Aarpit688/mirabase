@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 
 import { isSpendRefused } from "../../processing-contracts/balance-insufficient.js"
-import type { WebSearchProvider } from "../../recall/websearch.js"
+import type { WebSearchProvider } from "../../processing-contracts/websearch.js"
 import {
   admitProviderCall,
   CALL_NOT_SENT,

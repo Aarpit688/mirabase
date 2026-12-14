@@ -1,6 +1,6 @@
 import type { AudioRecognizer, OcrRecognizer } from "@mirabase/document-parsing"
 
-import type { WebSearchProvider } from "../../recall/websearch.js"
+import type { WebSearchProvider } from "../../processing-contracts/websearch.js"
 import type { Embedder } from "../embedding.js"
 import type { AnswerProvider, EventClassifier, FactExtractor } from "../llm.js"
 import type { Reranker } from "../rerank.js"

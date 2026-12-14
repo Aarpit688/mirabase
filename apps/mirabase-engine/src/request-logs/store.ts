@@ -1,7 +1,6 @@
-import { runAcrossAllTenants } from "@mirabase/database"
+import { runAcrossAllTenants, type Db } from "@mirabase/database"
 
 import type { Queryable } from "../db/db-contract.js"
-import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
 import { unknownQueryParameter } from "../requests/unknown-query.js"
 import { decodeUsageCursor, encodeUsageCursor, utcTimestampText } from "../db/usage-cursor.js"
@@ -225,7 +224,7 @@ const RETENTION_MAX_BATCHES = 100
  * rest waits for the next timer run.
  */
 export async function sweepExpiredRequestLogs(
-  engine: Pick<Engine, "db" | "env">,
+  engine: { readonly db: Db; readonly env: Readonly<Record<string, string | undefined>> },
   input: { readonly signal?: AbortSignal; readonly retentionDays?: number } = {},
 ): Promise<number> {
   const days = input.retentionDays ?? requestLogRetentionDays(engine.env)

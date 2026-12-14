@@ -1,7 +1,7 @@
 import type { Queryable } from "@mirabase/database"
 import type { Db } from "../db/db.js"
-import type { CandidateFilter } from "../recall/recall-scope.js"
-import type { SparseVector } from "../recall/sparse.js"
+import type { CandidateFilter } from "../contracts/candidate-filter.js"
+import type { SparseVector } from "../processing-contracts/sparse.js"
 
 /**
  * The filter payload that can be pushed down: an external index turns `CandidateFilter` into its own filter expression

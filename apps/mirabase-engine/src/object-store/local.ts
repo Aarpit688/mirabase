@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from "node:path"
 import { Readable, Transform } from "node:stream"
 import { pipeline } from "node:stream/promises"
 
-import type { TenantId } from "../access/auth/model.js"
+import type { TenantId } from "../contracts/identity.js"
 import {
   invalidUpload,
   ObjectStoreError,

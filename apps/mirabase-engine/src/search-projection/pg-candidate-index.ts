@@ -1,6 +1,6 @@
 import type { Queryable } from "@mirabase/database"
 
-import { compileCandidateFilter } from "../recall/recall-scope.js"
+import { compileCandidateFilter } from "../db/candidate-filter-sql.js"
 import type { EntryCentroidCandidate, EntryCentroidCandidateIndex, EntryCentroidQuery } from "./qdrant/centroid-candidate-index.js"
 import type { DenseCandidate, DenseCandidateIndex, DenseCandidateQuery } from "./search-index.js"
 

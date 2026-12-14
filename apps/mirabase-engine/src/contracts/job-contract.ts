@@ -1,7 +1,5 @@
 import { z } from "zod"
 
-import { classifyFile } from "../adapters/parsers.js"
-
 export const ProcessingStatusSchema = z.enum([
   "accepted",
   "processing",
@@ -60,34 +58,9 @@ export type ProcessingStage = z.infer<typeof ProcessingStageSchema>
 
 /**
  * Medium of the original. The medium decides what parse does for this content: text extraction for PDF, OCR for images
- * and screenshots, ASR for audio.
+ * and screenshots, ASR for audio. Runtime classification from capture metadata lives in `adapters/capture-medium.ts`.
  */
 export type CaptureMedium = "image" | "audio" | "other"
-
-/**
- * Derives the medium from a `captures` row. The medium is recorded only in `captures` (`kind` plus `meta.filename` /
- * `meta.mime`), not in `jobs` or `versions`.
- *
- * The defaults are identical to those in `ingest/stage-parse.ts` (`upload.bin` / `application/octet-stream`): the read
- * output must classify exactly as parse does, or the reported stage would differ from what the engine is doing.
- * Classification reuses `classifyFile`.
- */
-export function captureMedium(
-  kind: string | null,
-  filename: string | null,
-  mime: string | null,
-): CaptureMedium {
-  if (kind !== "file") return "other"
-  switch (classifyFile(filename ?? "upload.bin", mime ?? "application/octet-stream")) {
-    case "image":
-      return "image"
-    case "audio":
-    case "video":
-      return "audio"
-    default:
-      return "other"
-  }
-}
 
 /**
  * Maps `jobs.stage` and medium to the step of the chain. Work outside the chain (`snapshot` / `relate` / `projection` /

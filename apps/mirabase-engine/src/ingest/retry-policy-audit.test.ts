@@ -6,16 +6,24 @@ import {
   ProviderRateLimitError,
   ProviderUnavailableError,
   resolveRateLimitBackoffSeconds,
+  type RateLimitOutOfRangeFields,
 } from "../processing-contracts.js"
 import { sideStageProviderFailure } from "./side-stage-policy.js"
 
 test("a Retry-After above the 900-second cap is clamped to the cap instead of falling back to the 65-second floor", () => {
-  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 3600))).toBe(900)
-  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 86_400))).toBe(900)
-  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 300))).toBe(300)
-  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 30))).toBe(65)
-  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", Number.NaN))).toBe(65)
-  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", undefined))).toBe(65)
+  const reported: RateLimitOutOfRangeFields[] = []
+  const observe = (fields: RateLimitOutOfRangeFields) => reported.push(fields)
+  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 3600), observe)).toBe(900)
+  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 86_400), observe)).toBe(900)
+  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 300), observe)).toBe(300)
+  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", 30), observe)).toBe(65)
+  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", Number.NaN), observe)).toBe(65)
+  expect(resolveRateLimitBackoffSeconds(new ProviderRateLimitError("429", undefined), observe)).toBe(65)
+  expect(reported).toEqual([
+    { reported_seconds: 3600, clamped_seconds: 900, max_seconds: 900 },
+    { reported_seconds: 86_400, clamped_seconds: 900, max_seconds: 900 },
+    { reported_seconds: Number.NaN, fallback_seconds: 65, max_seconds: 900 },
+  ])
 })
 
 test("a side stage failure reason that merely contains 429 is not a rate limit; only a 429 status code is", () => {

@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type { Queryable } from "@mirabase/database"
-import type { CandidateFilter } from "../../recall/recall-scope.js"
+import type { CandidateFilter } from "../../contracts/candidate-filter.js"
 import { DENSE_VECTOR, FIELD } from "./collection.js"
 import { resolveEntryTimeMicros } from "./entry-time.js"
 import type { EntryTimeBoundsMicros } from "./filter.js"

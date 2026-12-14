@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 
-import type { TenantId } from "../access/auth/model.js"
+import type { TenantId } from "../contracts/identity.js"
 import {
   invalidUpload,
   uploadConflict,

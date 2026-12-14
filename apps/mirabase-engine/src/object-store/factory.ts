@@ -1,4 +1,4 @@
-import type { TenantId } from "../access/auth/model.js"
+import type { TenantId } from "../contracts/identity.js"
 import { ObjectStoreUnavailableError } from "./errors.js"
 import type {
   ObjectStore,

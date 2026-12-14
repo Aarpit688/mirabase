@@ -9,15 +9,8 @@ import { unknownProviderMessage } from "../adapters/registry/registry.js"
 // caller sets webSearch=true. Web findings never enter structured citations
 // (those are reserved for user memory); they surface as links in the answer.
 
-export type WebSearchResult = {
-  readonly title: string
-  readonly url: string
-  readonly content: string
-}
-
-export interface WebSearchProvider {
-  readonly search: (query: string) => Promise<readonly WebSearchResult[]>
-}
+import type { WebSearchProvider, WebSearchResult } from "../processing-contracts/websearch.js"
+export type { WebSearchProvider, WebSearchResult }
 
 const TinyFishResponseSchema = z.object({
   results: z

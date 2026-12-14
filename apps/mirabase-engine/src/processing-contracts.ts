@@ -26,6 +26,7 @@ export {
   ProviderRateLimitError,
   RATE_LIMIT_BACKOFF_SECONDS,
   resolveRateLimitBackoffSeconds,
+  type RateLimitOutOfRangeFields,
 } from "./processing-contracts/rate-limit.js"
 export { PermanentProcessingError } from "./processing-contracts/permanent.js"
 export { JobNotConfiguredError } from "./processing-contracts/not-configured.js"

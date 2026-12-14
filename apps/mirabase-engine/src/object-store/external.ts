@@ -1,5 +1,5 @@
-import type { ExternalObjectStore } from "../entries/external-objects.js"
-import { TenantIdSchema } from "../access/auth/model.js"
+import type { ExternalObjectStore } from "./external-port.js"
+import { TenantIdSchema } from "../contracts/identity.js"
 import { isObjectStoreAvailable } from "./factory.js"
 import type { ObjectStore } from "./port.js"
 

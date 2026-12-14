@@ -17,6 +17,7 @@ import type { CaptureOrigin } from "./capture-origin.js"
 import type { AuthContext } from "../access/auth/index.js"
 import type { EntryListOrder } from "../requests/cloud-resource-input.js"
 import { authSpaceBound, entryReadScopeSql, readRootAccess, spaceAccessMode, spaceAccessPredicate } from "../access/space-access.js"
+import { captureMedium } from "../adapters/capture-medium.js"
 import { recognizedText } from "./recognized-text.js"
 import {
   AcceptedEntryReceiptSchema,
@@ -27,7 +28,6 @@ import {
   RecognizedTextSchema,
   VersionSchema,
   acceptedState,
-  captureMedium,
   failedStage,
   processingStage,
   versionProcessingStatus,

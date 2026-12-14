@@ -17,7 +17,7 @@ import {
 } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
-import type { TenantId } from "../access/auth/model.js"
+import type { TenantId } from "../contracts/identity.js"
 
 import {
   ObjectStoreError,

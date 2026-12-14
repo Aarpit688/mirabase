@@ -1,4 +1,4 @@
-import type { PrincipalId, TenantId } from "../access/auth/model.js"
+import type { PrincipalId, TenantId } from "../contracts/identity.js"
 
 export type ObjectStoreHeaders = Readonly<Record<string, string>>
 

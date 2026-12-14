@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type { Queryable } from "@mirabase/database"
-import { sparseVectorFor } from "../recall/sparse.js"
+import { sparseVectorFor } from "../processing-contracts/sparse.js"
 import { chunkIndexText } from "@mirabase/lexical"
 import type { ProjectionWork } from "./outbox.js"
 import type {
