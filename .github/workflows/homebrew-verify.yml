@@ -2,8 +2,9 @@
 # what they get: the version of the release, the error a missing API key gives, the shell completions, and on macOS
 # that the binary is not quarantined (it is not notarized yet; the cask's postflight removes the attribute).
 #
-# release.yml calls it after the `cli` job for a final version once the tap is set up (release candidates do not
-# update the tap). Run it by hand for the version the tap holds now: Actions → homebrew-verify → Run workflow.
+# release.yml calls it after the `cli-bundle` job, which publishes the release the cask downloads from, for a final
+# version once the tap is set up (release candidates do not update the tap). Run it by hand for the version the tap
+# holds now: Actions → homebrew-verify → Run workflow.
 #
 # The Intel leg (macos-15-intel) runs but does not decide the result: Homebrew no longer supports macOS on Intel (its
 # runs warn so), and a failure there that Apple silicon and Linux do not share says more about Homebrew on Intel than

@@ -21,9 +21,12 @@
 #              uses the npm environment too.
 #   go-sdk     tags sdk-go/vX.Y.Z and clients/mirabase-cli/vX.Y.Z, the two Go modules (release-go-sdk.yml)
 #   cli-build  the CLI's tests and shell completions, in a job without credentials
-#   cli        GoReleaser, without its before hooks (cli-build ran them): CLI archives on the GitHub release, the
-#              release published, the Homebrew tap updated
-#   cli-attest the provenance of the archives on the release, once they match what cli built
+#   cli        GoReleaser, without its before hooks (cli-build ran them): CLI archives on the draft GitHub release, the
+#              Homebrew tap updated
+#   cli-attest the signed build provenance of every file on the release (CLI archives, SDK files, checksum files)
+#   cli-bundle checks every file on the draft against that provenance, attaches it (mirabase_X.Y.Z.sigstore.json and
+#              mirabase_X.Y.Z.intoto.jsonl) and publishes the release. Nothing is attached after that, so a release
+#              is complete, and can be immutable, from the moment it is public
 #   cli-latest final versions: releases/latest (what scripts/install.sh installs) leads to this release
 #   cli-npm-build, cli-npm
 #              the CLI's npm packages (@mirabase/cli and its four platform packages): built without credentials, then
@@ -50,7 +53,8 @@
 #   image-notes    adds the image digest and the chart to the release notes
 #   install-notes  adds "Install this version": a line for each package, tag and archive that is out
 #   all-in-one-notes   adds the all-in-one image, once it is out (after install-notes, so they never edit the notes at once)
-#   announce       for a final version, a discussion in the Announcements category linked to the release (after cli)
+#   announce       for a final version, a discussion in the Announcements category linked to the release (after
+#                  cli-bundle, which publishes it)
 #
 # Nothing runs until the repository variable MIRABASE_RELEASE is "enabled". The one-time setup (environments and their
 # reviewers, the trusted publishers on PyPI and npm, the first version of a new npm package published by hand,
@@ -60,10 +64,10 @@
 # image can give other bytes, and a version already partly published cannot change): files on PyPI or npm with the same bytes
 # are skipped, the notes draft and the Go tag are reused, the image gets its tags only after every check and is never
 # tagged twice, and a chart version already in the registry is kept. A re-run job runs all its steps again. GoReleaser
-# refuses to replace an uploaded archive, so cli cannot run twice once it has published the release: what can fail
-# after that runs in jobs of its own (cli-attest, cli-latest), and a cli that failed after publishing is finished by
-# hand (docs/releasing.md, "Every release"). Anything that would publish different bytes under a published version
-# fails; release a new version instead.
+# refuses to replace an uploaded archive, so cli cannot run twice once it has uploaded the archives: what can fail
+# after that runs in jobs of its own (cli-attest, cli-bundle, cli-latest), and a cli that failed after uploading is
+# finished by hand (docs/releasing.md, "Every release"). Anything that would publish different bytes under a published
+# version fails; release a new version instead.
 #
 # Actions are pinned to full commit SHAs (the comment names the tag); Dependabot proposes updates.
 name: release
@@ -706,7 +710,7 @@ jobs:
     # Holds the tap App's id and private key; no reviewers needed (the SDK environments already were the approval).
     environment: homebrew
     permissions:
-      contents: write # archives on the release, and publishing the release
+      contents: write # SDK files and archives on the draft release (cli-bundle publishes it)
     outputs:
       sums: ${{ steps.sums.outputs.sums }}
     steps:
@@ -821,6 +825,13 @@ jobs:
         env:
           VERSION: ${{ needs.verify.outputs.version }}
         run: echo "sums=$(sha256sum "clients/mirabase-cli/dist/mirabase_${VERSION}_SHA256SUMS" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      # For cli-attest, which cannot read it from the release: the release is still a draft, and a token that only reads
+      # the repository does not see drafts.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cli-checksums
+          path: clients/mirabase-cli/dist/mirabase_${{ needs.verify.outputs.version }}_SHA256SUMS
+          if-no-files-found: error
       - name: Lines for the checksum ledger and the website
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -838,12 +849,15 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
-  # Build provenance for every archive in the CLI's checksum file, verifiable with
-  # gh attestation verify mirabase_X.Y.Z_<os>_<arch>.tar.gz --repo mirabase/mirabase
-  # A job of its own because the release is out by then and cli cannot run again: if Sigstore fails, "Re-run failed
-  # jobs" runs this job alone. It attests the files on the release once they match the checksum file cli built.
+  # Build provenance for every file on the release: the CLI archives, the SDK files and the two checksum files, in one
+  # attestation whose subjects are the lines of those checksum files. Verifiable with
+  # gh attestation verify <file> --repo mirabase/mirabase
+  # A job of its own because the archives are on the release by then and cli cannot run again: if Sigstore fails,
+  # "Re-run failed jobs" runs this job alone. The release is still a draft, which this job's token cannot see, so the
+  # checksum files come from the jobs that wrote them, checked against the digests those jobs gave; cli-bundle checks
+  # every file on the draft against the attestation before it publishes the release.
   cli-attest:
-    needs: [verify, cli]
+    needs: [verify, sdk, cli]
     if: ${{ !cancelled() && needs.cli.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -854,22 +868,36 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       sha256: ${{ steps.bundle.outputs.sha256 }}
     steps:
-      - name: The archives on the release are the ones cli built
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: cli-checksums
+          path: ${{ runner.temp }}/cli
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sdk-release
+          path: ${{ runner.temp }}/sdk-release
+      - name: The checksum files are the ones cli and sdk wrote # (see the pypi job)
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.verify.outputs.version }}
           SUMS: ${{ needs.cli.outputs.sums }}
+          SDK_SUMS: ${{ needs.sdk.outputs.sums }}
         shell: bash
         run: |
-          mkdir "$RUNNER_TEMP/cli" && cd "$RUNNER_TEMP/cli"
-          gh release download "$GITHUB_REF_NAME" --pattern "mirabase_${VERSION}_SHA256SUMS" --pattern "mirabase_${VERSION}_*.tar.gz"
-          echo "$SUMS  mirabase_${VERSION}_SHA256SUMS" | sha256sum --check --strict -
-          sha256sum --check --strict "mirabase_${VERSION}_SHA256SUMS"
+          cli="mirabase_${VERSION}_SHA256SUMS"
+          echo "$SUMS  $RUNNER_TEMP/cli/$cli" | sha256sum --check --strict -
+          echo "$SDK_SUMS  $RUNNER_TEMP/sdk-release/SHA256SUMS" | sha256sum --check --strict -
+          # Every file the two lists name, and the two lists themselves under their names on the release (the cli job
+          # uploads the SDK's as mirabase-sdk_X.Y.Z_SHA256SUMS).
+          {
+            cat "$RUNNER_TEMP/cli/$cli" "$RUNNER_TEMP/sdk-release/SHA256SUMS"
+            echo "$SUMS  $cli"
+            echo "$SDK_SUMS  mirabase-sdk_${VERSION}_SHA256SUMS"
+          } >"$RUNNER_TEMP/subjects.txt"
+          cat "$RUNNER_TEMP/subjects.txt"
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         id: attest
         with:
-          subject-checksums: ${{ runner.temp }}/cli/mirabase_${{ needs.verify.outputs.version }}_SHA256SUMS
+          subject-checksums: ${{ runner.temp }}/subjects.txt
       - name: Preserve the signed Sigstore bundle from this attestation
         id: bundle
         env:
@@ -888,19 +916,21 @@ jobs:
           if-no-files-found: error
 
   # The release writer cannot mint a signature. A retry takes the original artifact by ID, even on a later attempt.
+  # The release is published here, and only once every file on it verifies against the bundle and the bundle is
+  # attached: an immutable release takes no new files once it is published.
   cli-bundle:
     needs: [verify, cli, cli-attest]
     if: ${{ !cancelled() && needs.cli-attest.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # attaches the bundle and publishes the release
     steps:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           artifact-ids: ${{ needs.cli-attest.outputs.artifact }}
           merge-multiple: true # Extract the single requested artifact directly into path.
           path: ${{ runner.temp }}/cli-bundle
-      - name: Verify the signed bundle against every released CLI archive and attach it once
+      - name: Verify the signed bundle against every file on the release
         working-directory: ${{ runner.temp }}/cli-bundle
         env:
           GH_TOKEN: ${{ github.token }}
@@ -913,28 +943,65 @@ jobs:
           bundle="mirabase_${VERSION}.sigstore.json"
           sums="mirabase_${VERSION}_SHA256SUMS"
           echo "$BUNDLE_SHA256  $bundle" | sha256sum --check --strict -
-          gh release download "$GITHUB_REF_NAME" --pattern "$sums" --pattern "mirabase_${VERSION}_*.tar.gz"
-          echo "$SUMS  $sums" | sha256sum --check --strict -
-          sha256sum --check --strict "$sums"
-          for archive in mirabase_"${VERSION}"_*.tar.gz; do
-            gh attestation verify "$archive" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
-              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
-          done
+          # Every file on the release but the bundle itself (there on a retry, as .sigstore.json and .intoto.jsonl).
           gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' >assets.txt
-          if grep -Fxq "$bundle" assets.txt; then
-            gh release download "$GITHUB_REF_NAME" --pattern "$bundle" --output existing.sigstore.json
-            cmp -s "$bundle" existing.sigstore.json || { echo "::error::A different CLI bundle is already published for this tag"; exit 1; }
-          else
-            gh release upload "$GITHUB_REF_NAME" "$bundle"
+          patterns=()
+          while read -r name; do
+            if [ "$name" != "$bundle" ] && [ "$name" != "mirabase_${VERSION}.intoto.jsonl" ]; then patterns+=(--pattern "$name"); fi
+          done <assets.txt
+          [ "${#patterns[@]}" -gt 0 ] || { echo "::error::The release has no files"; exit 1; }
+          mkdir files
+          gh release download "$GITHUB_REF_NAME" --dir files "${patterns[@]}"
+          (cd files && echo "$SUMS  $sums" | sha256sum --check --strict - && sha256sum --check --strict "$sums")
+          for file in files/*; do
+            gh attestation verify "$file" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
+              || { echo "::error::${file#files/} is on the release but not in the signed bundle"; exit 1; }
+          done
+      # The same bundle under the in-toto name too: a .intoto.jsonl holds one Sigstore bundle per line, which is how
+      # slsa-github-generator writes its provenance, and where OpenSSF Scorecard and other tools look for provenance.
+      - name: Attach the bundle once, as .sigstore.json and .intoto.jsonl
+        working-directory: ${{ runner.temp }}/cli-bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        shell: bash
+        run: |
+          bundle="mirabase_${VERSION}.sigstore.json"
+          cp "$bundle" "mirabase_${VERSION}.intoto.jsonl"
+          for file in "$bundle" "mirabase_${VERSION}.intoto.jsonl"; do
+            if grep -Fxq "$file" assets.txt; then
+              gh release download "$GITHUB_REF_NAME" --pattern "$file" --output "existing-$file"
+              cmp -s "$file" "existing-$file" || { echo "::error::A different $file is already on the release"; exit 1; }
+            else
+              gh release upload "$GITHUB_REF_NAME" "$file"
+            fi
+          done
+      # GoReleaser left the release a draft (.goreleaser.yaml). Like GoReleaser, a release candidate is never marked as
+      # the latest release; a final version is (cli-latest checks it).
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        shell: bash
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" != true ]; then
+            echo "$GITHUB_REF_NAME is already published"
+            exit 0
           fi
+          flags=(--draft=false)
+          if [ "$PRERELEASE" = true ]; then flags+=(--latest=false); fi
+          gh release edit "$GITHUB_REF_NAME" "${flags[@]}"
 
-  # scripts/install.sh without MIRABASE_VERSION installs the release github.com/<repo>/releases/latest leads to; once cli
-  # has published a final version, that must be this one. A job of its own, so that once the release is marked as the
-  # latest, "Re-run failed jobs" runs this check alone (cli cannot run again).
+  # scripts/install.sh without MIRABASE_VERSION installs the release github.com/<repo>/releases/latest leads to; once
+  # cli-bundle has published a final version, that must be this one. A job of its own, so that once the release is
+  # marked as the latest, "Re-run failed jobs" runs this check alone (cli cannot run again).
   cli-latest:
-    needs: [verify, cli]
-    if: ${{ !cancelled() && needs.cli.result == 'success' && needs.verify.outputs.prerelease == 'false' }}
+    needs: [verify, cli-bundle]
+    if: ${{ !cancelled() && needs.cli-bundle.result == 'success' && needs.verify.outputs.prerelease == 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -953,10 +1020,10 @@ jobs:
           exit 1
 
   # The cask a user installs, installed as a user would. Release candidates do not update the tap, and without
-  # HOMEBREW_TAP_APP_ID the cli job skipped it.
+  # HOMEBREW_TAP_APP_ID the cli job skipped it. The cask downloads from the release, which cli-bundle publishes.
   homebrew-verify:
-    needs: [verify, cli]
-    if: ${{ !cancelled() && needs.cli.result == 'success' && needs.verify.outputs.prerelease == 'false' && vars.HOMEBREW_TAP_APP_ID != '' }}
+    needs: [verify, cli-bundle]
+    if: ${{ !cancelled() && needs.cli-bundle.result == 'success' && needs.verify.outputs.prerelease == 'false' && vars.HOMEBREW_TAP_APP_ID != '' }}
     uses: ./.github/workflows/homebrew-verify.yml
     permissions:
       contents: read
@@ -976,14 +1043,14 @@ jobs:
       version: ${{ needs.verify.outputs.version }}
 
   # A final version gets a discussion in Announcements, linked to the release, for people who follow Discussions
-  # (docs/versioning.md). Release candidates do not. After cli, because GoReleaser publishes the release there. GitHub's
+  # (docs/versioning.md). Release candidates do not. After cli-bundle, because the release is published there. GitHub's
   # "Update a release" call creates and links a discussion when it is given discussion_category_name. Not exercised yet:
   # it first runs on the first final release. The category must exist, and GitHub has refused to open release
   # discussions in Announcement-format categories (goreleaser/goreleaser#2304). The release is already out by then, so
   # nothing here fails the job: a refusal leaves a warning that says how to open the discussion by hand.
   announce:
-    needs: [verify, cli]
-    if: ${{ !cancelled() && needs.cli.result == 'success' && !contains(needs.verify.outputs.version, '-') }}
+    needs: [verify, cli-bundle]
+    if: ${{ !cancelled() && needs.cli-bundle.result == 'success' && !contains(needs.verify.outputs.version, '-') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1138,7 +1205,8 @@ jobs:
           grep -q "image: ghcr.io/$GITHUB_REPOSITORY_OWNER/mirabase-engine:$VERSION\$" rendered.yaml \
             || { echo "the published chart does not default to the image of $VERSION" >&2; exit 1; }
 
-  # After both lines, so that it never edits the release while GoReleaser is publishing it. Runs when the image is
+  # After both lines, so that it never edits the notes while GoReleaser is adding the archives to the draft (cli).
+  # Publishing (cli-bundle) changes only the draft flag, so the two may run at the same time. Runs when the image is
   # out even if a package job failed or is still waiting to be re-run: the draft then already names the image.
   image-notes:
     needs: [verify, notes, cli, image, chart]
@@ -1187,7 +1255,7 @@ jobs:
   # line; after "Re-run failed jobs" this runs again and replaces the section.
   install-notes:
     needs:
-      [verify, notes, pypi, npm, go-sdk, cli, cli-npm, pypi-integrations, npm-integrations, install-script, homebrew-verify, image-notes]
+      [verify, notes, pypi, npm, go-sdk, cli, cli-bundle, cli-npm, pypi-integrations, npm-integrations, install-script, homebrew-verify, image-notes]
     if: ${{ !cancelled() && needs.notes.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

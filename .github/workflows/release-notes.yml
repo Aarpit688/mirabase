@@ -3,7 +3,8 @@
 # since the previous version. Approved pull requests are applied in the internal repository and closed rather than
 # merged (CONTRIBUTING.md), so GitHub's notes do not list their authors; the trailers do. Called by release.yml as its
 # first publishing step;
-# the draft is published by the CLI step of the same run, once the SDKs are out and the CLI archives are attached.
+# the draft is published by the cli-bundle job of the same run, once the SDKs are out and the CLI archives and the
+# signed provenance of every file are attached.
 # Re-running reuses an existing draft.
 name: release-notes
 
