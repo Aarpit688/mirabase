@@ -206,6 +206,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   the API port the running engine publishes when neither the shell nor `.env` sets `MIRABASE_PORT`.
 - Request logs show requests from the Go SDK as the `go` client: `detectClient` now recognises its User-Agent,
   `mirabase-go/<version>`, as well as `Go-http-client/`.
+- In the Go SDK, `AnswerStream.Text()` and `Final()` now reflect the event returned by `Next()` even when several
+  events arrive together. Errors follow earlier events. Closing or canceling the stream stops buffered events.
 
 ### Upgrade notes
 

@@ -3,9 +3,11 @@ package mirabase
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -111,6 +113,80 @@ func TestAnswerStreamErrorEvent(t *testing.T) {
 	}
 }
 
+func TestAnswerStreamBatchedEvents(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/retrieval/answer", sse(
+		"event: delta\ndata: {\"text\":\"We\"}\n\n"+
+			"event: delta\ndata: {\"text\":\" ship\"}\n\n"+
+			"event: replace\ndata: {}\n\n"+
+			"event: final\ndata: "+finalJSON+"\n\n",
+	))
+	c, _ := newTestClient(t, f)
+	stream, err := c.AnswerStream(context.Background(), "q", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	for _, want := range []string{"We", "We ship", ""} {
+		if !stream.Next() || stream.Text() != want || stream.Final() != nil {
+			t.Fatalf("want draft %q, got %q, final %v, err %v", want, stream.Text(), stream.Final(), stream.Err())
+		}
+	}
+	if !stream.Next() || stream.Final() == nil || stream.Text() != "We ship on Friday [c1]." {
+		t.Fatalf("final %v text %q err %v", stream.Final(), stream.Text(), stream.Err())
+	}
+}
+
+type streamTransport struct{ body io.Reader }
+
+func (rt streamTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{
+		StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}},
+		Body: io.NopCloser(rt.body), Request: req,
+	}, nil
+}
+
+func TestAnswerStreamBatchedTermination(t *testing.T) {
+	const delta = "event: delta\ndata: {\"text\":\"draft\"}\n\n"
+	const failure = "event: error\ndata: {\"error\":{\"status\":500,\"code\":\"model_failed\"}}\n\n"
+	for _, tt := range []struct {
+		name, suffix, action string
+		want                 error
+	}{
+		{"early EOF", "", "drain", ErrConnection},
+		{"error event", failure, "drain", ErrServer},
+		{"close before error", failure, "close", nil},
+		{"cancel before final", "event: final\ndata: " + finalJSON + "\n\n", "cancel", context.Canceled},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			body := iotest.DataErrReader(strings.NewReader(delta + tt.suffix))
+			c, err := NewClient(WithAPIKey(testKey), WithHTTPClient(&http.Client{Transport: streamTransport{body}}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			stream, err := c.AnswerStream(ctx, "q", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stream.Close()
+			if !stream.Next() || stream.Text() != "draft" || stream.Err() != nil {
+				t.Fatalf("draft %q, err %v", stream.Text(), stream.Err())
+			}
+			switch tt.action {
+			case "close":
+				stream.Close()
+			case "cancel":
+				cancel()
+			}
+			if stream.Next() || !errors.Is(stream.Err(), tt.want) || stream.Final() != nil || stream.Text() != "draft" {
+				t.Fatalf("text %q, final %v, err %v", stream.Text(), stream.Final(), stream.Err())
+			}
+		})
+	}
+}
+
 func TestAnswerStreamErrorEventWithoutStatusIsServerError(t *testing.T) {
 	f := newFakeServer(t)
 	f.route("POST", "/v2/retrieval/answer", sse("event: error\ndata: {\"error\":{\"code\":\"model_failed\",\"message\":\"boom\"}}\n\n"))
@@ -157,9 +233,57 @@ func TestAnswerStreamJSONFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if stream.Final() != nil || stream.Text() != "" {
+		t.Fatal("answer visible before the final event")
+	}
 	answer, err := stream.FinalAnswer()
 	if err != nil || answer.PackID != "pk_1" || stream.Text() != answer.Answer {
 		t.Fatalf("%v %+v", err, answer)
+	}
+}
+
+// cancelBody blocks every read until the request's context ends, as an HTTP body does when the caller cancels.
+type cancelBody struct {
+	ctx     context.Context
+	reading chan struct{}
+}
+
+func (b cancelBody) Read([]byte) (int, error) {
+	select {
+	case b.reading <- struct{}{}:
+	default:
+	}
+	<-b.ctx.Done()
+	return 0, b.ctx.Err()
+}
+
+func (cancelBody) Close() error { return nil }
+
+type jsonCancelTransport struct{ reading chan struct{} }
+
+func (rt jsonCancelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{
+		StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: cancelBody{ctx: req.Context(), reading: rt.reading}, Request: req,
+	}, nil
+}
+
+func TestAnswerStreamJSONFallbackCancelReportsTheContextError(t *testing.T) {
+	reading := make(chan struct{}, 1)
+	c, err := NewClient(WithAPIKey(testKey), WithHTTPClient(&http.Client{Transport: jsonCancelTransport{reading}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		<-reading
+		cancel()
+	}()
+	stream, err := c.AnswerStream(ctx, "q", nil)
+	var apiErr *Error
+	if stream != nil || !errors.Is(err, context.Canceled) || errors.As(err, &apiErr) {
+		t.Fatalf("stream %v, err %v", stream, err)
 	}
 }
 
@@ -186,7 +310,7 @@ func TestAnswerStreamIdleTimeout(t *testing.T) {
 
 func TestAnswerStreamCloseStopsReading(t *testing.T) {
 	f := newFakeServer(t)
-	f.route("POST", "/v2/retrieval/answer", sse("event: delta\ndata: {\"text\":\"a\"}\n\n", "event: delta\ndata: {\"text\":\"b\"}\n\n"))
+	f.route("POST", "/v2/retrieval/answer", sse("event: delta\ndata: {\"text\":\"a\"}\n\nevent: delta\ndata: {\"text\":\"b\"}\n\n"))
 	c, _ := newTestClient(t, f)
 	stream, err := c.AnswerStream(context.Background(), "q", nil)
 	if err != nil {
