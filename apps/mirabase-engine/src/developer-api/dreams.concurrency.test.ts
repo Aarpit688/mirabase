@@ -10,6 +10,7 @@ import {
   breakQuote, dreamingFixtureOptions, factIdOf, memoriesOf, ok, openDreamWorld, runDreams, send, startDream, undo,
   writeAndDistill, TREE_SPACE, TREE_TENANT, type Dream, type DreamWorld,
 } from "./dreams-test-support.js"
+import { fileClient } from "./file-test-support.js"
 
 // Dreaming interleaved with other writes. Two engines on the same data: `api` handles requests and `worker` executes
 // runs. Interleavings are fixed by a third, lock-holding connection, and polling `pg_stat_activity` confirms the other
@@ -56,9 +57,9 @@ function runOnWorker(): Promise<number> {
  * The holder connection takes the cell's exclusive suppression lock, the same one forget and the dreaming persist step
  * take.
  */
-async function holdCellLock(): Promise<void> {
+async function holdCellLock(spaceId = TREE_SPACE): Promise<void> {
   await holder.exec("BEGIN")
-  await holder.query("SELECT pg_advisory_xact_lock($1::bigint)", [suppressionScopeLockKey(TREE_TENANT, `space:${TREE_SPACE}`)])
+  await holder.query("SELECT pg_advisory_xact_lock($1::bigint)", [suppressionScopeLockKey(TREE_TENANT, `space:${spaceId}`)])
 }
 
 async function waiting(pid: number): Promise<boolean> {
@@ -96,10 +97,26 @@ test("an expired lease is taken over: the original executor cannot persist and w
 })
 
 test("the persist step cannot get the suppression lock within 2 seconds: space_busy, requeued with backoff and not counted as a failure", async () => {
-  const id = await startDream(world)
-  await holdCellLock()
+  const ready = await startDream(world)
   await runOnWorker()
-  await holder.exec("ROLLBACK")
+  // Advisory locks span schemas. Holding the default Space's lock for two seconds can time out another suite's undo.
+  const busy = "col-dream-timeout"
+  await api.admin.query(
+    "INSERT INTO collections (id, tenant, name, owner_principal_id) VALUES ($1, $2, 'Busy', 'principal-alice')",
+    [busy, TREE_TENANT],
+  )
+  const base = `/v2/spaces/${busy}`
+  const files = fileClient(world.app, () => world.admin.token, `${base}/files`)
+  const entry = await writeAndDistill({ ...world, files }, "/notes/one.md", ALPHA, BETA)
+  await breakQuote(world, await factIdOf(world, entry, `做过：${ALPHA}`))
+  const { job_id: id } = await ok<{ job_id: string }>(await send(world, "POST", `${base}/memory/dreams`, {}), 202)
+  await holdCellLock(busy)
+  try {
+    await runOnWorker()
+    expect((await ok<Dream>(await undo(world, ready))).counts).toMatchObject({ undone: 1 })
+  } finally {
+    await holder.exec("ROLLBACK")
+  }
   const row = (await api.admin.query<{ status: string; attempts: number; later: boolean }>(
     "SELECT status, attempts, next_run_at > now() + interval '20 seconds' AS later FROM memory_dream_runs WHERE id = $1", [id],
   )).rows[0]
