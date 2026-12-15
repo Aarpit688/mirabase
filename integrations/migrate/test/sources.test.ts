@@ -85,6 +85,23 @@ describe("Zep", () => {
     expect(plan.notes[0]).toContain("next_cursor");
   });
 
+  test("a page of items uses the same thread and key as messages, regardless of the file name", () => {
+    const messages = [{ role: "user", content: "Approved" }];
+    const thread = { thread_id: "t-42", id: "other", user_id: "ana" };
+    const page = { ...thread, items: messages };
+    const plan = planZep(page, { name: "page-1" });
+    expect(plan.items).toMatchObject([{ sessionId: "zep-t-42", owner: "ana" }]);
+    expect(plan.items).toEqual(planZep({ ...thread, messages }).items);
+    expect(plan.items).toEqual(planZep(page).items);
+  });
+
+  test("a Zep list can identify the thread after a system message", () => {
+    const rows = [{ role: "system", content: "Setup" }, { role: "user", thread_uuid: "t-7", content: "Hi" }];
+    expect(planZep(rows, { name: "page" }).items).toMatchObject([{ sessionId: "zep-t-7", messages: [{ role: "user", content: "Hi" }] }]);
+    expect(planZep({ items: rows, session_id: "session-1" }).items).toMatchObject([{ sessionId: "zep-session-1" }]);
+    expect(planZep([{ role: "user", content: "Hi" }], { name: "page" }).items).toMatchObject([{ sessionId: "zep-page" }]);
+  });
+
   test("the older session response with facts as strings, and a thread without an id is refused", () => {
     const plan = planZep({ messages: [{ role: "human", content: "hi" }], facts: ["Nora likes tea"], session_id: "s1" });
     expect(plan.items.map((item) => item.type)).toEqual(["conversation", "memory"]);
@@ -183,6 +200,15 @@ describe("Letta", () => {
       ],
     });
     expect(skippedOf(plan)).toEqual({ message_reasoning_message: 1 });
+  });
+
+  test("a Letta list can identify the agent after a reasoning message", () => {
+    const message = { message_type: "user_message", content: "What changed?" };
+    const rows = [{ message_type: "reasoning_message", reasoning: "Check notes" }, { ...message, agent_id: "agent-42" }];
+    const plan = planLetta(rows, { name: "page" });
+    expect(plan.items).toMatchObject([{ sessionId: "letta-agent-42", messages: [{ role: "user", content: "What changed?" }] }]);
+    expect(plan.items).toEqual(planLetta(rows).items);
+    expect(planLetta([message], { name: "page" }).items).toMatchObject([{ sessionId: "letta-page" }]);
   });
 
   test("an older single-agent file is read with a note", () => {

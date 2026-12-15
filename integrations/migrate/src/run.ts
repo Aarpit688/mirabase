@@ -116,7 +116,7 @@ const FATAL_STATUS = new Set([401, 402, 403]);
 
 async function writeItem(target: Target, item: PlanItem, source: string, redactSecrets: boolean): Promise<void> {
   const idempotencyKey = item.key;
-  const metadata = { imported_from: source, ...(item.sourceId === undefined || item.sourceId.length > 256 ? {} : { source_id: item.sourceId }) };
+  const metadata = { imported_from: source, ...(item.sourceId === undefined || Buffer.byteLength(item.sourceId, "utf8") > 256 ? {} : { source_id: item.sourceId }) };
   switch (item.type) {
     case "memory":
       await target.memories.create({ scope: "project", kind: item.memoryKind, text: item.text }, { idempotencyKey });

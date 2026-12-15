@@ -45,6 +45,19 @@ memories, so it is not read: export the memory list instead. Zep has no export f
 endpoints. Shapes were taken from each product's public API reference on 2026-11-26; a file that does not match is
 refused with a message that says what was expected.
 
+### Conversation identity across files
+
+Zep message pages use the thread ID on the enclosing object, then the first available `thread_uuid` on a row.
+A Letta API message list uses the first available `agent_id`. Both readers fall back to the file name when the
+export provides no ID. Keep one thread or agent per list. Use the same `--state` file to recognize an unchanged
+batch after renaming an export with an ID.
+
+If a previous import used a file name despite an ID in the export, check that session before importing again.
+The corrected session has a different import key. The importer cannot move the earlier messages for you.
+
+A conversation keeps its session ID even when the ID exceeds the 256-byte metadata limit. In that case the
+importer omits the extra `source_id` metadata field.
+
 ## Check the import
 
 Mem0 rows, Zep facts and Letta passages arrive as memories. A plain search returns passages of files, texts and

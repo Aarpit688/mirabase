@@ -51,6 +51,8 @@ pip install mirabase-crewai
 
 同一目录还有两个工具。`@mirabase/mcp` 把 Mirabase 添加到本机的 Agent 客户端，见 [本机的所有客户端](../mcp.md#all-clients-on-this-machine)。`@mirabase/migrate` 读取你从其他记忆服务导出并保存在本地的 JSON 文件，把其中的记忆、对话和文本写入 Mirabase：默认只列出计划、不发送任何内容，重复运行不会重复写入。用 `npx @mirabase/migrate <来源> <文件.json>` 运行，需要 Node.js 22 或更新版本；支持的文件格式见 [integrations/migrate](../../integrations/migrate/README.md)。
 
+Zep 和 Letta 消息列表优先使用导出数据里的线程或智能体 ID。如果之前按文件名导入过会话，请先核对旧会话，再决定是否按更正后的 ID 重新导入。
+
 ## 连接
 
 所有示例都从 `MIRABASE_API_KEY` 读取 Key。

@@ -107,19 +107,19 @@ function episodes(list: readonly unknown[], owner: string | undefined, skipped: 
 }
 
 function thread(holder: Fields, list: readonly unknown[], fallbackId: string | undefined, owner: string | undefined, skipped: SkipLog, items: PlanItem[]): void {
-  const first = list.find(isObject);
-  const id = text(holder.thread_id) ?? text(holder.session_id) ?? text(holder.thread_uuid) ?? text(holder.uuid) ?? text(holder.id) ?? (first === undefined ? undefined : text(first.thread_uuid)) ?? fallbackId;
+  const first = list.find((row): row is Fields => isObject(row) && text(row.thread_uuid) !== undefined);
+  const id = text(holder.thread_id) ?? text(holder.session_id) ?? text(holder.thread_uuid) ?? text(holder.uuid) ?? text(holder.id) ?? text(first?.thread_uuid) ?? fallbackId;
   if (id === undefined) throw new Error("A Zep thread in the file has no id: give it `thread_id` (or `session_id`, `thread_uuid`, `uuid`, `id`), or import the file on its own so its name is used.");
   const messages = messagesOf(list, skipped);
   if (messages.length === 0) return;
   items.push(...conversation("zep", `zep-${id}`, messages, { owner: ownerOf(holder) ?? owner, title: `Zep thread ${id}` }));
 }
 
-function sort(list: readonly unknown[], fallbackId: string | undefined, owner: string | undefined, skipped: SkipLog, items: PlanItem[]): boolean {
+function sort(holder: Fields, list: readonly unknown[], fallbackId: string | undefined, skipped: SkipLog, items: PlanItem[]): boolean {
   if (list.length === 0) return true;
-  if (list.some(isEdge)) facts(list, owner, skipped, items);
-  else if (list.some(isEpisode)) episodes(list, owner, skipped, items);
-  else if (list.some(isMessage)) thread({}, list, fallbackId, owner, skipped, items);
+  if (list.some(isEdge)) facts(list, ownerOf(holder), skipped, items);
+  else if (list.some(isEpisode)) episodes(list, ownerOf(holder), skipped, items);
+  else if (list.some(isMessage)) thread(holder, list, fallbackId, undefined, skipped, items);
   else return false;
   return true;
 }
@@ -129,7 +129,7 @@ export function planZep(root: unknown, options: { name?: string } = {}): Plan {
   const items: PlanItem[] = [];
   const notes: string[] = [];
   if (Array.isArray(root)) {
-    if (!sort(root, options.name, undefined, skipped, items)) throw new Error("Not a Zep list: expected messages, graph edges or episodes.");
+    if (!sort({}, root, options.name, skipped, items)) throw new Error("Not a Zep list: expected messages, graph edges or episodes.");
   } else if (isObject(root)) {
     const owner = ownerOf(root);
     let read = false;
@@ -158,7 +158,7 @@ export function planZep(root: unknown, options: { name?: string } = {}): Plan {
       read = true;
       episodes(root.episodes, owner, skipped, items);
     }
-    if (Array.isArray(root.items)) read = sort(root.items, options.name, owner, skipped, items) || read;
+    if (Array.isArray(root.items)) read = sort(root, root.items, options.name, skipped, items) || read;
     if (Array.isArray(root.nodes)) {
       read = true;
       skipped.add("graph_node", root.nodes.length);

@@ -51,6 +51,8 @@ pip install mirabase-crewai
 
 Two more tools are in the same folder. `@mirabase/mcp` adds Mirabase to the agent hosts on a machine; see [All clients on this machine](mcp.md#all-clients-on-this-machine). `@mirabase/migrate` reads JSON files you exported from another memory service and saved on disk, and writes their memories, conversations and texts to Mirabase: by default it only prints the plan and sends nothing, and running it again does not write anything twice. Run it with `npx @mirabase/migrate <source> <file.json>`; it needs Node.js 22 or newer, and [integrations/migrate](../integrations/migrate/README.md) lists the file formats it reads.
 
+Zep and Letta message lists use the thread or agent ID when available. If you previously imported a conversation under a file name, check that session before importing it again under the corrected ID.
+
 ## Connect
 
 Every example reads the key from `MIRABASE_API_KEY`.

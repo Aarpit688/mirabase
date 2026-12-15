@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -96,6 +96,19 @@ describe("applying a plan", () => {
     expect(letta.calls.map((call) => call.method)).toEqual(["files.write", "files.write", "conversations.add", "files.write"]);
     expect(letta.calls[0]?.args.slice(0, 2)).toEqual(["/imports/letta/Travel-Buddy/human.md", "Name: Nora. Vegetarian. Prefers early dinners.\n"]);
     expect(letta.calls[2]?.args[1]).toMatchObject({ redactSecrets: false });
+  });
+
+  test("a session id that exceeds the metadata byte limit still identifies the conversation", async () => {
+    const { target, calls } = recorder();
+    const id = "旅".repeat(84); // 256 UTF-8 bytes with the zep- prefix.
+    const messages = [{ role: "user", content: "Window seat" }];
+    const plan = planZep({ threads: [{ thread_id: id, messages }, { thread_id: `${id}a`, messages }] });
+    await applyPlan(target, plan);
+    expect(calls.map((call) => call.args[1])).toMatchObject([
+      { sessionId: `zep-${id}`, metadata: { imported_from: "zep", source_id: `zep-${id}` } },
+      { sessionId: `zep-${id}a`, metadata: { imported_from: "zep" } },
+    ]);
+    expect(calls[1]?.args[1]).not.toHaveProperty("metadata.source_id");
   });
 
   test("a second run with the saved state writes nothing; a new row in the export is the only write", async () => {
@@ -213,6 +226,25 @@ describe("the command", () => {
     const second = JSON.parse((await run(["mem0", file, "--apply", "--json"], env())).stdout);
     expect(second.report).toEqual({ written: 0, alreadyDone: 2, failed: [] });
     expect(requests.filter((request) => request.method === "POST")).toEqual([]);
+  });
+
+  test("renaming a Zep page keeps its session and resumes from the same state", async () => {
+    const file = join(dir, "page.json");
+    const renamed = join(dir, "copy.json");
+    const state = join(dir, "state.json");
+    writeFileSync(file, JSON.stringify({ thread_id: "travel", items: [{ role: "user", content: "Window seat" }] }));
+    copyFileSync(file, renamed);
+    const flags = ["--apply", "--state", state, "--json"];
+    const first = await run(["zep", file, ...flags], env());
+    expect(first.status).toBe(0);
+    expect(requests.filter((request) => request.method === "POST")).toMatchObject([
+      { body: { session_id: "zep-travel", metadata: { source_id: "zep-travel" } } },
+    ]);
+    requests.length = 0;
+    const retry = await run(["zep", renamed, ...flags], env());
+    expect(retry.status).toBe(0);
+    expect(JSON.parse(retry.stdout).report).toEqual({ written: 0, alreadyDone: 1, failed: [] });
+    expect(requests).toEqual([]);
   });
 
   test("several users without a placement, a missing file and an unknown source are errors that write nothing", async () => {

@@ -154,8 +154,8 @@ export function planLetta(root: unknown, options: { name?: string } = {}): Plan 
   if (Array.isArray(root)) {
     if (root.some(isApiMessage)) {
       const messages = messagesOf(root, skipped);
-      const first = root.find(isObject);
-      const id = (first === undefined ? undefined : text(first.agent_id)) ?? options.name;
+      const first = root.find((row): row is Fields => isObject(row) && text(row.agent_id) !== undefined);
+      const id = text(first?.agent_id) ?? options.name;
       if (id === undefined) throw new Error("This Letta message list does not say which agent it is from: import the file on its own so its name is used.");
       if (messages.length > 0) items.push(...conversation("letta", `letta-${id}`, messages, { title: `Letta agent ${id}` }));
     } else if (root.length === 0 || root.some(isPassage)) {
