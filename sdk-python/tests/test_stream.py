@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 import unittest
 
 from fake_server import FakeServer, api_error
@@ -57,6 +58,14 @@ class Parser(unittest.TestCase):
         self.assertEqual(self.parse([b": ping\n\n: ping\n\nid: 7\nretry: 5\n\n"]), [])
         self.assertEqual(self.parse([b"event: final\ndata: {}\n"]), [])
         self.assertEqual(self.parse([b"data:no space\n\ndata: a\ndata: b\n\n"]), [("message", "no space"), ("message", "a\nb")])
+
+    def test_long_line_arriving_in_small_pieces(self) -> None:
+        pieces = [b"event: delta\ndata: "] + [b"x" * 1024] * 2048 + [b"\r", b"\n\r\ndata: next\n\n"]
+        started = time.process_time()
+        events = self.parse(pieces)
+        elapsed = time.process_time() - started
+        self.assertEqual(events, [("delta", "x" * (2 * 1024 * 1024)), ("message", "next")])
+        self.assertLess(elapsed, 2)
 
 
 class Base(unittest.TestCase):

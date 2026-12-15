@@ -18,23 +18,26 @@ class SSEParser:
     completed, each ``(name, data)``. Comment lines (``:``) and the ``id`` and ``retry`` fields are dropped."""
 
     def __init__(self) -> None:
-        self._buffer = b""
+        self._buffer = bytearray()
         self._name: str | None = None
         self._data: list[str] = []
 
     def feed(self, chunk: bytes) -> list[tuple[str, str]]:
         events: list[tuple[str, str]] = []
-        buffer = self._buffer + chunk
+        buffer = self._buffer
+        # The previous chunk has already been scanned except for a possible trailing CR.
+        scan = len(buffer) - 1 if buffer.endswith(b"\r") else len(buffer)
+        buffer.extend(chunk)
         start = 0
         while True:
-            found = _LINE_END.search(buffer, start)
+            found = _LINE_END.search(buffer, scan)
             end = -1 if found is None else found.start()
             # A lone trailing \r may be the first half of \r\n; wait for the next chunk before splitting.
             if end < 0 or (buffer[end] == 0x0D and end == len(buffer) - 1):
                 break
             # Decode only complete lines: the bytes of one character can arrive in two chunks.
             line = buffer[start:end].decode("utf-8", "replace")
-            start = end + (2 if buffer[end : end + 2] == b"\r\n" else 1)
+            scan = start = end + (2 if buffer.startswith(b"\r\n", end) else 1)
             if line == "":
                 if self._name is not None or self._data:
                     events.append((self._name or "message", "\n".join(self._data)))
@@ -48,7 +51,7 @@ class SSEParser:
                 self._name = value
             elif field == "data":
                 self._data.append(value)
-        self._buffer = buffer[start:]
+        del buffer[:start]
         return events
 
 
