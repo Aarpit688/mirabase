@@ -52,21 +52,22 @@ func (w *Workspace) pendingLocked(p string) bool {
 	return false
 }
 
-func (w *Workspace) cancelQueuedLocked(i int) {
-	q := w.queue[i]
+func (w *Workspace) cancelQueuedLocked(q *qop) error {
 	if err := w.j.Cancel(q.Seq); err != nil {
-		logx.Printf("writing the journal failed: %v", err)
+		// The journal will still replay this write. Keep it queued and pinned so a retry can cancel it.
+		return err
 	}
 	if q.SHA256 != "" {
 		w.store.Unpin(q.SHA256)
 	}
-	w.queue = append(w.queue[:i:i], w.queue[i+1:]...)
+	w.removeQueuedLocked(q)
+	return nil
 }
 
 // coalesceLocked merges op with writes that have not started uploading. An editor saves by writing a temporary file and
 // renaming it over the target; without merging, the temporary file would be uploaded too. It returns the operations to
-// enqueue, possibly none.
-func (w *Workspace) coalesceLocked(op *journal.Op) []*journal.Op {
+// enqueue, possibly none, and the queued writes they replace.
+func (w *Workspace) coalesceLocked(op *journal.Op) (ops []*journal.Op, replaced []*qop) {
 	switch op.Kind {
 	case journal.OpPut, journal.OpSymlink:
 		for i := len(w.queue) - 1; i >= 0; i-- {
@@ -78,7 +79,7 @@ func (w *Workspace) coalesceLocked(op *journal.Op) []*journal.Op {
 				if q.Kind != journal.OpChmod {
 					op.Created = op.Created || q.Created
 				}
-				w.cancelQueuedLocked(i)
+				replaced = append(replaced, q)
 				continue
 			}
 			if opTouches(q.Op, op.Path) {
@@ -94,12 +95,11 @@ func (w *Workspace) coalesceLocked(op *journal.Op) []*journal.Op {
 			}
 			if q.Path == op.Path && (q.Kind == journal.OpPut || q.Kind == journal.OpSymlink ||
 				q.Kind == journal.OpChmod || q.Kind == journal.OpMkdir) {
+				replaced = append(replaced, q)
 				if q.Kind == journal.OpChmod {
-					w.cancelQueuedLocked(i)
 					continue
 				}
 				created = q.Created
-				w.cancelQueuedLocked(i)
 				break
 			}
 			if opTouches(q.Op, op.Path) {
@@ -107,7 +107,7 @@ func (w *Workspace) coalesceLocked(op *journal.Op) []*journal.Op {
 			}
 		}
 		if created {
-			return nil
+			return nil, replaced
 		}
 	case journal.OpChmod:
 		for i := len(w.queue) - 1; i >= 0; i-- {
@@ -118,8 +118,7 @@ func (w *Workspace) coalesceLocked(op *journal.Op) []*journal.Op {
 			if q.Path == op.Path && q.Kind == journal.OpPut {
 				next := *q.Op
 				next.Mode = op.Mode
-				w.cancelQueuedLocked(i)
-				return []*journal.Op{&next}
+				return []*journal.Op{&next}, []*qop{q}
 			}
 			if opTouches(q.Op, op.Path) {
 				break
@@ -135,36 +134,57 @@ func (w *Workspace) coalesceLocked(op *journal.Op) []*journal.Op {
 				next := *q.Op
 				next.Path, next.To = op.To, ""
 				next.Created = !op.Replace
-				wasCreated := q.Created
-				w.cancelQueuedLocked(i)
-				if wasCreated {
-					return []*journal.Op{&next}
+				if q.Created {
+					return []*journal.Op{&next}, []*qop{q}
 				}
-				return []*journal.Op{{Kind: journal.OpDelete, Path: op.Path}, &next}
+				return []*journal.Op{{Kind: journal.OpDelete, Path: op.Path}, &next}, []*qop{q}
 			}
 			if opTouches(q.Op, op.Path) || opTouches(q.Op, op.To) {
 				break
 			}
 		}
 	}
-	return []*journal.Op{op}
+	return []*journal.Op{op}, replaced
 }
 
 // enqueueLocked coalesces, journals, updates the in-memory tree and wakes the uploader. If journalling fails the tree
 // is left unchanged and the error goes back to the writer.
 func (w *Workspace) enqueueLocked(op *journal.Op) error {
 	applied := *op
-	ops := w.coalesceLocked(op)
+	ops, replaced := w.coalesceLocked(op)
 	now := time.Now()
+	added := make([]*qop, 0, len(ops))
 	for _, o := range ops {
 		o.Seq = 0
 		if err := w.j.Append(o); err != nil {
+			// Take back this call's earlier records so the journal again holds only the writes before it.
+			for k := len(added) - 1; k >= 0; k-- {
+				if e := w.cancelQueuedLocked(added[k]); e != nil {
+					logx.Printf("writing the journal failed: %v", e)
+				}
+			}
 			return fmt.Errorf("write journal: %w", err)
 		}
-		w.queue = append(w.queue, &qop{Op: o, at: now})
+		q := &qop{Op: o, at: now}
+		w.queue = append(w.queue, q)
+		added = append(added, q)
 		if o.SHA256 != "" {
 			w.store.Pin(o.SHA256)
 		}
+	}
+	// Cancel the replaced writes only after their replacements are in the journal. Until then the old writes are what a
+	// restart replays; a crash or a failed cancel in between leaves both, replayed in order: an extra upload, never a
+	// lost one. With nothing to append, the first cancel is the write the caller depends on.
+	done := len(ops) > 0
+	for _, q := range replaced {
+		if err := w.cancelQueuedLocked(q); err != nil {
+			if !done {
+				return fmt.Errorf("write journal: %w", err)
+			}
+			logx.Printf("writing the journal failed: %v", err)
+			continue
+		}
+		done = true
 	}
 	w.applyOpLocked(&applied)
 	select {

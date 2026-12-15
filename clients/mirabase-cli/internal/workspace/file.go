@@ -26,8 +26,8 @@ type staging struct {
 }
 
 // File is an open file. A read handle is pinned to the version current at open, the other half of close-to-open: if
-// another writer publishes a new version mid-read, this handle keeps reading the old one and the next open sees the new
-// one.
+// another writer publishes a new version mid-read, this handle reads the cached old bytes or returns ESTALE if
+// they are no longer available. The next open sees the new version.
 type File struct {
 	w  *Workspace
 	n  *Node
@@ -385,26 +385,22 @@ func (w *Workspace) download(ctx context.Context, p, etag string) (string, error
 		return "", syscall.EIO
 	}
 	defer r.Body.Close()
+	// A branch read returns the current version at this path. Never combine its bytes with an older handle's size.
+	if etag != "" && r.ETag != etag {
+		return "", syscall.ESTALE
+	}
 	sha, size, err := w.store.Ingest(r.Body, false)
 	if err != nil {
 		logx.Printf("caching the content failed: %v", err)
 		return "", syscall.EIO
 	}
 	w.store.MapETag(r.ETag, sha)
-	w.store.MapETag(etag, shaIfSame(etag, r.ETag, sha))
 	w.mu.Lock()
-	if n := w.lookupLocked(p); n != nil && n.Kind == KindFile && !n.dirty && !w.pendingLocked(p) {
+	if n := w.lookupLocked(p); n != nil && n.Kind == KindFile && n.ETag == etag && !n.dirty && !w.pendingLocked(p) {
 		n.ETag, n.SHA, n.Size = r.ETag, sha, size
 	}
 	w.mu.Unlock()
 	return sha, nil
-}
-
-func shaIfSame(a, b, sha string) string {
-	if a == b {
-		return sha
-	}
-	return ""
 }
 
 func (f *File) readLazy(ctx context.Context, b []byte, off int64) (int, error) {
@@ -445,11 +441,10 @@ func (f *File) fetchChunk(ctx context.Context, i int64) error {
 		return syscall.EIO
 	}
 	defer r.Body.Close()
+	if r.ETag != f.etag {
+		return syscall.ESTALE
+	}
 	if !r.Partial {
-		// If-Range did not match: the version changed and the one this handle is pinned to can no longer be read.
-		if r.ETag != f.etag {
-			return syscall.ESTALE
-		}
 		sha, _, err := w.store.Ingest(r.Body, false)
 		if err != nil {
 			return syscall.EIO
@@ -602,13 +597,14 @@ func (w *Workspace) commit(n *Node) error {
 	if n.unlinked {
 		return nil
 	}
-	if n.gen == gen {
-		n.dirty = false
-	}
 	p := n.path()
 	op := &journal.Op{Kind: journal.OpPut, Path: p, SHA256: sha, Size: size, Mode: n.Mode, Created: !n.Remote}
 	if err := w.enqueueLocked(op); err != nil {
 		return err
+	}
+	// Keep staging retryable until the journal durably associates this path with the cached content.
+	if n.gen == gen {
+		n.dirty = false
 	}
 	if p == "/"+ignore.FileName && w.cfg.LocalIgnored {
 		if b, err := os.ReadFile(w.store.ObjectPath(sha)); err == nil {

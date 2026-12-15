@@ -186,11 +186,19 @@ func (j *Journal) pendingLocked() []*Op {
 
 func (j *Journal) write(rec record) error {
 	b := encode(rec)
-	if _, err := j.f.Write(b); err != nil {
+	_, err := j.f.Write(b)
+	if err == nil {
+		err = j.f.Sync()
+	}
+	if err != nil {
+		// Drop any part of the record that reached the file: replay stops at a torn line, so the next record must start
+		// on a line of its own.
+		j.f.Truncate(j.size)
+		j.f.Seek(j.size, 0)
 		return err
 	}
 	j.size += int64(len(b))
-	return j.f.Sync()
+	return nil
 }
 
 // Append assigns a Seq to op and writes it durably.

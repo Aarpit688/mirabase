@@ -162,6 +162,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   the compiler removes duplicate passages and adds a pointer to another file.
 - Compact context packs account for date annotations, evidence masking and edits by retrieval hooks before
   reporting `tokens_used` and deciding what fits in the requested budget.
+- Mounted files keep pending writes retryable after a local journal error, including a full disk during an
+  editor's rename. A read on an old handle returns cached bytes of its original version or `ESTALE` if that version
+  is no longer available.
 - All-in-one image: `docker stop` stops the engine, the model server and PostgreSQL in that order and exits 0. Before,
   the engine never received the stop signal, the container exited 143, and PostgreSQL ran crash recovery on the next
   start. `mcp-stdio` exits 0 after the client closes standard input and stops on `docker stop` while a client is

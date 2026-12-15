@@ -65,6 +65,13 @@ and sync kept both (yours as "name (conflict host time).ext").
 `mirabase sync` needs no FUSE. `mirabase mount` does: fuse3 (`fusermount3`) on Linux; macFUSE on macOS, installed
 separately. FUSE-T is not supported, and mounting has not been tested on macOS yet.
 
+On a mount, a successful `fsync` means both the content and the write journal are durable locally. If writing the
+journal fails, retry `fsync` on the same handle after resolving the error. Use `mirabase drain` to confirm upload.
+
+If another machine replaces an open file, the handle can still read cached bytes of the original version.
+When the server can only supply a different version, the read returns `ESTALE`. Reopen the file to read the
+new version from the start.
+
 ## Develop
 
 Go 1.27.3 or newer, from this folder:
