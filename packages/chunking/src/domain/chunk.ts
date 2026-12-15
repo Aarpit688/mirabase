@@ -159,7 +159,18 @@ function urlRanges(text: string): readonly Range[] {
 }
 
 function urlAround(urls: readonly Range[], index: number): Range | undefined {
-  return urls.find((url) => url.start < index && index < url.end)
+  // Matches are ordered and disjoint. Re-scanning a long link list at each cut makes chunking quadratic.
+  let low = 0
+  let high = urls.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    const url = urls[mid]
+    if (url === undefined) return undefined
+    if (index <= url.start) high = mid
+    else if (index >= url.end) low = mid + 1
+    else return url
+  }
+  return undefined
 }
 
 /**

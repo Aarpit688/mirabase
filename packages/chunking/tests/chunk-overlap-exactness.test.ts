@@ -142,6 +142,15 @@ describe("break points", () => {
     }
   })
 
+  test("cuts and overlaps preserve every complete link in a long list", () => {
+    const links = Array.from({ length: 150 }, (_, index) => `https://docs.example.org/guides/${index}/overview`)
+    const content = links.join(" ")
+    const spans = chunkSpans(content)
+    expect(spans.length).toBeGreaterThan(2)
+    for (const span of spans) expectExact(content, span)
+    expect(new Set(spans.flatMap((span) => span.text.split(" ")))).toEqual(new Set(links))
+  })
+
   test("a hard cut does not land inside a URL", () => {
     const url = `https://example.com/${"a".repeat(120)}`
     const content = `${"字".repeat(820)} ${url} ${"字".repeat(600)}`
