@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest"
 import type { Engine } from "../engine.js"
 import type { ChunkHit } from "./chunk-hit.js"
 import { MAX_AGGREGATE_ROWS_PER_REQUEST, MAX_COMPUTED_TABLES } from "../tables/aggregate.js"
+import { AGGREGATE_TIME_BUDGET_MS } from "../tables/aggregate-budget.js"
 import { tableOf } from "../tables/aggregate-test-support.js"
 import { tableRangeLocator } from "../tables/locator.js"
 import { PrincipalIdSchema, TenantIdSchema, type AuthContext } from "../access/auth/index.js"
@@ -92,9 +93,26 @@ test("a sheet over the per-request row limit is not aggregated, the reason is ro
 
 test("the size limit is shared across sheets, so later sheets are skipped once earlier ones use it up", async () => {
   const { engine, hit } = world(Math.floor(MAX_AGGREGATE_ROWS_PER_REQUEST * 0.6))
+  // Keep the compute budget available so the second sheet reaches the shared row limit.
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0)
   const routed = await tableEvidenceForContextRoute(engine, auth, QUESTION, [hit("a"), hit("b")], { aggregateQuestion: QUESTION })
+    .finally(() => clock.mockRestore())
   expect([...routed.aggregates.values()].map((table) => table.chunkIds)).toEqual([["chk-a"]])
   expect(routed.aggregateSkips).toEqual(["row_cap"])
+})
+
+test("a sheet within the row limit keeps matching rows when the compute budget runs out", async () => {
+  const { engine, hit } = world(1_000)
+  let now = 0
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+    now += AGGREGATE_TIME_BUDGET_MS + 1
+    return now
+  })
+  const routed = await tableEvidenceForContextRoute(engine, auth, QUESTION, [hit("a")], { aggregateQuestion: QUESTION })
+    .finally(() => clock.mockRestore())
+  expect(routed.aggregates.size).toBe(0)
+  expect(routed.aggregateSkips).toEqual(["time_budget"])
+  expect(routed.projections.get("chk-a")?.snippet).toContain("河内")
 })
 
 test(`同一问话最多算 ${String(MAX_COMPUTED_TABLES)} 张表`, async () => {
