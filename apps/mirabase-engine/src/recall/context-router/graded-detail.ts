@@ -1,4 +1,5 @@
 import { MAX_DUPLICATE_OF } from "../../contracts/context-contract.js"
+import { fenceLines, fenceMarker, TURN_STAMP } from "../../conversations/turn-stamps.js"
 import { COMPUTED_TABLE_MARKER } from "../../tables/aggregate.js"
 import { focusScores, focusTerms } from "../passage-focus.js"
 import type { RoutedItem } from "./assemble.js"
@@ -261,15 +262,12 @@ const EXCERPT_STOP = new Set([
 /** Latin words compare on their first five letters, so "research" matches "researching" and "painted" "painting". */
 const STEM_CHARS = 5
 const LATIN_WORD = /[a-z0-9]+/gu
-/** The head of a conversation message as `renderConversation` writes it: its time, or that the time is unknown. */
-const TURN_HEAD = /^\[(?:\d{4}-\d{2}-\d{2} \((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\) \d{2}:\d{2}|message time unknown)\] /u
 /**
  * A conversation message's own timestamp and speaker label are not what it is about. The label is taken off only
  * behind a message head: in a document, `Budget: 40k USD` is content and `Budget` is the word the task asks for.
  */
 const MESSAGE_LEAD = /^\[(?:\d{4}-\d{2}-\d{2} \((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\) \d{2}:\d{2}|message time unknown)\] (?:[^\s:：]{1,40}[:：] )?/u
 const LINE_STAMP = /^\[\d{4}-\d{2}-\d{2} \((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\) \d{2}:\d{2}\] /u
-const FENCE = /^ {0,3}(?:```|~~~)/u
 /** Paragraphs kept on each side of the anchor. */
 const EXCERPT_WINDOW = 1
 const OMITTED = "…"
@@ -295,35 +293,42 @@ function wordsOf(text: string): readonly string[] {
 
 /**
  * For each paragraph inside a fenced code block that blank lines split into several paragraphs: the first and last
- * paragraph of that block. A fence left open runs to the end of the text.
+ * paragraph of that block. A fence that is never closed is text (`fenceLines`).
  */
 function fenceSpans(paragraphs: readonly string[]): ReadonlyMap<number, readonly [number, number]> {
   const spans = new Map<number, readonly [number, number]>()
-  let opened: number | undefined
-  const close = (from: number, to: number): void => {
-    if (to > from) for (let at = from; at <= to; at += 1) spans.set(at, [from, to])
-  }
+  const marks = fenceLines(paragraphs.flatMap((paragraph) => paragraph.split("\n")))
+  let opened: string | undefined
+  let first = 0
+  let line = 0
   paragraphs.forEach((paragraph, index) => {
-    for (const line of paragraph.split("\n")) {
-      if (!FENCE.test(line)) continue
-      if (opened === undefined) opened = index
-      else { close(opened, index); opened = undefined }
+    if (opened === undefined) first = index
+    for (const end = line + paragraph.split("\n").length; line < end; line += 1) {
+      const marker = marks[line]
+      if (marker !== undefined) opened = opened === undefined ? marker : undefined
     }
+    // A paragraph that closes one block and opens another joins the two spans.
+    if (first === index || (opened !== undefined && index < paragraphs.length - 1)) return
+    const span = [first, index] as const
+    for (let at = first; at <= index; at += 1) spans.set(at, span)
   })
-  if (opened !== undefined) close(opened, paragraphs.length - 1)
   return spans
 }
 
 /**
- * The time to write in front of an excerpt whose first paragraph has none: the nearest message head before it, when
- * that head has a time. Nothing when the paragraph opens the passage, starts with `[` itself, or follows a message whose
- * time is unknown: the passage's first timestamp may belong to another message.
+ * Restore the nearest message head lost in this gap. An unknown time matters after the first excerpt because
+ * it stops a date from the previous excerpt carrying over. A gap within one message needs no new head.
  */
-function stampBefore(paragraphs: readonly string[], first: number): string {
-  if ((paragraphs[first] ?? "").startsWith("[")) return ""
-  for (let at = first - 1; at >= 0; at -= 1) {
-    const head = TURN_HEAD.exec(paragraphs[at] ?? "")?.[0]
-    if (head !== undefined) return LINE_STAMP.test(head) ? head : ""
+function stampBefore(paragraphs: readonly string[], fences: ReturnType<typeof fenceSpans>, last: number, first: number): string {
+  const next = paragraphs[first] ?? ""
+  if (TURN_STAMP.test(next)) return ""
+  for (let at = first - 1; at > last; at -= 1) {
+    const span = fences.get(at)
+    if (span !== undefined && span[0] !== at) continue
+    const head = TURN_STAMP.exec(paragraphs[at] ?? "")?.[0]
+    if (head === undefined) continue
+    if (last === -1 && !LINE_STAMP.test(head)) return ""
+    return fenceMarker(next) === undefined ? head : `${head}\n`
   }
   return ""
 }
@@ -331,8 +336,8 @@ function stampBefore(paragraphs: readonly string[], first: number): string {
 /**
  * A focused excerpt of a passage, for the full items the budget bought beyond the tier's own count: the paragraph
  * (a conversation message) the attached memory was read from, else the one that matches the task best, with one
- * paragraph on each side; `…` marks what was left out, and when the excerpt starts inside a message the time of that
- * message (the nearest message head before it) is written in front. A passage of at most three paragraphs is returned
+ * paragraph on each side. Each `…` marks a gap. When a gap hides a message header, its time goes in front of the
+ * next retained paragraph of that message. A passage of at most three paragraphs is returned
  * as is. So is one in which nothing matches (`matchedExcerpt` then gives `undefined`): cutting it to its beginning
  * would hand over a part chosen for no reason under a `full` label. A fenced code block is kept whole or left out whole.
  *
@@ -352,7 +357,8 @@ export function focusedExcerpt(text: string, task: string, title: string, memory
 
 /** `focusedExcerpt`, or `undefined` when the passage is long and nothing in it matches the memory or the task. */
 function matchedExcerpt(text: string, task: string, title: string, memory?: string): string | undefined {
-  const paragraphs = text.trim().split(/\n[ \t]*\n/u).map((paragraph) => paragraph.trim()).filter((paragraph) => paragraph !== "")
+  // Leading spaces distinguish a literal marker inside a code sample from a closing fence.
+  const paragraphs = text.split(/\r?\n(?:[ \t]*\r?\n)+/u).map((paragraph) => paragraph.trimEnd()).filter((paragraph) => paragraph !== "")
   if (paragraphs.length <= 2 * EXCERPT_WINDOW + 1) return text
   const titled = new Set(wordsOf(title))
   const bodies = paragraphs.map((paragraph) => paragraph.replace(MESSAGE_LEAD, "").normalize("NFKC").toLowerCase())
@@ -386,8 +392,7 @@ function matchedExcerpt(text: string, task: string, title: string, memory?: stri
     })
   }
   const fences = fenceSpans(paragraphs)
-  for (const index of [...keep]) {
-    const span = fences.get(index)
+  for (const span of new Set([...keep].map((index) => fences.get(index)))) {
     if (span !== undefined) for (let at = span[0]; at <= span[1]; at += 1) keep.add(at)
   }
   if (keep.size === paragraphs.length) return text
@@ -396,8 +401,8 @@ function matchedExcerpt(text: string, task: string, title: string, memory?: stri
   let last = -1
   for (const index of kept) {
     const paragraph = paragraphs[index] ?? ""
-    if (index !== last + 1) parts.push(OMITTED)
-    parts.push(last === -1 ? `${stampBefore(paragraphs, index)}${paragraph}` : paragraph)
+    if (index === last + 1) parts.push(paragraph)
+    else parts.push(OMITTED, stampBefore(paragraphs, fences, last, index) + paragraph)
     last = index
   }
   if (last < paragraphs.length - 1) parts.push(OMITTED)

@@ -239,6 +239,56 @@ describe("focused excerpts (full items the budget bought beyond the tier's own c
       ["…", `${later}Then the car broke down.`, "We ended up at a lighthouse hostel.", "It was lovely.", "…"].join("\n\n"))
   })
 
+  test.each(["[message time unknown] ", "[2024-04-02 (Tue) 09:10] "])("a later excerpt restores the omitted message head %s", (head) => {
+    const first = [`${stamp}Tomas: I joined a sailing class.`, "We start soon."]
+    const last = ["[Update] Back home.", "I visited the lighthouse yesterday.", "It was lovely."]
+    const text = [...first, `${head}Priya: Long story.`, ...last].join("\n\n")
+    expect(focusedExcerpt(text, "sailing lighthouse", title)).toBe(
+      [...first, "…", head + last.join("\n\n")].join("\n\n"))
+  })
+
+  test("restoring a time leaves the opening code fence on its own line", () => {
+    const first = [`${stamp}Tomas: I joined a sailing class.`, "We start soon."]
+    const later = "[2024-04-02 (Tue) 09:10] "
+    const last = ["~~~log\nall clear\n~~~", "I visited the lighthouse yesterday.", "It was lovely."]
+    const text = [...first, `${later}Priya: Trip report.`, ...last].join("\n\n")
+    expect(focusedExcerpt(text, "sailing lighthouse", title)).toBe(
+      [...first, "…", `${later}\n${last.join("\n\n")}`].join("\n\n"))
+  })
+
+  test("a code fence that is never closed does not hide a later message head", () => {
+    const first = [`${stamp}Tomas: I joined a sailing class.`, "Try this:\n```js\nsail()"]
+    const later = "[2024-04-02 (Tue) 09:10] "
+    const last = ["Back home.", "I visited the lighthouse yesterday.", "It was lovely."]
+    const text = [...first, `${later}Priya: Long story.`, ...last].join("\n\n")
+    expect(focusedExcerpt(text, "sailing lighthouse", title)).toBe([...first, "…", later + last.join("\n\n")].join("\n\n"))
+  })
+
+  test("a stamp inside an omitted code sample does not start a new message", () => {
+    const first = [`${stamp}Tomas: I joined a sailing class.`, "Here is an example."]
+    const last = ["Back home.", "I visited the lighthouse yesterday.", "It was lovely."]
+    const text = [...first, "~~~log", "[2000-01-01 (Sat) 12:30] service: sample.", "~~~", ...last].join("\n\n")
+    expect(focusedExcerpt(text, "sailing lighthouse", title)).toBe([...first, "…", ...last].join("\n\n"))
+  })
+
+  test.each(["Status OK", "~~~", "    ~~~~"])("a message that opens with a log supplies its own time across a gap (%s)", (line) => {
+    const first = [`${stamp}Tomas: I joined a sailing class.`, "Details to follow."]
+    const later = "[2024-04-02 (Tue) 09:10] "
+    const log = [`${later}agent:planner: ~~~~log`, line, "[2000-01-01 (Sat) 12:30] service: sample.", "~~~~"]
+    const last = ["Back home.", "I visited the lighthouse yesterday."]
+    const text = [...first, ...log, ...last].join("\n\n")
+    expect(focusedExcerpt(text, "sailing lighthouse", title)).toBe([...first, "…", later + last.join("\n\n")].join("\n\n"))
+  })
+
+  test("a retained log cannot hide an unknown time restored after the gap in compact text", () => {
+    const text = [
+      `${stamp}Tomas: I joined a sailing class.`, "~~~log\n[message time unknown] service: sample.\n~~~",
+      "[message time unknown] Priya: Trip report.", "Back home.", "I visited the lighthouse yesterday.",
+    ].join("\n\n")
+    const block = compactItemBlock(item("1", focusedExcerpt(text, "sailing lighthouse", title)))
+    expect(block).toContain("…\n\n[message time unknown] Back home.")
+  })
+
   test("a paragraph of a message without a time gets no time; neither does one with no message before it", () => {
     const unknown = [
       `${stamp}Tomas: Hi.`, "[message time unknown] Priya: Long story.", "First we drove north.", "Then the car broke down.",

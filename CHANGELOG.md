@@ -142,6 +142,10 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- Relative dates in rendered context and answer evidence stay with their own message, even across gaps in a
+  focused excerpt. Undated messages keep their original wording. Timestamps inside fenced examples stay literal
+  and no longer set the event time shown to the answer model. A fence that is never closed is read as text, so it
+  cannot hide the messages after it.
 - `GET /v2/openapi.yaml` answers 200 again. The developer document was regenerated with the TypeSpec upgrade, but the
   digests the engine checks it against were not, so the route answered 503 `spec_unavailable`. The engine now pins
   `6df9243051dafc38073962660451b556561768344ef821f6eba15b53e4f13b82` (developer document, reported in

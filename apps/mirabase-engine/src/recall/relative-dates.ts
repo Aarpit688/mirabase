@@ -16,6 +16,8 @@
  * is added in parentheses after it.
  */
 
+import { fenceLines, mapLinesOutsideFences } from "../conversations/turn-stamps.js"
+
 const DAY_MS = 86_400_000
 const WEEKDAYS_EN = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const
 const WEEKDAY_ABBR = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
@@ -190,32 +192,35 @@ function annotateLine(line: string, anchor: Date): string {
 
 /**
  * Writes the calendar date after each relative time expression in stamped conversation text, resolved against the
- * stamp of the message it appears in. Lines before the first stamp, and text with no stamps, are returned unchanged.
+ * stamp of the message it appears in. An unknown time leaves the whole message undated, including continuation lines.
  */
 export function annotateRelativeDates(text: string): string {
   if (!text.includes("] ")) return text
   let anchor: Date | undefined
-  let changed = false
-  const lines = text.split("\n").map((line) => {
+  return mapLinesOutsideFences(text, (line) => {
     const stamp = TURN_STAMP.exec(line)
     const stamped = stampDate(line)
-    if (stamped !== undefined) anchor = stamped
+    if (stamped !== undefined || line.startsWith("[message time unknown] ")) anchor = stamped
     if (anchor === undefined) return line
     const head = stamp === null ? "" : stamp[0]
     const body = line.slice(head.length)
     const annotated = annotateLine(body, anchor)
-    if (annotated === body) return line
-    changed = true
-    return head + annotated
+    return annotated === body ? line : head + annotated
   })
-  return changed ? lines.join("\n") : text
 }
 
-/** The stamp of the first message in the text, as ISO; undefined when the text has no message stamp. */
+/** The first dated message outside sample output. The message itself may open a fence. */
 export function firstTurnTime(text: string): string | undefined {
-  for (const line of text.split("\n", 400)) {
-    const stamped = stampDate(line)
-    if (stamped !== undefined) return stamped.toISOString()
+  const lines = text.split("\n", 400)
+  const marks = fenceLines(lines)
+  let fence: string | undefined
+  for (const [index, line] of lines.entries()) {
+    if (fence === undefined) {
+      const stamped = stampDate(line)
+      if (stamped !== undefined) return stamped.toISOString()
+    }
+    const marker = marks[index]
+    if (marker !== undefined) fence = fence === undefined ? marker : undefined
   }
   return undefined
 }
