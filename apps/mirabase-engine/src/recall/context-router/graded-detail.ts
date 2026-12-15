@@ -95,7 +95,9 @@ export function statedValues(sentence: string): ReadonlySet<string> {
  * marked. Lexical and number-based by design: it cannot tell a different attribute stated with the same words, so it
  * only marks, it never removes.
  */
-export function markSuperseded(items: readonly RoutedItem[], task: string, terms: readonly string[]): readonly RoutedItem[] {
+export function markSuperseded(
+  items: readonly RoutedItem[], task: string, terms: readonly string[], fresh: readonly RoutedItem[] = [],
+): readonly RoutedItem[] {
   if (terms.length === 0) return items
   const need = Math.min(2, terms.length)
   const facts = items.map((item) => {
@@ -108,10 +110,16 @@ export function markSuperseded(items: readonly RoutedItem[], task: string, terms
   })
   const reference = facts.filter((fact) => fact.graded && fact.date !== undefined && fact.values.size > 0 && fact.topic.size >= need)
     .toSorted((left, right) => (left.date === right.date ? 0 : (left.date ?? "") < (right.date ?? "") ? 1 : -1))[0]
-  if (reference === undefined) return items
+  if (reference?.date === undefined) return items
+  const referenceDate = reference.date
+  // The budget or deduplication may have removed a dated copy of a pending excerpt. It can rule out a stale
+  // mark in the same Space, but cannot supply a citation or transfer its date to the retained file.
+  const copyKey = (item: RoutedItem) => JSON.stringify([item.space_id, normalized(item.text)])
+  const copiesAtLeastAsRecent = new Set(fresh.filter((item) => (itemDate(item) ?? "") >= referenceDate).map(copyKey))
   return facts.map(({ item, graded, date, topic, values }) => {
     if (!graded || item === reference.item || values.size === 0 || topic.size < need) return item
-    if (date !== undefined && reference.date !== undefined && date >= reference.date) return item
+    if (date !== undefined && date >= referenceDate) return item
+    if (item.freshness === "pending_index" && copiesAtLeastAsRecent.has(copyKey(item))) return item
     if ([...topic].filter((term) => reference.topic.has(term)).length < need) return item
     if ([...values].some((value) => reference.values.has(value))) return item
     return { ...item, newer_source: reference.item.citation_id }

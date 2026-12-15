@@ -247,7 +247,9 @@ A write, from the HTTP request to an answer that cites it:
    `cloud-api/file-write.ts`, which takes the Space lock (`cloud-api/space-write-transaction.ts`), resolves the path
    (`paths/`), and commits the Entry, its new version (`entries/`) and the first processing job together. The
    change is recorded in the change feed (`change-feed/feed.ts`); small text is copied to the fresh-text buffer
-   (`fresh-text/buffer.ts`) so it is searchable at once.
+   (`fresh-text/buffer.ts`) so it is searchable at once. When a current-state question finds identical excerpts
+   in this buffer, the context compiler keeps the highest-ranked copy with its own date. It marks the value as
+   outdated only if the conflicting source is newer than every dated copy it considered in the same Space.
 3. **Jobs.** Jobs are rows in PostgreSQL. `jobs/worker-pool.ts` claims them with leases; `ingest/worker.ts` dispatches
    each stage listed in `jobs/types.ts`: `parse` (`ingest/stage-parse.ts`, parsers in `adapters/parsers.ts`, run in
    an isolated worker thread), `index` (`ingest/stage-index.ts`: chunks with `packages/chunking`, embeddings through

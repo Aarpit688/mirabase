@@ -1182,10 +1182,10 @@ const MAX_CUT_POINTERS = 5
  * entry, while the source stays within its budget). Citation ids are renumbered at the end.
  */
 function finishItems(
-  input: Assembling, split: Partition, ordered: readonly RoutedItem[], fits: (items: readonly RoutedItem[], source: ContextSource) => boolean,
+  input: Assembling, { split, freshItems }: Budgeting, ordered: readonly RoutedItem[], fits: (items: readonly RoutedItem[], source: ContextSource) => boolean,
 ): RoutedItem[] {
   const unique = withoutRepeats(ordered).items
-  const marked = input.plan.time === "current" ? markSuperseded(unique, input.task, needTerms(input.task)) : unique
+  const marked = input.plan.time === "current" ? markSuperseded(unique, input.task, needTerms(input.task), freshItems) : unique
   if (input.plan.detail === "full") return renumbered(marked.map((item) => ({ ...item, detail: "full" as const })))
   // Cards only when requested (`detail: "card"`); under `graded` the map is not read, so the pack is unchanged.
   const cards = input.plan.detail === "card" ? input.cards : undefined
@@ -1367,7 +1367,7 @@ function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContex
     perSource[over].pop()
     ordered = numbered(perSource)
   }
-  ordered = finishItems(input, split, ordered, (items, source) => usedBy(items, source) <= caps[source])
+  ordered = finishItems(input, budgeting, ordered, (items, source) => usedBy(items, source) <= caps[source])
   if (input.maskItems !== undefined) ordered = input.maskItems(ordered)
   // A mark added while finishing (`newer_source`, a duplicate flag) can lengthen an item: the source drops its last item.
   for (let over = overBudget(ordered, caps, usedBy); over !== undefined; over = overBudget(ordered, caps, usedBy)) {

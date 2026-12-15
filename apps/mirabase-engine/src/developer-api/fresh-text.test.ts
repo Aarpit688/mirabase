@@ -83,6 +83,31 @@ async function stateAt(path: string): Promise<unknown> {
 }
 
 describe("writes", () => {
+  test("an undated copy cannot reverse a current-state citation before indexing", async () => {
+    // A filename match puts the undated copy ahead of November's identical text.
+    const current = "The cache TTL is 120 seconds."
+    const writes = await files.batch([
+      { op: "put", path: "/notes/cache TTL.md", content: current },
+      { op: "put", path: "/notes/oct.md", content: "The cache TTL is 60 seconds.", occurred_at: "2025-10-01T00:00:00Z" },
+      { op: "put", path: "/notes/nov.md", content: current, occurred_at: "2025-11-01T00:00:00Z" },
+    ])
+    expect(writes.status, await writes.clone().text()).toBe(200)
+    const { data } = await writes.json() as { data: { status: number; write: FileWriteBody }[] }
+    expect(data.map((result) => result.status)).toEqual([201, 201, 201])
+    const task = "What is the current cache TTL?"
+    const response = await app.request("/v2/retrieval/context", {
+      method: "POST", headers: keyHeaders(admin.token), body: JSON.stringify({ task, tier: "fast" }),
+    })
+    expect(response.status, await response.clone().text()).toBe(200)
+    const { items } = await response.json() as { items: { path: string; occurred_at?: string; newer_source?: string }[] }
+    expect(items).toHaveLength(2)
+    expect(items.find((item) => item.path === "/notes/oct.md")).toMatchObject({ occurred_at: "2025-10-01T00:00:00.000Z" })
+    const copy = items.find((item) => item.path === "/notes/cache TTL.md")
+    expect(copy).toMatchObject({ flags: [{ type: "duplicate", duplicate_of: [data[2]?.write.entry.id] }] })
+    expect(copy?.occurred_at).toBeUndefined()
+    expect(copy?.newer_source).toBeUndefined()
+  })
+
   test("small text is searchable on commit: the receipt says searchable, the next request finds it and it is marked pending_index", async () => {
     const write = await files.write("/notes/fresh.md", `# 标题\n\n今天讨论了${WORD}的细节\n`)
     expect(knowledgeState(write)).toBe("searchable")
