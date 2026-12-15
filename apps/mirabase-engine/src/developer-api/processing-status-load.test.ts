@@ -46,9 +46,10 @@ test("100 conversation batch versions: one status read takes 3 queries regardles
     versions.push(((await response.json()) as Json)["version_id"] as string)
   }
   recorder = recordRoundTrips()
-  const statuses = await runInTenantScope(TREE_TENANT, () =>
-    readWriteStatuses(w.fixture.engine.db, alice(w.admin.id), versions, distillAvailability(w.fixture.engine)))
-  const statements = statementsOf(recorder.take()).filter((sql) => !/^SET\b|^SELECT set_config\(/u.test(sql))
+  // A request log batch from the 100 writes can flush while we read their status.
+  const { result: statuses, trips } = await recorder.during(() => runInTenantScope(TREE_TENANT, () =>
+    readWriteStatuses(w.fixture.engine.db, alice(w.admin.id), versions, distillAvailability(w.fixture.engine))))
+  const statements = statementsOf(trips).filter((sql) => !/^SET\b|^SELECT set_config\(/u.test(sql))
   expect(statuses.size).toBe(100)
   expect([...statuses.values()].every((status) => status.memory !== undefined)).toBe(true)
   expect(statements).toHaveLength(3)

@@ -6,7 +6,7 @@ import { bounded, KNOWLEDGE_STATEMENT_TIMEOUT_MS } from "../cloud-api/knowledge-
 import { processUntilIdle } from "../ingest.js"
 import { promptEvent, scriptedClassifier, textParsers } from "../ingest/distill-test-support.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
-import { recordRoundTrips, statementsOf } from "../testing/round-trips.js"
+import { recordRoundTrips, requestStatementsOf, statementsOf } from "../testing/round-trips.js"
 import { resolveDeveloperApiConfig } from "./config.js"
 import { createApiKeyFixture, keyHeaders, type ApiKeyFixture, type SeededApiKey } from "./api-key-test-support.js"
 import { FILE_ENV } from "./file-test-support.js"
@@ -27,11 +27,11 @@ const SPACE = `/v2/spaces/${TREE_SPACE}`
 const byPath = (path: string, space = TREE_SPACE): string => `/v2/spaces/${space}/files/dossier?path=${encodeURIComponent(path)}`
 const byId = (id: string): string => `/v2/entries/${id}/dossier`
 /**
- * Statements per request (key lookup and access event included), pinned so a change shows up in review. Review
- * added two: the statement timeout of the one connection the sections are read on (M1), and the Space's forget requests
- * read for the head of a document (m3; not for a conversation, whose text-derived fields are withheld instead).
+ * Count the key lookup, access event, statement timeout and the Space's forget requests for a document head.
+ * As in knowledge-map.test.ts, exclude the test connection's session-scope switches. Their count depends on
+ * when the previous request's log batch runs.
  */
-const STATEMENT_BUDGET = { by_id: 19, by_path: 21 }
+const STATEMENT_BUDGET = { by_id: 17, by_path: 19 }
 
 type Scripted = { readonly id: string; readonly kind: string; readonly statement: string; readonly validFrom?: string }
 
@@ -483,11 +483,12 @@ describe("cost", () => {
     try {
       const measure = async (route: string): Promise<{ readonly statements: number; readonly ms: number }> => {
         expect((await send(at, "GET", route)).status).toBe(200)
-        recorder.take()
+        // The request log can flush on its own timer in the middle of this read.
         const started = performance.now()
-        expect((await send(at, "GET", route)).status).toBe(200)
+        const { result, trips } = await recorder.during(() => send(at, "GET", route))
         const ms = performance.now() - started
-        return { statements: statementsOf(recorder.take()).length, ms }
+        expect(result.status).toBe(200)
+        return { statements: requestStatementsOf(trips).length, ms }
       }
       const id = await measure(byId(ids.cache))
       const path = await measure(byPath("/design/cache.md"))
