@@ -170,6 +170,26 @@ describe("names given by the planner or quoted", () => {
 })
 
 describe("names found in the task text", () => {
+  test("name, prefix and key reads never overlap on one transaction connection", async () => {
+    let inFlight = 0, peak = 0
+    const outcome = await db.transaction((tx) => {
+      const measured: Queryable = {
+        exec: (sql) => tx.exec(sql),
+        async query<Row>(sql: string, params?: readonly unknown[]) {
+          inFlight++
+          peak = Math.max(peak, inFlight)
+          try {
+            return await tx.query<Row>(sql, params)
+          } finally {
+            inFlight--
+          }
+        },
+      }
+      return lookupEntities(measured, viewer(), { names: [], text: "华东物流和北极光的合同 XH-2024-207" })
+    })
+    expect(found(outcome)).toEqual([["c9", false], ["hd", false], ["jg", false]])
+    expect(peak).toBe(1)
+  })
   test("a stored name in the text, longest at its place", async () => {
     expect(found(await lookupEntities(db, viewer(), { names: [], text: "星衡精工机械（苏州）有限公司是我们的供应商吗？" })))
       .toEqual([["hy", false]])

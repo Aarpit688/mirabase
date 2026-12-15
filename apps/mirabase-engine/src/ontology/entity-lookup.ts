@@ -234,16 +234,15 @@ type Found = {
 async function textHits(db: Queryable, viewer: Viewer, text: string, type: string | undefined): Promise<readonly Found[]> {
   const probes = dictionaryProbes(text)
   const pieceKeys = probes.pieces.map((piece) => piece.key)
-  const [names, prefixes, keys] = await Promise.all([
-    namesEqual(db, viewer, pieceKeys, type),
-    namesStartingWith(db, viewer, pieceKeys, type),
-    keysEqual(db, viewer, [
-      { kind: "contract_no", values: probes.contractNos },
-      { kind: "policy_no", values: probes.contractNos },
-      { kind: "email", values: probes.emails },
-      { kind: "employee_id", values: probes.employeeIds },
-    ], type),
-  ])
+  // The route shares one transaction connection and checks for cancellation between reads.
+  const names = await namesEqual(db, viewer, pieceKeys, type)
+  const prefixes = await namesStartingWith(db, viewer, pieceKeys, type)
+  const keys = await keysEqual(db, viewer, [
+    { kind: "contract_no", values: probes.contractNos },
+    { kind: "policy_no", values: probes.contractNos },
+    { kind: "email", values: probes.emails },
+    { kind: "employee_id", values: probes.employeeIds },
+  ], type)
   const exact = new Set([...names.byProbe.keys(), ...names.saturated])
   const prefixKeys = new Set([...prefixes.byProbe.keys(), ...prefixes.saturated])
   const chars = [...nameKey(text)]
