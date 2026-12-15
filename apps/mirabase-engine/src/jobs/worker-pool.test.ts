@@ -738,21 +738,35 @@ describe("startWorkerPool", () => {
   test("a rekey round in which everything fails stops until the next period", async () => {
     const engine = await makeEngine({ MIRABASE_LEXICAL_INDEX: "on" })
     let rekeyCalls = 0
+    const period = 60_000
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
     try {
       const pool = startWorkerPool(engine, {
         count: 1,
         pollMs: 5,
-        cleanupIntervalMs: 60_000,
+        cleanupIntervalMs: period,
         reclaim: () => Promise.resolve({ requeued: 0, failed: 0 }),
+        // The worker waits for health before rekeying. Keep database latency out of the retry schedule.
+        lexicalHealth: () => Promise.resolve({ pendingEntries: 2, distrusted: undefined, oldestMarkAgeSeconds: 0 }),
         rekeyLexemes: () => {
           rekeyCalls += 1
+          // An immediate retry must fail the assertion without trapping the test in a busy loop.
+          if (rekeyCalls > 1) return Promise.resolve({ entries: 0, chunks: 0, failed: 0 })
           return Promise.resolve({ entries: 2, chunks: 0, failed: 2, error: new Error("statement timeout") })
         },
       })
-      await new Promise((resolve) => setTimeout(resolve, 100))
-      await pool.stop()
-      expect(rekeyCalls).toBe(1)
+      try {
+        await vi.advanceTimersByTimeAsync(0)
+        expect(rekeyCalls).toBe(1)
+        await vi.advanceTimersByTimeAsync(period - 1)
+        expect(rekeyCalls).toBe(1)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(rekeyCalls).toBe(2)
+      } finally {
+        await pool.stop()
+      }
     } finally {
+      vi.useRealTimers()
       await engine.db.close()
     }
   })
