@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 cd1c79cc9e03c6a11ea63daa0ce8f3bd29075a1219af33cefa6301ec184d998e
+# spec sha256 36c815af14a3526cfe3d110d6f908c9ca3f73795714389f293fa10ced6f64c3e
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -2916,10 +2916,11 @@ PreferenceAppliedHeader: TypeAlias = dict[str, Any]
 
 
 class PriceSheet(TypedDict):
-    """What things cost, in tokens. The same for every account on prepaid tokens.
+    """What things cost, in tokens, and the plans on sale. The same for every account on prepaid tokens.
     """
     version: Required[str]
     unit: Required[Literal["token"]]
+    plans: Required[list[SubscriptionPlan]]
     packs: Required[list[TokenPack]]
     signup_grant: Required[dict[str, Any]]
     monthly_grant: Required[dict[str, Any]]
@@ -3071,6 +3072,7 @@ class PublicPriceSheet(TypedDict):
     """
     version: Required[str]
     unit: Required[Literal["token"]]
+    plans: Required[list[SubscriptionPlan]]
     packs: Required[list[TokenPack]]
     signup_grant: Required[dict[str, Any]]
     monthly_grant: Required[dict[str, Any]]
@@ -3532,6 +3534,16 @@ class SpaceUsageFigure(TypedDict):
 
 class StartDreamRequest(TypedDict):
     scope: NotRequired[DreamScope]
+
+
+class SubscriptionPlan(TypedDict):
+    """A monthly subscription plan: how many tokens each month, for how much (in the smallest currency unit, cents for USD).
+    """
+    id: Required[str]
+    tokens_per_month: Required[int]
+    price_minor: Required[int]
+    currency: Required[str]
+    interval: Required[Literal["month"]]
 
 
 class TableContent(TypedDict):

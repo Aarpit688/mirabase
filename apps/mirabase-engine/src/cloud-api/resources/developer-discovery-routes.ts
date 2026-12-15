@@ -1546,7 +1546,7 @@ provenance unless \`include_provenance\` is false.
 export const LLMS_TXT_BILLING = `
 ## Prepaid tokens
 
-This deployment sells usage as prepaid tokens. A new account gets a one-time grant; packs are bought in the console.
+This deployment sells usage as prepaid tokens. A new account gets a one-time grant; plans are bought in the console.
 Every write, model step (indexing, summaries, memory extraction, OCR, transcription, answers), retrieval request and
 stored GiB above the free allowance debits tokens; the ledger says what each debit was for. When the balance cannot pay,
 writes, model work and answers get 402 \`balance_insufficient\` (remediation \`top_up_balance\`); reading what you

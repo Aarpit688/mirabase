@@ -40369,13 +40369,25 @@ components:
             at: 2027-02-28T03:00:00Z
             tokens: 149812345
           price_sheet:
-            version: 2026-12-15.1
+            version: 2026-12-16.1
             unit: token
-            packs:
+            plans:
               - id: starter
-                tokens: 190000000
+                tokens_per_month: 190000000
                 price_minor: 1900
                 currency: USD
+                interval: month
+              - id: builder
+                tokens_per_month: 1000000000
+                price_minor: 8000
+                currency: USD
+                interval: month
+              - id: scale
+                tokens_per_month: 5000000000
+                price_minor: 35000
+                currency: USD
+                interval: month
+            packs: []
             signup_grant:
               tokens: 150000000
               valid_days: 90
@@ -49163,6 +49175,7 @@ components:
       required:
         - version
         - unit
+        - plans
         - packs
         - signup_grant
         - monthly_grant
@@ -49177,10 +49190,17 @@ components:
           type: string
           enum:
             - token
+        plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevSubscriptionPlan"
+          description: The monthly plans on sale, cheapest first. Empty on a deployment that sells none.
         packs:
           type: array
           items:
             $ref: "#/components/schemas/DevTokenPack"
+          description: "Token packs are no longer sold: empty. Read `plans`."
+          deprecated: true
         signup_grant:
           type: object
           properties:
@@ -49231,7 +49251,7 @@ components:
           required:
             - free_bytes
             - tokens_per_gib_day
-      description: What things cost, in tokens. The same for every account on prepaid tokens.
+      description: What things cost, in tokens, and the plans on sale. The same for every account on prepaid tokens.
     DevPrincipal:
       type: object
       required:
@@ -49596,6 +49616,7 @@ components:
       required:
         - version
         - unit
+        - plans
         - packs
         - signup_grant
         - monthly_grant
@@ -49611,10 +49632,17 @@ components:
           type: string
           enum:
             - token
+        plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevSubscriptionPlan"
+          description: The monthly plans on sale, cheapest first. Empty on a deployment that sells none.
         packs:
           type: array
           items:
             $ref: "#/components/schemas/DevTokenPack"
+          description: "Token packs are no longer sold: empty. Read `plans`."
+          deprecated: true
         signup_grant:
           type: object
           properties:
@@ -51207,6 +51235,31 @@ components:
           description: |-
             Default: `agent` for an Agent key (its own private memory), `project` otherwise. Only an Agent key has an `agent`
             scope; anyone else naming it returns 422.
+    DevSubscriptionPlan:
+      type: object
+      required:
+        - id
+        - tokens_per_month
+        - price_minor
+        - currency
+        - interval
+      properties:
+        id:
+          type: string
+          description: "`starter`, `builder` or `scale`."
+        tokens_per_month:
+          type: integer
+          format: int64
+        price_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        interval:
+          type: string
+          enum:
+            - month
+      description: "A monthly subscription plan: how many tokens each month, for how much (in the smallest currency unit, cents for USD)."
     DevTableContent:
       type: object
       required:

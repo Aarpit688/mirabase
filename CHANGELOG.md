@@ -72,6 +72,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `mirabase connect deepseek-harness` add it to `~/.dsh/cordis.patch.yml` between marker comments, which every dsh
   profile reads. The key comes from the environment or `~/.dsh/.env`, never from the file. The skills install into
   `~/.agents/skills`; the plugin's hooks do not run in dsh. See [DeepSeek Harness](docs/mcp.md#deepseek-harness).
+- `plans` on the billing price sheet (`GET /v2/billing/balance`, Mirabase Cloud only): the monthly subscription plans
+  on sale, each with `id`, `tokens_per_month`, `price_minor`, `currency` and `interval` (`month`).
 
 ### Changed
 
@@ -139,6 +141,11 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 - Console (`mirabase web`) starts in the dark theme instead of following the system's light or dark setting. A header
   button switches between dark and light and remembers the choice; the memory graph and the footer redraw in the new
   colours.
+
+### Deprecated
+
+- `packs` on the billing price sheet: token packs are no longer sold, so Mirabase Cloud returns it empty. Read
+  `plans`.
 
 ### Fixed
 
