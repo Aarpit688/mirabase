@@ -59,7 +59,7 @@ services:
   # One-shot: creates the test bucket with a signed request (409: it exists). It shares the store's network namespace,
   # so it reaches it as 127.0.0.1, a name the certificate covers.
   bucket:
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     depends_on:
       objects: { condition: service_healthy }
     network_mode: "service:objects"

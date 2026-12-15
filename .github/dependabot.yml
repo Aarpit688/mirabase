@@ -82,6 +82,11 @@ updates:
     groups:
       compose-images:
         patterns: ["*"]
+    # A new PostgreSQL major needs a data upgrade (pg_upgrade or dump and restore), and from 18 the official images
+    # keep their data in another directory; it also has to move with the pins in deploy/ and CI. Done by hand.
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: build
     labels: ["type/chore"]
