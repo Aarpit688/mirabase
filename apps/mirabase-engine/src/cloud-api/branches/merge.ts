@@ -362,7 +362,7 @@ async function applyPuts(
         throw new EngineError("space_busy", 409, "the branch changed during the merge; retry shortly", undefined, true)
       }
       assertOwned(run, entry)
-      await applyEntryAttributes(tx, scoped, auth, entry, { occurredAt })
+      await applyEntryAttributes(tx, scoped, auth, entry, { occurredAt }, {})
       result.merged.push(merged(item, entry.id, entry.latest_version_id, false))
       result.done.push(item.node.path_key)
       continue

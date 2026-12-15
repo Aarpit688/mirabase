@@ -350,8 +350,16 @@ describe("write_mode", () => {
     const entry = await branches.get(`/v2/entries/${first.entry.id}`)
     expect(entry.status).toBe(200)
     expect(await entry.json()).not.toHaveProperty("occurred_at")
+    const start = await branches.get(`${SPACE_ROOT}/changes`)
+    expect(start.status).toBe(200)
+    const { cursor } = await start.json() as { cursor: string }
     const owner = await merged(await branches.merge(branch.id, { message: "retime" }))
     expect(owner.merged_items).toEqual([{ path, op: "update", entry_id: first.entry.id, version_id: first.version_id }])
+    const feed = await branches.get(`${SPACE_ROOT}/changes?cursor=${encodeURIComponent(cursor)}`)
+    expect(feed.status).toBe(200)
+    expect(await feed.json()).toMatchObject({ data: [
+      { op: "update", entry_id: first.entry.id, version_id: first.version_id },
+    ] })
   })
 
   test("a proposal agent can open a branch and change others' files in it; merging others' files is 403, while its own and new files merge directly", async () => {

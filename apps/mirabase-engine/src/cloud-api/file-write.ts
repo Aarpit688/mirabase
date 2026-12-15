@@ -456,7 +456,7 @@ export async function applyPreparedFile(input: PreparedFileWrite): Promise<strin
   if (stale !== undefined) await retireStaleNode(writer, tx, stale, plan)
   const context = { tx, scoped, auth, policy, plan, prepared, review: await documentReview(auth, writer, policy) }
   if (entry === undefined) return createFile(context, writer)
-  if (attributes !== undefined) await applyEntryAttributes(tx, scoped, auth, entry, attributes)
+  if (attributes !== undefined) await applyEntryAttributes(tx, scoped, auth, entry, attributes, "with-version")
   await appendVersion(context, entry)
   return entry.id
 }
@@ -539,7 +539,7 @@ async function commitLocked(
   if (entry !== undefined && latest !== undefined && await isSameFile(tx, entry, plan)) {
     // Content equal to the latest version: still 200 with `version_created: false` and no proposal. Given attributes
     // are applied anyway, for example to add an occurrence time to the same bytes.
-    if (attributes !== undefined) await applyEntryAttributes(tx, scoped, auth, entry, attributes)
+    if (attributes !== undefined) await applyEntryAttributes(tx, scoped, auth, entry, attributes, { sessionId: plan.sessionId })
     body = { entry: await requireDeveloperEntry(tx, auth, entry.id), version_id: latest, version_created: false }
   } else if (locked.asProposal && entry !== undefined && latest !== undefined) {
     // The limit is also checked before the bytes are prepared: when full, no original should be stored first.
@@ -565,7 +565,7 @@ async function commitLocked(
     else {
       // Runs before the new version is written: `memory_exclude` must be readable before distillation of this version
       // is queued.
-      if (attributes !== undefined) await applyEntryAttributes(tx, scoped, auth, entry, attributes)
+      if (attributes !== undefined) await applyEntryAttributes(tx, scoped, auth, entry, attributes, "with-version")
       await appendVersion(context, entry)
       entryId = entry.id
     }

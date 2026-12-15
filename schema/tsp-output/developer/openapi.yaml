@@ -41005,8 +41005,9 @@ components:
         - processed
         - processing_failed
       description: |-
-        What changed. `create`: a new Entry. `update`: a new version, or a return to the previous version after an edit
-        failed processing. `move`: a new path; `path` is the new one. `delete`: moved to the trash or erased. `restore`:
+        What changed. `create`: a new Entry. `update`: a new version, a return to the previous version after an edit
+        failed processing, or a change to only the file's attributes (occurrence time, metadata, memory exclusion), which
+        keeps the same `version_id`: do not drop an `update` because you already have that `version_id`. `move`: a new path; `path` is the new one. `delete`: moved to the trash or erased. `restore`:
         brought back from the trash.
 
         Processing events, only where the deployment enables them and only when asked for (`ops` on `changes`, or a

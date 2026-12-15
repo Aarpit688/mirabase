@@ -238,8 +238,8 @@ function chargeWrite(tx: Transaction, limits: DeveloperApiLimits, auth: AuthCont
  *
  * `memory_exclude`, `metadata` and `occurred_at` are columns on the entry (`entry-attributes.ts`) and change in the
  * same transaction as the title, so a request takes effect entirely or not at all. `memory_exclude` stops distillation
- * of the entry; it does not affect knowledge retrieval, creates no version and is not a content change, so no change
- * event is written.
+ * of the entry; it does not affect knowledge retrieval and creates no version. A real change still writes one `update`
+ * event on the change feed, with the unchanged `version_id`.
  */
 export async function updateEntryCommand(
   engine: Engine,
@@ -282,7 +282,7 @@ export async function updateEntryCommand(
       ...(memoryExclude === undefined ? {} : { memoryExclude }),
       ...(replaced === undefined ? {} : { labels: replaced }),
       ...(occurredAt === undefined ? {} : { occurredAt }),
-    })
+    }, retitle ? "with-version" : {})
     if (retitle) {
       await chargeWrite(tx, context.limits, auth, current.space_id)
       await appendReplay(tx, scoped, locked, {

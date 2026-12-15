@@ -91,6 +91,39 @@ const found = async (filter: Json): Promise<readonly string[]> => {
 }
 
 describe("occurred_at, metadata and memory_exclude on PUT files", () => {
+  test("attribute-only updates reach the change feed once, without creating a version", async () => {
+    const path = "/history.md"
+    const first = await json<Write>(await put(path, "same"), 201)
+    const feed = async (cursor = "") => json<{ cursor: string; data: readonly Json[] }>(
+      await send("GET", `${SPACE}/changes${cursor === "" ? "" : `?cursor=${encodeURIComponent(cursor)}`}`),
+    )
+    const start = await feed()
+    const retimed = await json<Write>(await put(path, "same", { occurred_at: "2025-01-01T00:00:00Z", session_id: "session-a" }))
+    expect(retimed.version_id).toBe(first.version_id)
+    expect(retimed.entry.occurred_at).toBe("2025-01-01T00:00:00.000Z")
+    const event = { op: "update", entry_id: first.entry.id, version_id: first.version_id }
+    const afterTime = await feed(start.cursor)
+    expect(afterTime.data).toMatchObject([event])
+    const session = await json<{ data: readonly Json[] }>(await send("GET",
+      `${SPACE}/changes?cursor=${encodeURIComponent(start.cursor)}&session_id=session-a`,
+    ))
+    expect(session.data).toMatchObject([event])
+    await json(await put(path, "same", { occurred_at: "2025-01-01T08:00:00+08:00" }))
+    expect((await feed(afterTime.cursor)).data).toEqual([])
+
+    const attributes = { occurred_at: null, metadata: { tag: "home" }, memory_exclude: true }
+    const entry = `/v2/entries/${first.entry.id}`
+    await json(await send("PATCH", entry, attributes))
+    await json(await send("PATCH", entry, attributes))
+    const afterPatch = await feed(afterTime.cursor)
+    expect(afterPatch.data).toMatchObject([event])
+    expect(await versions(first.entry.id)).toBe(1)
+
+    const replaced = await json<Write>(await put(path, "changed", { memory_exclude: "false", metadata: "{}" }))
+    expect(replaced.version_id).not.toBe(first.version_id)
+    expect((await feed(afterPatch.cursor)).data).toMatchObject([{ ...event, version_id: replaced.version_id }])
+  })
+
   test("given on create: the entry in the receipt has them, and retrieval filters follow at once and after processing", async () => {
     const write = await json<Write>(await put("/cam/clip-1.md", "蓝莓协议的现场记录\n", {
       occurred_at: "2024-03-05T10:00:00+08:00", metadata: JSON.stringify({ device: "cam-01", tags: ["door", "night"] }), memory_exclude: "true",

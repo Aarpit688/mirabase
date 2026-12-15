@@ -3,29 +3,26 @@ import { z } from "zod"
 
 import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
+import { storeEntryAttributes, type AttributeWrite, type EntryAttributes } from "../entries/entry-attributes.js"
 import type { EntryRow } from "../entries/entry-state.js"
 import { applyMemoryExclude } from "../ingest/stage-distill.js"
 import { scheduleProjectionRefresh } from "../search-projection/refresh.js"
 import { recordGovernanceEvent } from "../access/access-events.js"
 import type { AuthContext } from "../access/auth/index.js"
-import { MetadataSchema, metadataLabels, sameLabels, type EntryMetadata } from "../entries/entry-metadata.js"
+import { MetadataSchema, metadataLabels, type EntryMetadata } from "../entries/entry-metadata.js"
 
 /**
  * Three entry attributes that do not follow versions: when the source occurred, the caller's metadata, and whether the
  * entry takes part in memory distillation.
  *
- * All three write paths accept them (`ingest`, file writes, `PATCH /v2/entries/{id}`) and store the same columns, so
- * the update logic lives here. Metadata and occurrence time are retrieval filters, so a change triggers one
- * reprojection; a change of `memory_exclude` cleans up existing distilled facts.
+ * All three write paths accept them (`ingest`, file writes, `PATCH /v2/entries/{id}`) and store the same columns.
+ * `storeEntryAttributes` (`entries/entry-attributes.ts`) compares and writes them, and records one `update` change
+ * event for a standalone change (a version write emits its own). Here, `applyEntryAttributes` adds the side effects:
+ * metadata and occurrence time are retrieval filters, so a change triggers one reprojection; a change of
+ * `memory_exclude` cleans up existing distilled facts.
  * Only what is given changes: overwriting an existing file does not clear its metadata.
  */
-export type EntryAttributes = {
-  /** RFC 3339 in UTC; `null` clears it (time filters then use the write time). */
-  readonly occurredAt?: string | null
-  /** Sorted labels from `metadataLabels`; they replace all of the caller's keys. */
-  readonly labels?: readonly string[]
-  readonly memoryExclude?: boolean
-}
+export { stampNewEntry, type EntryAttributes } from "../entries/entry-attributes.js"
 
 export const OccurredAtSchema = z.iso.datetime({ offset: true })
 
@@ -100,40 +97,6 @@ export function branchOccurredAt(attributes: EntryAttributes | undefined, prefix
 }
 
 /**
- * Stamps a new entry in the same transaction. The projection is materialized after commit and reads these columns, and
- * distillation sees `memory_exclude` before it is queued, so nothing is distilled and then withdrawn. There are no
- * versions or facts yet, so the cleanup of `applyMemoryExclude` is not needed.
- * The occurrence time is not set here: a new entry gets it with `source.occurred_at` in the same row.
- */
-export async function stampNewEntry(
-  tx: Transaction,
-  input: { readonly tenant: string; readonly entryId: string; readonly labels?: readonly string[] | undefined; readonly memoryExclude?: boolean | undefined },
-): Promise<void> {
-  if (input.labels !== undefined && input.labels.length > 0) {
-    await tx.query("UPDATE entries SET labels = $3::text[] WHERE tenant = $1 AND id = $2", [input.tenant, input.entryId, input.labels])
-  }
-  if (input.memoryExclude === true) {
-    await tx.query("UPDATE entries SET memory_exclude = TRUE WHERE tenant = $1 AND id = $2", [input.tenant, input.entryId])
-  }
-}
-
-async function setMemoryExclude(
-  tx: Transaction,
-  scoped: Engine,
-  auth: AuthContext,
-  entry: EntryRow,
-  exclude: boolean,
-): Promise<void> {
-  await tx.query("UPDATE entries SET memory_exclude = $3, updated_at = now() WHERE tenant = $1 AND id = $2", [auth.tenant_id, entry.id, exclude])
-  await applyMemoryExclude(tx, scoped, {
-    tenant: auth.tenant_id, entryId: entry.id, exclude, versionId: entry.current_version_id,
-  })
-  await recordGovernanceEvent(tx, scoped, auth, {
-    action: "memory.exclude", resourceKind: "entry", resourceId: entry.id, spaceId: entry.collection_id ?? undefined,
-  })
-}
-
-/**
  * Updates an existing entry; the caller holds its row lock. Unchanged values are not written, and a change of metadata
  * or occurrence time triggers one reprojection.
  * Already distilled memories are not changed: they carry the time at distillation.
@@ -144,28 +107,18 @@ export async function applyEntryAttributes(
   auth: AuthContext,
   entry: EntryRow,
   attributes: EntryAttributes,
+  write: AttributeWrite,
 ): Promise<void> {
-  if (attributes.memoryExclude !== undefined && attributes.memoryExclude !== entry.memory_exclude) {
-    await setMemoryExclude(tx, scoped, auth, entry, attributes.memoryExclude)
+  const { filtersChanged, memoryExclude } = await storeEntryAttributes(tx, entry, attributes, write)
+  if (memoryExclude !== undefined) {
+    await applyMemoryExclude(tx, scoped, {
+      tenant: auth.tenant_id, entryId: entry.id, exclude: memoryExclude, versionId: entry.current_version_id,
+    })
+    await recordGovernanceEvent(tx, scoped, auth, {
+      action: "memory.exclude", resourceKind: "entry", resourceId: entry.id, spaceId: entry.collection_id ?? undefined,
+    })
   }
-  if (attributes.labels === undefined && attributes.occurredAt === undefined) return
-  const stored = (await tx.query<{ readonly labels: readonly string[]; readonly occurred_at: Date | null }>(
-    "SELECT labels, occurred_at FROM entries WHERE tenant = $1 AND id = $2", [auth.tenant_id, entry.id],
-  )).rows[0]
-  const labels = attributes.labels !== undefined && !sameLabels([...(stored?.labels ?? [])].sort(), attributes.labels) ? attributes.labels : undefined
-  const storedInstant = stored?.occurred_at?.toISOString() ?? null
-  const retimed = attributes.occurredAt !== undefined && attributes.occurredAt !== storedInstant
-  if (labels === undefined && !retimed) return
-  if (labels !== undefined) {
-    await tx.query("UPDATE entries SET labels = $3::text[], updated_at = now() WHERE tenant = $1 AND id = $2", [auth.tenant_id, entry.id, labels])
-  }
-  if (retimed) {
-    await tx.query(
-      "UPDATE entries SET occurred_at = $3::timestamptz, updated_at = now() WHERE tenant = $1 AND id = $2",
-      [auth.tenant_id, entry.id, attributes.occurredAt ?? null],
-    )
-  }
-  if (entry.current_version_id !== null) {
+  if (filtersChanged && entry.current_version_id !== null) {
     await scheduleProjectionRefresh(tx, scoped, { tenant: auth.tenant_id, entryId: entry.id, versionId: entry.current_version_id })
   }
 }
