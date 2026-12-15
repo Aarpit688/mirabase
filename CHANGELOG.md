@@ -152,6 +152,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   processes in the SeaweedFS container.
 - Multi-part tasks can reserve room for distinct evidence in the knowledge budget. Coverage and selection
   reasons now distinguish passages within a file and reflect what survives the final retrieval hooks.
+- In a compact context pack, an old value’s `newer_source` now points to the newer evidence even when
+  the compiler removes duplicate passages and adds a pointer to another file.
 - Compact context packs account for date annotations, evidence masking and edits by retrieval hooks before
   reporting `tokens_used` and deciding what fits in the requested budget.
 - All-in-one image: `docker stop` stops the engine, the model server and PostgreSQL in that order and exits 0. Before,

@@ -159,6 +159,25 @@ describe("source partition", () => {
     expect(result.items.map((item) => [item.version_id, item.freshness])).toEqual([["ver-new", "pending_index"]])
   })
 
+  test("a pointer added after deduplication cannot replace the newer source of an old value", () => {
+    const task = "What is the current cache TTL?"
+    const fresh = (id: string, ttl: number): FreshTextHit => ({
+      entryId: id, versionId: id, spaceId: "col-a", sourceType: "file", title: id,
+      text: `The cache TTL is ${String(ttl)} seconds.`, score: 1, ftsMatch: true, ftsStrong: true, freshness: "pending_index",
+    })
+    const now = "2026-11-01T00:00:00Z"
+    const result = assemble({
+      task, plan: plan({ task, metering: "compact", budgetTokens: 500 }),
+      fresh: [fresh("old", 60), fresh("copy", 60), fresh("current", 120)],
+      times: new Map([["current", { occurred_at: now, modified_at: now }]]),
+      hits: [hit("guide", "Cache configuration for nodes " + Array.from({ length: 200 }, (_, index) => index).join(","))],
+    })
+    expect(result.items.find((item) => item.entry_id === "ent-guide")?.detail).toBe("pointer")
+    expect(countContextTokens(renderCompactContext(result))).toBeLessThanOrEqual(500)
+    const newer = result.items.find((item) => item.entry_id === "old")?.newer_source
+    expect(result.items.find((item) => item.citation_id === newer)?.entry_id).toBe("current")
+  })
+
   test("a fresh hit without lexical coverage does not pass the floor", () => {
     const fresh: FreshTextHit = {
       entryId: "ent-a", versionId: "ver-new", spaceId: "col-a", sourceType: "file", title: "a.md", text: "第二版", score: 1,

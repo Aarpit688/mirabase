@@ -1203,7 +1203,9 @@ function finishItems(
     if (present.has(hit.entry_id)) continue
     const text = normalized(hit.text)
     if (packedTexts.some((packed) => packed.includes(text) || text.includes(packed))) continue
-    const pointer = asCardOrPointer({ ...cutItemOf(input, source, hit), citation_id: `c${String(graded.length + 1)}` }, input.task, cards)
+    // Deduplication leaves gaps. Reusing an original id would redirect references when we renumber.
+    const citation_id = `c${String(ordered.length + added + 1)}`
+    const pointer = asCardOrPointer({ ...cutItemOf(input, source, hit), citation_id }, input.task, cards)
     // Before the change pointers, which close the pack.
     const at = graded.findIndex((item) => item.source === "changes")
     const next = at < 0 ? [...graded, pointer] : [...graded.slice(0, at), pointer, ...graded.slice(at)]
