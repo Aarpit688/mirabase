@@ -148,6 +148,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `/.well-known/mirabase`) and `4817e57cb4271bacac23d029f9152c42b69c107b24a15283a293d15b33d2265b` (the document the route
   serves), and a test pins both to the committed files. The CLI's generated API types follow the same document
   (`actor_display_name` on branch changes).
+- In the developer and object-store test stacks, HTTPS health checks no longer leave defunct `ssl_client`
+  processes in the SeaweedFS container.
 - Multi-part tasks can reserve room for distinct evidence in the knowledge budget. Coverage and selection
   reasons now distinguish passages within a file and reflect what survives the final retrieval hooks.
 - Compact context packs account for date annotations, evidence masking and edits by retrieval hooks before
