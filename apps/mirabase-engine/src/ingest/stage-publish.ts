@@ -77,10 +77,21 @@ export async function runPublish(engine: Engine, job: JobRow, runId: ProcessingR
     // The entry is deleted and its derived data cleaned, or purged: do not publish, switch versions or schedule
     // follow-up jobs.
     if (await entryRetiredForProcessing(tx, job, runId)) return
-    await tx.query(
-      "UPDATE versions SET status = 'published', published_at = now(), updated_at = now() WHERE id = $1",
+    // A stale queued publish cannot undo cancellation. A published ancestor can legitimately be published
+    // again when a newer write is cancelled (processing/fallback-latest.ts).
+    const published = await tx.query(
+      `UPDATE versions SET status = 'published', published_at = now(), updated_at = now()
+        WHERE id = $1 AND status IN ('indexed', 'published') RETURNING id`,
       [job.version_id],
     )
+    if (published.rows.length === 0) {
+      await tx.query(
+        `UPDATE processing_runs SET status = 'cancelled', error_code = 'VERSION_NOT_PUBLISHABLE', finished_at = now()
+          WHERE id = $1 AND status = 'running'`,
+        [runId],
+      )
+      return
+    }
     // The current version before the switch. The row is locked before reading, with the same row lock the switch below
     // takes.
     const before = await tx.query<EvalWriteTarget & { readonly current_version_id: string | null }>(

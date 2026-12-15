@@ -121,6 +121,24 @@ describe("processing jobs", () => {
     expect(await job(world, retry)).toMatchObject({ status: "succeeded" })
   })
 
+  test("a stale publish left queued by an older worker cannot publish a cancelled version", async () => {
+    const jobId = await ingestText("This version should not be searchable.")
+    for (let step = 0; step < 2; step += 1) expect(await processOneJob(world.fixture.engine)).toBe(true)
+    expect(await cancelled(jobId)).toMatchObject({ status: "failed", error: { code: "cancelled" } })
+    const stale = await world.fixture.admin.query(
+      `UPDATE jobs SET status = 'queued', cancel_requested_at = NULL
+        WHERE version_id = (SELECT version_id FROM jobs WHERE id = $1) AND stage = 'publish' RETURNING id`, [jobId],
+    )
+    expect(stale.rows).toHaveLength(1)
+    await processUntilIdle(world.fixture.engine)
+    expect(await job(world, jobId)).toMatchObject({ status: "failed", error: { code: "cancelled" } })
+    const runs = await world.fixture.admin.query(
+      `SELECT status FROM processing_runs
+        WHERE version_id = (SELECT version_id FROM jobs WHERE id = $1) AND operation = 'publish'`, [jobId],
+    )
+    expect(runs.rows).toEqual([{ status: "cancelled" }])
+  })
+
   test("a job that already finished is returned unchanged and its version is left alone", async () => {
     const jobId = await ingestText("Finished before anyone asked.")
     await processUntilIdle(world.fixture.engine)

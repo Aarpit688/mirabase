@@ -1,4 +1,4 @@
-import type { Transaction } from "@mirabase/database"
+import type { QueryResult, Transaction } from "@mirabase/database"
 import { errorColumnsSql } from "../processing-contracts/error-code.js"
 import { guardTenantLifecycleWrite } from "../db/tenant-lifecycle-fence.js"
 
@@ -61,17 +61,7 @@ export async function cancelVersionProcessing(
   input: { readonly tenant: string; readonly entryId: string; readonly versionId: string; readonly sideStagesOfFinished?: boolean },
 ): Promise<VersionCancellation> {
   await guardTenantLifecycleWrite(tx, input.tenant)
-  // Lock order: jobs first, then the version. A worker commit goes through `commitFencedJob`, which locks its jobs row
-  // `FOR UPDATE` (`assertActiveLease`) before writing versions and entries. The opposite order here would deadlock with
-  // a publish that is committing.
-  const jobs = await tx.query<{ readonly id: string; readonly status: string; readonly stage: string }>(
-    `SELECT id, status, stage FROM jobs
-      WHERE tenant = $1 AND version_id = $2 AND stage = ANY($3::text[])
-        AND status IN ('queued', 'running', 'not_configured')
-      ORDER BY id
-      FOR UPDATE`,
-    [input.tenant, input.versionId, [...CANCELLABLE_JOB_STAGES]],
-  )
+  const jobs = await lockProcessingJobs(tx, input)
   const version = await tx.query<{ readonly status: string }>(
     "SELECT status FROM versions WHERE id = $1 AND entry_id = $2 FOR UPDATE",
     [input.versionId, input.entryId],
@@ -113,4 +103,37 @@ async function stopJob(tx: Transaction, job: { readonly id: string; readonly sta
       : "UPDATE jobs SET status = 'cancelled', cancel_requested_at = now(), updated_at = now() WHERE id = $1",
     [job.id],
   )
+}
+
+type ProcessingJob = {
+  readonly id: string
+  readonly status: string
+  readonly stage: string
+}
+
+/**
+ * Lock jobs before the version, in the same order as a fenced worker commit. At READ COMMITTED, a worker we
+ * wait for can finish its job and enqueue its successor in one commit. Filtering the locked row by status would
+ * then silently drop it, while the successor is invisible to that statement's snapshot. Select candidate ids
+ * first, lock them by id alone and start a fresh statement if any job finished or moved while we waited.
+ */
+async function lockProcessingJobs(
+  tx: Transaction, input: { readonly tenant: string; readonly versionId: string },
+): Promise<QueryResult<ProcessingJob>> {
+  for (;;) {
+    const jobs = await tx.query<ProcessingJob & { readonly version_id: string }>(
+      `WITH candidates AS MATERIALIZED (
+         SELECT id FROM jobs
+          WHERE tenant = $1 AND version_id = $2 AND stage = ANY($3::text[])
+            AND status IN ('queued', 'running', 'not_configured')
+       )
+       SELECT j.id, j.version_id, j.status, j.stage
+         FROM jobs j JOIN candidates c ON c.id = j.id
+        ORDER BY j.id FOR UPDATE OF j`,
+      [input.tenant, input.versionId, [...CANCELLABLE_JOB_STAGES]],
+    )
+    if (jobs.rows.every((job) => job.version_id === input.versionId && ["queued", "running", "not_configured"].includes(job.status))) {
+      return jobs
+    }
+  }
 }

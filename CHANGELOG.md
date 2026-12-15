@@ -196,6 +196,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   counted matches while the counts and the table still showed every memory, and the graph showed no names at all.
 - Overlapping extraction windows keep facts that differ by a sign, currency or other meaningful punctuation
   separate. A relation to one of those facts keeps the right endpoint.
+- Cancelling an unfinished version now catches the next processing job even if a worker finishes the previous
+  step during cancellation. A queued publish cannot make a cancelled version searchable.
 - Console, Files page: when every source is indexed and only background steps are still running, the progress line
   says "2 of 2 sources indexed · background processing still running for 2", plus the number of failed sources if
   any, instead of "Processing 2 of 2 sources" with Queued 0 and Ready 0 beside rows that read Indexed. That bucket is labelled
