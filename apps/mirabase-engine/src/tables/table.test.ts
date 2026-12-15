@@ -3,8 +3,48 @@ import { parseTextFile } from "../adapters/parsers.js"
 import { tableChunks } from "./chunks.js"
 import { narrowTableLocator, tableSnippet, wholeSheetSnippet } from "./locator.js"
 import { readTableWindow } from "./read.js"
-import { TableMetadataSchema } from "./model.js"
+import type { TableCell, TableRow } from "@mirabase/document-parsing"
+import { describeSheet, TableMetadataSchema } from "./model.js"
 import { EvidenceLocatorSchema, locatorsFor } from "@mirabase/evidence"
+
+test("describing a wide text sheet reads column numbers a bounded number of times per cell", () => {
+  const width = 128
+  let reads = 0
+  const row = (number: number): TableRow => [number, Array.from({ length: width }, (_, index): TableCell => {
+    const value = number === 1 ? (index === 0 ? "service" : `field${index}`) : "blue"
+    const cell: TableCell = [index + 1, value, value, "string"]
+    // Count input reads so a busy test runner cannot change the result.
+    Object.defineProperty(cell, 0, { get() { reads++; return index + 1 } })
+    return cell
+  })]
+  const rows = Array.from({ length: 12 }, (_, index) => row(index + 1))
+  const sheet = describeSheet({ sheet: null, rows }, 0)
+  expect(sheet.header_row).toBe(1)
+  expect(sheet.columns.at(-1)?.name).toBe("field127")
+  expect(reads).toBeLessThan(width * rows.length * 16)
+})
+
+test("sparse rows keep their physical columns and the first label at each address", () => {
+  const sheet = describeSheet({ sheet: null, rows: [
+    [3, [[3, "owner", "owner", "string"], [1, "service", "service", "string"], [3, "team", "team", "string"]]],
+    [7, [[3, "search", "search", "string"], [1, "checkout", "checkout", "string"]]],
+  ] }, 0)
+  expect(sheet).toMatchObject({ header_row: 3, row_count: 7, column_count: 3 })
+  expect(sheet.columns.map((column) => column.name)).toEqual(["service", "B", "owner"])
+})
+
+test("header detection checks 50 data rows for value shapes and 200 for repeated labels", () => {
+  const header = (labels: string, data: string, count: number, last: string) => {
+    const bytes = Buffer.from([labels, ...Array<string>(count).fill(data), last].join("\n"))
+    const parsed = parseTextFile({ filename: "records.csv", mime: "text/csv", bytes })
+    return TableMetadataSchema.parse(parsed.meta?.["table"]).sheets[0]?.header_row
+  }
+  expect(header("alpha,beta", "a@example.org,plain", 49, "unknown,plain")).toBeNull()
+  expect(header("alpha,beta", "a@example.org,plain", 50, "unknown,plain")).toBe(1)
+  expect(header("service,owner", "owner,checkout", 199, "ＳＥＲＶＩＣＥ,lin")).toBeNull()
+  expect(header("service,owner", "owner,checkout", 200, "ＳＥＲＶＩＣＥ,lin")).toBe(1)
+  expect(header("service,,owner", "checkout,,lin", 3, "login,extra,ao")).toBeNull()
+})
 
 function sales() {
   const parsed = parseTextFile({ filename: "sales.csv", mime: "text/csv", bytes: Buffer.from("地区,销售额,备注\n北京,1234,热销\n上海,456,待补") })

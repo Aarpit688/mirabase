@@ -83,17 +83,22 @@ const looksLikeValue = (text: string): boolean => {
  * itself value-shaped, and every column with data must have a first-row cell: a title line above the table still
  * yields no header.
  */
-function labelsAboveValues(grid: TableGrid, lastColumn: number): boolean {
+function labelsAboveValues(grid: TableGrid, firstByColumn: ReadonlyMap<number, TableCell>): boolean {
   const first = grid.rows[0]
   const data = grid.rows.slice(1, 51)
   if (first === undefined || data.length === 0 || first[1].length < 2) return false
   if (first[1].some((cell) => cell[3] !== "string" || looksLikeValue(cell[2]))) return false
-  const labelled = new Set(first[1].map((cell) => cell[0]))
-  for (let column = 1; column <= lastColumn; column++) if (!labelled.has(column) && data.some((row) => row[1].some((cell) => cell[0] === column))) return false
-  return first[1].some((label) => {
-    const cells = data.flatMap((row) => row[1].filter((cell) => cell[0] === label[0]))
-    return cells.length > 0 && cells.every((cell) => cell[3] === "number" || cell[3] === "date" || (cell[3] === "string" && looksLikeValue(cell[2])))
-  })
+  // Only columns with data qualify. One unrecognized cell rules out its column for the rest of the sample.
+  const allValues = new Map<number, boolean>()
+  for (const [, cells] of data) {
+    for (const cell of cells) {
+      const column = cell[0]
+      if (!firstByColumn.has(column)) return false
+      if (allValues.get(column) === false) continue
+      allValues.set(column, cell[3] === "number" || cell[3] === "date" || (cell[3] === "string" && looksLikeValue(cell[2])))
+    }
+  }
+  return [...allValues.values()].some(Boolean)
 }
 
 /** Words that name a column. A first row of an all-text table needs at least one to be read as a header. */
@@ -118,22 +123,23 @@ const isLabel = (text: string): boolean => {
 const headerWordIn = (text: string): boolean => text.normalize("NFKC").toLowerCase().split(/[\s_\-/()（）·.]+|(?<=[a-z])(?=[A-Z])/u)
   .some((word) => HEADER_WORDS.has(word)) || [...HEADER_WORDS].some((word) => /\p{Script=Han}/u.test(word) && text.includes(word))
 
+const labelKey = (text: string): string => text.normalize("NFKC").trim().toLowerCase()
+
 /**
  * A first row of labels above an all-text table: `service,owner,team,channel` above text rows was read as data, with
  * columns `A–D`. Every first-row cell is a short label, labels every column with data, names a column in
  * at least one cell (`HEADER_WORDS`, or `snake_case` / `camelCase`), and appears nowhere below in its own column: a
  * value that repeats below is data, not a name for the column.
  */
-function labelsAboveText(grid: TableGrid, lastColumn: number): boolean {
+function labelsAboveText(grid: TableGrid, firstByColumn: ReadonlyMap<number, TableCell>, columnByLabel: ReadonlyMap<string, number>): boolean {
   const first = grid.rows[0]
   const data = grid.rows.slice(1, 201)
   if (first === undefined || data.length === 0 || first[1].length < 2) return false
   if (first[1].some((cell) => cell[3] !== "string" || !isLabel(cell[2]))) return false
-  const labelled = new Set(first[1].map((cell) => cell[0]))
-  for (let column = 1; column <= lastColumn; column++) if (!labelled.has(column) && data.some((row) => row[1].some((cell) => cell[0] === column))) return false
-  const key = (text: string): string => text.normalize("NFKC").trim().toLowerCase()
-  for (const label of first[1]) {
-    if (data.some((row) => row[1].some((cell) => cell[0] === label[0] && key(cell[2]) === key(label[2])))) return false
+  for (const [, cells] of data) {
+    for (const cell of cells) {
+      if (!firstByColumn.has(cell[0]) || columnByLabel.get(labelKey(cell[2])) === cell[0]) return false
+    }
   }
   return first[1].some((cell) => headerWordIn(cell[2]) || /^[a-z]+(?:_[a-z0-9]+)+$|^[a-z]+(?:[A-Z][a-z0-9]*)+$/u.test(cell[2].trim()))
 }
@@ -142,15 +148,23 @@ function labelsAboveText(grid: TableGrid, lastColumn: number): boolean {
 export function describeSheet(grid: TableGrid, index: number, extra: Partial<TableSheet> = {}): TableSheet {
   const first = grid.rows[0]
   const lastRow = grid.rows.at(-1)?.[0] ?? 0
-  const lastColumn = grid.rows.reduce((max, row) => Math.max(max, ...row[1].map((cell) => cell[0])), 0)
+  let lastColumn = 0
+  for (const [, cells] of grid.rows) {
+    for (const cell of cells) lastColumn = Math.max(lastColumn, cell[0])
+  }
   const values = first?.[1] ?? []
-  const unique = new Set(values.map((cell) => cell[2].normalize("NFKC").trim().toLowerCase()))
-  const changed = grid.rows.slice(1, 3).some((row) => row[1].some((cell) => values.find((header) => header[0] === cell[0])?.[3] !== cell[3]))
-  const textual = values.length > 0 && values.filter((cell) => cell[3] === "string").length > values.length / 2 && unique.size === values.length
-  const header = textual && (changed || labelsAboveValues(grid, lastColumn) || labelsAboveText(grid, lastColumn)) ? first?.[0] ?? null : null
+  const firstByColumn = new Map<number, TableCell>()
+  const columnByLabel = new Map<string, number>()
+  for (const cell of values) {
+    if (!firstByColumn.has(cell[0])) firstByColumn.set(cell[0], cell)
+    columnByLabel.set(labelKey(cell[2]), cell[0])
+  }
+  const changed = grid.rows.slice(1, 3).some((row) => row[1].some((cell) => firstByColumn.get(cell[0])?.[3] !== cell[3]))
+  const textual = values.length > 0 && values.filter((cell) => cell[3] === "string").length > values.length / 2 && columnByLabel.size === values.length
+  const header = textual && (changed || labelsAboveValues(grid, firstByColumn) || labelsAboveText(grid, firstByColumn, columnByLabel)) ? first?.[0] ?? null : null
   const columns = Array.from({ length: lastColumn }, (_, i) => {
     const letter = columnLetter(i + 1)
-    return { index: i + 1, letter, name: header === null ? letter : values.find((cell) => cell[0] === i + 1)?.[2] || letter }
+    return { index: i + 1, letter, name: header === null ? letter : firstByColumn.get(i + 1)?.[2] || letter }
   })
   return { name: grid.sheet, index, hidden: false, header_row: header, row_count: lastRow, column_count: lastColumn, columns, merges: [], truncated: false, ...extra }
 }
