@@ -13,7 +13,7 @@ function sales() {
   return { parsed, sheet, grid, window: { sheet: null, sheet_index: 0, row_start: 2, row_end: 3, col_start: 1, col_end: 3 } }
 }
 test.each([
-  ["B3", "B3", undefined], ["销售!B3", "B3", undefined], ["第 3 行的销售额", "B3", undefined],
+  ["B3", "B3", undefined], ["销售!B3", "B3", undefined], ["(_销售!B3_)", "B3", undefined], ["第 3 行的销售额", "B3", undefined],
   ["row 3 销售额", "B3", undefined], ["行 3 销售额", "B3", undefined], ["北京的销售额是多少", "B2", undefined],
   ["第 3 行", "A3", { start: "A3", end: "C3" }], ["不相关", "A2", { start: "A2", end: "C3" }],
 ])("deterministic narrowing: %s", (query, a1, range) => {
@@ -25,6 +25,35 @@ test.each([
   expect(EvidenceLocatorSchema.parse(locator)).toEqual(locator)
   expect(tableSnippet(sheet, grid, locator).split("\n").length).toBeLessThanOrEqual(5)
 })
+test.each([
+  ["B2B owner", "B3", "Bao"],
+  ["Who is the B2C owner?", "B4", "Carla"],
+  ["A2_test owner", "B5", "Dan"],
+  ["team_B2 owner", "B6", "Eli"],
+  ["B2C owner in $B$3", "B3", "Bao"],
+  ["请读B2单元格", "B2", "Alice"],
+  ["_'North America'!B3_", "B3", "Bao"],
+  ["Read _B3_", "B3", "Bao"],
+  ["Read __B4__", "B4", "Carla"],
+  ["Read $B3$", "B3", "Bao"],
+  ["'North America'!$b$4", "B4", "Carla"],
+  ["'Other Sheet'!B2 B2B owner", "B3", "Bao"],
+  ["'Other Sheet'!$B4$ B2B owner", "B3", "Bao"],
+  ["B2!B3B B2C owner", "B4", "Carla"],
+  ["'North America'!__B4__", "B4", "Carla"],
+])("narrowing distinguishes identifiers from cell addresses: %s", (query, a1, owner) => {
+  const bytes = Buffer.from("segment,owner\nconsumer,Alice\nB2B,Bao\nB2C,Carla\nA2_test,Dan\nteam_B2,Eli")
+  const parsed = parseTextFile({ filename: "teams.csv", mime: "text/csv", bytes })
+  const sheet = TableMetadataSchema.parse(parsed.meta?.["table"]).sheets[0]!
+  const grid = parsed.tableGrids![0]!
+  sheet.name = "North America"
+  grid.sheet = sheet.name
+  const window = { sheet: sheet.name, sheet_index: 0, row_start: 2, row_end: 6, col_start: 1, col_end: 2 }
+  const locator = narrowTableLocator(query, sheet, grid, window)
+  expect(locator.a1).toBe(a1)
+  expect(tableSnippet(sheet, grid, locator)).toContain(owner)
+})
+
 test("undeclared table cells fall back to a sheet heading even if text-offset is accepted", () => {
   const { sheet, grid, window } = sales()
   sheet.name = "销售"

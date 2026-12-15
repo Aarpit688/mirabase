@@ -160,6 +160,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   the engine never received the stop signal, the container exited 143, and PostgreSQL ran crash recovery on the next
   start. `mcp-stdio` exits 0 after the client closes standard input and stops on `docker stop` while a client is
   connected.
+- Table evidence no longer treats the `B2` in `B2B` or `team_B2` as a cell address. This could return a different
+  row from the one the question named.
 - Inaccessible facts no longer crowd a readable fact out of an entity's details. A full batch of memories
   with other live sources no longer delays retirement of stale memories behind it.
 - All-in-one image: a stop or failure during the first start no longer leaves a volume whose database is never set

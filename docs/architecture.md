@@ -135,6 +135,7 @@ The agent's changes stay on the branch and main does not change. When the agent'
 - **As of a time.** `as_of` (within the last 90 days) packs only passages of the versions that were current then, with the memories attached to them as held then; the memory view, knowledge items and recent changes describe the present and are left out. `search` and `answer` take it too. It filters today's index under today's permissions; it does not replay the past.
 - **Feedback.** The response carries a `pack_id`; `POST /v2/retrieval/context/{pack_id}/feedback` records which citations the agent used.
 - **Sources in the pack.** Every item carries its entry and version, and its path when it has one, so an answer written from the pack cites path and version.
+- **Table cells.** When narrowing a table hit, an explicit address such as `B2` or `$B$2` takes priority within the hit. Identifiers such as `B2B` and `team_B2` stay intact for text matching, so a question about the B2B owner can select the row labelled B2B.
 
 `search` returns ranked passages without packing, and `answer` writes from a context pack; both use the same candidate search and checks.
 

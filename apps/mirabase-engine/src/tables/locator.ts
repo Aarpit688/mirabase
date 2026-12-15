@@ -29,9 +29,15 @@ export function narrowTableLocator(query: string, sheet: TableSheet, grid: Table
     return start !== undefined && end !== undefined && inWindow(start.row, start.column) &&
       row >= start.row && row <= end.row && column >= start.column && column <= end.column
   })
-  for (const match of query.matchAll(/(?:(?:'([^']+)'|([^\s!]+))!)?(\$?[A-Za-z]{1,3}\$?[1-9]\d*)/gu)) {
-    const namedSheet = match[1] ?? match[2]
-    const address = cellAddress(match[3] ?? "")
+  // Read the entire token with its sheet qualifier before checking for an address. Otherwise B2B or
+  // team_B2 can select B2, or a failed sheet match can leave a bare address on the wrong sheet.
+  const references = /(?:(?:(?:__?|\$)?'([^']+)'|([^\s!]+))!)?([\w$]+)/gu
+  const paired = /^[^\p{L}\p{N}_$]*(__?|\$)(.+)\1$/u
+  for (const [full, quoted, unquoted, token = ""] of query.matchAll(references)) {
+    const namedSheet = quoted ?? unquoted
+    // Paired marks can enclose the whole reference (_'Q1 sales'!B2_) or just the cell (_B2_).
+    const outer = namedSheet === undefined ? undefined : paired.exec(full)?.[1]
+    const address = cellAddress(outer ? token.slice(0, -outer.length) : token.replace(paired, "$2"))
     if (address !== undefined && (namedSheet === undefined || normalize(namedSheet) === normalize(sheet.name ?? "")) && inEvidence(address.row, address.column)) return select(address.row, address.column)
   }
   const normalized = normalize(query)
