@@ -78,7 +78,7 @@ migration_secret() { kc get secret "$FULL-migration" >/dev/null 2>&1 && { echo "
 secret_keys() { kc get secret "$1" -o 'go-template={{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}' 2>/dev/null || true; }
 secret_value() { kc get secret "$1" -o "jsonpath={.data.$2}" 2>/dev/null | base64 --decode 2>/dev/null || true; }
 storage_claim() { kc get deployment "$API" -o 'jsonpath={.spec.template.spec.volumes[?(@.name=="storage")].persistentVolumeClaim.claimName}' 2>/dev/null || true; }
-replicas_of() { kc get deployment "$1" -o 'jsonpath={.spec.replicas}' 2>/dev/null || echo 0; }
+replicas_of() { kc get deployment "$1" -o 'jsonpath={.spec.replicas}'; }
 
 # ---- doctor -----------------------------------------------------------------------------------------------------------
 
@@ -93,7 +93,7 @@ doctor() {
 
   echo "Workloads"
   for deployment in "$API" "$WORKER"; do
-    desired=$(replicas_of "$deployment")
+    desired=$(replicas_of "$deployment") || { bad "could not read the replica count for $deployment"; continue; }
     ready=$(kc get deployment "$deployment" -o 'jsonpath={.status.readyReplicas}' 2>/dev/null || true)
     ready=${ready:-0}
     if [ "$desired" = 0 ]; then warn "$deployment is scaled to 0"
@@ -175,13 +175,18 @@ helper_start() {
 helper_stop() { [ -z "$HELPER" ] || kc delete pod "$HELPER" --wait=false >/dev/null 2>&1 || true; HELPER=""; }
 
 SCALED=""
+RESTORE_POINT=""
 stop_engine() {
-  local api worker
+  local api worker pods selector="$SELECTOR,app.kubernetes.io/component in (api,worker)"
   api=$(replicas_of "$API"); worker=$(replicas_of "$WORKER")
+  [[ $api =~ ^[0-9]+$ && $worker =~ ^[0-9]+$ ]] || die "could not read the engine replica counts"
   SCALED="$api $worker"
-  say "stopping the engine (API $api, workers $worker); it starts again when this command ends"
+  say "stopping the engine (API $api, workers $worker)"
   kc scale deployment "$API" "$WORKER" --replicas=0 >/dev/null
-  kc wait --for=delete pod -l "$SELECTOR,app.kubernetes.io/component in (api,worker)" --timeout=5m >/dev/null 2>&1 || true
+  # The pods may disappear between a timeout and this last check. Require an explicit zero, even after a successful wait.
+  kc wait --for=delete pod -l "$selector" --timeout=5m >/dev/null 2>&1 || say "checking for remaining API and worker pods"
+  pods=$(kc get pods -l "$selector" -o 'go-template={{len .items}}') || die "could not verify that the engine stopped"
+  [ "$pods" = 0 ] || die "expected zero API and worker pods, found ${pods:-an unknown number}"
 }
 start_engine() {
   [ -n "$SCALED" ] || return 0
@@ -191,7 +196,17 @@ start_engine() {
   kc scale deployment "$WORKER" --replicas="$worker" >/dev/null || say "could not scale $WORKER back to $worker: do it by hand"
   say "started the engine again (API $api, workers $worker)"
 }
-cleanup() { helper_stop; start_engine; }
+cleanup() {
+  helper_stop
+  if [ -n "$RESTORE_POINT" ]; then
+    local options="--yes --no-reindex"
+    [ "$PUT_SECRETS" = no ] || options+=" --secrets"
+    warn "Restore interrupted. $API and $WORKER remain stopped. Restore $RESTORE_POINT with $options \
+before scaling back to API ${SCALED% *}, workers ${SCALED#* }. See docs/operations.md." >&2
+  else
+    start_engine
+  fi
+}
 trap cleanup EXIT
 
 # ---- backup -----------------------------------------------------------------------------------------------------------
@@ -287,14 +302,20 @@ check_data_keys() {
 }
 
 restore() {
-  local src=${ARGS[0]:-} claim image list before
+  local src=${ARGS[0]:-} claim image list before archive=""
   [ -n "$src" ] || die "usage: scripts/self-host-k8s.sh restore <backup directory> --yes"
   [ -f "$src/COMPLETE" ] && [ -s "$src/database.dump" ] || die "$src is not a complete backup (no COMPLETE file or no database.dump)"
   [ "$YES" = yes ] || die "restore replaces the main database$([ -f "$src/storage.tgz" ] && echo " and the storage volume") of $RELEASE in ${NAMESPACE:-the current namespace}; add --yes to go on"
   need_tools
   [ "$PUT_SECRETS" = yes ] || check_data_keys "$src"
   claim=$(storage_claim)
-  [ ! -f "$src/storage.tgz" ] || [ -n "$claim" ] || die "the backup has a storage volume, but $API mounts no volume claim"
+  if [ -f "$src/storage.tgz" ]; then
+    [ -n "$claim" ] || die "the backup has a storage volume, but $API mounts no volume claim"
+    archive="$src/storage.tgz"
+    tar -tzf "$archive" >/dev/null || die "$archive cannot be read to the end"
+  elif grep -q '^storage_claim=.' "$src/backup.env"; then
+    die "$src/storage.tgz is missing for the backup's storage claim"
+  fi
   image=$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].image}' 2>/dev/null || true)
   if [ -n "$image" ] && [ "$image" != "$(sed -n 's/^image=//p' "$src/backup.env")" ]; then
     say "the release runs $image; the backup was taken with $(sed -n 's/^image=//p' "$src/backup.env"): restore into the same version, then upgrade as usual"
@@ -305,23 +326,27 @@ restore() {
   say "saving the current data first: ${before#"$ROOT"/}"
   save_backup "$before"
   if [ "$PUT_SECRETS" = yes ]; then
+    RESTORE_POINT=${before#"$ROOT"/}
     put_back_secrets "$src"
     check_data_keys "$src"
   fi
   helper_start "$(migration_secret)" "$claim"
   say "restoring the main database"
-  list=$(kc exec -i "$HELPER" -- pg_restore --list < "$src/database.dump") || die "pg_restore cannot read the dump (above); nothing was changed"
+  list=$(kc exec -i "$HELPER" -- pg_restore --list < "$src/database.dump") || die "pg_restore cannot read the dump (above)"
   { printf '%s\n' "$list" | grep -Ev "$ADMIN_ENTRIES" || true; } | kc exec -i "$HELPER" -- sh -c 'cat > /tmp/restore.list' \
-    || die "could not hand the restore list to the helper pod (above); nothing was changed"
+    || die "could not hand the restore list to the helper pod (above)"
+  # A failed exec can lose the reply after commit. Leave writes stopped until all replacements have succeeded.
+  RESTORE_POINT=${before#"$ROOT"/}
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
   kc exec -i "$HELPER" -- sh -c 'pg_restore --use-list=/tmp/restore.list --clean --if-exists --single-transaction --exit-on-error --no-password --dbname="$MIRABASE_MIGRATION_DATABASE_URL"' < "$src/database.dump" \
-    || die "pg_restore failed (above); the single transaction was rolled back. The data from before is in ${before#"$ROOT"/}"
-  if [ -f "$src/storage.tgz" ]; then
+    || die "pg_restore did not report success (above)"
+  if [ -n "$archive" ]; then
     say "restoring the storage volume $claim"
-    kc exec -i "$HELPER" -- sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < "$src/storage.tgz" \
-      || die "restoring the storage volume failed (above); the data from before is in ${before#"$ROOT"/}: restore that"
+    kc exec -i "$HELPER" -- sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < "$archive" \
+      || die "restoring the storage volume failed (above)"
   fi
   helper_stop
+  RESTORE_POINT=""
   start_engine
   kc rollout status deployment "$API" --timeout=10m >/dev/null && kc rollout status deployment "$WORKER" --timeout=10m >/dev/null \
     || die "the engine did not become ready after the restore: ./scripts/self-host-k8s.sh doctor"

@@ -836,7 +836,7 @@ Back up PostgreSQL and the object store from the same point in time: on a single
 
 ### Starter and one-machine Compose
 
-`scripts/self-host.sh` backs up and restores both stacks; add `--starter` for the starter.
+`scripts/self-host.sh` backs up and restores both stacks. Add `--starter` for the starter. **Compose restores proceed without a confirmation prompt or `--yes`.** Check the project and backup directory before running the command.
 
 ```bash
 ./scripts/self-host.sh backup                         # writes backup/mirabase-<UTC time>/
@@ -864,7 +864,7 @@ Files written after the backup are gone after a restore. Every volume is restore
 
 ```bash
 ./scripts/self-host-k8s.sh backup -n mirabase                         # dump the database (engine stopped), copy the Secrets
-./scripts/self-host-k8s.sh restore backup/mirabase-k8s-… --yes        # restore in one transaction, then rebuild the index
+./scripts/self-host-k8s.sh restore backup/mirabase-k8s-… --yes        # restore the database and volume, then rebuild the index
 ./scripts/self-host-aws.sh backup --stack mirabase                    # a manual database snapshot
 ./scripts/self-host-aws.sh restore --stack mirabase --snapshot ID --yes   # swap in a restored database; nothing is deleted
 ```

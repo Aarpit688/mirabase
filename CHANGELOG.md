@@ -207,6 +207,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   choose a model size.
 - Naming `/a/README.md` in a context task no longer gives every other `README.md` the same file boost, even
   when the planner suggests the bare name. A missing path gives no file that boost.
+- Kubernetes offline backups and restores now verify that all API and worker pods have stopped. If a replacement
+  may be incomplete, restore leaves the engine stopped and reports the recovery backup and replica counts.
 - `self-host.sh agent`, `console`, `doctor`, `models` and `reindex`, and `setup-models.sh`, find the stack when it
   runs under another Compose project name: when exactly one Mirabase stack is running, they use it and its published
   port and say so. `-p NAME` still picks one, and two or more running stacks need it. `up`, `backup` and `restore`

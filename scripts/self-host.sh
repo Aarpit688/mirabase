@@ -6,7 +6,7 @@
 #   ./scripts/self-host.sh doctor        # what is installed, running, configured and reachable (--deep: also a
 #                                        # summary and a memory extraction by the configured model)
 #   ./scripts/self-host.sh backup        # database, originals, vector index and .self-host/ into backup/<name>
-#   ./scripts/self-host.sh restore DIR   # put a backup back (on this machine or a new one)
+#   ./scripts/self-host.sh restore DIR   # restore a backup without a confirmation prompt
 #   ./scripts/self-host.sh reindex       # rebuild the vector index from the main database (after a lost or restored index)
 #   ./scripts/self-host.sh init          # only write .self-host/: secrets, certificates, database roles (idempotent)
 #   ./scripts/self-host.sh upgrade-env   # add the optional layers Mirabase Cloud runs to an engine.env written before

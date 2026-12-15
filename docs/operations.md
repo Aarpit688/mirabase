@@ -6,7 +6,7 @@ is one script per deployment path, all run from the repository root:
 | Deployment | Script | Uses |
 |---|---|---|
 | The starter and the one-machine Compose stack | `./scripts/self-host.sh` (`--starter` for the starter) | Docker Compose on this machine |
-| Kubernetes (the Helm chart) | `./scripts/self-host-k8s.sh` | `kubectl` and `helm` with the context you already use |
+| Kubernetes (the Helm chart) | `./scripts/self-host-k8s.sh` | `kubectl` and `helm` with the context you already use, plus local `tar` for volume restores |
 | AWS (the CloudFormation template) | `./scripts/self-host-aws.sh` | The AWS CLI with the credentials you already use, and `jq` |
 
 Every script prints one line per check or step, never prints a secret, and stops at the first failed step.
@@ -42,8 +42,10 @@ and starts it again ([Self-hosting, Backups](self-hosting.md#backups) has the de
 ./scripts/self-host-k8s.sh backup --release mirabase -n mirabase
 ```
 
-1. Scales the API and worker Deployments to zero (with `--online` they keep running: the dump is consistent, but
-   files written meanwhile may miss their originals in the object store copy).
+1. Scales the API and worker Deployments to zero and verifies that no matching pods remain. If the wait times
+   out, a fresh pod count of zero lets the backup proceed. A failed count or remaining pods stop the backup.
+   With `--online` the engine keeps running. The dump is consistent, but files written meanwhile may miss their
+   originals in the object store copy.
 2. Starts a short-lived pod in the namespace (image `MIRABASE_OPS_PG_IMAGE`, default `postgres:17`; pin it by
    digest; its major version must be at least the server's, or `pg_dump` refuses) that reads the release's migration
    Secret, so the owner connection string never appears on a command line. The pod runs as a non-root user, with no
@@ -53,7 +55,8 @@ and starts it again ([Self-hosting, Backups](self-hosting.md#backups) has the de
 4. When the chart keeps the engine's data on a volume (`persistence`), copies it into `storage.tgz`.
 5. Writes the runtime and migration Secrets into `secrets/` (one file per key, mode 600), `helm get values` into
    `values.yaml`, and the release, image, bucket and vector store into `backup.env`.
-6. Scales the Deployments back up, also when a step failed, and marks the directory `COMPLETE`.
+6. Marks the directory `COMPLETE` only after the backup succeeds. Restores the replica counts after an offline
+   backup, including on failure.
 
 The result is `backup/<release>-k8s-<UTC time>/`. It holds every secret of the release: keep it as private as the
 Secrets themselves. The object store is not copied: turn on versioning (or snapshots) on the bucket, and keep it at
@@ -75,9 +78,11 @@ you delete it. `--export-keys` also writes the object-store key and the account-
 
 ## Restore
 
-Every restore asks for `--yes`, stops the engine, and keeps what it replaces.
+Kubernetes and AWS require `--yes` to restore a backup.
 
-**Compose.** `./scripts/self-host.sh restore backup/mirabase-…` ([Self-hosting, Backups](self-hosting.md#backups)).
+**Compose.** `./scripts/self-host.sh restore backup/mirabase-…` proceeds **without a confirmation prompt or
+`--yes`**. Check the backup path and project first. The script stops the stack and keeps a copy of the current
+volumes for `restore --undo` ([Self-hosting, Backups](self-hosting.md#backups)).
 
 **Kubernetes.**
 
@@ -85,21 +90,33 @@ Every restore asks for `--yes`, stops the engine, and keeps what it replaces.
 ./scripts/self-host-k8s.sh restore backup/mirabase-k8s-20261210T101500Z --yes
 ```
 
-1. Refuses a directory without `COMPLETE` or with an empty `database.dump`.
+1. Refuses a directory without `COMPLETE` or with an empty `database.dump`. Checks that a recorded storage volume
+   has an archive and that local `tar` can read it before stopping the engine.
 2. Compares the object-store key and the account-memory key of the backup with the cluster's Secret and stops when
    they differ: the data cannot be read with other keys. With `--secrets` it puts the backup's Secrets back instead,
    in step 4.
-3. Stops the engine and takes a new backup, `backup/<release>-k8s-before-restore-<UTC time>/`, Secrets included, so
-   the restore can be undone by restoring that one.
+3. Verifies that all API and worker pods have stopped, then saves the current data and Secrets in
+   `backup/<release>-k8s-before-restore-<UTC time>/`.
 4. With `--secrets`, replaces the Secrets with the backup's. A Secret the chart writes itself (from `secret.values` or
    `migrationSecret.values`) goes back to your values at the next `helm upgrade`: put the backup's values there too.
-5. Restores the dump in one transaction (`pg_restore --clean --if-exists --single-transaction --exit-on-error`):
-   either all of it lands or nothing changes. The `extensions` schema and `pg_trgm` belong to the database
-   administrator ([Database roles](self-hosting.md#database-roles)), so they are left as they are. Then the storage
-   volume, if there is one.
+5. Restores the dump in one transaction (`pg_restore --clean --if-exists --single-transaction --exit-on-error`).
+   The `extensions` schema and `pg_trgm` belong to the database administrator
+   ([Database roles](self-hosting.md#database-roles)), so they are left as they are. If the backup includes a
+   storage volume, the script replaces its contents after the database transaction commits.
 6. Starts the engine, waits for both rollouts, and [rebuilds the vector index](#rebuild-the-vector-index)
    (`--no-reindex` skips that). When the rebuild fails, the restore still stands: run `reindex` once the cause is
    fixed.
+
+If a check or backup fails before replacement starts, the script restores the original replica counts.
+**If a replacement fails after changes to Secrets or data have begun, the script leaves the engine stopped.**
+Keep the recovery directory printed by the script. Fix the cause and restore that directory with the same
+release, namespace and context. Pass `--yes --no-reindex` and, if you replaced Secrets, `--secrets`.
+After a successful recovery, scale the API and
+worker Deployments back to the replica counts printed by the failed run. Check `doctor` and a known file, then
+[rebuild the vector index](#rebuild-the-vector-index) if you use Qdrant.
+
+To test the script's stop and recovery decisions locally, run `bash scripts/self-host-k8s.test.sh`. It uses
+simulated `kubectl` and `helm` commands in a temporary directory. A restore drill still needs a test cluster.
 
 Restore into the engine version the backup was taken with (`image=` in `backup.env`; the script says when they
 differ), then upgrade as usual. Restore the bucket to the backup's time first, if files were deleted or overwritten
