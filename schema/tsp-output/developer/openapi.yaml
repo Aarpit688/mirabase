@@ -40356,28 +40356,28 @@ components:
       examples:
         - billing: prepaid
           plan: free
-          tokens: 99812345
+          tokens: 149812345
           purchased_tokens: 0
-          grant_tokens: 99812345
+          grant_tokens: 149812345
           held_tokens: 54000
-          available_tokens: 99758345
+          available_tokens: 149758345
           debt_tokens: 0
           writes_blocked: false
           tier: grant
           low_balance: false
           next_expiry:
             at: 2027-02-28T03:00:00Z
-            tokens: 99812345
+            tokens: 149812345
           price_sheet:
-            version: 2026-12-09.1
+            version: 2026-12-15.1
             unit: token
             packs:
               - id: starter
-                tokens: 100000000
-                price_minor: 1000
+                tokens: 190000000
+                price_minor: 1900
                 currency: USD
             signup_grant:
-              tokens: 100000000
+              tokens: 150000000
               valid_days: 90
             monthly_grant:
               tokens: 20000000
