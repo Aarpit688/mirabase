@@ -29,7 +29,10 @@ await mb.files.write("/notes/plan.md", "# Plan\n\nWe ship on Friday.\n");
 const hits = await mb.search("when do we ship?");
 ```
 
-The full guide, including streaming answers, conversations and memory, is [sdk/README.md](../sdk/README.md).
+When [streaming an answer](../sdk/README.md#streaming-an-answer), call `stream.close()` to end the loop and discard
+buffered events. Aborting the caller's `signal` rejects the pending or next read with `signal.reason`.
+Both actions discard an undelivered answer even if the server returns a single JSON response.
+The [TypeScript guide](../sdk/README.md) also covers conversations and memory.
 
 ## Python
 

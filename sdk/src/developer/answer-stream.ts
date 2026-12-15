@@ -148,6 +148,13 @@ export function createAnswerStream(
     void reader?.cancel().catch(() => undefined);
   };
 
+  // The transport may complete a pending read after cancellation. Check before publishing any part of it.
+  const stopped = () => {
+    if (closed) return true;
+    callerSignal?.throwIfAborted();
+    return false;
+  };
+
   const ended = (cause?: unknown) =>
     new MirabaseConnectionError("The answer stream ended before its final event.", operation.id, cause);
 
@@ -169,14 +176,17 @@ export function createAnswerStream(
   };
 
   async function* events(): AsyncGenerator<AnswerEvent> {
-    if (closed) return;
+    if (stopped()) return;
     let response: RawResponse;
     try {
       response = await open(signal);
     } catch (error) {
-      if (closed) return;
+      if (stopped()) return;
       throw error;
     }
+    // A close during open() had no reader to cancel.
+    if (signal.aborted) void response.body?.cancel().catch(() => undefined);
+    if (stopped()) return;
     const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
     if (!contentType.includes("text/event-stream") && contentType.includes("json")) {
       // The service answered in one piece (a layer in between did not pass `stream` on): that is the final event.
@@ -184,9 +194,10 @@ export function createAnswerStream(
       try {
         whole = new TextDecoder().decode(await response.bytes());
       } catch (error) {
-        if (closed) return;
+        if (stopped()) return;
         throw ended(error);
       }
+      if (stopped()) return;
       yield finish(parse(whole));
       return;
     }
@@ -195,6 +206,7 @@ export function createAnswerStream(
     const decoder = new TextDecoder();
     const parser = new SseParser();
     for (;;) {
+      if (stopped()) return;
       let chunk: ReadableStreamReadResult<Uint8Array>;
       let idle: ReturnType<typeof setTimeout> | undefined;
       let silent = false;
@@ -214,17 +226,13 @@ export function createAnswerStream(
           void reader.cancel().catch(() => undefined);
           throw ended(error);
         }
-        if (closed) return;
-        // The caller's own signal: the same rejection `fetch` gives for it.
-        if (callerSignal?.aborted === true) throw callerSignal.reason;
+        if (stopped()) return;
         throw ended(error);
       } finally {
         clearTimeout(idle);
       }
-      if (chunk.done) {
-        if (closed) return;
-        throw ended();
-      }
+      if (stopped()) return;
+      if (chunk.done) throw ended();
       let completed: [string, string][];
       try {
         completed = parser.feed(decoder.decode(chunk.value, { stream: true }));
@@ -232,6 +240,7 @@ export function createAnswerStream(
         throw ended(error);
       }
       for (const [name, raw] of completed) {
+        if (stopped()) return;
         // Ignore event names this version does not know: the service may add more.
         if (!KNOWN_EVENTS.has(name)) continue;
         const data = parse(raw === "" ? "{}" : raw);
