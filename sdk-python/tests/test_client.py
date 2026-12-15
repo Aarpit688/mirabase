@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
+from io import BytesIO
 from pathlib import Path
 from unittest import mock
 
@@ -563,6 +564,13 @@ class Pagination(Base):
         self.assertEqual(usage["tenant_totals"], [{"metric": "writes"}])
 
 
+class ShortReader(BytesIO):
+    limit = 2
+
+    def read(self, size: int = -1) -> bytes:
+        return super().read(min(self.limit, size))
+
+
 class Files(Base):
     def setUp(self) -> None:
         super().setUp()
@@ -576,6 +584,19 @@ class Files(Base):
         self.assertEqual(request.body.decode(), "héllo")
         self.assertEqual(request.headers["Content-Type"], "text/plain")
         self.assertEqual(request.headers["If-None-Match"], "*")
+
+    def test_short_reads_fill_the_body_and_early_eof_stops_the_write(self) -> None:
+        self.server.route("PUT", FILES, {"json": WROTE})
+        mb = self.client()
+        for limit in (1, 2):
+            stream = ShortReader(b"abcde")
+            stream.limit = limit
+            mb.files.write("/a.bin", stream)
+        with tempfile.TemporaryFile() as empty:
+            mb.files.write("/empty.bin", empty)
+        with mock.patch.object(ShortReader, "read", side_effect=[b"ab", b""]), self.assertRaises(EOFError):
+            mb.files.write("/truncated.bin", ShortReader(b"abcde"))
+        self.assertEqual([request.body for request in self.server.to("PUT", FILES)], [b"abcde", b"abcde", b""])
 
     def test_bytes_stay_exact_and_a_path_is_read_from_disk(self) -> None:
         self.server.route("PUT", FILES, {"json": WROTE})
@@ -708,6 +729,26 @@ class LargeFiles(Base):
         self.server.route("PUT", FILES, {"json": WROTE})
         self.client().files.write("/edge.bin", bytes(MAX_PUT_BYTES))
         self.assertEqual(self.server.to("POST", UPLOADS), [])
+
+    @mock.patch("mirabase._files.MAX_PUT_BYTES", 4)
+    def test_short_reads_fill_the_checksum_and_each_part(self) -> None:
+        self.PART_SIZE = 4
+        self.stub_upload()
+        raw = b"abcdefg"
+        self.client().files.write("/big", ShortReader(raw))
+        created = json.loads(self.server.to("POST", UPLOADS)[0].body)
+        self.assertEqual(created["checksum_sha256"], base64.b64encode(hashlib.sha256(raw).digest()).decode())
+        self.assertEqual(self.server.to("PUT", "/store/1")[0].body, b"abcd")
+        self.assertEqual(self.server.to("PUT", "/store/2")[0].body, b"efg")
+
+    @mock.patch("mirabase._files.MAX_PUT_BYTES", 2)
+    def test_early_eof_after_checksum_aborts_before_sending_a_short_part(self) -> None:
+        self.stub_upload()
+        with mock.patch.object(ShortReader, "read", side_effect=[b"abc", b"a", b""]), self.assertRaises(EOFError):
+            self.client().files.write("/big", ShortReader(b"abc"))
+        self.assertEqual(self.server.to("PUT", "/store/1"), [])
+        self.assertEqual(self.server.to("POST", "/v2/uploads/upl_1/complete"), [])
+        self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_1/abort")), 1)
 
     def test_a_large_write_carries_its_session_id_on_the_completion(self) -> None:
         self.stub_upload()

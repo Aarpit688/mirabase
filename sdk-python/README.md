@@ -76,6 +76,9 @@ mine = mb.space("spc_123").search("when do we ship?")
 `AsyncMirabase` has the same methods for `asyncio`. Every operation of the API is also available as
 a method on `mb.raw`, which is not pinned: it sends what you pass.
 
+`files.write` accepts seekable binary streams. It handles short reads and raises `EOFError` if the stream
+ends before its reported size.
+
 `base_url` defaults to the `MIRABASE_API_URL` environment variable (an empty value counts as unset), then to
 `https://api.mirabase.io`.
 

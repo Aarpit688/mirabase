@@ -94,7 +94,17 @@ class _Source:
         assert self._stream is not None
         with self._lock:
             self._stream.seek(start)
-            return self._stream.read(end - start)
+            size = end - start
+            # A binary stream may return fewer bytes than requested without reaching EOF.
+            data = bytearray()
+            while len(data) < size:
+                chunk = self._stream.read(size - len(data))
+                if not chunk:
+                    raise EOFError("File ended before the requested range was read.")
+                if len(chunk) == size:
+                    return chunk
+                data.extend(chunk)
+            return bytes(data)
 
     def checksum(self) -> str:
         digest = hashlib.sha256()

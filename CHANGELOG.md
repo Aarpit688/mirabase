@@ -208,6 +208,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   never guess, and `models` and `setup-models.sh` do not take over a starter started from another checkout: they would
   restart it with this checkout's settings and files, so they stop and ask for `-p NAME`. `setup-models.sh` also keeps
   the API port the running engine publishes when neither the shell nor `.env` sets `MIRABASE_PORT`.
+- The Python SDK reads every requested byte of a seekable binary stream before uploading it. An early end
+  raises `EOFError` so a truncated write cannot be reported as successful.
 - Request logs show requests from the Go SDK as the `go` client: `detectClient` now recognises its User-Agent,
   `mirabase-go/<version>`, as well as `Go-http-client/`.
 - In the Go SDK, `AnswerStream.Text()` and `Final()` now reflect the event returned by `Next()` even when several
