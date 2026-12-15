@@ -16,6 +16,8 @@ type IdempotencyCommand<T> = {
   readonly operation: string
   readonly input: unknown
   readonly responseSchema: z.ZodType<T>
+  /** A command spanning transactions reserves its key before any work, then finishes in the receipt transaction. */
+  readonly phase?: "reserve" | "finish"
 }
 
 export type IdempotencyDecision<T> =
@@ -45,6 +47,9 @@ type CompleteIdempotentCommand<T> = {
 }
 
 export const CLOUD_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60
+
+/** 102 Processing marks a reservation in the ledger only. It is never replayed as a response. */
+const RESERVED_STATUS = 102
 
 /** Key prefix of answer replays (`answer-replay.ts`) in this ledger; it cannot collide with write-command keys. */
 export const ANSWER_REPLAY_PREFIX = "answer-retry:"
@@ -160,19 +165,35 @@ export async function beginIdempotentCommand<T>(
     [command.auth.tenant_id, command.auth.principal_id, key],
   )
   const row = result.rows[0]
+  const proceed = {
+    kind: "proceed",
+    storageKey,
+    fingerprint,
+    tenantId: command.auth.tenant_id,
+    principalId: command.auth.principal_id,
+    key,
+  } as const
   if (row === undefined) {
-    return {
-      kind: "proceed",
-      storageKey,
-      fingerprint,
-      tenantId: command.auth.tenant_id,
-      principalId: command.auth.principal_id,
-      key,
+    if (command.phase === "reserve") {
+      await completeIdempotentCommand({ tx, decision: proceed, status: RESERVED_STATUS, body: {} })
     }
+    return proceed
   }
   const stored = StoredCommandSchema.parse(row)
   if (stored.request_fingerprint !== fingerprint) {
     throw new EngineError("conflict", 409, "Idempotency-Key was already used with different input", "Idempotency-Key")
+  }
+  if (stored.response_status === RESERVED_STATUS && command.phase !== undefined) {
+    // A matching retry can continue while the reservation stays in place. Only the finisher replaces it, under
+    // this transaction's advisory lock. If storing the receipt fails, rollback restores the reservation too.
+    if (command.phase === "finish") {
+      await tx.query(
+        `DELETE FROM cloud_idempotency_ledger
+          WHERE tenant = $1 AND principal_id = $2 AND idempotency_key = $3 AND response_status = $4`,
+        [proceed.tenantId, proceed.principalId, key, RESERVED_STATUS],
+      )
+    }
+    return proceed
   }
   if (stored.response_status === 410) throw new EngineError("gone", 410, "The command's entry was purged")
   return { kind: "replay", body: command.responseSchema.parse(stored.response_body), status: stored.response_status }

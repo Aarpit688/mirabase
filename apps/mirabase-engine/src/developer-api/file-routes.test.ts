@@ -901,7 +901,7 @@ describe("batch", () => {
     expect(second.data).toEqual(first.data)
   })
 
-  test("a retryable failure leaves the batch unrecorded: once the queue clears the same key writes it, and only then is it recorded", async () => {
+  test("a retryable failure leaves no final batch receipt until a retry succeeds after the queue clears", async () => {
     await files.write("/seed.md", "seed")
     files = open({ MIRABASE_DEVELOPER_TENANT_QUEUED_JOBS: "1" })
     const key = { "idempotency-key": "batch-backlog" }
@@ -910,6 +910,8 @@ describe("batch", () => {
     expect(first.data.map((item) => item["status"])).toEqual([404, 429])
     expect(first.data[1]?.error).toMatchObject({ code: "ingest_backlog", retryable: true, remediation: { action: "wait_and_retry" } })
     expect(await scalar("SELECT 1 FROM cloud_idempotency_ledger WHERE response_body ? 'data'")).toBe(0)
+    // No item committed, but the key still belongs to the complete request.
+    await expectError(await files.batch(items.slice(0, 1), key), 409, "conflict", "Idempotency-Key")
     await processUntilIdle(fixture.engine)
     const second = await (await files.batch(items, key)).json() as BatchBody
     expect(second.data.map((item) => item["status"])).toEqual([404, 201])
@@ -917,7 +919,7 @@ describe("batch", () => {
     expect(await (await files.batch(items, key)).json()).toEqual(second)
   })
 
-  test("a batch interrupted midway: resending the same key replays committed items and writes the rest", async () => {
+  test("a batch interrupted before reservations were introduced still replays committed items and writes the rest", async () => {
     const key = { "idempotency-key": "batch-2" }
     const items = [{ op: "put", path: "/a.md", content: "one" }, { op: "put", path: "/b.md", content: "two" }]
     const first = await (await files.batch(items, key)).json() as BatchBody

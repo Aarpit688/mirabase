@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import type { Db } from "@mirabase/database"
-import { backendPidOf, lockWaitingPids, openSharedSchema, trackSettled, waitUntil, type SharedSchema } from "../testing/concurrency.js"
+import { backendPidOf, createLatch, lockWaitingPids, openSharedSchema, trackSettled, waitUntil, type SharedSchema } from "../testing/concurrency.js"
 import { createApiKeyFixture, type ApiKeyFixture, type SeededApiKey } from "./api-key-test-support.js"
 import { errorOf, FILE_ENV, fileClient, type FileClient, type FileWriteBody } from "./file-test-support.js"
 import { TREE_SPACE, TREE_TENANT } from "./tree-test-support.js"
@@ -36,6 +36,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.allSettled([first.close(), second.close()])
   await schema.dispose()
 })
@@ -126,7 +127,55 @@ test("without the Space lock the response is 409 space_busy after 2 seconds with
   expect((await poller.query("SELECT 1 FROM captures")).rows).toEqual([])
 })
 
-test("one batch item hits space_busy: the receipt is not recorded, and a resend with the same key replays the committed items and writes this one", async () => {
+/** Pause one PUT outside a database transaction, after the batch has opened but before this item commits. */
+function holdNextPut(): { readonly entered: Promise<void>; readonly release: () => void } {
+  const entered = createLatch()
+  const gate = createLatch()
+  const put = first.engine.l0.put.bind(first.engine.l0)
+  vi.spyOn(first.engine.l0, "put").mockImplementationOnce(async (key, body, meta) => {
+    entered.release()
+    await gate.wait
+    return put(key, body, meta)
+  })
+  return { entered: entered.wait, release: gate.release }
+}
+
+test.each([false, true])("a batch binds its key before the first item commits (extra item in original: %s)", async (expanded) => {
+  const key = { "idempotency-key": "batch-race" }
+  const single = [{ op: "put", path: "/a.md", content: "one" }]
+  const both = [...single, { op: "put", path: "/b.md", content: "two" }]
+  const gate = holdNextPut()
+  const pending = trackSettled(left.batch(expanded ? both : single, key))
+  await gate.entered
+  const prepare = vi.spyOn(second.engine.l0, "put")
+  const rejected = await right.batch(expanded ? single : both, key).finally(gate.release)
+  const accepted = await pending.promise
+  expect(rejected.status).toBe(409)
+  expect(await errorOf(rejected)).toMatchObject({ code: "conflict", field: "Idempotency-Key" })
+  expect(prepare).not.toHaveBeenCalled()
+  expect(accepted.status).toBe(200)
+  expect((await left.get("/a.md")).status).toBe(200)
+  expect((await left.get("/b.md")).status).toBe(expanded ? 200 : 404)
+})
+
+test("another engine resumes an identical batch between items and both requests return the same receipt", async () => {
+  await left.write("/a.md", "one")
+  const key = { "idempotency-key": "batch-identical" }
+  const items = [{ op: "delete", path: "/a.md" }, { op: "put", path: "/b.md", content: "two" }]
+  const gate = holdNextPut()
+  const pending = trackSettled(left.batch(items, key))
+  await gate.entered
+  // The delete already committed. Repeating it instead of replaying it would return 404.
+  const resumed = await right.batch(items, key).finally(gate.release)
+  const original = await pending.promise
+  expect([resumed.status, original.status]).toEqual([200, 200])
+  const receipt = await resumed.json()
+  expect(receipt).toMatchObject({ data: [{ status: 200 }, { status: 201 }] })
+  expect(await original.json()).toEqual(receipt)
+  expect((await poller.query("SELECT 1 FROM versions")).rows).toHaveLength(2)
+})
+
+test("one batch item hits space_busy: the key stays bound and a resend replays the committed items and writes this one", async () => {
   const seed = await left.write("/b.md", "old")
   await holder.exec("BEGIN; SET LOCAL mirabase.tenant = '*'")
   await holder.query("SELECT id FROM entries WHERE id = $1 FOR UPDATE", [seed.entry.id])
@@ -137,6 +186,11 @@ test("one batch item hits space_busy: the receipt is not recorded, and a resend 
   await holder.exec("ROLLBACK")
   expect(first.data.map((item) => item.status)).toEqual([201, 409])
   expect(first.data[1]?.error).toMatchObject({ code: "space_busy", retryable: true, remediation: { action: "wait_and_retry" } })
+  const changed = await right.batch([...items, { op: "put", path: "/extra.md", content: "extra" }], key)
+  expect(changed.status).toBe(409)
+  expect(await errorOf(changed)).toMatchObject({ code: "conflict", field: "Idempotency-Key" })
+  expect((await right.put("/extra.md", "extra", key)).status).toBe(409)
+  expect((await left.get("/extra.md")).status).toBe(404)
   const second = await (await left.batch(items, key)).json() as Batch
   expect(second.data[0]).toEqual(first.data[0])
   expect(second.data[1]).toMatchObject({ status: 200, write: { previous_version_id: seed.version_id, version_created: true } })

@@ -198,8 +198,8 @@ function assertBatchSize(items: readonly BatchItem[]): void {
 }
 
 /**
- * Authorizes the Space and replays the whole batch if recorded. Runs before the first item, so an invisible Space is
- * one 404, not 50.
+ * Authorizes the Space and reserves the whole fingerprint or replays the receipt. The reservation commits before
+ * any item starts, so a batch with different input cannot write an extra item and only then receive a conflict.
  */
 async function openBatch(run: BatchRun, input: unknown): Promise<FileBatchResponse | undefined> {
   const { engine, auth, spaceId, idempotencyKey } = run
@@ -208,7 +208,7 @@ async function openBatch(run: BatchRun, input: unknown): Promise<FileBatchRespon
     const policy = await beginEntryWriteAuthority(tx, scoped, entryWriteActor(auth), "write")
     await openPathWriter(policy, spaceId)
     const decision = await beginOptionalIdempotentCommand(tx, {
-      auth, key: idempotencyKey, operation: IDEMPOTENT_OPERATION, input, responseSchema: FileBatchResponseSchema,
+      auth, key: idempotencyKey, operation: IDEMPOTENT_OPERATION, input, responseSchema: FileBatchResponseSchema, phase: "reserve",
     })
     if (decision?.kind === "replay") return decision.body
     if (run.branchId !== undefined) assertBranchActive(await requireBranch(tx, { tenantId: auth.tenant_id, spaceId }, run.branchId))
@@ -226,7 +226,7 @@ async function closeBatch(run: BatchRun, input: unknown, body: FileBatchResponse
   return scopeEngine(engine, auth).db.transaction(async (tx) => {
     await guardTenantLifecycleWrite(tx, auth.tenant_id)
     const decision = await beginOptionalIdempotentCommand(tx, {
-      auth, key: idempotencyKey, operation: IDEMPOTENT_OPERATION, input, responseSchema: FileBatchResponseSchema,
+      auth, key: idempotencyKey, operation: IDEMPOTENT_OPERATION, input, responseSchema: FileBatchResponseSchema, phase: "finish",
     })
     if (decision?.kind === "replay") return decision.body
     await completeOptionalIdempotentCommand({ tx, decision, status: 200, body })
@@ -278,7 +278,7 @@ export async function applyFileBatch(
       data.push({ path: item.path, ...describeFailure(error, requestId) })
     }
   }
-  // A receipt with a retryable failure is not recorded: once recorded, the same key could only replay it. On a resend,
+  // A retryable failure leaves the reservation in place without storing the whole receipt. On an identical resend,
   // committed items replay through their derived keys and failed ones run again. Deterministic failures (404, 412,
   // quota) are recorded with the successes and are not rerun.
   if (data.some((item) => item.error?.retryable === true)) return { data }
