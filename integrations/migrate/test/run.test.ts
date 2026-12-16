@@ -144,6 +144,26 @@ describe("applying a plan", () => {
     expect(calls).toEqual([]);
   });
 
+  test("a failure to save progress stops the run after the successful write", async () => {
+    const { target, calls } = recorder();
+    const plan = planMem0(fixture("mem0-array.json"), { now });
+    const done = new Set<string>();
+    const error = new Error("disk full");
+    await expect(applyPlan(target, plan, { done, onWritten: () => { throw error; } })).rejects.toBe(error);
+    expect(calls).toHaveLength(1);
+    expect([...done]).toEqual([plan.items[0]?.key]);
+    expect(await applyPlan(target, plan, { done })).toEqual({ written: 1, alreadyDone: 1, failed: [] });
+    expect(calls.map((call) => call.method)).toEqual(["memories.create", "entries.ingest"]);
+  });
+
+  test("saving progress leaves an unrelated sibling file intact", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "mirabase-migrate-")), "state.json");
+    writeFileSync(`${file}.tmp`, "other data");
+    writeState(file, new Set(["a"]));
+    expect(readFileSync(`${file}.tmp`, "utf8")).toBe("other data");
+    expect([...readState(file)]).toEqual(["a"]);
+  });
+
   test("the state file round-trips and a foreign file is refused", () => {
     const dir = mkdtempSync(join(tmpdir(), "mirabase-migrate-"));
     const file = join(dir, "state.json");
@@ -209,6 +229,39 @@ describe("the command", () => {
     expect(out).toContain("Nothing was sent");
     expect(requests).toEqual([]);
     expect(existsSync(join(dir, "mem0-list.json.mirabase-import.json"))).toBe(false);
+  });
+
+  test("--apply sends nothing when the state directory is missing", async () => {
+    const state = join(dir, "missing", "state.json");
+    const result = await run(["mem0", join(dir, "mem0-array.json"), "--apply", "--state", state], env());
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("missing");
+    expect(requests).toEqual([]);
+  });
+
+  test.each([
+    ["invalid UTF-8", Buffer.from('{"version":1,"done":["migrate-mem0-\xff"]}', "latin1")],
+    ["invalid JSON", Buffer.from('{"version":1,"done":[Q7PRIVATE]}')],
+  ] as const)("--apply preserves state with %s and reports only the path and problem", async (_, bytes) => {
+    const state = join(dir, "progress.json");
+    writeFileSync(state, bytes);
+    const result = await run(["mem0", join(dir, "mem0-array.json"), "--apply", "--state", state], env());
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("progress.json");
+    expect(result.stderr).not.toContain("Q7PRIVATE");
+    expect(readFileSync(state)).toEqual(bytes);
+    expect(requests).toEqual([]);
+  });
+
+  test("--apply refuses foreign or damaged state without replacing it or sending data", async () => {
+    const state = join(dir, "state.json");
+    for (const data of [{ version: 1, done: [], results: [] }, { version: 2, done: [] }, { version: 1, done: ["a", null] }]) {
+      writeFileSync(state, JSON.stringify(data));
+      const result = await run(["mem0", join(dir, "mem0-array.json"), "--apply", "--state", state], env());
+      expect(result.status).toBe(2);
+      expect(readFileSync(state, "utf8")).toBe(JSON.stringify(data));
+      expect(requests).toEqual([]);
+    }
   });
 
   test("--apply writes through the SDK with idempotency keys, and a second run sends nothing", async () => {

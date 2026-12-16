@@ -97,6 +97,8 @@ async function main(args: readonly string[]): Promise<number> {
   const { Mirabase } = await import("@mirabase/sdk");
   const apiUrl = values.get("--api-url");
   const target = new Mirabase(apiUrl === undefined ? {} : { baseUrl: apiUrl }) as unknown as Target;
+  // Check that we can save progress before the first request, even for a run shorter than one batch.
+  writeState(stateFile, done);
   let unsaved = 0;
   const report = await applyPlan(target, plan, {
     ...placement,
@@ -110,7 +112,7 @@ async function main(args: readonly string[]): Promise<number> {
       }
     },
   });
-  writeState(stateFile, done);
+  if (unsaved > 0) writeState(stateFile, done);
   if (asJson) console.log(JSON.stringify({ applied: true, summary, report, state: stateFile }, null, 2));
   else {
     console.log(`\nWritten: ${String(report.written)}. Already imported earlier: ${String(report.alreadyDone)}. Failed: ${String(report.failed.length)}.`);

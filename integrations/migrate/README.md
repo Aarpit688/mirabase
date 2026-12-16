@@ -29,6 +29,11 @@ From this checkout: `pnpm --dir integrations --filter @mirabase/migrate build`, 
   kept in `<first file>.mirabase-import.json` (`--state` names another file) and skipped on the next run; the same
   key is also sent as `Idempotency-Key`, which the service honours for 24 hours. An export that has grown since the
   last run adds only the new items.
+- **Saving progress.** With `--apply`, the command checks that it can save the state file before contacting Mirabase.
+  If the state file contains invalid UTF-8 or JSON syntax, the command stops and leaves the file untouched.
+  It saves progress every 20 successful writes and at the end. If saving fails, the command stops. Some writes may
+  already have reached Mirabase. Restore access to the same state file and retry the same export within 24 hours
+  so the service can recognize those writes. After that, [check what arrived](#check-the-import) before you retry.
 - **One Space per end user.** Mem0 and Zep file data under a user id. When a file holds several users the command
   stops and asks you to choose: `--space-per-user` gives each a Space found or made by that id
   (`--space-prefix mem0:` to prefix it), `--space <id>` puts everything in one Space on purpose.
@@ -71,12 +76,18 @@ importer omits the extra `source_id` metadata field.
 ## Check the import
 
 Mem0 rows, Zep facts and Letta passages arrive as memories. A plain search returns passages of files, texts and
-conversations and leaves memories out, so an import checked with it looks empty. Ask for the memories:
+conversations and leaves memories out. The virtual `MEMORY.md` file shows only what fits in its context budget.
+Check the memory list for the destination Space. If a response contains `next_cursor`, pass it as `cursor` on
+the next request. With `--space-per-user`, match the external ID to the prefix and source user ID.
 
 ```sh
-# The newest memories of one Space (its id is in the report of --apply)
+# Find the destination Space ID
+curl -sS "$MIRABASE_API_URL/v2/spaces?limit=100" \
+  -H "Authorization: Bearer $MIRABASE_API_KEY" | jq '{spaces: [.data[] | {id, external_id}], next_cursor}'
+
+# Sample the newest memories in that Space
 curl -sS "$MIRABASE_API_URL/v2/memories?space_id=<space id>&limit=5" \
-  -H "Authorization: Bearer $MIRABASE_API_KEY" | jq '.data[].text'
+  -H "Authorization: Bearer $MIRABASE_API_KEY" | jq '{memories: [.data[].text], next_cursor}'
 
 # Search with the memories in it
 curl -sS "$MIRABASE_API_URL/v2/retrieval/search" -H "Authorization: Bearer $MIRABASE_API_KEY" \

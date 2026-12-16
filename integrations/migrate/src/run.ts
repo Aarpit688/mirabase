@@ -1,7 +1,9 @@
 /** Applies a plan to Mirabase, or describes what applying it would do. */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
-import type { Plan, PlanItem } from "./plan.js";
+import { isObject, type Plan, type PlanItem } from "./plan.js";
 
 /** What the importer needs from a `Mirabase` client. Pass the client itself. */
 export interface Target {
@@ -34,7 +36,7 @@ export interface Placement {
 export interface ApplyOptions extends Placement {
   /** Keys already written, from an earlier run. Updated as items are written. */
   readonly done?: Set<string> | undefined;
-  /** Called after each item is written, so progress can be saved. */
+  /** Called after each successful write. Throw to stop the import if progress cannot be saved. */
   readonly onWritten?: ((key: string) => void) | undefined;
   /** Ask Mirabase to replace what looks like a credential in conversations and texts. Default true. */
   readonly redactSecrets?: boolean | undefined;
@@ -167,15 +169,16 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
     }
     try {
       await writeItem(await targetFor(item.owner), item, plan.source, options.redactSecrets ?? true);
-      done.add(item.key);
-      options.onWritten?.(item.key);
-      written += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       failed.push({ key: item.key, type: item.type, message, ...(item.sourceId === undefined ? {} : { sourceId: item.sourceId }) });
       const status = typeof error === "object" && error !== null ? (error as { status?: unknown }).status : undefined;
       if (typeof status === "number" && FATAL_STATUS.has(status)) return { written, alreadyDone, failed, stopped: message };
+      continue;
     }
+    done.add(item.key);
+    options.onWritten?.(item.key);
+    written += 1;
   }
   return { written, alreadyDone, failed };
 }
@@ -183,14 +186,32 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
 /** The keys an earlier run wrote, kept in a small JSON file beside the export. */
 export function readState(file: string): Set<string> {
   if (!existsSync(file)) return new Set();
-  const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-  const keys = typeof parsed === "object" && parsed !== null ? (parsed as { done?: unknown }).done : undefined;
-  if (!Array.isArray(keys)) throw new Error(`${file} is not an import state file.`);
-  return new Set(keys.filter((key): key is string => typeof key === "string"));
+  const bytes = readFileSync(file);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new Error(`${file}: expected valid UTF-8 JSON for import state.`);
+  }
+  if (!isObject(parsed) || parsed.version !== 1 || Object.keys(parsed).length !== 2 ||
+      !Array.isArray(parsed.done) || !parsed.done.every((key) => typeof key === "string")) {
+    throw new Error(`${file} is not an import state file.`);
+  }
+  return new Set(parsed.done);
 }
 
 export function writeState(file: string, done: ReadonlySet<string>): void {
-  const temporary = `${file}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ version: 1, done: [...done] })}\n`, { mode: 0o600 });
-  renameSync(temporary, file);
+  const temporary = join(dirname(file), `.mirabase-${randomUUID()}.tmp`);
+  const fd = openSync(temporary, "wx", 0o600);
+  try {
+    try {
+      writeFileSync(fd, `${JSON.stringify({ version: 1, done: [...done] })}\n`);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(temporary, file);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
 }
