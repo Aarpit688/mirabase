@@ -119,6 +119,8 @@
 
 Mirabase を動かす場所を選び、エージェントかコードを接続します。
 
+**Mem0、Zep、Letta から移行するには**、[ローカルの JSON ファイルからデータをインポート](integrations/migrate/)できます。Node.js 22 以降で `npx @mirabase/migrate mem0 memories.json` を実行すると、データを送信せずに Mem0 のメモリのインポート内容を確認できます。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-ja-dark.svg">
   <img alt="Mirabase をどこで動かす？ 自分のマシン（Docker） → ローカルのスターター: Claude Code または Codex に セットアップを任せる / インストーラーを実行する → メモリと回答のためにモデルを設定 （プロバイダーのキーまたは Ollama） → MCP でエージェントを接続、 または SDK・CLI・REST API を使う. サーバーを運用しない → Mirabase Cloud: console.mirabase.io にログインし API キーを作成する → MCP でエージェントを接続、 または SDK・CLI・REST API を使う." src="docs/assets/quickstart-flow-ja-light.svg" width="560">

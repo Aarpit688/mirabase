@@ -125,6 +125,8 @@
 
 先在本机试用？[用 Docker 启动单容器](#在单个容器中运行)，无需模型密钥即可写入、查看历史和搜索。要连接编码助手，可以直接[让 Agent 完成配置](#让-agent-帮你完成配置)。
 
+**已在使用 Mem0、Zep 或 Letta？** 可以[从本地 JSON 文件导入数据](integrations/migrate/)。以 Mem0 为例，在 Node.js 22 或更高版本下运行 `npx @mirabase/migrate mem0 memories.json` 即可预览导入计划，数据不会上传。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-zh-CN-dark.svg">
   <img alt="在哪里运行 Mirabase？ 本机（Docker） → 本地入门环境: 让 Claude Code 或 Codex 帮你完成配置 / 运行安装脚本 → 配置模型，用于提取记忆和回答 （提供商密钥或 Ollama） → 通过 MCP 接入 Agent， 或使用 SDK、CLI、REST API. 无需自建服务器 → Mirabase Cloud: 登录 console.mirabase.io 并创建 API 密钥 → 通过 MCP 接入 Agent， 或使用 SDK、CLI、REST API." src="docs/assets/quickstart-flow-zh-CN-light.svg" width="560">

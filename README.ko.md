@@ -119,6 +119,8 @@
 
 Mirabase를 어디서 실행할지 고른 뒤 에이전트나 코드를 연결하세요.
 
+**Mem0, Zep, Letta에서 이전하시나요?** [로컬 JSON 파일에서 데이터를 가져올 수 있습니다](integrations/migrate/). Node.js 22 이상에서 `npx @mirabase/migrate mem0 memories.json`을 실행하면 데이터를 업로드하지 않고도 가져올 Mem0 메모리를 미리 확인할 수 있습니다.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-ko-dark.svg">
   <img alt="Mirabase를 어디서 실행할까요? 내 머신(Docker) → 로컬 스타터: Claude Code 또는 Codex로 자동 설정하기 / 설치 스크립트 실행하기 → 메모리와 답변을 위한 모델 설정 (제공업체 키 또는 Ollama) → MCP로 에이전트 연결, 또는 SDK·CLI·REST API 사용. 서버 운영 없이 → Mirabase Cloud: console.mirabase.io에 로그인하고 API 키 만들기 → MCP로 에이전트 연결, 또는 SDK·CLI·REST API 사용." src="docs/assets/quickstart-flow-ko-light.svg" width="560">

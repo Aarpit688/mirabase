@@ -119,6 +119,8 @@
 
 Wähle, wo Mirabase läuft, und verbinde dann deinen Agenten oder deinen Code.
 
+**Du wechselst von Mem0, Zep oder Letta?** [Importiere deine Daten aus einer lokalen JSON-Datei](integrations/migrate/). Mit Node.js 22 oder neuer zeigt dir `npx @mirabase/migrate mem0 memories.json` den Importplan für eine Mem0-Liste an, ohne Daten hochzuladen.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-de-dark.svg">
   <img alt="Wo soll Mirabase laufen? Auf deinem Rechner (Docker) → Lokaler Starter: Von Claude Code oder Codex einrichten lassen / Installationsskript ausführen → Modell für Erinnerungen und Antworten einrichten (Anbieterschlüssel oder Ollama) → Agenten über MCP verbinden oder SDK, CLI oder REST-API nutzen. Ohne eigenen Server → Mirabase Cloud: Bei console.mirabase.io anmelden und einen API-Schlüssel erstellen → Agenten über MCP verbinden oder SDK, CLI oder REST-API nutzen." src="docs/assets/quickstart-flow-de-light.svg" width="560">

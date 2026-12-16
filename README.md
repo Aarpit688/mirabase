@@ -125,6 +125,8 @@ In a [LoCoMo evaluation](#benchmarks) with Claude Haiku, the Context Compiler re
 
 To try a write, version history and search without a model key, [run one Docker container](#run-it-in-one-container). To set up a coding assistant, [let your agent install the starter](#let-your-agent-set-it-up).
 
+**Moving from Mem0, Zep, or Letta?** [Import your data from a local JSON file](integrations/migrate/). With Node.js 22 or later, run `npx @mirabase/migrate mem0 memories.json` to preview a Mem0 memory list without uploading it.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-en-dark.svg">
   <img alt="Where should Mirabase run? On your machine (Docker) → Local starter: Let Claude Code or Codex set it up for you / Run the installer → Set up a model for memories and answers (provider key or Ollama) → Connect an agent over MCP, or use the SDK, CLI or REST API. No server to run → Mirabase Cloud: Sign in at console.mirabase.io and create an API key → Connect an agent over MCP, or use the SDK, CLI or REST API." src="docs/assets/quickstart-flow-en-light.svg" width="560">

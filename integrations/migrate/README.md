@@ -5,9 +5,19 @@ the other service and needs none of its credentials.
 
 Status: `0.11.4`, a draft, released with the SDKs under the same version. Apache-2.0.
 
+With Node.js 22 or later, preview a Mem0 memory list saved as `memories.json`. The preview needs no API key.
+
 ```sh
-npx @mirabase/migrate mem0 memories.json                              # shows the plan, sends nothing
-npx @mirabase/migrate mem0 memories.json --apply --space-per-user     # writes to the account of MIRABASE_API_KEY
+npx @mirabase/migrate mem0 memories.json
+```
+
+Check the users and skipped rows in the plan. Set `MIRABASE_API_KEY` for the destination. The default is
+Mirabase Cloud. For a self-hosted instance, also set `MIRABASE_API_URL` to its API address before you write.
+The following command finds or creates a Space for each user ID. Rows without a user or agent ID go to
+the default Space.
+
+```sh
+npx @mirabase/migrate mem0 memories.json --apply --space-per-user
 ```
 
 From this checkout: `pnpm --dir integrations --filter @mirabase/migrate build`, then
