@@ -29,6 +29,11 @@ function ownerOf(row: Fields): string | undefined {
 }
 
 function expired(row: Fields, today: string): boolean {
+  // Mem0's TypeScript getAll keeps expiration_date in metadata. Its Python get_all promotes it to the row.
+  if (!("expiration_date" in row) && isObject(row.metadata)) {
+    const nested = text(row.metadata.expiration_date);
+    return nested?.length === 10 && nested < today && instant(nested)?.slice(0, 10) === nested;
+  }
   const date = text(row.expiration_date);
   return date !== undefined && date.slice(0, 10) < today;
 }

@@ -182,6 +182,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   conflicts before it can write any files. During a rolling upgrade, route batches and retries to upgraded
   instances to avoid retry errors on older ones. After a rollback, resend unfinished batches with a new key.
   See [API](docs/api.md).
+- `@mirabase/migrate` skips expired memories when Mem0's TypeScript SDK exports the expiration date
+  in `metadata.expiration_date`. Memories remain eligible through that day in UTC.
 - Multi-part tasks can reserve room for distinct evidence in the knowledge budget. Coverage and selection
   reasons now distinguish passages within a file and reflect what survives the final retrieval hooks.
 - In a compact context pack, an old value’s `newer_source` now points to the newer evidence even when

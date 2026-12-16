@@ -30,6 +30,27 @@ describe("Mem0", () => {
     expect(long?.type === "text" && long.title.startsWith("Mem0 memory: Field notes.")).toBe(true);
   });
 
+  test("Mem0 getAll metadata expires after the named UTC day", () => {
+    const plan = planMem0({ results: [
+      { id: "past", memory: "Old venue", metadata: { expiration_date: "2026-11-25" } },
+      { id: "today", memory: "Current venue", metadata: { expiration_date: "2026-11-26" } },
+      { id: "later", memory: "Next venue", metadata: { expiration_date: "2026-11-27" } },
+    ] }, { now });
+    expect(plan.items.map((item) => item.sourceId)).toEqual(["today", "later"]);
+    expect(skippedOf(plan)).toEqual({ expired: 1 });
+  });
+
+  test("metadata cannot override an explicit expiration or discard a row on an invalid date", () => {
+    const metadata = { expiration_date: "2026-11-25" };
+    const plan = planMem0([
+      { id: "cleared", memory: "Still here", expiration_date: null, metadata },
+      { id: "extended", memory: "Extended", expiration_date: "2026-12-01", metadata },
+      { id: "invalid", memory: "No valid date", metadata: { expiration_date: "2026-02-30" } },
+    ], { now });
+    expect(plan.items.map((item) => item.sourceId)).toEqual(["cleared", "extended", "invalid"]);
+    expect(plan.skipped).toEqual([]);
+  });
+
   test("an expiry date that has not passed is kept; a page with more to come says so", () => {
     const plan = planMem0({ results: [{ id: "x", memory: "Renew passport", user_id: "nora", expiration_date: "2027-01-01" }], next: "https://example.invalid/?page=2", relations: [] }, { now });
     expect(plan.items).toHaveLength(1);

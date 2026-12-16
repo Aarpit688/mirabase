@@ -54,6 +54,11 @@ UTF-8 or JSON syntax, the CLI names the file without quoting its contents and st
 | Zep | A thread's messages (`{ messages }`, `{ items }` or an array); graph edges; episodes; or one object with `threads`, `edges` and `episodes` | One conversation per thread (`zep-<thread id>`, the id taken from `thread_id`, `session_id`, `thread_uuid`, `uuid` or `id`, in batches of 200 messages); one memory per fact that still holds; one text Entry per text or JSON episode |
 | Letta | An agent file (`.af`); archival passages; a message list | Memory blocks as files at `/imports/letta/<agent>/<label>.md` (the blocks in an agent's `block_ids`, and those written inside it); empty blocks are skipped and counted; one conversation per agent (`letta-<agent id>`); one memory per passage |
 
+Mem0 memories are eligible through the end of their expiration day in UTC. The importer reads
+`expiration_date` from the row. If that field is absent, it checks `metadata.expiration_date` from
+the TypeScript SDK's `getAll()` for a valid `YYYY-MM-DD` date. It counts past dates as `expired`.
+This check runs at import time. It does not remove memories already in Mirabase.
+
 Left out, and counted in the report: expired or replaced Mem0 rows and graph relations; Zep facts with `invalid_at`
 or `expired_at`, episodes that are thread messages, nodes; Letta system prompts, tool calls and results, reasoning,
 heartbeat and login events, tools, sources and MCP servers. Only what the user and the assistant said is kept from
