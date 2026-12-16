@@ -3,14 +3,19 @@
 Scaffolds a [Mirabase](https://mirabase.io) plugin: one file that registers a model provider and an MCP tool, with a
 check command and a test.
 
+The generator and `@mirabase/plugin-api` are not yet on npm. From the root of a
+[Mirabase checkout](../../docs/develop.md#package-a-plugin) with dependencies installed, run
+
 ```sh
-npx create-mirabase-plugin my-plugin
-cd my-plugin
+pnpm --filter @mirabase/plugin-api build
+node templates/create-mirabase-plugin/index.mjs ../my-plugin --plugin-api "file:$PWD/packages/plugin-api"
+cd ../my-plugin
 npm install
 npm run check   # mirabase-plugin check plugin.mjs --conformance
 npm test
 ```
 
+Keep the checkout in place while the project uses the local development dependency.
 Then start a self-hosted Mirabase with `MIRABASE_PROVIDER_PLUGINS=/absolute/path/to/my-plugin/plugin.mjs`.
 
 Options:

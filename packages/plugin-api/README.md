@@ -9,12 +9,21 @@ A plugin is one ES module that a self-hosted Mirabase loads at startup (`MIRABAS
 
 This package has the types of both, the conformance kit that checks a provider against its port, and a command that checks a plugin file without an engine.
 
+To create a project, follow the [plugin generator instructions](../../templates/create-mirabase-plugin/README.md).
+For an existing project, build this package locally. It is not yet on npm. Start at the root of a
+[Mirabase checkout](../../docs/develop.md#package-a-plugin) with dependencies installed. The example assumes your project is in
+`../my-plugin` and contains `plugin.mjs`.
+
 ```sh
-npm install --save-dev @mirabase/plugin-api
-npx mirabase-plugin check plugin.mjs --conformance
+pnpm --filter @mirabase/plugin-api build
+repo="$PWD"
+cd ../my-plugin
+npm install --save-dev "file:$repo/packages/plugin-api"
+npx --no-install mirabase-plugin check plugin.mjs --conformance
 ```
 
-To start from a working project: `npx create-mirabase-plugin my-plugin`.
+Keep the checkout in place while the project uses the local dependency. The conformance check calls your providers.
+Use local test endpoints to avoid charges.
 
 ## A plugin
 
