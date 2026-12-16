@@ -44,6 +44,15 @@ const OLD_TEXT = "on Friday"
 const NEW_TEXT = "on Monday"
 const QUESTION = "When do we ship the Quokka release?"
 
+/** How many times a request that meets `409 space_busy` is sent in all, about one second apart. */
+const BUSY_ATTEMPTS = 8
+const MAX_RETRY_AFTER_MS = 5_000
+
+function retryAfterMs(headers: Headers): number {
+  const seconds = Number(headers.get("retry-after") ?? "1")
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds * 1000, MAX_RETRY_AFTER_MS) : 1000
+}
+
 class DemoHttpError extends Error {
   constructor(readonly status: number, readonly code: string | undefined, message: string) {
     super(message)
@@ -57,14 +66,22 @@ export async function runStarterDemo(options: DemoOptions): Promise<void> {
   const out = options.write
 
   const call = async (method: string, path: string, init: { body?: string; headers?: Record<string, string> } = {}): Promise<{ status: number; body: Json; headers: Headers }> => {
-    const response = await http(`${base}${path}`, { method, headers: { ...auth, ...init.headers }, ...(init.body === undefined ? {} : { body: init.body }) })
-    const text = await response.text()
-    const body = text === "" ? {} : (JSON.parse(text) as Json)
-    if (response.status >= 400) {
-      const error = body["error"] as Json | undefined
-      throw new DemoHttpError(response.status, error?.["code"] as string | undefined, `${method} ${path} answered ${response.status} ${String(error?.["code"] ?? "")}: ${String(error?.["message"] ?? text)}`)
+    for (let attempt = 1; ; attempt += 1) {
+      const response = await http(`${base}${path}`, { method, headers: { ...auth, ...init.headers }, ...(init.body === undefined ? {} : { body: init.body }) })
+      const text = await response.text()
+      const body = text === "" ? {} : (JSON.parse(text) as Json)
+      // An edit right after a write can meet the file still held by background processing: nothing was written, and
+      // the API asks for the same request again after Retry-After (docs/api.md).
+      if (response.status === 409 && (body["error"] as Json | undefined)?.["code"] === "space_busy" && attempt < BUSY_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, retryAfterMs(response.headers)))
+        continue
+      }
+      if (response.status >= 400) {
+        const error = body["error"] as Json | undefined
+        throw new DemoHttpError(response.status, error?.["code"] as string | undefined, `${method} ${path} answered ${response.status} ${String(error?.["code"] ?? "")}: ${String(error?.["message"] ?? text)}`)
+      }
+      return { status: response.status, body, headers: response.headers }
     }
-    return { status: response.status, body, headers: response.headers }
   }
   const json = (value: unknown) => ({ body: JSON.stringify(value), headers: { "content-type": "application/json" } })
 

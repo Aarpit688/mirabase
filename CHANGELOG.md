@@ -149,6 +149,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- The starter demo (`main.js demo`) no longer stops at step 2 with `409 space_busy` when its edit lands while the
+  first write is still being processed. It sends the request again after `Retry-After`, up to eight tries in all.
 - `@mirabase/migrate` stops before writing when two Letta blocks in the same import would write different
   contents to the same file. Previously the second write replaced the first and both counted as successful.
 - Request logs for replayed answers now link to the original retrieval trace for both JSON and streaming responses.

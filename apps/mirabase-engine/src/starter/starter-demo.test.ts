@@ -56,6 +56,57 @@ test("write, edit, versions and diff, then the steps that need a model say so", 
   expect(lines.join("\n")).not.toContain("setup-models.sh")
 })
 
+// An edit right after a write can meet the file still held by background processing: the API answers 409 space_busy
+// with Retry-After, nothing written, and the request is to be sent again (docs/api.md). The demo did not, so a busy
+// worker failed the quickstart.
+const busy = (retryAfter: string) => new Response(
+  JSON.stringify({ error: { code: "space_busy", message: "The Space is busy.", remediation: { action: "wait_and_retry" } } }),
+  { status: 409, headers: { "content-type": "application/json", "retry-after": retryAfter } },
+)
+
+test("an edit that meets space_busy is sent again and the demo goes on", async () => {
+  const app = fixture.appWithEnv(FILE_ENV)
+  const lines: string[] = []
+  let patches = 0
+  const viaApp = (async (url: string | URL | Request, init?: RequestInit) => {
+    const target = new URL(String(url))
+    if (init?.method === "PATCH" && ++patches === 1) return busy("0")
+    return app.request(`${target.pathname}${target.search}`, init)
+  }) as typeof fetch
+  await runStarterDemo({
+    credentials: { api_url: "http://engine.test", api_key: token, tenant_id: "tenant-acme", space_id: "col_x", key_id: "key_x" },
+    localUrl: "http://engine.test",
+    modelConfigured: false,
+    searchTimeoutMs: 1,
+    write: (line) => lines.push(line),
+    fetch: viaApp,
+  })
+  expect(patches).toBe(2)
+  expect(lines.join("\n")).toContain("+We ship the Quokka release on Monday.")
+})
+
+test("a Space that stays busy still fails, after a bounded number of tries", async () => {
+  const app = fixture.appWithEnv(FILE_ENV)
+  let patches = 0
+  const viaApp = (async (url: string | URL | Request, init?: RequestInit) => {
+    const target = new URL(String(url))
+    if (init?.method === "PATCH") {
+      patches += 1
+      return busy("0")
+    }
+    return app.request(`${target.pathname}${target.search}`, init)
+  }) as typeof fetch
+  await expect(runStarterDemo({
+    credentials: { api_url: "http://engine.test", api_key: token, tenant_id: "tenant-acme", space_id: "col_x", key_id: "key_x" },
+    localUrl: "http://engine.test",
+    modelConfigured: false,
+    searchTimeoutMs: 1,
+    write: () => undefined,
+    fetch: viaApp,
+  })).rejects.toThrow(/409 space_busy/u)
+  expect(patches).toBe(8)
+})
+
 test("with the stand-in model the demo says so before the first step and on the two steps it fakes", async () => {
   const app = fixture.appWithEnv(FILE_ENV)
   const lines: string[] = []
