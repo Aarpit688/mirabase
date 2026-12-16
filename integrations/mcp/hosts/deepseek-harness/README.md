@@ -1,6 +1,6 @@
 # Mirabase in DeepSeek Harness
 
-What you need: DeepSeek Harness, the `dsh` command (`npm install -g @deepseek-ai/dsh`; checked on 0.3.0-rc.2).
+Install the DeepSeek Harness CLI with `npm install -g @deepseek-ai/dsh`. The [DeepSeek Harness guide](../../../../docs/mcp.md#deepseek-harness) lists the tested `dsh` version.
 
 [`mirabase.cordis.yml`](mirabase.cordis.yml) is a Cordis patch with one `@deepseek-ai/dsh-mcp-client` entry, the way dsh's own guide connects a third-party memory server. Try it for one run with `dsh web --patch "$PWD/mirabase.cordis.yml"`, or keep it for every profile in `~/.dsh/cordis.patch.yml` (`$DSH_HOME/cordis.patch.yml`). That file may already hold your settings, so do not copy over it: merge the `- insert:` item into it by hand, or let the installer do it, `npx @mirabase/mcp install --host deepseek-harness --key-env AGENT_KEY` or `mirabase connect deepseek-harness --key-env AGENT_KEY`. Both add the item between two marker comments and replace only that block when run again.
 
@@ -14,4 +14,4 @@ The config uses `/mcp/lean`, a short tool list for memory and files that costs t
 
 Never commit a config with the key itself in it, only with the variable name, as this file does. If a key was committed or shared anyway, revoke it ([A key leaked](../../../../docs/troubleshooting.md#a-key-leaked)).
 
-Format: a Cordis patch list with an `insert` row for `@deepseek-ai/dsh-mcp-client` (`transport: streamable-http`, `url`, `headers`), as in dsh's `docs/user/guide/mcp-memory.md` and `packages/mcp/mcp-client/README.md` (read 2026-12-14, dsh 0.3.0-rc.2).
+Format: a Cordis patch list with an `insert` row for `@deepseek-ai/dsh-mcp-client` (`transport: streamable-http`, `url`, `headers`), as in dsh's `docs/user/guide/mcp-memory.md` and `packages/mcp/mcp-client/README.md` (read 2026-12-14).
