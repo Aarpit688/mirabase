@@ -275,6 +275,8 @@ export type ListedVersion = {
   readonly created_at: string
   /** The version this one replaced; absent on the first version. */
   readonly updated_from?: string
+  readonly status?: string
+  readonly message?: string
   readonly edit?: DossierVersion["edit"]
 }
 

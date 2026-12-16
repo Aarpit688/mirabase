@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createAccessApi, PROPOSAL_STATUSES, PROPOSALS_PER_SPACE, type Proposal, type ProposalDiff, type ProposalStatus, type ReviewDecision } from "../access-api.ts"
 import { NoticeBar, useCapabilities, type Notice } from "../actions.tsx"
 import { ApiError, type Api, type Session, type Space } from "../api.ts"
+import { UnifiedDiff } from "../diff.tsx"
 import { lookup, useI18n } from "../i18n.ts"
 import { REVIEW_SPACES, setOpenReviews } from "../review-count.ts"
 import { useSpaces } from "../space-store.ts"
@@ -145,14 +146,11 @@ export function Reviews({ api, session }: { readonly api: Api; readonly session:
             {detail.proposal.size_bytes !== undefined && <> · {t("reviews.size", { bytes: detail.proposal.size_bytes, type: detail.proposal.media_type ?? "" })}</>}
           </p>
           <ErrorNote>{detail.diffError}</ErrorNote>
-          {detail.diff?.identical === true && <p className="muted">{t("reviews.diff.identical")}</p>}
-          {detail.diff?.diff_omitted !== undefined && <p className="muted">{lookup(language, `reviews.diff.${detail.diff.diff_omitted}`, detail.diff.diff_omitted)}</p>}
-          {detail.diff?.unified_diff !== undefined && detail.diff.unified_diff !== "" && (
-            <pre className="review-diff" tabIndex={0} aria-label={t("reviews.diff.label")}>
-              {detail.diff.unified_diff.split("\n").map((line, index) => (
-                <span key={index} data-line={line.startsWith("+") && !line.startsWith("+++") ? "added" : line.startsWith("-") && !line.startsWith("---") ? "removed" : line.startsWith("@@") ? "hunk" : undefined}>{line}{"\n"}</span>
-              ))}
-            </pre>
+          {detail.diff !== undefined && (
+            <UnifiedDiff
+              diff={detail.diff}
+              messages={{ identical: t("reviews.diff.identical"), omitted: (reason) => lookup(language, `reviews.diff.${reason}`, reason), label: t("reviews.diff.label") }}
+            />
           )}
           <ErrorNote>{decisionError}</ErrorNote>
           <div className="row">

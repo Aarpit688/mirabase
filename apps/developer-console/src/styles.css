@@ -1899,6 +1899,17 @@ th.num .th-sort { flex-direction: row-reverse; }
 .editor-text:focus { outline: 1px solid var(--ink); outline-offset: -1px; }
 .editor-actions { align-items: center; flex-wrap: wrap; }
 
+/* Reading a file (file-preview.tsx): in place of the list, like the editor. */
+.preview { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.preview-head h2 { min-width: 0; font-size: 0.9375rem; font-weight: 500; overflow-wrap: anywhere; }
+.preview-head h2:focus { outline: none; }
+.preview-tools { gap: 8px 12px; }
+.preview-tools select { max-width: 100%; }
+.preview-text { max-height: 70vh; margin: 0; overflow: auto; }
+.preview-media img, .preview-media video { display: block; max-width: 100%; max-height: 70vh; }
+.preview-media audio { display: block; width: 100%; }
+.preview-frame { width: 100%; height: 75vh; border: 1px solid var(--line); }
+
 .split-main.is-dropping { position: relative; outline: 1px dashed var(--ink); outline-offset: 4px; }
 .drop-hint { position: sticky; top: 0; z-index: 5; margin: 0; padding: 8px 12px; border: 1px solid var(--ink); background: var(--bg); font: 500 0.75rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.03em; pointer-events: none; }
 

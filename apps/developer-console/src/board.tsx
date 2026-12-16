@@ -322,7 +322,7 @@ export function StatusChip({ status }: { readonly status: MemoryStatus }) {
 }
 
 /** 失败原因：常见的几种按界面语言写，其余照接口原文（英文）。码一并给出，查文档、写代码时用得上。 */
-function failureText(error: { readonly code: string; readonly message: string }, language: Language): string {
+export function failureText(error: { readonly code: string; readonly message: string }, language: Language): string {
   return `${lookup(language, `failure.${error.code}`, error.message)}（${error.code}）`
 }
 

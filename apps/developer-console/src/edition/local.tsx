@@ -141,6 +141,8 @@ export const edition: Edition = {
   UsageBilling: undefined,
   // `mirabase web` forwards with its key: uploads, folders and edits go through it (`local-transport.ts`).
   fileWrites: true,
+  // The same forwarding reads a file, its versions and their differences.
+  fileReads: true,
   signOut: false,
   accountLabel: localPage.apiUrl.replace(/^https?:\/\//u, ""),
 }

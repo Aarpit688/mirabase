@@ -14,12 +14,14 @@ import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges,
 import { useLayerText } from "./strings.ts"
 import "./layers.css"
 
-export function FileHistory({ api, entryId }: { readonly api: Api; readonly entryId: string }) {
-  const { l, language } = useLayerText()
+/** One file's versions as the history draws them, or why there is none (`failed` is empty when this session cannot read it). */
+export type FileHistoryState = FileHistoryData | { readonly failed: string } | undefined
+
+/** Reads one file's history: from the dossier, else from its own version list. Shared by the card and the preview. */
+export function useFileHistory(api: Api, entryId: string): FileHistoryState {
   const client = useMemo(() => knowledgeApi(api), [api])
   const errorText = useErrorText()
-  const [history, setHistory] = useState<FileHistoryData | { readonly failed: string } | undefined>(undefined)
-  const [opened, setOpened] = useState<string | undefined>(undefined)
+  const [history, setHistory] = useState<FileHistoryState>(undefined)
   useEffect(() => {
     let stopped = false
     setHistory(undefined)
@@ -39,6 +41,18 @@ export function FileHistory({ api, entryId }: { readonly api: Api; readonly entr
     )
     return () => { stopped = true }
   }, [client, entryId, errorText])
+  return history
+}
+
+export function FileHistory({ api, entryId, onOpenVersion }: {
+  readonly api: Api
+  readonly entryId: string
+  /** Opens one version in the preview; without it the versions only show how they were written. */
+  readonly onOpenVersion?: (versionId: string) => void
+}) {
+  const { l, language } = useLayerText()
+  const history = useFileHistory(api, entryId)
+  const [opened, setOpened] = useState<string | undefined>(undefined)
   if (history === undefined) return <p className="small muted" role="status">{l("fh.loading")}</p>
   if ("failed" in history) return history.failed === "" ? <p className="small muted">{l("fh.unavailable")}</p> : <ErrorNote>{history.failed}</ErrorNote>
   const versions = history.versions
@@ -70,6 +84,9 @@ export function FileHistory({ api, entryId }: { readonly api: Api; readonly entr
                     </span>
                   )}
                 </button>
+                {onOpenVersion !== undefined && (
+                  <button type="button" className="button button-small button-quiet" onClick={() => { onOpenVersion(step.version.version_id) }}>{l("fh.view")}</button>
+                )}
                 {more && (
                   <div id={detailId} className="fh-detail small muted" hidden={!open}>
                     {step.write !== undefined && <span>{l(`fh.write.${step.write}`)}</span>}

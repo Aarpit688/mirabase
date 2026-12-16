@@ -138,6 +138,7 @@ const en = {
   // file history
   "fh.title": "Versions",
   "fh.loading": "Loading versions…",
+  "fh.view": "View",
   "fh.unavailable": "Version history is not available on this deployment.",
   "fh.op.create": "Created",
   "fh.op.update": "Updated",
@@ -314,6 +315,7 @@ const zh: Readonly<Record<LayerKey, string>> = {
   "rule.time": "时间类问题：{mode}",
   "fh.title": "版本",
   "fh.loading": "正在加载版本…",
+  "fh.view": "查看",
   "fh.unavailable": "此部署不提供版本历史。",
   "fh.op.create": "创建",
   "fh.op.update": "更新",

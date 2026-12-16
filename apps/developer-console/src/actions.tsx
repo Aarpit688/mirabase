@@ -179,6 +179,8 @@ export type DataActions = {
     readonly open: (entry: Entry) => void
     readonly editable: (file: { readonly media_type: string; readonly size: number }) => boolean
   }
+  /** Opens a file's contents (at `version`, else the current one) read-only. Absent where the console cannot read them (`Edition.fileReads`). */
+  readonly preview?: { readonly open: (entry: Entry, version?: string) => void }
 }
 
 export const DataActionsContext = createContext<DataActions | undefined>(undefined)
@@ -262,6 +264,11 @@ export function FileActions({ entry }: { readonly entry: Entry }) {
       {processing?.write_status !== undefined && <WriteStatusLine status={processing.write_status} />}
       {actions !== undefined && (
         <div className="detail-actions">
+          {actions.preview !== undefined && (
+            <button type="button" className="button button-small button-quiet" data-preview-open="" onClick={() => { actions.preview?.open(entry) }}>
+              {t("preview.open")}
+            </button>
+          )}
           {actions.edit !== undefined && entry.file !== null && actions.edit.editable(entry.file) && (
             <button
               type="button" className="button button-small button-quiet" disabled={editReason !== undefined}

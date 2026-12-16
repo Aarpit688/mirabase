@@ -82,7 +82,7 @@ export class NotEditableError extends Error {
 const filesPath = (spaceId: string, path: string): string =>
   `/v2/spaces/${encodeURIComponent(spaceId)}/files?path=${encodeURIComponent(path)}`
 
-async function call(transport: Transport, path: string, init: RequestInit): Promise<Response> {
+export async function call(transport: Transport, path: string, init: RequestInit): Promise<Response> {
   let response: Response
   try {
     response = await transport.fetch(`${transport.baseUrl}${path}`, { credentials: "include", ...init })

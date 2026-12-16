@@ -21,7 +21,9 @@ import {
 } from "../space-data.ts"
 import { tallyOf, tallyText, type Tally } from "../tally.ts"
 import { formatDateTime, PageHeader, useErrorText } from "../ui.tsx"
-import { parseRecordParam, readParam, recordParam, writeParam } from "../overview-model.ts"
+import { parseRecordParam, readParam, recordHref, recordParam, writeParam } from "../overview-model.ts"
+import { navigateTo } from "../nav.ts"
+import { FilePreview } from "../file-preview.tsx"
 import { Trash } from "./Trash.tsx"
 import { ChainButton } from "./SourceChain.tsx"
 import { ProfilePanel, RelatedMemoriesPanel } from "./MemoryPanels.tsx"
@@ -42,16 +44,21 @@ export type DataLens = "files" | "memory"
 /** 三个数据页只写标题，不再在下面写一句说明：内容自己说明自己。 */
 const TITLES: Readonly<Record<DataLens, MessageKey>> = { files: "files.title", memory: "memory.title" }
 
-/** 一行就是一个可以选中的东西：整行能点，键盘也能走到。 */
-function rowProps(selected: boolean, select: () => void, picked = false) {
+/**
+ * 一行就是一个可以选中的东西：整行能点，键盘也能走到。给了 `open` 的行（文件库里读得了内容的文件）：双击，或在已选中的
+ * 行上按 Enter，打开它；单击和空格仍然只是选中。
+ */
+function rowProps(selected: boolean, select: () => void, picked = false, open?: () => void) {
   return {
     className: [selected ? "is-selected" : "", picked ? "is-picked" : ""].filter(Boolean).join(" ") || undefined,
     tabIndex: 0,
     onClick: select,
+    ...(open === undefined ? {} : { onDoubleClick: open }),
     onKeyDown: (event: React.KeyboardEvent) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault()
-        select()
+        if (event.key === "Enter" && selected && open !== undefined) open()
+        else select()
       }
     },
   }
@@ -134,10 +141,12 @@ export type FileFilter = { readonly query: string; readonly state: KnowledgeStat
  * 一次加载 300 个，下面有“加载更多”。还没加载完时，搜索和按状态筛选问服务端，在全部文件里找；
  * 按类型筛选服务端做不了，只作用于已加载的，并且说出来。
  */
-export function FilesTable({ board, selection, onSelect, picked, onPick, onDeleteKey, filter, onFilter, failed, folder, onFolder }: {
+export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick, onDeleteKey, filter, onFilter, failed, folder, onFolder }: {
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection) => void
+  /** Reads a file's contents (double click, or Enter on the selected row). Not given where the console cannot read them. */
+  readonly onOpen?: ((entry: Entry) => void) | undefined
   /** 多选（勾选框）：键是路径，文件和目录都能选。不给就没有勾选框（概览页）。 */
   readonly picked?: ReadonlySet<string> | undefined
   readonly onPick?: ((next: ReadonlySet<string>) => void) | undefined
@@ -377,7 +386,7 @@ export function FilesTable({ board, selection, onSelect, picked, onPick, onDelet
               }
               const depth = flat ? 0 : row.path.split("/").length - 2
               return (
-                <tr key={row.path} data-drop-folder={dirOf(row.path)} {...rowProps(selection?.kind === "file" && selection.id === row.id, () => { onSelect({ kind: "file", id: row.id, entry: row.entry }); onFolder?.(dirOf(row.path)) }, picked?.has(row.path) === true)}>
+                <tr key={row.path} data-drop-folder={dirOf(row.path)} data-entry-id={row.id} {...rowProps(selection?.kind === "file" && selection.id === row.id, () => { onSelect({ kind: "file", id: row.id, entry: row.entry }); onFolder?.(dirOf(row.path)) }, picked?.has(row.path) === true, onOpen === undefined ? undefined : () => { onOpen(row.entry) })}>
                   {pickBox(row.path, t("pick.file", { name: row.name }))}
                   <td className="prose" style={{ paddingLeft: 12 + depth * 18 }}>
                     <ModalityIcon modality={row.modality} />{row.name}
@@ -845,9 +854,22 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
   // `?select=memory:<id>` (or `file:<id>`) opens that record's card: links from the Overview's activity and graph land
   // here, and the card that is open stays in the address, so Back returns to it.
   const [selection, setSelectionState] = useState<Selection | undefined>(() => parseRecordParam(readParam("select")))
+  // `&preview=1` (and `&version=ver_…`) next to `?select=file:<id>` reads that file in place of the list.
+  const [previewing, setPreviewing] = useState(() => readParam("preview") === "1")
+  const [version, setVersionState] = useState<string | undefined>(() => readParam("version") ?? undefined)
+  const setVersion = useCallback((next: string | undefined) => {
+    setVersionState(next)
+    writeParam("version", next)
+  }, [])
   const setSelection = useCallback((next: Selection | undefined) => {
     setSelectionState(next)
     writeParam("select", next === undefined ? undefined : recordParam(next))
+    if (next?.kind !== "file") {
+      setPreviewing(false)
+      setVersionState(undefined)
+      writeParam("preview", undefined)
+      writeParam("version", undefined)
+    }
   }, [])
   useRecordLookup(api, board, selection, setSelectionState, setSelection)
   const [tab, setTab] = useState<FilesTab>("files")
@@ -907,10 +929,42 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
     setSelection(undefined)
   }, [setSelection])
   const edit = useMemo(() => (edition.fileWrites ? { reason: (path: string) => writeReason(true, capabilities, board.space, path), open: editEntry, editable: isEditable } : undefined), [capabilities, board.space, editEntry])
-  const actions = useMemo(() => ({
-    api, permissions, deleteEntry: flow.askEntry, onReprocessed: progress.kick, ...(edit === undefined ? {} : { edit }),
-  }), [api, permissions, flow.askEntry, progress.kick, edit])
   const filesLens = lens === "files"
+  // Reading a file: from the Files page it replaces the list; the Memory page has no room for it and goes there.
+  const openPreview = useCallback((entry: Entry, at?: string) => {
+    if (!filesLens) {
+      navigateTo(`${recordHref({ kind: "file", id: entry.id })}&preview=1${at === undefined ? "" : `&version=${encodeURIComponent(at)}`}`)
+      return
+    }
+    setSelectionState({ kind: "file", id: entry.id, entry })
+    writeParam("select", recordParam({ kind: "file", id: entry.id }))
+    setPreviewing(true)
+    setVersionState(at)
+    writeParam("preview", "1")
+    writeParam("version", at)
+  }, [filesLens])
+  const preview = useMemo(() => (edition.fileReads ? { open: openPreview } : undefined), [openPreview])
+  const actions = useMemo(() => ({
+    api, permissions, deleteEntry: flow.askEntry, onReprocessed: progress.kick, ...(edit === undefined ? {} : { edit }), ...(preview === undefined ? {} : { preview }),
+  }), [api, permissions, flow.askEntry, progress.kick, edit, preview])
+  const selectedEntry = selection?.kind === "file" ? board.snapshot.entries.find((item) => item.id === selection.id) ?? selection.entry : undefined
+  const previewOpen = filesLens && edition.fileReads && previewing && selection?.kind === "file"
+  // Closing the preview returns to the row it was opened from (or, when that row is not drawn, the card's Preview button).
+  const restoreFocus = useRef<string | undefined>(undefined)
+  const closePreview = useCallback(() => {
+    restoreFocus.current = selection?.id
+    setPreviewing(false)
+    setVersionState(undefined)
+    writeParam("preview", undefined)
+    writeParam("version", undefined)
+  }, [selection?.id])
+  useEffect(() => {
+    if (previewOpen || restoreFocus.current === undefined) return
+    const id = restoreFocus.current
+    restoreFocus.current = undefined
+    const row = [...document.querySelectorAll<HTMLElement>("[data-entry-id]")].find((item) => item.getAttribute("data-entry-id") === id)
+    ;(row ?? document.querySelector<HTMLElement>("[data-preview-open]"))?.focus()
+  }, [previewOpen])
   const showTrash = filesLens && tab === "trash"
   const memoryLens = lens === "memory"
   const showForgotten = memoryLens && memoryTab === "forgotten"
@@ -982,7 +1036,10 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
                 />
               )}
               {/* Drawn from the first frame (the edition decides it, not a response): disabled until the Space is known. */}
-              {filesLens && (writing === undefined || writing === "folder") && (
+              {previewOpen && (selectedEntry === undefined
+                ? <p className="muted small" role="status">{t("common.loading")}</p>
+                : <FilePreview api={api} entry={selectedEntry} version={version} onVersion={setVersion} onClose={closePreview} />)}
+              {filesLens && !previewOpen && (writing === undefined || writing === "folder") && (
                 <WriteBar
                   folder={folder} onFolder={setFolder} reason={writeBlocked} ready={board.space !== undefined}
                   onFiles={(files) => { queueFiles(files, folder) }}
@@ -998,7 +1055,7 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
                 />
               )}
               {filesLens && dropNote !== "" && <p className="muted small" role="status">{dropNote}</p>}
-              {filesLens && (writing === undefined || writing === "folder") && (
+              {filesLens && !previewOpen && (writing === undefined || writing === "folder") && (
                 <UploadList
                   uploads={uploads}
                   onOpen={(item) => {
@@ -1022,15 +1079,15 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
                 </div>
               )}
               {flow.panel}
-              {filesLens && !board.loading && writing === undefined && (
+              {filesLens && !previewOpen && !board.loading && writing === undefined && (
                 <RecentChanges entries={board.snapshot.entries} onOpen={(entry) => { setSelection({ kind: "file", id: entry.id, entry }) }} />
               )}
-              {filesLens && writing !== undefined && typeof writing !== "string"
+              {previewOpen || (filesLens && writing !== undefined && typeof writing !== "string")
                 ? null
                 : filesLens && !board.loading && (board.snapshot.entries.length > 0 || board.snapshot.tree.some((item) => item.kind === "dir"))
                   ? (
                     <FilesTable
-                      board={board} selection={selection} onSelect={setSelection} picked={picked} onPick={setPicked} onDeleteKey={askPicked}
+                      board={board} selection={selection} onSelect={setSelection} onOpen={edition.fileReads ? openPreview : undefined} picked={picked} onPick={setPicked} onDeleteKey={askPicked}
                       filter={fileFilter} onFilter={(next) => { setFileFilter(next); setPicked(new Set()); syncStateToLocation(next.state) }} failed={facts.failed}
                       folder={folder} onFolder={setFolder}
                     />
@@ -1043,7 +1100,13 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
                 onOpen={(id) => { const memory = board.snapshot.memories.find((item) => item.id === id); setSelection({ kind: "memory", id, ...(memory === undefined ? {} : { memory }) }) }}
               />
             )}
-            <Detail board={board} selection={selection} onSelect={setSelection} action={<><DetailChain board={board} selection={selection} />{selection?.kind === "file" && <FileHistory api={api} entryId={selection.id} />}</>} footer={<DetailRelated api={api} board={board} selection={selection} onSelect={setSelection} />} />
+            {!previewOpen && (
+              <Detail
+                board={board} selection={selection} onSelect={setSelection}
+                action={<><DetailChain board={board} selection={selection} />{selection?.kind === "file" && <FileHistory api={api} entryId={selection.id} {...(preview === undefined || selectedEntry === undefined ? {} : { onOpenVersion: (versionId: string) => { openPreview(selectedEntry, versionId) } })} />}</>}
+                footer={<DetailRelated api={api} board={board} selection={selection} onSelect={setSelection} />}
+              />
+            )}
           </div>
         )}
       <NoticeBar notice={notice} onClose={closeNotice} />

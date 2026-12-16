@@ -25,8 +25,10 @@ var embeddedConsole embed.FS
 const (
 	// consoleCSP is the page policy of the console. Unlike the classic dashboard it styles elements inline
 	// (style-src 'unsafe-inline') and lays its graph out in a worker of its own origin; script is still its own
-	// files only, and it connects nowhere but here.
-	consoleCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	// files only, and it connects nowhere but here. The file preview shows a picture, a sound, a video or a PDF it has
+	// read through this server from a blob: URL it made itself, hence blob: for img, media and frame, and nothing more:
+	// no other origin, and the bytes are never fetched by the browser from anywhere but here.
+	consoleCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-src blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 	consoleTokenMeta  = "mirabase-dashboard-token"
 	consoleAPIURLMeta = "mirabase-api-url"

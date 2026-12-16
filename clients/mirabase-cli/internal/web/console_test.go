@@ -60,6 +60,12 @@ func TestConsolePageCarriesTheTokenAndTheEngineAddressButNoKey(t *testing.T) {
 			t.Fatalf("GET %s sets a cookie", target)
 		}
 	}
+	// The file preview draws what it read from blob: URLs of its own, and from nowhere else.
+	for _, part := range []string{"img-src 'self' data: blob:;", "media-src blob:;", "frame-src blob:;"} {
+		if !strings.Contains(consoleCSP, part) {
+			t.Fatalf("console CSP lacks %q", part)
+		}
+	}
 	// Script only from the console's own files: no inline script, no eval, no other origin to connect to.
 	for _, part := range []string{"script-src 'self';", "connect-src 'self';", "default-src 'none';", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'"} {
 		if !strings.Contains(consoleCSP, part) {

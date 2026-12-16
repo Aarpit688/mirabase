@@ -12,6 +12,7 @@
  * deployment does not have, or that this session may not make, leaves its part out: the drawer never shows a
  * placeholder for it.
  */
+import { edition } from "#edition"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Api } from "../api.ts"
@@ -23,6 +24,8 @@ import {
   type Dossier, type FactDetail, type KnowledgeApi, type RelatedMemories,
 } from "../knowledge-api.ts"
 import { countText, factDateLines, formatPlainDate } from "../knowledge-model.ts"
+import { navigateTo } from "../nav.ts"
+import { recordHref } from "../overview-model.ts"
 import { isReplacedMemory, type Memory } from "../space-data.ts"
 import { ErrorNote, formatDateTime, useErrorText } from "../ui.tsx"
 import { Meta, Processing, Related, Time, Usage, Versions } from "./KnowledgeDossier.tsx"
@@ -51,6 +54,24 @@ const LAYER_LABEL: Readonly<Record<ChainLayer, MessageKey>> = {
 type ChainControl = { readonly open: (subject: ChainSubject) => void; readonly close: () => void }
 
 const ChainContext = createContext<ChainControl>({ open: () => undefined, close: () => undefined })
+
+/** From a file's chain to the file itself: its card in the Files page, and its contents where the console can read them. */
+function OpenInFiles({ entryId }: { readonly entryId: string }) {
+  const { t } = useI18n()
+  const href = `${recordHref({ kind: "file", id: entryId })}${edition.fileReads ? "&preview=1" : ""}`
+  return (
+    <a
+      href={href} className="button button-small button-quiet"
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        navigateTo(href)
+      }}
+    >
+      {t("chain.openInFiles")}
+    </a>
+  )
+}
 
 /** Opens the Source chain drawer from anywhere below `ChainHost`. */
 export function useChain(): ChainControl {
@@ -424,6 +445,7 @@ export function ChainHost({ api, resetKey, children }: { readonly api: Api; read
         <aside ref={panel} className="kn-drawer chain-drawer" aria-label={t("chain.title")}>
           <div className="chain-drawer-bar">
             {trail.length > 1 && <button type="button" className="button button-small button-quiet" onClick={() => { setTrail((current) => current.slice(0, -1)) }}>{t("chain.back")}</button>}
+            {subject.kind === "file" && <OpenInFiles entryId={subject.entryId} />}
             <button type="button" className="detail-close" onClick={close} aria-label={t("detail.close")}>×</button>
           </div>
           <Body client={client} features={features} subject={subject} onOpen={follow} />

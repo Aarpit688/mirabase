@@ -38,6 +38,12 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Added
 
+- The self-hosted console can now read a file: the Files page has a Preview button (also a double click, or Enter on
+  the selected row) that shows text, Markdown, pictures, PDF, audio and video in place of the list, and the extracted
+  text of anything else, a window at a time. The preview is read-only, picks a version, compares it with the one
+  before, and downloads the original; `?preview=1&version=` keeps it in the address. The Source chain of a file links
+  to it ("Open in Files"). `mirabase web` now lets the page show `blob:` pictures, media and frames (`img-src`,
+  `media-src`, `frame-src`) and nothing else new; script, connect and object sources are unchanged.
 - Automatic extraction of explicit contract and organization facts from English and Chinese project documents.
   Set `MIRABASE_KNOWLEDGE_ONTOLOGY=shadow` to store them, or `on` to also serve entity cards. The default is `off`.
 - More efficient entity card lookups through batched identity reads and request-local visibility checks.

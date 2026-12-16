@@ -106,6 +106,12 @@ export type Edition = {
    * page draws those actions disabled with the reason instead of offering requests that would return 403.
    */
   readonly fileWrites: boolean
+  /**
+   * Whether the console reads file contents: the preview of a file, its versions and the difference between two. The
+   * local edition forwards with the key `mirabase web` holds, so it can; a Cloud console session cannot read bytes,
+   * versions or differences, so there the Files page offers no preview.
+   */
+  readonly fileReads: boolean
   /** Whether the sidebar offers to sign out. */
   readonly signOut: boolean
   /** A line for the sidebar's account block when there is no account to name: the engine the console is connected to. */
