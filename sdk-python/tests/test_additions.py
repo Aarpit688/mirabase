@@ -426,6 +426,19 @@ class Conversations(Base):
 
 
 class SearchMetadata(Base):
+    def test_an_empty_search_can_still_lead_to_its_retrieval_trace(self) -> None:
+        self.server.route("POST", "/v2/retrieval/search", {"json": {"data": [], "trace_id": "trc_empty", "partial": False}})
+        trace = {
+            "id": "trc_empty", "kind": "search", "created_at": "2026-01-01T00:00:00Z",
+            "citations": [], "summary": {"final_count": 0},
+        }
+        self.server.route("GET", "/v2/retrieval/traces/trc_empty", {"json": trace})
+        mb = self.client()
+        hits = mb.search("q")
+        self.assertEqual(json.dumps(hits), "[]")
+        self.assertIsNotNone(hits.trace_id)
+        self.assertEqual(mb.request_logs.trace(hits.trace_id)["id"], "trc_empty")
+
     def test_hits_are_a_list_that_also_says_whether_it_is_complete(self) -> None:
         hits = [{"entry_id": "e1"}, {"entry_id": "e2"}]
         self.server.queue("POST", "/v2/retrieval/search", {"json": {"data": hits, "trace_id": "trc_1", "partial": True}})

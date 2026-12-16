@@ -99,6 +99,21 @@ The client keeps a few idle connections open; `with Mirabase() as mb:` (or `mb.c
 `AsyncMirabase` runs each request on a worker thread (`asyncio.to_thread`), so the package needs no HTTP library;
 cancelling a task stops waiting, not the request in flight.
 
+## Read a retrieval trace
+
+You can read your own traces with a key that has `knowledge:read` and no Space or metadata restrictions.
+Even an empty search can have a trace. Read `hits.trace_id` directly. `json.dumps(hits)` only includes the hits.
+
+```python
+hits = mb.search("when do we ship?")
+if hits.trace_id:
+    trace = mb.request_logs.trace(hits.trace_id)
+    print(trace["id"], trace["kind"])
+```
+
+For context or answer calls, pass `pack["pack_id"]` or `answer["pack_id"]` to the same method. Reading another
+principal's trace also requires `tenant_admin` and `knowledge:manage`. Without those, that trace returns 404.
+
 ## Lists
 
 List methods return a `Paginator`: a `for` loop walks every page on demand (`async for` on `AsyncMirabase`),

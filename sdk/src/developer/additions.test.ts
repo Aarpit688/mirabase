@@ -426,6 +426,19 @@ describe("errors", () => {
 });
 
 describe("search", () => {
+  test("an empty search can still lead to its retrieval trace", async () => {
+    server.route("POST", "/v2/retrieval/search", { json: { data: [], trace_id: "trc_empty", partial: false } });
+    server.route("GET", "/v2/retrieval/traces/trc_empty", {
+      json: { id: "trc_empty", kind: "search", created_at: "2026-01-01T00:00:00Z", citations: [], summary: { final_count: 0 } },
+    });
+    const mb = client();
+    const hits = await mb.search("q");
+    expect(JSON.stringify(hits)).toBe("[]");
+    if (!hits.traceId) throw new Error("Expected a trace ID");
+    const trace = await mb.requestLogs.trace(hits.traceId);
+    expect(trace.id).toBe("trc_empty");
+  });
+
   test("the hits carry trace_id and partial without changing the array", async () => {
     const hit = { entry_id: "ent_1", text: "t" };
     server.route("POST", "/v2/retrieval/search", { json: { data: [hit], trace_id: "trc_1", partial: true } });

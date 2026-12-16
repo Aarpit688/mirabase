@@ -715,8 +715,8 @@ export class AuditResource {
 }
 
 /**
- * The account's recent API requests (metadata only) and the traces of retrieval calls. Needs a key of a
- * `tenant_admin` with `knowledge:manage` and no Space or metadata restrictions.
+ * Request logs and retrieval traces require a key without Space or metadata restrictions.
+ * `list` and `get` require `tenant_admin` and `knowledge:manage`. Use `trace` to read your own retrievals.
  */
 export class RequestLogsResource {
   constructor(private readonly context: ClientContext) {}
@@ -753,7 +753,10 @@ export class RequestLogsResource {
     return this.context.ops.requestLogsGet({ pathParams: { log_id: logId } }, options);
   }
 
-  /** What a search, context or answer call recorded, by its `trace_id` or `pack_id`. */
+  /**
+   * Read a search by `hits.traceId` or a context or answer by `pack_id`. Requires `knowledge:read`.
+   * Reading another principal's trace also requires `tenant_admin` and `knowledge:manage`.
+   */
   trace(traceId: string, options?: RequestOptions): Promise<RetrievalTrace> {
     return this.context.ops.requestLogsTrace({ pathParams: { trace_id: traceId } }, options);
   }

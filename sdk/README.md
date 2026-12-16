@@ -92,6 +92,22 @@ fragment; never a link-local address such as a cloud metadata service. A redirec
 the key.
 
 
+## Read a retrieval trace
+
+You can read your own traces with a key that has `knowledge:read` and no Space or metadata restrictions.
+Even an empty search can have a trace. Read `hits.traceId` directly. `JSON.stringify(hits)` only includes the hits.
+
+```ts
+const hits = await mb.search("when do we ship?");
+if (hits.traceId) {
+  const trace = await mb.requestLogs.trace(hits.traceId);
+  console.log(trace.id, trace.kind);
+}
+```
+
+For context or answer calls, pass `pack.pack_id` or `answer.pack_id` to the same method. Reading another principal's
+trace also requires `tenant_admin` and `knowledge:manage`. Without those, that trace returns 404.
+
 ## Lists
 
 List methods return a `Paginator`: `for await` walks every page on demand, `.take(n)` stops early, and

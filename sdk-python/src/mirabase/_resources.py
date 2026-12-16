@@ -861,9 +861,9 @@ class Billing(Resource):
 
 
 class RequestLogs(Resource):
-    """The account's recent API requests (metadata only) and the traces of retrieval calls.
+    """Request logs and retrieval traces require a key without Space or metadata restrictions.
 
-    Needs a key of a ``tenant_admin`` with ``knowledge:manage`` and no Space or metadata restrictions.
+    ``list`` and ``get`` require ``tenant_admin`` and ``knowledge:manage``. Use ``trace`` to read your own retrievals.
     """
 
     @lazy
@@ -898,7 +898,10 @@ class RequestLogs(Resource):
         return self._ops.request_logs_get(log_id=log_id, options=options)
 
     def trace(self, trace_id: str, *, options: RequestOptions | None = None) -> types.RetrievalTrace:
-        """What a search, context or answer call recorded, by its ``trace_id`` or ``pack_id``."""
+        """Read a search by ``hits.trace_id`` or a context or answer by ``pack_id``. Requires ``knowledge:read``.
+
+        Reading another principal's trace also requires ``tenant_admin`` and ``knowledge:manage``.
+        """
         return self._ops.request_logs_trace(trace_id=trace_id, options=options)
 
 
