@@ -43,6 +43,9 @@ From this checkout: `pnpm --dir integrations --filter @mirabase/migrate build`, 
 
 ## What is read
 
+Save the exports as UTF-8 JSON. The CLI accepts a leading UTF-8 byte order mark. If a file contains invalid
+UTF-8 or JSON syntax, the CLI names the file without quoting its contents and stops before sending any requests.
+
 | Source | Files it reads | Becomes |
 | --- | --- | --- |
 | Mem0 | The memory list (`get_all` or the list endpoint): a bare array, `{ results }` or `{ memories }` | One memory per row (`preference` when a category says so, else `decision`); a row longer than 2,000 characters becomes a text Entry dated by `created_at` |
@@ -99,10 +102,12 @@ curl -sS "$MIRABASE_API_URL/v2/retrieval/search" -H "Authorization: Bearer $MIRA
 ## In code
 
 ```ts
+import { readFileSync } from "node:fs";
 import { applyPlan, planExport, summarize } from "@mirabase/migrate";
 import { Mirabase } from "@mirabase/sdk";
 
-const plan = planExport("zep", JSON.parse(readFileSync("thread.json", "utf8")), { name: "thread-42" });
+const json = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync("thread.json"));
+const plan = planExport("zep", JSON.parse(json), { name: "thread-42" });
 console.log(summarize(plan));                                   // nothing is sent
 await applyPlan(new Mirabase(), plan, { spacePerOwner: true });
 ```

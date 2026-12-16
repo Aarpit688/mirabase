@@ -56,6 +56,8 @@ Two more tools are in the same folder. `@mirabase/mcp` adds Mirabase to the agen
 saves progress locally so it can skip completed items on the next run. If it cannot save progress, it stops.
 See [the supported formats and how to resume an import](../integrations/migrate/README.md).
 
+Save each export as UTF-8 JSON. If any file contains invalid UTF-8 or JSON syntax, the CLI names the file and stops before sending any data.
+
 Zep and Letta message lists use the thread or agent ID when available. If you previously imported a conversation under a file name, check that session before importing it again under the corrected ID.
 
 ## Connect

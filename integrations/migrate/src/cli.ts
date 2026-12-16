@@ -52,11 +52,12 @@ async function main(args: readonly string[]): Promise<number> {
   if (files.length === 0) throw new Error("Name at least one export file.");
   const plan = mergePlans(
     files.map((file) => {
+      const bytes = readFileSync(file);
       let root: unknown;
       try {
-        root = JSON.parse(readFileSync(file, "utf8"));
-      } catch (error) {
-        throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+        root = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      } catch {
+        throw new Error(`${file}: expected valid UTF-8 JSON.`);
       }
       try {
         return planExport(source as Source, root, { name: basename(file, extname(file)) });

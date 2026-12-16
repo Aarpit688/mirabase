@@ -3,7 +3,8 @@
  * have and never calls the other service.
  *
  * @example
- * const plan = planExport("mem0", JSON.parse(readFileSync("memories.json", "utf8")));
+ * const json = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync("memories.json"));
+ * const plan = planExport("mem0", JSON.parse(json));
  * console.log(summarize(plan));                       // what would be written; nothing is sent
  * await applyPlan(new Mirabase(), plan, { spacePerOwner: true });
  */

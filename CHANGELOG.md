@@ -164,6 +164,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   syntax in a state file stops the import and leaves the file untouched.
 - `@mirabase/migrate` keeps the source session when a Zep `items` page names its thread or a later row
   identifies the Zep thread or Letta agent. Long UTF-8 IDs no longer make the extra metadata invalid.
+- `@mirabase/migrate` now rejects invalid UTF-8 in JSON exports before writing any items. It accepts a leading
+  UTF-8 byte order mark and reports JSON syntax errors without printing excerpts from the export.
 - `GET /v2/openapi.yaml` answers 200 again. The developer document was regenerated with the TypeSpec upgrade, but the
   digests the engine checks it against were not, so the route answered 503 `spec_unavailable`. The engine now pins
   `975d6d07704ae7ff8e996850130079f3e064710e30906cbbc5c3069c15ed30bc` (developer document, reported in

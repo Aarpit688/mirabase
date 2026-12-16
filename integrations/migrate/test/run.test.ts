@@ -281,6 +281,32 @@ describe("the command", () => {
     expect(requests.filter((request) => request.method === "POST")).toEqual([]);
   });
 
+  test.each([
+    ["invalid UTF-8", Buffer.from('[{"memory":"Q7PRIVATE\xff"}]', "latin1")],
+    ["invalid JSON", Buffer.from('[{"memory":Q7PRIVATE}]')],
+  ] as const)("a later file with %s stops the whole import without printing its contents", async (_, bytes) => {
+    const first = join(dir, "first.json");
+    const last = join(dir, "last.json");
+    writeFileSync(first, '[{"memory":"first"}]');
+    writeFileSync(last, bytes);
+    const result = await run(["mem0", first, last, "--apply"], env());
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("last.json");
+    expect(result.stderr).not.toContain("Q7PRIVATE");
+    expect(result.stdout).toBe("");
+    expect(requests).toEqual([]);
+    expect(existsSync(first + ".mirabase-import.json")).toBe(false);
+  });
+
+  test("a UTF-8 byte order mark and a literal replacement character are valid input", async () => {
+    const file = join(dir, "unicode.json");
+    const memory = "Tea 茶 \uFFFD";
+    writeFileSync(file, "\uFEFF" + JSON.stringify([{ memory }]));
+    const result = await run(["mem0", file, "--apply"], env());
+    expect(result.status).toBe(0);
+    expect(requests.filter((request) => request.method === "POST").map((request) => request.body.text)).toEqual([memory]);
+  });
+
   test("renaming a Zep page keeps its session and resumes from the same state", async () => {
     const file = join(dir, "page.json");
     const renamed = join(dir, "copy.json");
