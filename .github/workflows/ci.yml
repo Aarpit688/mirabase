@@ -708,6 +708,13 @@ jobs:
           ./scripts/self-host.sh up || { docker compose ps -a; docker compose logs --tail 80; exit 1; }
       - name: self-host.sh doctor reports no failure
         run: ./scripts/self-host.sh doctor
+      # SeaweedFS creates up to 7 volumes at once for the bucket and for its own `_meta` collection. With 30 GB volumes
+      # this runner's disk allowed 2 in all, and a write after `_meta` had taken them failed with 500.
+      - name: The object store has room for new volumes
+        run: |
+          set -euo pipefail
+          topology=$(docker compose exec -T objects wget -qO- http://127.0.0.1:9333/dir/status)
+          jq -e '.Topology.Max >= 16' <<<"$topology" >/dev/null || { echo "the object store allows too few volumes: $topology" >&2; exit 1; }
       # whoami with the root key, an agent with its own key, a write, a search, and a 20 MiB upload through signed
       # HTTPS URLs whose certificate is checked against the generated authority.
       - name: Smoke test from the outside
@@ -734,6 +741,10 @@ jobs:
           [ "$(curl -fsS -o /dev/null -w '%{size_download}' "$files?path=/smoke/blob.bin" -H "$auth")" = 20971520 ]
           ./scripts/self-host.sh restore --discard-previous
           ./scripts/self-host.sh doctor
+      # The smoke test sees only the status code; the reason of a 500 is in these logs.
+      - name: Engine and object store logs
+        if: failure()
+        run: docker compose logs --no-color --timestamps --tail 200 engine objects
       - name: Remove the stack
         if: always()
         run: docker compose down -v

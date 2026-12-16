@@ -102,11 +102,17 @@ services:
     # services (identities, policies), which refuse every call without a token signed with the key in
     # .self-host/objects.env (WEED_JWT_FILER_SIGNING_KEY, read by both processes). Only the engine, the bucket step and
     # the proxy share a network with this service. SeaweedFS 4 sends usage statistics unless -master.telemetry=false.
+    #
+    # -volume.max=0 lets SeaweedFS create as many volumes as free disk divided by the volume size. At its default size,
+    # 30 GB, a disk with 80 GB free allows 2, and SeaweedFS's own `_meta` collection takes them about a minute after
+    # the first start: if the engine has not written by then, every write to the bucket fails. With 1 GiB volumes the
+    # same disk allows about 80.
     env_file: .self-host/objects.env
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        weed server -dir=/data -volume.max=0 -filer -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.telemetry=false &
+        weed server -dir=/data -volume.max=0 -master.volumeSizeLimitMB=1024 -filer -ip=127.0.0.1 -ip.bind=127.0.0.1 \
+          -master.telemetry=false &
         server=$$!
         weed s3 -ip.bind=0.0.0.0 -port=8333 -filer=127.0.0.1:8888 -cert.file=/certs/public.crt \
           -key.file=/certs/private.key -config=/etc/seaweedfs/s3.json &
