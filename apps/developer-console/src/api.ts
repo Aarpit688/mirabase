@@ -497,6 +497,9 @@ export type ForgetRequest = {
   }[]
 }
 
+/** What forgetting a memory answers: whether it can be restored, and until when. */
+export type MemoryForgetReceipt = { readonly memory_id: string; readonly status: string; readonly restorable?: boolean; readonly erases_at?: string }
+
 /** 撤销一条遗忘请求后回来的记忆。 */
 export type ForgetRequestUndo = { readonly id: string; readonly status: "undone"; readonly restored: readonly Memory[] }
 
@@ -802,6 +805,14 @@ export function createApi(
     )),
     /** 撤销一条遗忘请求：记忆恢复生效，请求撤回，留审计记录。 */
     undoForgetRequest: (id: string) => json<ForgetRequestUndo>(`/v2/forget-requests/${encodeURIComponent(id)}/undo`, { method: "POST" }),
+    /** Confirms or rejects a candidate (`POST /v2/memories/{id}/review`, needs `memory:confirm`). */
+    reviewMemory: (id: string, decision: "confirm" | "reject") => json<Memory>(`/v2/memories/${encodeURIComponent(id)}/review`, { method: "POST", body: { decision } }),
+    /** Replaces a memory's text with a corrected one (`POST /v2/memories/{id}/correct`, needs `memory:confirm`); the answer is the new memory. */
+    correctMemory: (id: string, text: string) => json<Memory>(`/v2/memories/${encodeURIComponent(id)}/correct`, { method: "POST", body: { text } }),
+    /** Forgets a memory (`DELETE /v2/memories/{id}`): hidden at once and restorable for a while; an account memory is erased (`restorable: false`). */
+    forgetMemory: (id: string) => json<MemoryForgetReceipt>(`/v2/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    /** Takes a forget back (`POST /v2/memories/{id}/restore`). */
+    restoreMemory: (id: string) => json<unknown>(`/v2/memories/${encodeURIComponent(id)}/restore`, { method: "POST" }),
     /** 一个目录下面的全部节点（看板的目录树还没读完时，删目录前用它数清楚）。 */
     subtree: async (spaceId: string, path: string): Promise<{ readonly items: readonly TreeItem[]; readonly truncated: boolean }> =>
       await readPages<TreeItem>((cursor) => json(pageQuery(

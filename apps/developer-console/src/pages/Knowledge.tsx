@@ -37,6 +37,7 @@ import { useFeatures } from "../features.ts"
 import { keptRead, keptWrite } from "../kept.ts"
 import { SpacePicker } from "../picker.tsx"
 import { setCurrentSpace, useSpaces } from "../space-store.ts"
+import { SpaceNotice } from "../space-notice.tsx"
 import { TopicCloudSection, TopicCloudSkeleton } from "../knowledge-cloud.tsx"
 import { KnowledgeEntities, useEntities } from "../layers/KnowledgeEntities.tsx"
 import { KnowledgeRelations } from "../layers/KnowledgeRelations.tsx"
@@ -862,13 +863,11 @@ export function KnowledgeBody({ client, map, processing, topics = false }: {
 
 export function Knowledge({ api }: { readonly api: Api }) {
   const { t } = useI18n()
-  const errorText = useErrorText()
   const client = useMemo(() => knowledgeApi(api), [api])
   const features = useFeatures(api)
   const shared = useSpaces(api)
   const spaces = shared.spaces ?? []
   const spaceId = shared.current?.id
-  const spaceError = shared.spaces === undefined && shared.error !== undefined ? errorText(shared.error) : ""
   const processingState = useProcessing(client, spaceId)
   const processing = processingState.state === "ready" ? processingState.value : undefined
   // The map is read again when the processing numbers change, not on every poll.
@@ -887,8 +886,8 @@ export function Knowledge({ api }: { readonly api: Api }) {
         title={t("knowledge.title")}
         action={spaces.length > 1 ? <SpacePicker spaces={spaces} current={shared.current} onChange={setCurrentSpace} /> : undefined}
       />
-      <ErrorNote>{spaceError}</ErrorNote>
-      {spaceId === undefined && spaceError === "" && spaces.length === 0 && <p className="muted" role="status">{t("common.loading")}</p>}
+      <SpaceNotice api={api} shared={shared} />
+      {spaceId === undefined && shared.spaces === undefined && shared.error === undefined && <p className="muted" role="status">{t("common.loading")}</p>}
       {spaceId !== undefined && (
         <div className="kn-page">
           {settled && processing !== undefined && processingTotal(processing) > 0 && <KnowledgeStrip processing={processing} />}

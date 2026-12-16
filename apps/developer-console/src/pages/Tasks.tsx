@@ -14,6 +14,7 @@ import { formatBytes } from "../snippets.ts"
 import { keptRead, keptWrite } from "../kept.ts"
 import { SpacePicker } from "../picker.tsx"
 import { setCurrentSpace, useSpaces } from "../space-store.ts"
+import { SpaceNotice } from "../space-notice.tsx"
 import { ErrorNote, formatDateTime, PageHeader, Skeleton, StateBlock, useErrorText } from "../ui.tsx"
 import { useChain } from "./SourceChain.tsx"
 
@@ -71,7 +72,7 @@ export function Tasks({ api }: { readonly api: Api }) {
   const keptFor = (id: string | undefined) => (id === undefined ? undefined : keptRead<KeptTasks>(`tasks:${id}`))
   const [entries, setEntries] = useState<readonly Entry[]>(() => keptFor(spaceId)?.entries ?? [])
   const [cursor, setCursor] = useState<string | undefined>(() => keptFor(spaceId)?.cursor)
-  const [loading, setLoading] = useState(() => keptFor(spaceId) === undefined)
+  const [loading, setLoading] = useState(() => spaceId !== undefined && keptFor(spaceId) === undefined)
   const [error, setError] = useState("")
   const read = (space: string, from: string | undefined) => {
     setLoading(true)
@@ -92,16 +93,18 @@ export function Tasks({ api }: { readonly api: Api }) {
     setCursor(kept?.cursor)
     read(spaceId, undefined)
   }, [spaceId])
+  const noSpace = shared.spaces !== undefined && spaceId === undefined
   const spaceFailed = shared.spaces === undefined && shared.error !== undefined
   const rows = taskRows(entries)
-  const settled = !loading && error === "" && !spaceFailed
+  const settled = !loading && error === "" && !spaceFailed && !noSpace
   return (
     <>
       <PageHeader
         title={t("tasks.title")}
         action={spaces.length > 1 ? <SpacePicker spaces={spaces} current={shared.current} onChange={setCurrentSpace} /> : undefined}
       />
-      <ErrorNote>{spaceFailed ? errorText(shared.error) : error}</ErrorNote>
+      <SpaceNotice api={api} shared={shared} />
+      <ErrorNote>{error}</ErrorNote>
       {loading && rows.length === 0 && !spaceFailed && <TaskTableSkeleton />}
       {settled && rows.length === 0 && (
         <StateBlock title={t("tasks.empty")}>{t("tasks.empty.body")}</StateBlock>

@@ -155,6 +155,14 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- Console: the memory card can confirm or reject a candidate, correct a memory and forget it (the notice restores it),
+  where the session may. A failed read of Files or Memory shows a Try again button instead of an empty Space, and one
+  failing key or audit read no longer stops the files from loading. Knowledge, Tasks, Context and Files say when the
+  account has no Space instead of loading forever. The detail card takes focus when it opens and returns it when it
+  closes, and one Esc closes one layer, including in the Correct field. The browser and the console ask before a page
+  change (a link or the logo) or a closed tab loses uploads still going or unsaved editor text, and the editor's Close
+  asks before it discards text; the browser's Back and Forward buttons are not asked. When the key or audit read fails
+  (other than the 403 a member gets), the page says those figures could not be read instead of showing none.
 - The starter demo (`main.js demo`) no longer stops at step 2 with `409 space_busy` when its edit lands while the
   first write is still being processed. It sends the request again after `Retry-After`, up to eight tries in all.
 - `@mirabase/migrate` stops before writing when two Letta blocks in the same import would write different

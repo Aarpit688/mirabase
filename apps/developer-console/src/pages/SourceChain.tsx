@@ -417,8 +417,22 @@ export function ChainHost({ api, resetKey, children }: { readonly api: Api; read
   const [trail, setTrail] = useState<readonly ChainSubject[]>([])
   const panel = useRef<HTMLElement>(null)
   const subject = trail.at(-1)
-  const open = useCallback((next: ChainSubject) => { setTrail([next]) }, [])
-  const close = useCallback(() => { setTrail([]) }, [])
+  // What had focus when the drawer opened: Esc and × give focus back to it.
+  const opener = useRef<HTMLElement | null>(null)
+  const open = useCallback((next: ChainSubject) => {
+    if (opener.current === null && document.activeElement instanceof HTMLElement) opener.current = document.activeElement
+    setTrail([next])
+  }, [])
+  const close = useCallback(() => {
+    opener.current = null
+    setTrail([])
+  }, [])
+  const dismiss = useCallback(() => {
+    const back = opener.current
+    close()
+    if (back?.isConnected === true) back.focus()
+    else document.getElementById("main")?.focus()
+  }, [close])
   const follow = useCallback((next: ChainSubject) => {
     setTrail((current) => (current.length > 0 && subjectKey(current.at(-1) as ChainSubject) === subjectKey(next) ? current : [...current, next]))
   }, [])
@@ -427,10 +441,18 @@ export function ChainHost({ api, resetKey, children }: { readonly api: Api; read
   const key = subject === undefined ? "" : subjectKey(subject)
   useEffect(() => {
     if (!shown) return
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close() }
-    window.addEventListener("keydown", onKey)
-    return () => { window.removeEventListener("keydown", onKey) }
-  }, [shown, close])
+    // Esc closes the topmost layer only. Heard first (capture), so the card under the drawer never sees it; one that
+    // comes from a palette, picker or dialog opened over the drawer belongs to that layer and is left alone.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return
+      if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="listbox"], [role="combobox"]') !== null) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      dismiss()
+    }
+    window.addEventListener("keydown", onKey, true)
+    return () => { window.removeEventListener("keydown", onKey, true) }
+  }, [shown, dismiss])
   useEffect(() => { if (key !== "") panel.current?.querySelector<HTMLElement>(".kn-drawer-title")?.focus() }, [key])
   // The drawer belongs to the page it was opened on: changing page closes it.
   useEffect(() => { close() }, [resetKey, close])
@@ -446,7 +468,7 @@ export function ChainHost({ api, resetKey, children }: { readonly api: Api; read
           <div className="chain-drawer-bar">
             {trail.length > 1 && <button type="button" className="button button-small button-quiet" onClick={() => { setTrail((current) => current.slice(0, -1)) }}>{t("chain.back")}</button>}
             {subject.kind === "file" && <OpenInFiles entryId={subject.entryId} />}
-            <button type="button" className="detail-close" onClick={close} aria-label={t("detail.close")}>×</button>
+            <button type="button" className="detail-close" onClick={dismiss} aria-label={t("detail.close")}>×</button>
           </div>
           <Body client={client} features={features} subject={subject} onOpen={follow} />
         </aside>

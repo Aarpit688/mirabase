@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { ApiError, MEMORY_COUNT_PAGES, type Api, type ApiKey, type ListKind, type OnboardingState, type Page, type Space } from "./api.ts"
 import { lookup, useI18n, type Language, type MessageKey } from "./i18n.ts"
-import { FileActions } from "./actions.tsx"
+import { FileActions, type Notice } from "./actions.tsx"
+import { MemoryActions } from "./memory-actions.tsx"
 import { formatBytes } from "./snippets.ts"
 import { ModalityIcon, parsedSummary } from "./pages/DataView.tsx"
 import {
@@ -10,7 +11,7 @@ import {
   type AuditEvent, type Entry, type KnowledgeState, type Memory, type MemoryStatus, type Snapshot, type Stats, type TreeItem,
 } from "./space-data.ts"
 import { tallyOf, type Tally } from "./tally.ts"
-import { formatDateTime, useErrorText } from "./ui.tsx"
+import { formatDateTime, StateBlock, useErrorText } from "./ui.tsx"
 import { keptRead, keptWrite } from "./kept.ts"
 import { currentSpaceOf, loadSpaces, onSpaceAccountChange, setCurrentSpace, spaceState, spaceStoreOwner, useSpaces } from "./space-store.ts"
 
@@ -32,6 +33,8 @@ export type Board = {
   readonly keys: readonly ApiKey[]
   /** The first page was the whole key list: `keys` is every live key, not the first of more. */
   readonly keysComplete: boolean
+  /** The last read of the keys or the audit events failed (not a 403): `keys` and `events` are what was read before, or empty. */
+  readonly extrasUnread: boolean
   readonly loading: boolean
   readonly error: string
   /** 服务端还不让登录会话读数据面：三种视图都是空的，要说清楚原因，而不是显示“没有文件”。 */
@@ -53,14 +56,17 @@ export type Board = {
 /** 看板要的东西一次读齐：Space、Key、最近的审计记录，再读选中那个 Space 的文件、解析状态和记忆。 */
 /**
  * Key 的列表和审计只认团队的 Owner 和 Admin，普通成员读是 403 `forbidden`。看板对他照常显示文件和记忆，
- * 这两样按“没有”算，不让整块看板因此报错。
+ * 这两样按“没有”算，不让整块看板因此报错。会话失效（401）照常报错。其他失败（5xx、429、断网）也不拖垮看板：这一样读不到
+ * （`undefined`），看板留着上一次读到的，文件和记忆照常读，并用 `extrasUnread` 说明这两样没读到，不当作“没有”。
  */
-async function adminOnly<T>(load: Promise<Page<T>>): Promise<Page<T>> {
+async function adminOnly<T>(load: Promise<Page<T>>): Promise<Page<T> | undefined> {
   try {
     return await load
   } catch (caught) {
     if (caught instanceof ApiError && caught.status === 403 && caught.code === "forbidden") return { data: [] }
-    throw caught
+    // A lost session (401) is the session layer's to answer, as for every other read.
+    if (caught instanceof ApiError && caught.status === 401) throw caught
+    return undefined
   }
 }
 
@@ -93,6 +99,7 @@ export function useBoard(api: Api): Board {
   const [events, setEvents] = useState<readonly AuditEvent[]>(() => extrasOf()?.events ?? [])
   const [keys, setKeys] = useState<readonly ApiKey[]>(() => extrasOf()?.keys ?? [])
   const [keysComplete, setKeysComplete] = useState(() => extrasOf()?.keysComplete ?? true)
+  const [extrasUnread, setExtrasUnread] = useState(false)
   const [loading, setLoading] = useState(() => kept === undefined)
   const [error, setError] = useState("")
   const [denied, setDenied] = useState(false)
@@ -130,12 +137,15 @@ export function useBoard(api: Api): Board {
     try {
       const [spaceList, keyPage, eventPage] = await Promise.all([loadSpaces(api, { force: options.force === true }), adminOnly(api.listKeys()), adminOnly(api.auditEvents())])
       if (mine !== generation.current) return
-      const liveKeys = keyPage.data.filter((key) => key.revoked_at === undefined)
-      const allKeys = keyPage.next_cursor === undefined
-      setKeys(liveKeys)
-      setKeysComplete(allKeys)
-      setEvents(eventPage.data)
-      keptExtras = { owner: spaceStoreOwner(), events: eventPage.data, keys: liveKeys, keysComplete: allKeys }
+      setExtrasUnread(keyPage === undefined || eventPage === undefined)
+      if (keyPage !== undefined && eventPage !== undefined) {
+        const liveKeys = keyPage.data.filter((key) => key.revoked_at === undefined)
+        const allKeys = keyPage.next_cursor === undefined
+        setKeys(liveKeys)
+        setKeysComplete(allKeys)
+        setEvents(eventPage.data)
+        keptExtras = { owner: spaceStoreOwner(), events: eventPage.data, keys: liveKeys, keysComplete: allKeys }
+      }
       const space = currentSpaceOf(spaceList, target)
       setSpaceId(space?.id)
       if (space === undefined) {
@@ -246,6 +256,7 @@ export function useBoard(api: Api): Board {
     liveKeys: keys.length,
     keys,
     keysComplete,
+    extrasUnread,
     loading,
     error,
     denied,
@@ -356,11 +367,27 @@ function PathText({ path }: { readonly path: string }) {
   return <span className="path-text"><span className="path-dir">{path.slice(0, cut)}</span>{path.slice(cut)}</span>
 }
 
+const FLOATING_CARD = "(max-width: 1199px)"
+
+/** The card floats over the page below 1200px: it is then a dialog (not modal) for a screen reader. */
+function useFloatingCard(): boolean {
+  const [floating, setFloating] = useState(() => typeof matchMedia === "function" && matchMedia(FLOATING_CARD).matches)
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return
+    const query = matchMedia(FLOATING_CARD)
+    const update = () => { setFloating(query.matches) }
+    update()
+    query.addEventListener("change", update)
+    return () => { query.removeEventListener("change", update) }
+  }, [])
+  return floating
+}
+
 /**
  * 选中一个文件或一条记忆时浮在右边的一张卡：它是什么、处在什么状态、连着谁。连着的东西都能点过去。
  * 没选东西时不占地方：列表、卡片墙和脑图都用满整个宽度。Esc 关掉。
  */
-export function Detail({ board, selection, onSelect, action, footer }: {
+export function Detail({ board, selection, onSelect, action, footer, notify }: {
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection | undefined) => void
@@ -368,16 +395,47 @@ export function Detail({ board, selection, onSelect, action, footer }: {
   readonly action?: ReactNode
   /** Shown at the end of the card: related memories. */
   readonly footer?: ReactNode
+  /** Where the result of a memory action is announced (with its undo). Without it the card offers no memory actions. */
+  readonly notify?: (notice: Notice) => void
 }) {
   const { t, language } = useI18n()
   const { snapshot } = board
   const open = selection !== undefined
+  // Esc closes one layer: a palette, picker or drawer above the card answers it first and marks it handled.
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onSelect(undefined) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) onSelect(undefined) }
     window.addEventListener("keydown", onKey)
     return () => { window.removeEventListener("keydown", onKey) }
   }, [open, onSelect])
+  // The card is after the whole table in the page: it takes focus when it opens (and for the next record opened from
+  // inside it) and gives it back to what opened it when it closes.
+  const title = useRef<HTMLHeadingElement>(null)
+  const titleId = useId()
+  const focusedFor = useRef<string | undefined>(undefined)
+  const opener = useRef<HTMLElement | null>(null)
+  const recordKey = selection === undefined ? undefined : `${selection.kind}:${selection.id}`
+  useEffect(() => {
+    if (recordKey === undefined) {
+      focusedFor.current = undefined
+      return
+    }
+    if (title.current === null || focusedFor.current === recordKey) return
+    if (focusedFor.current === undefined) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    focusedFor.current = recordKey
+    title.current.focus({ preventScroll: true })
+    title.current.scrollIntoView?.({ block: "nearest" })
+  })
+  useEffect(() => {
+    if (!open) return
+    return () => {
+      const back = opener.current
+      opener.current = null
+      if (back?.isConnected === true && back !== document.body) back.focus()
+    }
+  }, [open])
+  const floating = useFloatingCard()
+  const cardProps = floating ? { role: "dialog", "aria-modal": false, "aria-labelledby": titleId } as const : {}
   if (selection === undefined) return null
 
   const close = <button type="button" className="detail-close" onClick={() => { onSelect(undefined) }} aria-label={t("detail.close")}>×</button>
@@ -389,9 +447,9 @@ export function Detail({ board, selection, onSelect, action, footer }: {
     const modality = modalityOf(entry)
     const parsed = parsedSummary(entry.knowledge.parsed, modality, t)
     return (
-      <aside className="detail" aria-label={t("detail.file")}>
+      <aside className="detail" aria-label={t("detail.file")} {...cardProps}>
         <header><p className="detail-kind"><ModalityIcon modality={modality} />{t(`modality.${modality}`)}</p>{close}</header>
-        <h3>{entry.title}</h3>
+        <h3 ref={title} id={titleId} tabIndex={-1}>{entry.title}</h3>
         <dl>
           <dt>ID</dt><dd><CopyId id={entry.id} /></dd>
           {entry.file !== null && <><dt>{t("detail.path")}</dt><dd><code>{entry.file.path}</code></dd></>}
@@ -445,9 +503,9 @@ export function Detail({ board, selection, onSelect, action, footer }: {
   const older = (memory.supersedes === undefined ? undefined : snapshot.memories.find((item) => item.id === memory.supersedes))
     ?? snapshot.memories.find((item) => item.replaced_by?.id === memory.id)
   return (
-    <aside className="detail" aria-label={t("detail.memory")}>
+    <aside className="detail" aria-label={t("detail.memory")} {...cardProps}>
       <header><p className="detail-kind">{t("detail.memory")}</p>{close}</header>
-      <h3>{memory.text}</h3>
+      <h3 ref={title} id={titleId} tabIndex={-1}>{memory.text}</h3>
       <dl>
         <dt>ID</dt><dd><CopyId id={memory.id} /></dd>
         <dt>{t("detail.kind")}</dt><dd>{kindLabel(memory.kind, language)}</dd>
@@ -456,6 +514,7 @@ export function Detail({ board, selection, onSelect, action, footer }: {
         {memory.valid_to !== undefined && <><dt>{t("detail.validTo")}</dt><dd>{formatDateTime(memory.valid_to, language)}</dd></>}
         <dt>{t("detail.updated")}</dt><dd>{formatDateTime(memory.updated_at, language)}</dd>
       </dl>
+      {notify !== undefined && <MemoryActions api={board.api} space={board.space} memory={memory} onChanged={board.refreshMemories} onSelect={onSelect} notify={notify} />}
       {action}
       {memory.replaced_by !== undefined && (
         <>
@@ -492,11 +551,21 @@ export function Detail({ board, selection, onSelect, action, footer }: {
   )
 }
 
-/** 数据面读不到、还在加载、出错，三种情况共用一处说明。 */
+/** 数据面读不到、还在加载、出错，三种情况共用一处说明。出错时带重试：只能刷新整个浏览器太重了。 */
 export function BoardNotice({ board }: { readonly board: Board }) {
   const { t } = useI18n()
-  if (board.error !== "") return <p className="note note-error" role="alert">{board.error}</p>
+  if (board.error !== "") {
+    return (
+      <StateBlock
+        tone="error" title={t("board.error.title")}
+        action={<button type="button" className="button button-primary" onClick={board.reload}>{t("common.retry")}</button>}
+      >
+        {board.error}
+      </StateBlock>
+    )
+  }
   if (board.denied) return <p className="note note-warning" role="status">{t("board.denied")}</p>
+  if (board.extrasUnread) return <p className="note note-warning" role="status">{t("board.extrasUnread")}</p>
   return null
 }
 

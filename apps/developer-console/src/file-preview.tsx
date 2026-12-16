@@ -32,7 +32,7 @@ const numberLocale = (language: string): string => (language === "zh" ? "zh-CN" 
 const FAMILY: Readonly<Partial<Record<PreviewKind, string>>> = { image: "image/", pdf: "application/pdf", audio: "audio/", video: "video/" }
 
 /** Why a read failed, in words, with the way out: retry, wait for processing, or close. */
-function ReadError({ error, retry, onGone }: { readonly error: unknown; readonly retry: () => void; readonly onGone: () => void }) {
+export function ReadError({ error, retry, onGone }: { readonly error: unknown; readonly retry: () => void; readonly onGone: () => void }) {
   const { t } = useI18n()
   const errorText = useErrorText()
   const again = <button type="button" className="button button-small button-quiet" onClick={retry}>{t("common.retry")}</button>

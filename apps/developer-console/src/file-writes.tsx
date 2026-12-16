@@ -15,7 +15,8 @@ import { formatBytes } from "./snippets.ts"
 import {
   NotEditableError, TEXT_EDIT_MAX_BYTES, isConflict, newFileType, openText, saveText, type NotEditable, type OpenedText,
 } from "./text-edit.ts"
-import { useErrorText } from "./ui.tsx"
+import { ConfirmButton, useErrorText } from "./ui.tsx"
+import { useUnsavedWork } from "./unsaved.ts"
 import {
   PUT_MAX_BYTES, folderOf, isExists, isWithin, joinPath, makeFolder, nameProblem, needsUpload, uploadFile,
   type NameProblem, type Transport, type WriteReceipt,
@@ -92,6 +93,7 @@ export type Uploads = {
  * were chosen in). `onWritten` runs after each file that was written, so the list and the processing strip catch up.
  */
 export function useUploads(transport: Transport, onWritten: (item: UploadItem) => void): Uploads {
+  const { t } = useI18n()
   const [items, setItems] = useState<readonly UploadItem[]>([])
   const running = useRef(false)
   const next = useRef(1)
@@ -147,7 +149,9 @@ export function useUploads(transport: Transport, onWritten: (item: UploadItem) =
   const clear = useCallback(() => {
     setItems((current) => current.filter((item) => item.state === "queued" || item.state === "sending"))
   }, [])
-  return { items, add, retry, clear, busy: items.some((item) => item.state === "queued" || item.state === "sending") }
+  const busy = items.some((item) => item.state === "queued" || item.state === "sending")
+  useUnsavedWork(busy, t("unsaved.leave"))
+  return { items, add, retry, clear, busy }
 }
 
 /** One line per file: name, where it goes, a bar while it is sent, then what happened and what can be done about it. */
@@ -390,6 +394,7 @@ export function TextEditor({ transport, spaceId, target, onSaved, onClose }: {
   }, [loading, target.kind, opened])
 
   const dirty = text !== saved || (target.kind === "new" && opened === undefined)
+  useUnsavedWork(text !== saved, t("unsaved.leave"))
   const save = async () => {
     if (busy) return
     if (target.kind === "new" && opened === undefined) {
@@ -464,7 +469,9 @@ export function TextEditor({ transport, spaceId, target, onSaved, onClose }: {
         {blocked === "" && !loading && (
           <button type="button" className="button button-small button-primary" disabled={busy || !dirty} onClick={() => { void save() }}>{t("editor.save")}</button>
         )}
-        <button type="button" className="button button-small button-quiet" disabled={busy} onClick={onClose}>{t("editor.close")}</button>
+        {text !== saved
+          ? <ConfirmButton label={t("editor.close")} confirmLabel={t("editor.discard")} danger disabled={busy} onConfirm={async () => { onClose() }} />
+          : <button type="button" className="button button-small button-quiet" disabled={busy} onClick={onClose}>{t("editor.close")}</button>}
         {status?.conflict === true && (
           <button type="button" className="button button-small button-quiet" disabled={busy} onClick={() => { void load(path) }}>{t("editor.reload")}</button>
         )}

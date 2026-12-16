@@ -446,7 +446,7 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
   useEffect(() => {
     const trace = initialTrace()
     if (trace === undefined) return
-    history.replaceState(null, "", location.pathname === "/playground" ? "/context" : location.pathname)
+    history.replaceState(history.state, "", location.pathname === "/playground" ? "/context" : location.pathname)
     api.retrievalTrace(trace).then((found) => {
       setForm((current) => ({ ...current, mode: found.kind, query: found.query ?? current.query }))
       setTraceNote({ id: trace, hasQuery: found.query !== undefined })

@@ -15,6 +15,7 @@ import { formatPlainDate, groupInspect, originOf, selectionOf, truncateQuote } f
 import { ErrorNote, formatDateTime, PageHeader, useErrorText } from "../ui.tsx"
 import { SpacePicker } from "../picker.tsx"
 import { setCurrentSpace, useSpaces } from "../space-store.ts"
+import { SpaceNotice } from "../space-notice.tsx"
 import { Playground } from "./Playground.tsx"
 import { ContextStrip } from "../layers/ContextStrip.tsx"
 import { SourceLink } from "./SourceChain.tsx"
@@ -84,7 +85,7 @@ export function InspectResult({ pack, onTrace }: { readonly pack: ContextPack; r
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || onTrace === undefined) return
             event.preventDefault()
-            history.replaceState(null, "", trace)
+            history.replaceState(history.state, "", trace)
             onTrace()
           }}
         >
@@ -162,20 +163,19 @@ export function contextTabOf(search: string): ContextTab {
 
 export function Context({ api, session }: { readonly api: Api; readonly session: Session }) {
   const { t } = useI18n()
-  const errorText = useErrorText()
   const client = useMemo(() => knowledgeApi(api), [api])
   const [tab, setTab] = useState<ContextTab>(() => contextTabOf(typeof location === "undefined" ? "" : location.search))
   const shared = useSpaces(api)
   const spaces = shared.spaces ?? []
   const spaceId = shared.current?.id
-  const spaceError = shared.spaces === undefined && shared.error !== undefined ? errorText(shared.error) : ""
+  const spaceError = shared.spaces === undefined && shared.error !== undefined
   // The Playground reads `?trace=` when it mounts: a trace link from Inspect switches tabs, the remount reads it.
   const [generation, setGeneration] = useState(0)
   const tabs: readonly (readonly [ContextTab, string])[] = [["inspect", t("ctx.tab.inspect")], ["retrieval", t("ctx.tab.retrieval")]]
   let body: ReactNode = null
   if (tab === "retrieval") body = <Playground key={generation} api={api} session={session} embedded />
   // The form does not wait for the Space list; running does.
-  else if (spaceError === "") body = <Inspect client={client} spaceId={spaceId} onTrace={() => { setGeneration((value) => value + 1); setTab("retrieval") }} />
+  else if (!spaceError) body = <Inspect client={client} spaceId={spaceId} onTrace={() => { setGeneration((value) => value + 1); setTab("retrieval") }} />
   return (
     <>
       <PageHeader
@@ -187,7 +187,7 @@ export function Context({ api, session }: { readonly api: Api; readonly session:
           <button key={id} type="button" role="tab" id={`ctx-tab-${id}`} aria-controls="ctx-panel" aria-selected={tab === id} onClick={() => { setTab(id) }}>{label}</button>
         ))}
       </div>
-      <ErrorNote>{spaceError}</ErrorNote>
+      <SpaceNotice api={api} shared={shared} />
       <div id="ctx-panel" role="tabpanel" aria-labelledby={`ctx-tab-${tab}`} className="ctx-panel">{body}</div>
     </>
   )

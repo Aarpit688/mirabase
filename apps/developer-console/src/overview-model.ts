@@ -5,6 +5,7 @@
  * back restores the view.
  */
 import type { MessageKey } from "./i18n.ts"
+import { acceptAddress } from "./nav.ts"
 import type { Counts } from "./processing.ts"
 import type { AuditEvent, Entry, KnowledgeState, Memory } from "./space-data.ts"
 
@@ -47,6 +48,7 @@ export function writeParam(name: string, value: string | undefined): void {
   if (value === undefined) url.searchParams.delete(name)
   else url.searchParams.set(name, value)
   history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`)
+  acceptAddress()
 }
 
 // ---- index status in the Overview header ----

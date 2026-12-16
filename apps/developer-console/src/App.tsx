@@ -4,7 +4,7 @@ import { edition } from "#edition"
 import { isAwaitingApproval, managesTeam } from "./api.ts"
 import type { ShellProps } from "./edition/types.ts"
 import { initialLanguage, LanguageContext, rememberLanguage, translator, useI18n, type Language } from "./i18n.ts"
-import { revealCurrent } from "./nav.ts"
+import { navigateTo, revealCurrent, watchHistory } from "./nav.ts"
 import { routeOf, routeShown, ROUTES, WIDE, type RoutePath } from "./routes.ts"
 import { prefetchFeatures, prefetchMcpSignIn, useFeatures } from "./features.ts"
 import { useOpenReviewsLoader } from "./review-count.ts"
@@ -52,14 +52,15 @@ function currentRoute(): RoutePath {
 function useRoute(): readonly [RoutePath, (path: RoutePath) => void] {
   const [route, setRoute] = useState<RoutePath>(currentRoute)
   useEffect(() => {
+    // Registered first, so the browser's Back and Forward are asked before the route (or any page) hears of them.
+    const stop = watchHistory()
     const sync = () => { setRoute(currentRoute()) }
     addEventListener("popstate", sync)
-    return () => { removeEventListener("popstate", sync) }
+    return () => { stop(); removeEventListener("popstate", sync) }
   }, [])
+  // The link to the page you are already on goes through too: its address loses the parameters and the page follows.
   const go = useCallback((path: RoutePath) => {
-    history.pushState(null, "", path)
-    setRoute(path)
-    scrollTo(0, 0)
+    if (navigateTo(path)) scrollTo(0, 0)
   }, [])
   return [route, go]
 }
@@ -87,9 +88,7 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   const nav = useRef<HTMLElement>(null)
   // 页面里的链接（请求日志里的“在测试台中打开”）带查询串，走这一条：地址栏换掉，再让路由按 popstate 同步。
   const navigate = useCallback((path: string) => {
-    history.pushState(null, "", path)
-    dispatchEvent(new PopStateEvent("popstate"))
-    scrollTo(0, 0)
+    if (navigateTo(path)) scrollTo(0, 0)
   }, [])
   // 窄屏上导航只露出前几项：进来时、换页后，把当前页那一项滑到看得见的地方。
   useLayoutEffect(() => { if (nav.current !== null) revealCurrent(nav.current) }, [route, language])

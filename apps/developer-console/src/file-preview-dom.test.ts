@@ -548,3 +548,93 @@ test("Download: reads the original once and saves it as a file of its own name; 
     window.HTMLAnchorElement.prototype.click = original
   }
 })
+
+// ---- Esc, the Source chain drawer and the address ----
+
+const withChain = (api: Api) => createElement(pages.ChainHost, { api, children: createElement(pages.DataView, { api, lens: "files" }) })
+async function mountWithChain(api: Api): Promise<HTMLElement> {
+  const host = document.getElementById("root") as unknown as HTMLElement
+  root = createRoot(host)
+  await act(async () => { root?.render(withLanguage("en", withChain(api))) })
+  return host
+}
+const openLink = (host: HTMLElement) => [...host.querySelectorAll(".chain-drawer a")].find((item) => item.textContent === "Open in Files") as unknown as HTMLAnchorElement
+
+test("Esc closes the preview when focus is on the page and not inside it (after a click on the text, or while it loads)", async () => {
+  const { api } = backend((url) => contentOf(url, "text/markdown", "# Hello\n"), { dossier: true })
+  const host = await mount("en", pages.DataView, { api, lens: "files" })
+  await until("rows", () => host.querySelector('tr[data-entry-id="ent_md"]') !== null)
+  await click(FILE_ROW(host, "ent_md"))
+  await click(button(host, "Preview"))
+  await until("preview", () => host.querySelector(".preview .md") !== null)
+  await act(async () => { (document.getElementById("main") as HTMLElement).focus() })
+  await key(document.body, "Escape")
+  await until("closed", () => host.querySelector(".preview") === null)
+  assert.ok(host.querySelector(".detail"))
+  assert.equal(new URLSearchParams(location.search).get("preview"), null)
+})
+
+test("Opening a preview from the card closes the Source chain drawer, and Esc then closes the preview", async () => {
+  const { api } = backend((url) => contentOf(url, "text/markdown", "# Hello\n"), { dossier: true })
+  const host = await mountWithChain(api)
+  await until("rows", () => host.querySelector('tr[data-entry-id="ent_md"]') !== null)
+  await click(FILE_ROW(host, "ent_md"))
+  await click(button(host, "Show source chain"))
+  await until("drawer", () => host.querySelector(".chain-drawer") !== null)
+  await until("history", () => host.querySelectorAll(".fh-steps li").length === 2)
+  await click([...host.querySelectorAll(".fh-steps button")].find((item) => item.textContent === "View") as Element)
+  await until("preview", () => host.querySelector(".preview") !== null)
+  assert.equal(host.querySelector(".chain-drawer"), null, "the drawer belonged to the card the preview replaced")
+  await key(document.body, "Escape")
+  await until("closed", () => host.querySelector(".preview") === null)
+})
+
+test("Open in Files from the drawer on the Files page opens the preview in place, and the drawer closes", async () => {
+  const { api } = backend((url) => contentOf(url, "text/markdown", "# Hello\n"), { dossier: true })
+  const host = await mountWithChain(api)
+  await until("rows", () => host.querySelector('tr[data-entry-id="ent_md"]') !== null)
+  await click(FILE_ROW(host, "ent_md"))
+  await click(button(host, "Show source chain"))
+  await until("drawer", () => host.querySelector(".chain-drawer a") !== null)
+  await click(openLink(host))
+  await until("preview", () => host.querySelector(".preview .md") !== null)
+  assert.equal(host.querySelector(".chain-drawer"), null)
+  assert.equal(new URLSearchParams(location.search).get("preview"), "1")
+})
+
+test("The address drives the page: a link to another file's preview, and a plain /files, switch the preview in place", async () => {
+  const nav = await server.ssrLoadModule("/src/nav.ts") as typeof import("./nav.ts")
+  const { api } = backend((url) => contentOf(url, "text/html", "<p>x</p>") ?? contentOf(url, "text/markdown", "# Hello\n"), { dossier: true })
+  const host = await mount("en", pages.DataView, { api, lens: "files" })
+  await until("rows", () => host.querySelector('tr[data-entry-id="ent_md"]') !== null)
+  await act(async () => { nav.navigateTo("/files?select=file%3Aent_md&preview=1") })
+  await until("preview", () => host.querySelector(".preview") !== null)
+  assert.match(text(host.querySelector(".preview h2") as Element), /readme\.md/u)
+  await act(async () => { nav.navigateTo("/files?select=file%3Aent_html&preview=1") })
+  await until("other file", () => /page\.html/u.test(text(host.querySelector(".preview h2") ?? host)))
+  await act(async () => { nav.navigateTo("/files") })
+  await until("list", () => host.querySelector(".preview") === null)
+  assert.equal(host.querySelector(".detail"), null, "no selection left")
+  assert.ok(host.querySelector("table"))
+})
+
+test("A deep link whose record cannot be read keeps the preview address and offers Try again and Back; Esc leaves", async () => {
+  history.replaceState(null, "", "/files?select=file%3Aent_far&preview=1")
+  let reads = 0
+  const far = { ...DOCS.md as Doc, id: "ent_far" }
+  const { api } = backend((url) => {
+    if (url.pathname === "/v2/entries/ent_far") {
+      reads += 1
+      return reads === 1 ? failure(500, "internal") : json(entryOf(far))
+    }
+    return contentOf(url, "text/markdown", "# Far\n")
+  }, { dossier: true })
+  const host = await mount("en", pages.DataView, { api, lens: "files" })
+  await until("failure", () => hasButton(host, "Try again"))
+  assert.ok(hasButton(host, "Back to files"))
+  assert.equal(new URLSearchParams(location.search).get("select"), "file:ent_far", "the address still names the file")
+  await click(button(host, "Try again"))
+  await until("preview", () => host.querySelector(".preview .md") !== null)
+  await key(document.body, "Escape")
+  await until("closed", () => host.querySelector(".preview") === null)
+})
