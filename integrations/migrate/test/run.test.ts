@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -212,13 +212,31 @@ describe("the command", () => {
   // Asynchronous on purpose: the stand-in API runs in this process and must be able to answer while the command runs.
   const run = (args: string[], environment: Record<string, string>) =>
     new Promise<{ status: number; stdout: string; stderr: string }>((resolve) => {
-      execFile(process.execPath, [cli, ...args], { encoding: "utf8", env: environment, timeout: 10_000 }, (error, stdout, stderr) => {
+      execFile(process.execPath, [cli, ...args], { cwd: dir, encoding: "utf8", env: environment, timeout: 10_000 }, (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
         resolve({ status: code, stdout, stderr });
       });
     });
 
   const env = () => ({ PATH: process.env.PATH ?? "", MIRABASE_API_KEY: "mb_test_local_only", MIRABASE_API_URL: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` });
+
+  test.each(["--state", "--space", "--space-prefix", "--api-url"])("%s rejects blank values and help flags before writing", async (flag) => {
+    const before = readdirSync(dir);
+    for (const value of ["", " \t ", "-h", "--help"]) {
+      const result = await run(["mem0", "mem0-array.json", "--apply", flag, value], env());
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(`${flag} needs a value`);
+      expect(requests).toEqual([]);
+      expect(readdirSync(dir)).toEqual(before);
+    }
+  });
+
+  test("a state path may start with a single dash and contain spaces", async () => {
+    const file = "-history 1.json";
+    const result = await run(["mem0", "mem0-array.json", "--apply", "--state", file], env());
+    expect(result.status).toBe(0);
+    expect(readState(join(dir, file)).size).toBe(2);
+  });
 
   test("without --apply it prints the plan, sends nothing and needs no key", async () => {
     const { stdout: out } = await run(["mem0", join(dir, "mem0-list.json")], { PATH: process.env.PATH ?? "" });

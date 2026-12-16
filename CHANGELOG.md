@@ -176,6 +176,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   and counts skipped entries in Mem0 `relations` arrays across files.
 - In the developer and object-store test stacks, HTTPS health checks no longer leave defunct `ssl_client`
   processes in the SeaweedFS container.
+- `@mirabase/migrate` rejects blank option values and a misplaced `-h` before it sends data. Previously
+  `--state ""` could fail to save progress after the import had already written items.
 - File batches bind the idempotency key before the first write. A different batch reusing that key now
   conflicts before it can write any files. During a rolling upgrade, route batches and retries to upgraded
   instances to avoid retry errors on older ones. After a rollback, resend unfinished batches with a new key.

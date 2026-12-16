@@ -64,6 +64,8 @@ Zep 和 Letta 消息列表优先使用导出数据里的线程或智能体 ID。
 
 所有示例都从 `MIRABASE_API_KEY` 读取 Key。
 
+在脚本里调用 `@mirabase/migrate` 时，如果 `--api-url`、`--state` 等可选参数的值为空，请省略该参数。命令遇到空白值会在发送数据前停止。
+
 <!-- switch:hosted -->
 **托管（Mirabase Cloud）**
 

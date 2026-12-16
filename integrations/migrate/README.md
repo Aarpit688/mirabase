@@ -25,6 +25,8 @@ From this checkout: `pnpm --dir integrations --filter @mirabase/migrate build`, 
 
 - **Dry run by default.** Without `--apply` the command prints how many memories, conversations, texts and files it
   would write, what it leaves out and why, and makes no network request. It needs no key.
+- **Option values.** Omit `--state`, `--space`, `--space-prefix` or `--api-url` if you have no value to pass.
+  A blank value or a help flag in place of a value stops the command before it sends data.
 - **Safe to run again.** Every item has a key made from its id and content in the source. Keys already written are
   kept in `<first file>.mirabase-import.json` (`--state` names another file) and skipped on the next run; the same
   key is also sent as `Idempotency-Key`, which the service honours for 24 hours. An export that has grown since the

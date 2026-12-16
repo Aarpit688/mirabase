@@ -32,7 +32,7 @@ function parse(args: readonly string[]) {
     if (SWITCHES.has(arg)) switches.add(arg);
     else if (VALUE_FLAGS.has(arg)) {
       const value = args[index + 1];
-      if (value === undefined || value.startsWith("--")) throw new Error(`${arg} needs a value.`);
+      if (value === undefined || value.trim() === "" || value.startsWith("--") || SWITCHES.has(value)) throw new Error(`${arg} needs a value.`);
       values.set(arg, value);
       index += 1;
     } else if (arg.startsWith("-")) throw new Error(`Unknown option: ${arg}`);

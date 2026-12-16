@@ -64,6 +64,8 @@ Zep and Letta message lists use the thread or agent ID when available. If you pr
 
 Every example reads the key from `MIRABASE_API_KEY`.
 
+When scripting `@mirabase/migrate`, omit optional flags such as `--api-url` and `--state` if their values are empty. The command rejects blank values before sending data.
+
 <!-- switch:hosted -->
 **Hosted (Mirabase Cloud)**
 
