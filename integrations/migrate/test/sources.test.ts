@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
-import { MESSAGES_PER_BATCH, type Plan, planExport, planLetta, planMem0, planZep, summarize } from "../src/index.js";
+import { mergePlans, MESSAGES_PER_BATCH, type Plan, planExport, planLetta, planMem0, planZep, summarize } from "../src/index.js";
 
 // The fixtures are made up for these tests: they follow the field names of each product's responses, with invented data.
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
@@ -34,6 +34,26 @@ describe("Mem0", () => {
     const plan = planMem0({ results: [{ id: "x", memory: "Renew passport", user_id: "nora", expiration_date: "2027-01-01" }], next: "https://example.invalid/?page=2", relations: [] }, { now });
     expect(plan.items).toHaveLength(1);
     expect(plan.notes).toHaveLength(2);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  test("reports skipped graph relations across pages without importing them", () => {
+    const relation = { source: "nora", relationship: "likes", destination: "tea" };
+    const first = planMem0({ results: [{ memory: "Likes tea" }], relations: [relation] });
+    const second = planMem0({ results: [], relations: [relation, { ...relation, destination: "coffee" }] });
+    const plan = mergePlans([first, second]);
+    expect(plan.items).toHaveLength(1);
+    expect(skippedOf(plan)).toEqual({ graph_relation: 3 });
+  });
+
+  test("counts owner IDs that match inherited object properties", () => {
+    const plan = planMem0([
+      { user_id: "__proto__", memory: "Likes tea" },
+      { user_id: "constructor", memory: "Likes coffee" },
+      { user_id: "constructor", memory: "Works in Lyon" },
+      { memory: "No owner" },
+    ]);
+    expect(summarize(plan).owners).toEqual({ ["__proto__"]: 1, constructor: 2, "": 1 });
   });
 
   test("keys are stable across runs and change with the content", () => {

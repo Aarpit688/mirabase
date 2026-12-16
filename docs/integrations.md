@@ -212,3 +212,4 @@ result = Runner.run_sync(agent, "What did we decide?", session=MirabaseSession(m
 - [SDKs](sdks.md): the clients the integrations build on.
 - [MCP](mcp.md): the same tools for an agent, without a framework.
 - [Concepts](concepts.md): Spaces, files, versions and memory.
+- [Preview a memory import](../integrations/migrate/README.md) with `--json`. Check `summary.owners` for planned items per owner and `summary.skipped` for excluded items, including Mem0 graph relations.

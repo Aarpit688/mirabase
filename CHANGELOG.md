@@ -172,6 +172,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `/.well-known/mirabase`) and `7965a1ab4f7d8d191d821a57355d760a8301242b1e4d3590da9fc6440fd5ea76` (the document the route
   serves), and a test pins both to the committed files. The CLI's generated API types follow the same document
   (`actor_display_name` on branch changes).
+- `@mirabase/migrate` reports numeric totals for all owner IDs, including `constructor` and `__proto__`,
+  and counts skipped entries in Mem0 `relations` arrays across files.
 - In the developer and object-store test stacks, HTTPS health checks no longer leave defunct `ssl_client`
   processes in the SeaweedFS container.
 - File batches bind the idempotency key before the first write. A different batch reusing that key now

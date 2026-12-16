@@ -58,6 +58,10 @@ heartbeat and login events, tools, sources and MCP servers. Only what the user a
 conversations. A Mirabase memory has no date of its own, so a memory's original `created_at` is not carried over;
 conversations and texts keep their times.
 
+In the JSON report, `summary.owners` counts planned items per owner. The empty key groups items without an owner.
+For Mem0, `graph_relation` in `summary.skipped` counts each entry in a top-level `relations` array, including repeats
+across files. The importer sends none of those relations.
+
 Mem0's structured "memory export" produces a model-written extract in a shape you define, not a dump of the stored
 memories, so it is not read: export the memory list instead. Zep has no export file: save the responses of its list
 endpoints. Shapes were taken from each product's public API reference on 2026-11-26; a file that does not match is

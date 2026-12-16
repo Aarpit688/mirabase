@@ -212,3 +212,4 @@ result = Runner.run_sync(agent, "What did we decide?", session=MirabaseSession(m
 - [SDK](../sdks.md)：集成所基于的客户端。
 - [MCP](../mcp.md)：不使用框架时，让 Agent 通过 MCP 使用同样的工具。
 - [核心概念](concepts.md)：Space、文件、版本和记忆。
+- 用 `--json` [预览记忆迁移](../../integrations/migrate/README.md)。在 `summary.owners` 核对每位用户计划写入的条数，在 `summary.skipped` 核对跳过的条数，包括 Mem0 图关系。

@@ -69,12 +69,13 @@ export interface Report {
 
 export function summarize(plan: Plan): Summary {
   const byType: Summary["byType"] = { memory: 0, text: 0, conversation: 0, file: 0 };
-  const owners: Record<string, number> = {};
+  const owners = new Map<string, number>();
   for (const item of plan.items) {
     byType[item.type] += 1;
-    owners[item.owner ?? ""] = (owners[item.owner ?? ""] ?? 0) + 1;
+    const owner = item.owner ?? "";
+    owners.set(owner, (owners.get(owner) ?? 0) + 1);
   }
-  return { source: plan.source, total: plan.items.length, byType, owners, skipped: plan.skipped, notes: plan.notes };
+  return { source: plan.source, total: plan.items.length, byType, owners: Object.fromEntries(owners), skipped: plan.skipped, notes: plan.notes };
 }
 
 export function mergePlans(plans: readonly Plan[]): Plan {
