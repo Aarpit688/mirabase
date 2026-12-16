@@ -22,7 +22,8 @@ if (!existsSync(join(sdk, "node_modules/.bin/tsc"))) {
 }
 const run = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
 
-run("pnpm", ["--filter", "@mirabase/sdk", "build"], repo);
+// Match scripts/publish/build-sdk.sh. The package excludes .map files, so omit references to them too.
+run("pnpm", ["--filter", "@mirabase/sdk", "build", "--sourceMap", "false", "--declarationMap", "false"], repo);
 const { version } = JSON.parse(readFileSync(join(sdk, "package.json"), "utf8"));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "developer"), { recursive: true });
