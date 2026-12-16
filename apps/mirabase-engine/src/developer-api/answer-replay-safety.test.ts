@@ -5,6 +5,7 @@ import type { AnswerContext } from "../adapters/llm.js"
 import { processUntilIdle } from "../ingest.js"
 import { textParsers } from "../ingest/distill-test-support.js"
 import { bootstrapDeveloperTenant } from "../ops/developer-bootstrap.js"
+import { flushRequestLogs } from "../request-logs/sink.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
 import { createApiKeyFixture, keyHeaders, type ApiKeyFixture } from "./api-key-test-support.js"
 import { FILE_ENV } from "./file-test-support.js"
@@ -90,6 +91,27 @@ async function replayRows(): Promise<number> {
     "SELECT count(*)::int AS n FROM cloud_idempotency_ledger WHERE tenant = $1 AND starts_with(idempotency_key, 'answer-retry:')", [TENANT],
   )).rows[0]?.n ?? 0
 }
+
+test.each([false, true])("both answer requests link to one trace on replay (stream=%s)", async (stream) => {
+  const owner = await newUser("human", ALL)
+  const space = (await ok<{ id: string }>(send(owner.token, "POST", "/v2/spaces", { name: "team" }))).id
+  await write(owner, space, "/project.md", "The project codename is Borealis.")
+  const request = () => send(owner.token, "POST", "/v2/retrieval/answer", {
+    question: "What is the project codename?", stream,
+  }, { "idempotency-key": "rp-trace" })
+  const first = await (await request()).text()
+  const retry = await (await request()).text()
+  expect(answerCalls).toBe(1)
+  const traces = await fixture.admin.query<{ id: string }>("SELECT id FROM recall_traces WHERE tenant = $1", [TENANT])
+  expect(traces.rows).toHaveLength(1)
+  const traceId = traces.rows[0]!.id
+  expect(first).toContain(traceId)
+  expect(retry).toContain(traceId)
+
+  await flushRequestLogs()
+  const logs = await ok<{ data: { request_id: string }[] }>(send(root, "GET", `/v2/request-logs?trace_id=${traceId}`))
+  expect(new Set(logs.data.map((row) => row.request_id)).size).toBe(2)
+})
 
 test("Space access removed: the member's retry is answered fresh, without the Space it can no longer read", async () => {
   const owner = await newUser("human", ALL)

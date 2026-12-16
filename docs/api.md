@@ -78,6 +78,16 @@ The three retrieval calls name their input differently: `POST /v2/retrieval/sear
 
 When a context task names an absolute file path such as `/a/README.md`, only that path in the selected Spaces gets the named-file boost. A bare `README.md` can match several directories. Other retrieval sources can still return relevant passages. Use the request scope and key permissions to limit access.
 
+### Find a retrieval trace
+
+Use the `trace_id` from search or the `pack_id` from context or answer with `GET /v2/retrieval/traces/{id}`.
+For a streamed answer, the `start` event carries the pack ID. When a retry replays an answer, both request logs
+point to the original trace. An administrator can look up those requests with `GET /v2/request-logs?trace_id={id}`.
+Request logs are written asynchronously.
+
+To read your own traces, use a key with `knowledge:read` and no Space or metadata restrictions. Reading another
+principal's trace also requires the `tenant_admin` role and `knowledge:manage`. Otherwise that trace returns 404.
+
 ## Pagination
 
 Lists return `{data, next_cursor}`. Pass `cursor=<next_cursor>` until `next_cursor` is absent. `limit` is the page size: 20 by default, 100 at most. Search is not paginated: its `limit` is the number of results, 20 by default and 50 at most.

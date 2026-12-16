@@ -804,6 +804,7 @@ export function registerDeveloperRetrievalRoutes(
       context.set("billableRequest", "answer")
       const usage = await chargeAndReport(context, "answer", { retryKey })
       const body = usage === undefined ? stored : { ...stored, usage }
+      noteRequestTrace(context, stored.pack_id)
       if (input.stream !== true) return context.json(body, 200, asOfResponseHeaders(plan))
       const stream = createDeveloperAnswerEventStream({
         requestSignal: context.req.raw.signal,
