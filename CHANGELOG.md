@@ -216,6 +216,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   including same-content writes and time-only branch merges. Unchanged attributes produce no extra event.
   Such an `update` carries the entry's unchanged `version_id`, so consumers must not skip an `update` for a version
   they already have.
+- Switching requests with **View trace** open in the console now shows only the selected request’s trace.
+  An error or a late response from the previous request could hide or replace it.
 - Console, Memory page: a search narrows the tab counts, the graph and the table together, so they agree with the
   "N matching" label, and the graph keeps the names of the matching memories and their sources. Before, the label
   counted matches while the counts and the table still showed every memory, and the graph showed no names at all.

@@ -128,7 +128,7 @@ function Detail({ api, log, onClose, navigate }: {
             }}>{o("logs.openPlayground")}</a>
         )}
       </div>
-      {showTrace && log.trace_id !== undefined && <TraceView api={api} traceId={log.trace_id} />}
+      {showTrace && log.trace_id !== undefined && <TraceView key={log.trace_id} api={api} traceId={log.trace_id} />}
     </section>
   )
 }

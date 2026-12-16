@@ -113,7 +113,7 @@ In the checkout of a one-machine stack no variable is needed. `./scripts/self-ho
 | Members | The people and agents of the engine: add a person, issue a key, change capabilities, remove access in the Spaces the console's key owns |
 | Reviews | File changes proposed by agents, with their diff: approve or reject |
 | Usage | Usage against the limits in effect, per Space and in total, and the last 30 days by day, by API key and by operation, with a CSV export. A quota the engine does not enforce reads "No limit" |
-| Request logs | Recent API requests (metadata only) |
+| Request logs | Recent API requests (metadata only). For a request with a trace ID, choose **View trace**. Select another request to see its trace in the same panel. |
 | Processing | The queue, and per Space how many files are queued, searchable, indexed or failed |
 
 These are the pages of the Mirabase Cloud console, from the same code. Billing needs accounts and is not part of the local console; Members takes the place of Team, and Connected agents lists the agents that use API keys, without the sign-in connections of Mirabase Cloud.

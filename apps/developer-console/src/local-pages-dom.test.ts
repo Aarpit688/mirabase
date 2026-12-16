@@ -233,6 +233,38 @@ test("each shared page opens from its address", async () => {
   }
 })
 
+test("switching request logs with the trace open clears the previous trace error", async () => {
+  const created_at = "2026-12-01T00:00:00Z"
+  const log = {
+    created_at, method: "POST", route: "POST /v2/retrieval/search", status: 200,
+    auth: "api_key", duration_ms: 10, principal_id: "prn_root", client: "node",
+  }
+  routes = {
+    "GET /v2/request-logs": () => json(200, { data: [
+      { ...log, id: "first", request_id: "req_1", trace_id: "trc_gone" },
+      { ...log, id: "second", request_id: "req_2", trace_id: "trc_found" },
+    ], retention_days: 14 }),
+    "GET /v2/retrieval/traces/trc_gone": notFound,
+    "GET /v2/retrieval/traces/trc_found": () => json(200, {
+      id: "trc_found", kind: "search", created_at, query: "Library hours", citations: [], summary: {},
+    }),
+  }
+  const { host } = await openConsole("/logs")
+  await until("both requests", () => host.querySelectorAll("[data-log]").length === 2)
+  const click = async (selector: string) => {
+    const button = host.querySelector<HTMLButtonElement>(selector)
+    assert.ok(button, selector)
+    await act(async () => { button.click() })
+  }
+  await click('[data-log="first"]')
+  await click('[role="dialog"] button[aria-expanded="false"]')
+  assert.ok(host.querySelector('[role="dialog"] [role="alert"]'))
+  await click('[data-log="second"]')
+  assert.ok(requests.includes("GET /v2/retrieval/traces/trc_found"))
+  assert.match(host.querySelector('[role="dialog"]')?.textContent ?? "", /Library hours/u)
+  assert.equal(host.querySelector('[role="dialog"] [role="alert"]'), null)
+})
+
 test("Usage: limits, usage and 30 days of history from the engine; no plan, no billing section, an unenforced quota reads No limit", async () => {
   const loaded = await load()
   const host = await mountPage(loaded, loaded.Usage, { api: engineApi(loaded), manages: true })
