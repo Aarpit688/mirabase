@@ -225,6 +225,22 @@ describe("Letta", () => {
     expect(planLetta({ archival_memory: [{ id: "p-1", text: "Kept." }] }).items).toMatchObject([{ type: "memory", text: "Kept." }]);
   });
 
+  test("different Letta blocks cannot replace each other after their labels become file names", () => {
+    const block = { label: "team notes", value: "First note" };
+    const plan = (other: typeof block) => planLetta({ name: "helper", core_memory: [block, other] });
+    expect(() => plan({ label: "team-notes", value: "Second note" })).toThrow(/same file/u);
+    expect(plan(block).items).toHaveLength(1);
+    expect(skippedOf(plan(block))).toEqual({ duplicate: 1 });
+    expect(plan({ label: "preferences", value: "Second note" }).items).toHaveLength(2);
+  });
+
+  test("labels that differ only in case are the same file, as the engine resolves paths", () => {
+    const block = { label: "Persona", value: "First note" };
+    const plan = (other: typeof block) => planLetta({ name: "helper", core_memory: [block, other] });
+    expect(() => plan({ label: "persona", value: "Second note" })).toThrow(/same file/u);
+    expect(() => plan({ label: "ＰＥＲＳＯＮＡ", value: "Second note" })).toThrow(/same file/u);
+  });
+
   test("archival passages become memories; deleted ones are left out", () => {
     const plan = planLetta(fixture("letta-passages.json"));
     expect(plan.items).toMatchObject([{ type: "memory", text: "Nora's favourite restaurant is Casa Verde." }]);

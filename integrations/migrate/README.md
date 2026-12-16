@@ -74,6 +74,14 @@ memories, so it is not read: export the memory list instead. Zep has no export f
 endpoints. Shapes were taken from each product's public API reference on 2026-11-26; a file that does not match is
 refused with a message that says what was expected.
 
+### Letta block names
+
+The importer turns agent names and block labels into file paths. For example, `team notes` and `team-notes`
+both become `team-notes.md` in the same agent folder, and Mirabase treats names that differ only in case, such as
+`Persona.md` and `persona.md`, as one file. If blocks in one run would write different contents to
+the same file, the importer stops before sending anything. Rename an agent or label in a copy of the export
+and preview it again. This check covers the files in that command only.
+
 ### Conversation identity across files
 
 Zep message pages use the thread ID on the enclosing object, then the first available `thread_uuid` on a row.

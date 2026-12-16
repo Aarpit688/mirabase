@@ -149,6 +149,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- `@mirabase/migrate` stops before writing when two Letta blocks in the same import would write different
+  contents to the same file. Previously the second write replaced the first and both counted as successful.
 - Request logs for replayed answers now link to the original retrieval trace for both JSON and streaming responses.
 - One-machine stack (`docker-compose.yml`): every file write could fail with `500 internal_error` on a disk with less
   than about 90 GB free. The object store (SeaweedFS) used 30 GB volumes and allowed free disk ÷ 30 GB of them, and

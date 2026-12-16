@@ -29,6 +29,7 @@ import {
   text,
   unique,
 } from "../plan.js";
+import { checkBlockPaths } from "../run.js";
 
 function contentText(content: unknown): string | undefined {
   if (typeof content === "string") return text(content);
@@ -192,5 +193,6 @@ export function planLetta(root: unknown, options: { name?: string } = {}): Plan 
   } else {
     throw new Error("Not a Letta export: expected a JSON object or array.");
   }
+  checkBlockPaths(items);
   return { source: "letta", items: unique(items, skipped), skipped: skipped.list(), notes };
 }

@@ -344,6 +344,24 @@ describe("the command", () => {
     expect(requests).toEqual([]);
   });
 
+  test("conflicting Letta files stop the entire import before any request or progress update", async () => {
+    const files = ["Team Helper", "team-helper"].map((name, index) => {
+      const file = join(dir, `agent-${String(index)}.af`);
+      const block = { label: "persona", value: `Private note ${String(index)}` };
+      writeFileSync(file, JSON.stringify({ agents: [{ name, core_memory: [block] }] }));
+      return file;
+    });
+    const state = join(dir, "progress.json");
+    for (const flags of [[], ["--apply"]]) {
+      const result = await run(["letta", ...files, "--state", state, ...flags], env());
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("same file");
+      expect(result.stderr).not.toContain("Private note");
+    }
+    expect(requests).toEqual([]);
+    expect(existsSync(state)).toBe(false);
+  });
+
   test("several users without a placement, a missing file and an unknown source are errors that write nothing", async () => {
     const several = await run(["mem0", join(dir, "mem0-list.json"), "--apply"], env());
     expect(several.status).toBe(2);

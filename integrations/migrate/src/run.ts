@@ -78,6 +78,35 @@ export function summarize(plan: Plan): Summary {
   return { source: plan.source, total: plan.items.length, byType, owners: Object.fromEntries(owners), skipped: plan.skipped, notes: plan.notes };
 }
 
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
+
+/** Unicode case folding as the engine does it (`ı` is left alone; see apps/mirabase-engine/src/paths/normalize.ts). */
+function caseFold(value: string): string {
+  let folded = "";
+  for (const codePoint of value) folded += codePoint === "ı" ? codePoint : codePoint.toUpperCase().toLowerCase();
+  return folded;
+}
+
+/** The key the engine resolves a path by (its `nameKey`): `/Team/Persona.md` and `/team/persona.md` are one file. */
+function pathKey(path: string): string {
+  const once = caseFold(path.normalize("NFKC")).normalize("NFKC");
+  return caseFold(once).normalize("NFKC").replace(INVISIBLE, "");
+}
+
+/** A file write replaces the current contents even if the two writes have different idempotency keys. */
+export function checkBlockPaths(items: readonly PlanItem[]): void {
+  const files = new Map<string, string>();
+  for (const item of items) {
+    if (item.type !== "file") continue;
+    const key = pathKey(item.path);
+    const previous = files.get(key);
+    if (previous !== undefined && previous !== item.text) {
+      throw new Error("Two Letta blocks would write different contents to the same file. Rename an agent or block label in a copy of the export.");
+    }
+    files.set(key, item.text);
+  }
+}
+
 export function mergePlans(plans: readonly Plan[]): Plan {
   const first = plans[0];
   if (first === undefined) throw new Error("No file to import.");
@@ -94,6 +123,7 @@ export function mergePlans(plans: readonly Plan[]): Plan {
     }
     for (const { reason, count } of plan.skipped) skipped.set(reason, (skipped.get(reason) ?? 0) + count);
   }
+  if (plans.length > 1 && plans.some((plan) => plan.source === "letta")) checkBlockPaths(items);
   return {
     source: first.source,
     items,
