@@ -373,6 +373,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Security
 
+- `mirabase-crewai` requires `crewai>=1.15.42`, the first release where ChromaDB is an optional extra, so installing it
+  no longer pulls in `chromadb`. ChromaDB 1.5.9 and earlier have open advisories (two critical code-injection, two high
+  authorization) with no patched release; the integration never used it.
 - A memory written through MCP (`mira_save` kind `memory`, `mira.memory.remember`, `mira.memory.correct`) has credentials
   redacted before it is stored, as `redact_secrets` does for ingest. The `remembered` and `memory_pending_approval`
   receipts quote at most 200 characters of the redacted text.

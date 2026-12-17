@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Mirabase" }]
 requires-python = ">=3.11,<3.14"
-dependencies = ["mirabase>=0.11.4,<0.12", "crewai>=1.15,<2"]
+dependencies = ["mirabase>=0.11.4,<0.12", "crewai>=1.15.42,<2"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -33,7 +33,7 @@ Homepage = "https://mirabase.io/developers"
 
 [dependency-groups]
 # Exact versions the tests run against (uv.lock pins the rest).
-dev = ["pytest==9.2.0", "ruff==0.17.5", "crewai==1.15.41"]
+dev = ["pytest==9.2.0", "ruff==0.17.5", "crewai==1.15.52"]
 
 # Development and the tests use the SDK of this checkout (the package itself takes it from PyPI).
 [tool.uv.sources]
