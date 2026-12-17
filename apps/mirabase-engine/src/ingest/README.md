@@ -12,4 +12,6 @@ The processing pipeline of a version, one file per job stage. Layer: pipelines.
 
 A main-chain worker locks its job before changing the version and enqueueing the next job. Cancellation
 takes the locks in that order and reads the jobs again if a worker finished a stage during the wait.
-Publish accepts indexed versions and already published ancestors selected by fallback.
+Publish accepts indexed versions and already published ancestors selected by fallback. Unconfirmed memories
+and footprints skip the index stage, so for them publish also accepts a processing version (a retry of their failed
+publish sets the version to indexed, as for every tier).

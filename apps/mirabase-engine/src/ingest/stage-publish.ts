@@ -1,11 +1,12 @@
 import type { Transaction } from "@mirabase/database"
+import { durableIndexEligible } from "../authority/tier-policy.js"
 import { reanchorHighlights } from "../entries/highlights.js"
 import type { Engine } from "../engine.js"
 import { recordProcessingEvent } from "../change-feed/feed.js"
 import { settleFreshText } from "../fresh-text/buffer.js"
 import { pruneReplacedVersionCueEmbeddings } from "../memory/applicability-cue-embeddings.js"
 import { commitFencedJob } from "../jobs/fencing.js"
-import type { ProcessingRunId } from "../processing-contracts.js"
+import type { ProcessingRunId, ProcessingTier } from "../processing-contracts.js"
 import { hashParts } from "../processing/lineage-hash.js"
 import { recordPublicationStage } from "../processing/lineage-publication.js"
 import { recordProjectionUpsert } from "../search-projection/outbox.js"
@@ -78,11 +79,23 @@ export async function runPublish(engine: Engine, job: JobRow, runId: ProcessingR
     // follow-up jobs.
     if (await entryRetiredForProcessing(tx, job, runId)) return
     // A stale queued publish cannot undo cancellation. A published ancestor can legitimately be published
-    // again when a newer write is cancelled (processing/fallback-latest.ts).
+    // again when a newer write is cancelled (processing/fallback-latest.ts). Tiers that are not durably indexed
+    // (unconfirmed memories, footprints) go from parse straight to publish, so their version is still
+    // processing here; a retry of their failed publish sets it to indexed (STAGE_ENTRY_STATUS in
+    // jobs/main-chain.ts). Tier and memory_confirmed are immutable (trigger entries_tier_identity_immutable), and
+    // this transaction already holds the entry row lock taken by entryRetiredForProcessing.
+    const identity = await tx.query<{ readonly tier: ProcessingTier; readonly memory_confirmed: boolean }>(
+      "SELECT tier, memory_confirmed FROM entries WHERE id = $1",
+      [job.entry_id],
+    )
+    const entry = identity.rows[0]
+    const publishable = entry === undefined || durableIndexEligible(entry.tier, entry.memory_confirmed)
+      ? ["indexed", "published"]
+      : ["processing", "indexed", "published"]
     const published = await tx.query(
       `UPDATE versions SET status = 'published', published_at = now(), updated_at = now()
-        WHERE id = $1 AND status IN ('indexed', 'published') RETURNING id`,
-      [job.version_id],
+        WHERE id = $1 AND status = ANY($2::text[]) RETURNING id`,
+      [job.version_id, publishable],
     )
     if (published.rows.length === 0) {
       await tx.query(

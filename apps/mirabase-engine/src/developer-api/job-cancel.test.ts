@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 
+import { MEMORY_PROPOSAL_AUTHORIZATION } from "../authority/tier-policy.js"
+import { withEngineTenant } from "../engine.js"
+import { createEntry } from "../entries/entry-create.js"
+import { retryFailedStage } from "../entries/entry-retry.js"
 import { processUntilIdle } from "../ingest.js"
 import { processOneJob } from "../ingest/worker.js"
+import { cancelVersionProcessing } from "../processing/cancel-processing.js"
 import { TREE_SPACE, TREE_TENANT } from "./tree-test-support.js"
 import {
   apply, ASYNC, count, job, mkdirs, nodes, openWorld, queued, refused, run, send, SPACE, type JobBody, type World,
@@ -35,6 +40,29 @@ async function ingestText(text: string): Promise<string> {
   const response = await send(world, "POST", `${SPACE}/ingest`, { kind: "text", text })
   expect(response.status, await response.clone().text()).toBe(202)
   return (await response.json() as { job_id: string }).job_id
+}
+
+/** An unconfirmed memory proposal: parse hands it straight to publish, with no index stage. */
+async function proposeMemory(text: string): Promise<string> {
+  const receipt = await createEntry(withEngineTenant(world.fixture.engine, TREE_TENANT), {
+    input: { kind: "content", content: text },
+    source: { source_type: "note", tier: "memory", collection_id: TREE_SPACE },
+  }, MEMORY_PROPOSAL_AUTHORIZATION)
+  return receipt.version_id
+}
+
+const PUBLISHED = { status: "published", current: true, documents: 1, failed_jobs: 0 }
+
+async function publication(versionId: string): Promise<typeof PUBLISHED> {
+  const result = await world.fixture.admin.query<typeof PUBLISHED>(
+    `SELECT v.status, e.current_version_id IS NOT DISTINCT FROM v.id AS current,
+            (SELECT count(*)::int FROM documents d WHERE d.version_id = v.id) AS documents,
+            (SELECT count(*)::int FROM jobs j WHERE j.version_id = v.id AND j.status = 'failed') AS failed_jobs
+       FROM versions v JOIN entries e ON e.id = v.entry_id
+      WHERE v.id = $1`,
+    [versionId],
+  )
+  return result.rows[0]!
 }
 
 describe("tree jobs", () => {
@@ -137,6 +165,99 @@ describe("processing jobs", () => {
         WHERE version_id = (SELECT version_id FROM jobs WHERE id = $1) AND operation = 'publish'`, [jobId],
     )
     expect(runs.rows).toEqual([{ status: "cancelled" }])
+  })
+
+  test("an unconfirmed memory, which skips the index stage, is published", async () => {
+    const versionId = await proposeMemory("The team prefers short release notes.")
+    await processUntilIdle(world.fixture.engine)
+    expect(await publication(versionId)).toEqual(PUBLISHED)
+  })
+
+  test("a footprint stored as an entry, which skips the index stage, is published", async () => {
+    const versionId = await proposeMemory("The session looked at the harbour schedule.")
+    // Footprints written today go to their own store. A footprint row in `entries` (from an earlier release) still
+    // runs through parse and publish when its version is processed; tier identity is immutable, so the row is
+    // rewritten with the trigger off.
+    await world.fixture.admin.exec("ALTER TABLE entries DISABLE TRIGGER entries_tier_identity_immutable")
+    let footprint: { readonly rows: readonly unknown[] }
+    try {
+      footprint = await world.fixture.admin.query(
+        `UPDATE entries SET tier = 'footprint', write_intent = 'session', memory_confirmed = FALSE
+          WHERE id = (SELECT entry_id FROM versions WHERE id = $1) RETURNING id`, [versionId],
+      )
+    } finally {
+      // Re-enabled even if the update fails, so the rest of the suite schema keeps the trigger.
+      await world.fixture.admin.exec("ALTER TABLE entries ENABLE TRIGGER entries_tier_identity_immutable")
+    }
+    expect(footprint.rows).toHaveLength(1)
+    await processUntilIdle(world.fixture.engine)
+    expect(await publication(versionId)).toEqual(PUBLISHED)
+  })
+
+  test("a stale publish cannot publish a cancelled version that skips the index stage either", async () => {
+    const versionId = await proposeMemory("This proposal should not be published.")
+    expect(await processOneJob(world.fixture.engine)).toBe(true)
+    // The job routes do not show an unconfirmed memory to its writer, so the version is cancelled the way they do it.
+    const entryId = (await world.fixture.admin.query<{ entry_id: string }>(
+      "SELECT entry_id FROM versions WHERE id = $1", [versionId],
+    )).rows[0]!.entry_id
+    const cancellation = await withEngineTenant(world.fixture.engine, TREE_TENANT).db.transaction((tx) =>
+      cancelVersionProcessing(tx, { tenant: TREE_TENANT, entryId, versionId }))
+    expect(cancellation).toEqual({ outcome: "cancelled", versionStatus: "failed" })
+    const stale = await world.fixture.admin.query(
+      `UPDATE jobs SET status = 'queued', cancel_requested_at = NULL
+        WHERE version_id = $1 AND stage = 'publish' RETURNING id`, [versionId],
+    )
+    expect(stale.rows).toHaveLength(1)
+    await processUntilIdle(world.fixture.engine)
+    expect((await publication(versionId)).status).toBe("failed")
+    const runs = await world.fixture.admin.query(
+      "SELECT status, error_code FROM processing_runs WHERE version_id = $1 AND operation = 'publish'", [versionId],
+    )
+    expect(runs.rows).toEqual([{ status: "cancelled", error_code: "VERSION_NOT_PUBLISHABLE" }])
+  })
+
+  test("a stale publish cannot publish a knowledge version that was never indexed", async () => {
+    const jobId = await ingestText("This version has not been indexed yet.")
+    expect(await processOneJob(world.fixture.engine)).toBe(true)
+    const versionId = (await world.fixture.admin.query<{ version_id: string }>(
+      "SELECT version_id FROM jobs WHERE id = $1", [jobId],
+    )).rows[0]!.version_id
+    // Parse is done and the index is queued; a publish reaches the worker first.
+    const early = await world.fixture.admin.query(
+      `UPDATE jobs SET stage = 'publish' WHERE version_id = $1 AND stage = 'index' AND status = 'queued' RETURNING id`,
+      [versionId],
+    )
+    expect(early.rows).toHaveLength(1)
+    await processUntilIdle(world.fixture.engine)
+    expect(await publication(versionId)).toMatchObject({ status: "processing", current: false })
+    const entry = await world.fixture.admin.query(
+      "SELECT current_version_id FROM entries WHERE id = (SELECT entry_id FROM versions WHERE id = $1)", [versionId],
+    )
+    expect(entry.rows).toEqual([{ current_version_id: null }])
+    const runs = await world.fixture.admin.query(
+      "SELECT status, error_code FROM processing_runs WHERE version_id = $1 AND operation = 'publish'", [versionId],
+    )
+    expect(runs.rows).toEqual([{ status: "cancelled", error_code: "VERSION_NOT_PUBLISHABLE" }])
+  })
+
+  test("retry_failed publishes an unconfirmed memory whose publish failed", async () => {
+    const versionId = await proposeMemory("The team ships on Thursdays.")
+    expect(await processOneJob(world.fixture.engine)).toBe(true)
+    const entryId = (await world.fixture.admin.query<{ entry_id: string }>(
+      "SELECT entry_id FROM versions WHERE id = $1", [versionId],
+    )).rows[0]!.entry_id
+    const failed = await world.fixture.admin.query(
+      "UPDATE jobs SET status = 'failed' WHERE version_id = $1 AND stage = 'publish' AND status = 'queued' RETURNING id",
+      [versionId],
+    )
+    expect(failed.rows).toHaveLength(1)
+    await world.fixture.admin.query("UPDATE versions SET status = 'failed' WHERE id = $1", [versionId])
+    // retry_failed resumes at the failed stage, with the version status the main chain has before that stage.
+    await withEngineTenant(world.fixture.engine, TREE_TENANT).db.transaction((tx) =>
+      retryFailedStage(tx, TREE_TENANT, entryId, versionId))
+    await processUntilIdle(world.fixture.engine)
+    expect(await publication(versionId)).toEqual(PUBLISHED)
   })
 
   test("a job that already finished is returned unchanged and its version is left alone", async () => {
