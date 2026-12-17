@@ -432,3 +432,44 @@ export async function readPendingProcessing(
   )).rows[0]?.entries ?? 0
   return count === 0 ? undefined : { entries: count }
 }
+
+/** What an agent needs to tell an empty library from a miss: searchable items, items still in processing, items parked. */
+export type LibraryCounts = { readonly items: number; readonly processing: number; readonly blocked_by_balance: number }
+
+/**
+ * Entries visible to the caller, per Space, by what a search can say about them: `items` are searchable (published),
+ * `processing` have not finished the main chain, and `blocked_by_balance` are parked for want of the account's token
+ * balance (`parkForBalance`, `jobs.parked`), so they are not counted as processing: waiting does not help, a top-up does.
+ * Failed entries count in none of the three. `spaceIds` narrows to those Spaces; without it every visible Space is read.
+ * Keys with a metadata scope are not on the allowlist of any route that reads this (`key-metadata-scope.ts`).
+ */
+export async function readLibraryCounts(
+  queryable: Queryable, auth: AuthContext, spaceIds?: readonly string[],
+): Promise<{ readonly total: LibraryCounts; readonly bySpace: ReadonlyMap<string, LibraryCounts> }> {
+  const params: unknown[] = []
+  const scope = entryVisibility(params, auth)
+  const tenant = params.push(auth.tenant_id)
+  const where = [...scope.where, "e.deleted = FALSE", ...(spaceIds === undefined ? [] : [`e.collection_id = ANY($${params.push([...spaceIds])}::text[])`])]
+  const rows = (await queryable.query<{ readonly space_id: string; readonly items: number; readonly processing: number; readonly blocked: number }>(
+    `WITH visible AS (
+       SELECT e.id, e.collection_id AS space_id, v.status
+         ${scope.from}
+        WHERE ${where.join(" AND ")}
+     ),
+     parked AS (
+       SELECT DISTINCT j.entry_id FROM jobs AS j
+        WHERE j.tenant = $${tenant} AND j.status = 'queued' AND j.parked = TRUE AND j.entry_id IN (SELECT id FROM visible)
+     )
+     SELECT space_id,
+            count(*) FILTER (WHERE status IN ('published', 'no_recallable_content'))::int AS items,
+            count(*) FILTER (WHERE status IN ('accepted', 'processing', 'indexed') AND id NOT IN (SELECT entry_id FROM parked))::int AS processing,
+            count(*) FILTER (WHERE status IN ('accepted', 'processing', 'indexed') AND id IN (SELECT entry_id FROM parked))::int AS blocked
+       FROM visible GROUP BY space_id`,
+    params,
+  )).rows
+  const bySpace = new Map(rows.map((row) => [row.space_id, { items: row.items, processing: row.processing, blocked_by_balance: row.blocked }] as const))
+  const total = rows.reduce<LibraryCounts>((sum, row) => ({
+    items: sum.items + row.items, processing: sum.processing + row.processing, blocked_by_balance: sum.blocked_by_balance + row.blocked,
+  }), { items: 0, processing: 0, blocked_by_balance: 0 })
+  return { total, bySpace }
+}

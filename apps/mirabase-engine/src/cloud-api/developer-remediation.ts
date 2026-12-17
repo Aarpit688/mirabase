@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { EngineError, QUOTA_KINDS, type QuotaKind, type RateLimitKind } from "../engine-error.js"
 import { AuthBoundaryError } from "../access/auth/errors.js"
+import { BalanceInsufficientError } from "../processing-contracts/balance-insufficient.js"
 import { API_KEY_TOKEN_PREFIX } from "../access/auth/index.js"
 import { authContentNarrowed } from "../access/space-access.js"
 import { IngestBacklogError } from "./usage-counters.js"
@@ -493,6 +494,9 @@ export function developerErrorRemediation(
       required_capability: capability,
       message: `required capability is not granted: this credential lacks ${capability}`,
     }
+    // Which spend cap refused the work. `grant_daily` shares its code with `balance`, so an agent (and its hint) can tell the
+    // account's free daily limit from an empty balance only by this field.
+    const spendCap = context.error instanceof BalanceInsufficientError ? { cap: context.error.cap } : {}
     const quota = code === "quota_exceeded" ? quotaKindOf(context.error, message) : undefined
     // The account's queue is full: queued count, limit, whether it is paused and the estimated time to drain
     // (`IngestBacklogError` in `usage-counters.ts`).
@@ -514,7 +518,7 @@ export function developerErrorRemediation(
       // field of the first issue is used.
       ...(field === undefined && issues[0]?.field !== undefined ? { field: issues[0].field } : {}),
     }
-    context.res = new Response(JSON.stringify({ error: { ...parsed.data.error, ...type, ...renamed, ...reworded, ...unauthenticated, ...limit, ...missing, ...(quota === undefined ? {} : { quota }), ...backlog, ...errors, ...fields } }), {
+    context.res = new Response(JSON.stringify({ error: { ...parsed.data.error, ...type, ...renamed, ...reworded, ...unauthenticated, ...limit, ...spendCap, ...missing, ...(quota === undefined ? {} : { quota }), ...backlog, ...errors, ...fields } }), {
       status: response.status, headers,
     })
   }

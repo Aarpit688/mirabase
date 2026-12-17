@@ -8,6 +8,7 @@ import { cloudHeaders, createCloudTestAuthServices, createCloudTestFixture } fro
 import { processUntilIdle } from "../ingest.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
 import { createApiKeyFixture, keyHeaders, type ApiKeyFixture, type SeededApiKey } from "./api-key-test-support.js"
+import { CONFIGURED_ANSWERER } from "./answerer-test-support.js"
 import { FILE_ENV, fileClient } from "./file-test-support.js"
 import { TREE_SPACE, TREE_TENANT } from "./tree-test-support.js"
 
@@ -30,7 +31,7 @@ let admin: SeededApiKey
 
 beforeEach(async () => {
   fixture = await createApiKeyFixture({
-    engineEnv: FILE_ENV, searchIndex: new FakeSearchIndex(), entryCentroidIndex: new FakeEntryCentroidIndex(),
+    engineEnv: FILE_ENV, searchIndex: new FakeSearchIndex(), entryCentroidIndex: new FakeEntryCentroidIndex(), answerer: CONFIGURED_ANSWERER,
   })
   await fixture.admin.query("UPDATE principals SET roles = ARRAY['tenant_admin'] WHERE id = 'principal-alice'")
   await fixture.admin.query("INSERT INTO collections (id, tenant, name, owner_principal_id) VALUES ($1, 'tenant-acme', 'other', 'principal-alice')", [OTHER_SPACE])
@@ -104,7 +105,7 @@ describe("identity", () => {
     const plainObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value)
     expect(Object.values(capabilities).every(plainObject)).toBe(true)
     expect(Object.values((capabilities["experimental"] ?? {}) as Record<string, unknown>).every(plainObject)).toBe(true)
-    expect(capabilities).toEqual({ tools: {} })
+    expect(capabilities).toEqual({ tools: {}, prompts: {} })
     const listed = await rpc("tools/list", {})
     expect(Object.keys(listed.result as Record<string, unknown>)).toEqual(["tools"])
     expect(await toolNames()).toEqual(DEVELOPER_MCP_TOOL_NAMES)
@@ -380,8 +381,9 @@ describe("instructions for agents", () => {
     const dreaming = fixture.appWithEnv({ ...FILE_ENV, MIRABASE_MEMORY_DREAMING: "on" })
     // The budget covers two statements that must stay: which tools read all Spaces when no Space is given, and that
     // corrections use mira.memory.correct. Without them an agent reads the wrong person's data or deletes the wrong
-    // memory.
-    expect((await instructionsOf(admin.token, dreaming)).length).toBeLessThanOrEqual(2400)
+    // memory. The limit is 2,800 (it was 2,400) for the guide's first line, the recall condition, the save policy and the
+    // short citation rule (`agent-guide.ts`), which every handshake now carries.
+    expect((await instructionsOf(admin.token, dreaming)).length).toBeLessThanOrEqual(2800)
     const listed = (await rpc("tools/list", {}, admin.token, dreaming)).result as { tools: readonly { name: string; description: string; inputSchema: { properties: Record<string, { description?: string }> } }[] }
     for (const item of listed.tools) {
       expect(item.description.length, item.name).toBeLessThanOrEqual(300)
@@ -421,7 +423,8 @@ describe("instructions for agents", () => {
     // Live user simulation 2026-11-29: 0 of 12 agents chose mira.context or mira.answer for a question, and both
     // forget runs erased without asking because only the skill said to confirm.
     const text = await instructionsOf(admin.token)
-    expect(text).toContain("answer a question from stored material: mira.context")
+    expect(text).toContain("answer a question from stored material from before this conversation")
+    expect(text).toContain("mira.context with it in a sentence or two")
     expect(text).toContain("A finished answer for the user: mira.answer.")
     expect(text).toContain("show the memory and ask first, then mira.memory.forget")
     expect(text).toContain("offer mira.entries.delete for its source")
@@ -968,14 +971,30 @@ describe("behaviors found in live use", () => {
     expect(listed.tools.find((item) => item.name === "mira.entries.delete")?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true })
   })
 
-  test("mira.answer requires knowledge:answer; a deployment without an answer model responds as /v2 does", async () => {
+  test("mira.answer requires knowledge:answer; a deployment without an answer model neither lists nor mentions it, and /v2 responds as before", async () => {
     // The default key capabilities lack knowledge:answer, so the tool is not listed.
     const reader = await fixture.seedKey({ principalId: "principal-alice", capabilities: ["knowledge:read"] })
     expect(await toolNames(reader.token)).not.toContain("mira.answer")
     const answerer = await fixture.seedKey({ principalId: "principal-alice", capabilities: ["knowledge:read", "knowledge:answer"] })
     expect(await toolNames(answerer.token)).toContain("mira.answer")
-    const result = await tool("mira.answer", { question: "蓝莓协议什么时候发布", tier: "fast" }, answerer.token)
-    expect(result.structuredContent.error).toMatchObject({ code: "answer_not_configured", retryable: false })
+    const instructionsFor = async (token: string, target = app): Promise<string> =>
+      ((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } }, token, target)).result as { instructions: string }).instructions
+    expect(await instructionsFor(answerer.token)).toContain("mira.answer")
+    const bare = await createApiKeyFixture({ engineEnv: FILE_ENV, searchIndex: new FakeSearchIndex(), entryCentroidIndex: new FakeEntryCentroidIndex() })
+    try {
+      await bare.admin.query("UPDATE principals SET roles = ARRAY['tenant_admin'] WHERE id = 'principal-alice'")
+      const key = await bare.seedKey({ principalId: "principal-alice", capabilities: ["knowledge:read", "knowledge:answer"] })
+      const target = bare.appWithEnv(FILE_ENV)
+      expect(await toolNames(key.token, target)).not.toContain("mira.answer")
+      expect(await instructionsFor(key.token, target)).not.toContain("mira.answer")
+      const called = await toolRpc("mira.answer", { question: "x", tier: "fast" }, key.token, target)
+      // Called by name anyway, it answers as /v2 does and carries the hint that tells the agent to search instead.
+      const failed = shaped(called.result)
+      expect(failed.structuredContent.error).toMatchObject({ code: "answer_not_configured", retryable: false })
+      expect(failed.content[0]?.text.startsWith("[mirabase-hint] ")).toBe(true)
+    } finally {
+      await bare.close()
+    }
   })
 })
 

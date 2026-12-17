@@ -8,6 +8,7 @@ import { LEAN_MCP_TOOL_NAMES, leanMcpInstructions } from "../cloud-api/mcp/lean-
 import { MIRABASE_DEVELOPER_MCP_PROTOCOL_VERSIONS } from "../version.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
 import { createApiKeyFixture, keyHeaders, type ApiKeyFixture, type SeededApiKey } from "./api-key-test-support.js"
+import { CONFIGURED_ANSWERER } from "./answerer-test-support.js"
 import { FILE_ENV } from "./file-test-support.js"
 import { TREE_SPACE } from "./tree-test-support.js"
 
@@ -30,7 +31,7 @@ let off: ApiKeyFixture["app"]
 const LATEST = "2025-11-25"
 
 beforeEach(async () => {
-  fixture = await createApiKeyFixture({ engineEnv: FILE_ENV, searchIndex: new FakeSearchIndex(), entryCentroidIndex: new FakeEntryCentroidIndex() })
+  fixture = await createApiKeyFixture({ engineEnv: FILE_ENV, searchIndex: new FakeSearchIndex(), entryCentroidIndex: new FakeEntryCentroidIndex(), answerer: CONFIGURED_ANSWERER })
   await fixture.admin.query("UPDATE principals SET roles = ARRAY['tenant_admin'] WHERE id = 'principal-alice'")
   admin = await fixture.seedKey({ principalId: "principal-alice" })
   on = fixture.appWithEnv(FILE_ENV)
@@ -150,7 +151,7 @@ describe("lean toolset", () => {
     expect(old.tools.every((tool) => !("outputSchema" in tool))).toBe(true)
     const init = (await rpc("/mcp/lean", "initialize", { protocolVersion: LATEST, capabilities: {}, clientInfo: { name: "t", version: "1" } })).result as { instructions: string; capabilities: Record<string, unknown>; serverInfo: { name: string } }
     expect(init.instructions.length).toBeLessThanOrEqual(1200)
-    expect(init.capabilities).toEqual({ tools: {} })
+    expect(init.capabilities).toEqual({ tools: {}, prompts: {} })
     expect(init.serverInfo.name).toBe("mirabase-developer")
     const fullList = (await rpc("/mcp/full", "tools/list")).result
     // The lean list targets about 3k tokens, estimated at 4 characters per token. It must stay far smaller than the

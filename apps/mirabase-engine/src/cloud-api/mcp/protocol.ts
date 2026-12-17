@@ -91,10 +91,21 @@ export type McpToolCatalog<Name extends string> = {
     /** Whether this protocol version advertises `resources`. */
     readonly advertised: (protocolVersion: string) => boolean
   }
+  /**
+   * MCP prompts, set by the lean and full catalogs of the developer API. When omitted (the App catalog, the knowledge
+   * repositories), `initialize` does not advertise `prompts` and the two methods return `-32601`, so those handshakes
+   * are byte for byte what they were.
+   */
+  readonly prompts?: {
+    readonly list: (auth: AuthContext) => readonly unknown[]
+    readonly get: (auth: AuthContext, name: string, args: unknown) => { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly message: string }
+  }
 }
 
 /** Implementation of `resources/read`, supplied by the transport with the request context. */
 export type McpResourceReader = (id: JsonRpcId, uri: string, auth: AuthContext) => Promise<JsonRpcResponse>
+
+const PromptGetParamsSchema = z.object({ name: z.string().min(1).max(128), arguments: z.unknown().optional() }).passthrough()
 
 const ResourceReadParamsSchema = z.object({ uri: z.string().min(1).max(4096) }).passthrough()
 
@@ -197,6 +208,7 @@ async function handleRpc<Name extends string>(
         capabilities: {
           tools: {},
           ...(catalog.resources?.advertised(negotiated) === true ? { resources: {} } : {}),
+          ...(catalog.prompts === undefined ? {} : { prompts: {} }),
           ...(catalog.advertisesInternalTools === true
             ? { experimental: { [INTERNAL_TOOLS_CAPABILITY]: await internalTools?.(auth) ?? [] } }
             : {}),
@@ -247,6 +259,16 @@ async function handleRpc<Name extends string>(
         auth,
         ...(protocolVersion === undefined ? {} : { protocolVersion }),
       })
+    }
+    case "prompts/list":
+      if (catalog.prompts === undefined) break
+      return rpcSuccess(id, { prompts: catalog.prompts.list(auth) })
+    case "prompts/get": {
+      if (catalog.prompts === undefined) break
+      const params = PromptGetParamsSchema.safeParse(parsed.data.params)
+      if (!params.success) return rpcError(id, { code: -32_602, message: "prompts/get params must carry a name" })
+      const prompt = catalog.prompts.get(auth, params.data.name, params.data.arguments)
+      return prompt.ok ? rpcSuccess(id, prompt.result) : rpcError(id, { code: -32_602, message: prompt.message })
     }
     case "resources/list":
       if (catalog.resources === undefined) break

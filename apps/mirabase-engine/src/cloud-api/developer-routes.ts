@@ -52,6 +52,8 @@ import { cloudTenantScope } from "./tenant-middleware.js"
 import type { CostMonitoringConfig } from "../costs/config.js"
 import type { KnowledgeReposConfig } from "../developer-api/knowledge-repos-config.js"
 import { registerKnowledgeRepoRoutes } from "./mcp/knowledge-repo-routes.js"
+import { mcpLimitsAsToolResults } from "./mcp/limits-as-tool-results.js"
+import type { AgentGuideEdition } from "./mcp/agent-guide.js"
 
 /**
  * Developer API features with their own switches. When one is off, its routes and `/llms.txt` sections do not appear at
@@ -152,6 +154,8 @@ export function registerDeveloperRoutes(
   // MCP v2: with toolsets on there are two more paths, on the same middleware chain as `/mcp`. With OAuth on (hosted),
   // each path accepts tokens for its own protected resource; with it off, every path uses the same `authServices`.
   const mcpPaths = developerMcpPaths({ toolsets: features.mcp?.toolsets === true })
+  // What an edition with a console adds to what agents are told (links in hints); the open build has none.
+  const guide: AgentGuideEdition | undefined = hosted === undefined ? undefined : { consoleUrl: hosted.consoleUrl, links: hosted.links ?? {} }
   const mcpOAuth = hosted?.mcpOAuth
   const authForMcp = (path: DeveloperMcpPath): AuthServices => mcpOAuth === undefined ? authServices : mcpOAuth.authFor(authServices, path)
   for (const surface of ["/v2/*", ...mcpPaths] as const) {
@@ -168,6 +172,8 @@ export function registerDeveloperRoutes(
     })
     // Errors from every layer below pass through it.
     // On the MCP paths with MCP OAuth on, a missing header points at the client's OAuth sign-in as well as at keys.
+    // A refusal of one MCP tool call by rate limit or spend cap becomes a tool result the agent can read (`limits-as-tool-results.ts`).
+    if (surface !== "/v2/*") app.use(surface, mcpLimitsAsToolResults(guide))
     app.use(surface, developerErrorRemediation({ hosted: hosted !== undefined, mcpOAuth: surface !== "/v2/*" && mcpOAuth !== undefined }))
     // MCP OAuth (hosted, when enabled): a 401 on `/mcp*` carries the address of the protected resource metadata; `/v2`
     // rejects `mbat_` tokens.
@@ -233,7 +239,8 @@ export function registerDeveloperRoutes(
     ...(features.mcp?.resources === true ? { resources: true } : {}),
     ...(features.mcp?.clientSessions === true ? { clientSessions: true } : {}),
     ...(features.mcp?.defaultToolsets === undefined ? {} : { defaultToolsets: features.mcp.defaultToolsets }),
-  }, authForMcp)
+    ...(engine.answerer.configured === false ? { answerUnavailable: true } : {}),
+  }, authForMcp, guide)
   // Read-only MCP of public knowledge repositories. It does not use the `/mcp` middleware chain above: it accepts no
   // caller credentials and applies its own limits and analytics.
   if (features.knowledgeRepos !== undefined) registerKnowledgeRepoRoutes(app, engine, authServices, lanes, features.knowledgeRepos)

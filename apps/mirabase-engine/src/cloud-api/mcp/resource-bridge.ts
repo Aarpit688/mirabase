@@ -6,6 +6,7 @@ import { runWithInternalCloudAuth } from "../../access/auth/internal-request-con
 import { runWithUnusedTagDeletion } from "../internal-tag-deletion.js"
 import type { CloudHonoEnv } from "../http.js"
 import { currentContext } from "../../observability/context.js"
+import type { AgentGuideEdition, LibraryCounts } from "./agent-guide.js"
 import { rpcError, rpcSuccess, type JsonRpcId, type JsonRpcResponse } from "./protocol.js"
 
 const ResourceErrorSchema = z.object({
@@ -24,7 +25,19 @@ export type CloudMcpResourceContext = {
   readonly app: Hono<CloudHonoEnv>
   readonly source: Request
   readonly auth: AuthContext
+  /**
+   * What the edition adds to what the agent is told (`agent-guide.ts`): its console address and pages. Absent in an
+   * edition without a console, and on the App catalog, whose tools do not read it.
+   */
+  readonly guide?: AgentGuideEdition | undefined
+  /**
+   * How many items the library has, being processed and parked for balance, per Space and in all; used to tell an empty
+   * library from a miss. Set by the developer API's MCP routes, absent where nothing reads it.
+   */
+  readonly libraryCounts?: ((auth: AuthContext, spaceIds?: readonly string[]) => Promise<LibraryCountsResult>) | undefined
 }
+
+export type LibraryCountsResult = { readonly total: LibraryCounts; readonly bySpace: ReadonlyMap<string, LibraryCounts> }
 
 export type CloudResourceRequest<T> = {
   readonly method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT"

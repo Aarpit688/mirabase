@@ -318,7 +318,7 @@ export function registerKnowledgeRepoRoutes(
       list: (_auth, _lanes, protocolVersion) => tools.map((tool) => tool.definition(mcpProtocolFeatures(protocolVersion).structuredOutput)),
       definition: (name) => tools.find((tool) => tool.name === name),
       allows: () => true,
-      capabilityDenied: developerCapabilityDenied,
+      capabilityDenied: (id, capability) => developerCapabilityDenied(id, capability),
       negotiation: KNOWLEDGE_REPO_NEGOTIATION,
       // One row per client per day: the install count over 30 days is the number of distinct counting keys.
       onInitialize: async (_auth, params) => {

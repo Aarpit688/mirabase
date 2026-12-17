@@ -9,9 +9,15 @@ import { availableLeanMcpTools, leanMcpInstructions } from "./lean-tools.js"
 // The resident cost of the developer MCP: tool definitions are resent with every tool listing and the instructions on
 // every connection, so an agent pays them on every turn. These budgets fail when a change makes them grow; raise one
 // only on purpose, with the new number in the commit message; the commit history of this file has the earlier figures.
-// Last measured (cl100k): every toolset 8,921 tokens, core 4,480, core+history 7,023, core+memory 5,241, lean 2,147.
+// Last measured (cl100k): every toolset 8,921 tokens, core 4,480, core+history 7,023, core+memory 5,241, lean 2,160.
+// Instructions (agent guide, `agent-guide.ts`): lean 259, full 743 with the knowledge layer on (777 at the largest
+// toolset subset). They grew from 220 and 600 on purpose: both now say what Mirabase is, that only `hint` fields are
+// guidance, when to look in Mirabase (from before this conversation), one save policy, and the shared citation rule.
 // Short tool and parameter descriptions and the `compactInputSchema` rules keep these down. The default `/mcp` list of
 // `MIRABASE_MCP_DEFAULT_TOOLSETS=core,memory` plus its instructions is budgeted below.
+
+/** Handshake instruction budgets in tokens; see the note at the top. */
+const PRESENT_INSTRUCTIONS = { lean: 280, full: 790 }
 
 const AGENT: AuthContext = {
   principal_id: PrincipalIdSchema.parse("prn_budget"), tenant_id: TenantIdSchema.parse("ten_budget"), roles: ["agent"], entitlements: [],
@@ -44,15 +50,15 @@ describe("resident token budget of the developer MCP", () => {
 
   test("the lean list and both sets of instructions stay small", async () => {
     expect(tokens(availableLeanMcpTools(AGENT, LANES, LATEST))).toBeLessThanOrEqual(2_200)
-    expect(tokens(leanMcpInstructions(AGENT))).toBeLessThanOrEqual(220)
-    expect(tokens(await developerMcpInstructions(LANES, FEATURES)(AGENT))).toBeLessThanOrEqual(600)
+    expect(tokens(leanMcpInstructions(AGENT))).toBeLessThanOrEqual(PRESENT_INSTRUCTIONS.lean)
+    expect(tokens(await developerMcpInstructions(LANES, FEATURES)(AGENT))).toBeLessThanOrEqual(PRESENT_INSTRUCTIONS.full)
   })
 
   test("a default list that leaves toolsets out names them in the instructions, within the same instruction budget", async () => {
     const text = await developerMcpInstructions(LANES, FEATURES, ["core", "memory"], ["history", "ingest", "answer"])(AGENT)
     expect(text).toContain("Not listed on this connection: history (versions, trash, branches, proposals), ingest (text and web pages), answer (cited answers).")
     expect(text).toContain("/mcp/full")
-    expect(tokens(text)).toBeLessThanOrEqual(600)
+    expect(tokens(text)).toBeLessThanOrEqual(PRESENT_INSTRUCTIONS.full)
     expect(await developerMcpInstructions(LANES, FEATURES, ["core", "memory"])(AGENT)).not.toContain("Not listed on this connection")
   })
 
@@ -78,7 +84,7 @@ describe("resident token budget with the knowledge layer on", () => {
     expect(full).toBeLessThanOrEqual(KNOWLEDGE_BUDGET.full)
     expect(knowledge).toBeLessThanOrEqual(KNOWLEDGE_BUDGET.knowledge)
     expect(core).toBe(tokens(availableDeveloperMcpTools(AGENT, LANES, FEATURES, LATEST, ["core"])))
-    expect(instructions).toBeLessThanOrEqual(600)
+    expect(instructions).toBeLessThanOrEqual(PRESENT_INSTRUCTIONS.full)
     for (const tool of availableDeveloperMcpTools(AGENT, LANES, ON, LATEST, ["knowledge"])) expect(tool.description.length, tool.name).toBeLessThanOrEqual(300)
   })
 
@@ -92,7 +98,7 @@ describe("resident token budget with the knowledge layer on", () => {
       largest = Math.max(largest, tokens(await developerMcpInstructions(LANES, ON, listed, omitted)(AGENT)))
     }
     console.info(`instructions, largest over toolset subsets: ${String(largest)}`)
-    expect(largest).toBeLessThanOrEqual(600)
+    expect(largest).toBeLessThanOrEqual(PRESENT_INSTRUCTIONS.full)
   })
 
   test("the knowledge toolset is empty and the lists unchanged with the switch off", () => {

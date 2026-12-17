@@ -5,6 +5,8 @@ import { runWithInternalCloudAuth } from "../../access/auth/internal-request-con
 import { currentContext } from "../../observability/context.js"
 import { newId } from "../../ids.js"
 import { MCP_TRANSPORT_HEADER } from "./client-identity.js"
+import { escapeHintLines, renderHintLine, type Hint } from "./agent-guide.js"
+import { errorHint, hostOfRequest, missingCapabilityHint, readOnlyHint, type HintEnv } from "./error-hints.js"
 import { developerErrorType, remediationFor } from "../developer-remediation.js"
 import { MCP_WRITE_CAPABILITIES, oauthGrantOf, scopeForCapability, stepUpScopes } from "./oauth-scopes.js"
 import { isNormalizedPath } from "./path-segment.js"
@@ -66,12 +68,22 @@ function errorText(error: DeveloperError): string {
  * match a success shape, so every 404, 403 and 429 would become `McpError -32602` in the client and the model would not
  * see the reason or the next step.
  */
-function toolFailure(context: Pick<CloudMcpResourceContext, "id">, error: DeveloperError): JsonRpcResponse {
+function toolFailure(
+  context: Pick<CloudMcpResourceContext, "id"> & Partial<Pick<CloudMcpResourceContext, "guide" | "source">>, error: DeveloperError, given?: Hint,
+): JsonRpcResponse {
+  // Where the error has a hint (a spend cap, a rate limit, a read-only connection), it is the first line of the text and
+  // sits beside the envelope in `_meta`; not in `structuredContent`, which a failed result must not carry (above).
+  const hint = given ?? errorHint(error, hintEnvOf(context))
   return rpcSuccess(context.id, {
-    content: [{ type: "text", text: errorText(error) }],
+    content: [{ type: "text", text: hint === undefined ? errorText(error) : `${renderHintLine(hint)}\n${errorText(error)}` }],
     isError: true,
-    _meta: { "dev.mirabase/error": error },
+    _meta: { "dev.mirabase/error": error, ...(hint === undefined ? {} : { "dev.mirabase/hint": hint }) },
   })
+}
+
+/** What a hint needs to know about this request: the edition's console and the client's host. */
+export function hintEnvOf(context: Partial<Pick<CloudMcpResourceContext, "guide" | "source">>): HintEnv {
+  return { guide: context.guide, host: hostOfRequest(context.source) }
 }
 
 /**
@@ -79,11 +91,13 @@ function toolFailure(context: Pick<CloudMcpResourceContext, "id">, error: Develo
  * tool returns (`plugin-tools.ts`). Returns `undefined` when the value is not an envelope. `scope` is dropped: it makes
  * the transport send an OAuth step-up challenge, and only a real `/v2` refusal may ask the user for more access.
  */
-export function developerToolFailure(id: JsonRpcId, error: unknown): JsonRpcResponse | undefined {
+export function developerToolFailure(
+  id: JsonRpcId, error: unknown, context: Partial<Pick<CloudMcpResourceContext, "guide" | "source">> = {},
+): JsonRpcResponse | undefined {
   if (typeof error !== "object" || error === null) return undefined
   const { scope: _scope, ...rest } = error as Record<string, unknown>
   const parsed = DeveloperErrorSchema.shape.error.safeParse({ request_id: currentContext()?.request_id ?? newId("req"), ...rest })
-  return parsed.success ? toolFailure({ id }, parsed.data) : undefined
+  return parsed.success ? toolFailure({ id, ...context }, parsed.data) : undefined
 }
 
 /**
@@ -91,13 +105,18 @@ export function developerToolFailure(id: JsonRpcId, error: unknown): JsonRpcResp
  * result (`isError: true`) instead of JSON-RPC -32003. The message names the missing capability so the agent knows what
  * to ask for.
  */
-export function developerCapabilityDenied(id: JsonRpcId, capability: string): JsonRpcResponse {
+export function developerCapabilityDenied(id: JsonRpcId, capability: string, env: HintEnv = {}): JsonRpcResponse {
   const remediation = remediationFor("forbidden")
   return toolFailure({ id }, {
     code: "forbidden", type: developerErrorType(403), status: 403, message: `Missing required capability: ${capability}`,
     request_id: currentContext()?.request_id ?? newId("req"), retryable: false,
     ...(remediation === undefined ? {} : { remediation }),
-  })
+  }, capabilityHint(capability, env))
+}
+
+/** Plain write access missing is a read-only connection; any other capability is named. */
+function capabilityHint(capability: string, env: HintEnv): Hint {
+  return capability === "knowledge:write" || capability === "memory:candidate" ? readOnlyHint(env) : missingCapabilityHint(capability, env)
 }
 
 /**
@@ -111,9 +130,9 @@ export function developerCapabilityDenied(id: JsonRpcId, capability: string): Js
  * - Read-only connection, or MCP writes disabled for the account: `insufficient_scope` without `scope`, because
  *   re-authorizing does not help; the message gives the reason.
  */
-export function developerScopeDenied(id: JsonRpcId, capability: Capability, auth: AuthContext): JsonRpcResponse {
+export function developerScopeDenied(id: JsonRpcId, capability: Capability, auth: AuthContext, env: HintEnv = {}): JsonRpcResponse {
   const grant = oauthGrantOf(auth)
-  if (grant === undefined) return developerCapabilityDenied(id, capability)
+  if (grant === undefined) return developerCapabilityDenied(id, capability, env)
   const requestId = currentContext()?.request_id ?? newId("req")
   if (grant.writes_blocked !== undefined && MCP_WRITE_CAPABILITIES.includes(capability)) {
     return toolFailure({ id }, {
@@ -122,17 +141,17 @@ export function developerScopeDenied(id: JsonRpcId, capability: Capability, auth
         ? "This connection is read only: the user can allow writes for it in the Mirabase console (Connected agents)."
         : "MCP writes are turned off for this account: an Owner or Admin can turn them on in the Mirabase console.",
       remediation: { action: "ask_user_to_allow_writes", doc_url: remediationFor("insufficient_scope")?.doc_url ?? "" },
-    })
+    }, readOnlyHint(env, grant.writes_blocked))
   }
   const scope = scopeForCapability(capability)
-  if (scope === undefined || grant.scopes.includes(scope)) return developerCapabilityDenied(id, capability)
+  if (scope === undefined || grant.scopes.includes(scope)) return developerCapabilityDenied(id, capability, env)
   const remediation = remediationFor("insufficient_scope")
   return toolFailure({ id }, {
     code: "insufficient_scope", type: developerErrorType(403), status: 403, request_id: requestId, retryable: false,
     message: `This connection was not granted ${scope}: reconnect and approve it to use this tool.`,
     scope: stepUpScopes(grant.scopes, scope).join(" "),
     ...(remediation === undefined ? {} : { remediation }),
-  })
+  }, capabilityHint(capability, env))
 }
 
 /**
@@ -192,7 +211,8 @@ export function withStructuredContent(response: JsonRpcResponse): JsonRpcRespons
  * a tool without `outputSchema` need not send `structuredContent`.
  */
 export function developerToolSuccess(id: JsonRpcId, body: unknown): JsonRpcResponse {
-  return rpcSuccess(id, { content: [{ type: "text", text: JSON.stringify(body) }], isError: false })
+  // Names, paths and file text in the body were written by other people: one that carries the hint prefix is rewritten.
+  return rpcSuccess(id, { content: [{ type: "text", text: escapeHintLines(JSON.stringify(body)) }], isError: false })
 }
 
 function internalFailure(context: CloudMcpResourceContext): JsonRpcResponse {
@@ -241,9 +261,13 @@ export async function requestDeveloperResource(
     const decoded: unknown = await response.json().catch(() => undefined)
     if (response.ok) return decoded === undefined ? { ok: false, response: internalFailure(context) } : { ok: true, body: decoded }
     const parsed = DeveloperErrorSchema.safeParse(decoded)
-    return parsed.success
-      ? { ok: false, response: toolFailure(context, parsed.data.error), error: parsed.data.error, status: response.status }
-      : { ok: false, response: internalFailure(context), status: response.status }
+    if (!parsed.success) return { ok: false, response: internalFailure(context), status: response.status }
+    // The wait of a 429 is in `Retry-After`, not in the body; the hint of a rate limit reads it from the envelope.
+    const wait = Number(response.headers.get("retry-after"))
+    const error = Number.isFinite(wait) && wait > 0 && parsed.data.error.retry_after_seconds === undefined
+      ? { ...parsed.data.error, retry_after_seconds: Math.ceil(wait) }
+      : parsed.data.error
+    return { ok: false, response: toolFailure(context, error), error, status: response.status }
   } catch {
     // This is the JSON-RPC boundary: a transport failure must not leak out in the shape of a REST envelope.
     return { ok: false, response: internalFailure(context) }
