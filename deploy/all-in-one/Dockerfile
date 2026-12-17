@@ -24,7 +24,10 @@ LABEL org.opencontainers.image.title="mirabase" \
       org.opencontainers.image.licenses="Apache-2.0 AND MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later AND MPL-2.0 AND OFL-1.1 AND PostgreSQL AND curl"
 
 USER root
+# sqlite-libs 3.54.1-r1 fixes CVE-2026-119373, -119374, -119379 and -119586 in the 3.53.4-r0 that the 0.11.4 engine
+# image carries (a dependency of python3, gpg and nss). Drop this line once the engine image pins it.
 RUN apk add --no-cache \
+      sqlite-libs=3.54.1-r1 \
       postgresql17=17.12-r0 \
       postgresql17-client=17.12-r0 \
       postgresql17-contrib=17.12-r0 \

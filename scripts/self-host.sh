@@ -26,7 +26,9 @@
 #                             or in .env works too. When no name is set and nothing runs under the default one,
 #                             `doctor`, `models`, `reindex` and the starter's `agent` and `console` use the one
 #                             Mirabase project that runs from this checkout (a starter from another directory: only
-#                             `doctor`, `agent` and `console`)
+#                             `doctor`, `agent` and `console`). The starter's `agent` and `console` say which project,
+#                             address and key they use, and when several Mirabase projects run and none is named they
+#                             list them and ask for -p
 #   --port PORT               the API port published on this machine, as MIRABASE_PORT in the shell or in .env; `agent`
 #                             and `console` then use http://127.0.0.1:PORT
 #
@@ -580,6 +582,15 @@ up() {
   cloud_layers
   local image
   image=$(engine_image)
+  # An image built here records the commit it is built from, so that its banner and `doctor` tell it from a release
+  # (a release says the same version number); Compose cannot read git.
+  # Only for an image built here, and only when $ROOT is itself the top of a git checkout (a tarball or an install
+  # copy inside some other repository must not record that repository's commit).
+  if [ "$image" = mirabase-engine:local ] && [ -z "${MIRABASE_SOURCE_REVISION:-}" ] && command -v git >/dev/null 2>&1 \
+    && [ "$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null </dev/null)" = "$(cd "$ROOT" && pwd -P)" ]; then
+    MIRABASE_SOURCE_REVISION=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null </dev/null) || MIRABASE_SOURCE_REVISION=""
+    export MIRABASE_SOURCE_REVISION
+  fi
   if docker image inspect "$image" >/dev/null 2>&1; then
     say "starting the stack"
   elif [ "$image" = mirabase-engine:local ]; then
@@ -667,6 +678,7 @@ OUT
   load_root_key
   [ -n "${MIRABASE_API_URL:-}" ] && [ -n "${MIRABASE_API_KEY:-}" ] || die "no address or no key to read; run './scripts/self-host.sh up' again"
   export MIRABASE_API_URL MIRABASE_API_KEY
+  announce_target
   say "opening the console for $MIRABASE_API_URL (this machine only; stop it with Ctrl-C)"
   exec mirabase web --open "$@"
 }
@@ -716,6 +728,40 @@ load_root_key() {
   esac
   # --port names the published port: it wins over the address the stack reports.
   [ -z "$PORT_ARG" ] || MIRABASE_API_URL="http://127.0.0.1:$PORT_ARG"
+}
+
+root_key_source() {
+  # Where the root key of this run comes from, in words.
+  if [ "$STACK" = starter ]; then echo "read from its engine"; else echo "from .self-host/root-key.json"; fi
+}
+
+announce_target() {
+  # Says which stack a command that uses the root key connected to, and why, so that a wrong guess is seen at once.
+  local why port_why=""
+  if [ "$STACK" = starter ]; then
+    case "$PROJECT_FROM" in
+      flag) why="named with -p" ;;
+      shell) why="from COMPOSE_PROJECT_NAME in this shell" ;;
+      dotenv) why="from COMPOSE_PROJECT_NAME in .env" ;;
+      running) why="the only Mirabase project running; nothing runs under the default name" ;;
+      *) why="the default name; no other Mirabase project is running" ;;
+    esac
+    if [ "$PORT_FROM" = running ]; then port_why="the port that project publishes"
+    elif [ -n "$PORT_ARG" ]; then port_why="--port"
+    else port_why="the address the starter reports"; fi
+    say "using the starter's Compose project '$(project)' ($why), at $MIRABASE_API_URL ($port_why); the root key is read from its engine. -p NAME for another"
+  else
+    say "using the stack of this checkout at $MIRABASE_API_URL, with the root key from .self-host/client.env (written by 'up')"
+  fi
+}
+
+key_refused_die() {
+  # The root key was answered with 401: names the server and where the key is from.
+  local from="the root key in .self-host/client.env"
+  [ "$STACK" != starter ] || from="the root key of the starter's Compose project '$(project)'"
+  die "$from was refused by $MIRABASE_API_URL (HTTP 401): the key and that address belong to different stacks, or the \
+database was recreated. Run './scripts/self-host.sh doctor$([ "$STACK" = starter ] && echo " --starter")$OPTIONS_TEXT' to see which \
+key and port are used; name the stack with -p NAME (and its port with --port PORT) when several run"
 }
 
 CLI_INSTALL="'brew install mirabase/tap/mirabase' or 'npm install -g @mirabase/cli'"
@@ -781,6 +827,7 @@ agent() {
   [ ! -e "$file" ] || die "$file already exists: it holds the key of an agent connected before. Connect another \
 agent with --name, or delete the file (and revoke its key in the console, Keys) to issue a new one"
   load_root_key
+  announce_target
 
   local caps member access_text space_id agent_id token key_id
   if [ "$access" = read ]; then
@@ -791,9 +838,14 @@ agent with --name, or delete the file (and revoke its key in the console, Keys) 
   fi
   # A Space of its own for a repository (`ext:<name>`) is created here with the root key: the agent's key cannot.
   case "$space" in
-    ext:*) api_json PUT "/v2/spaces/$space" || die "cannot create the Space $space (HTTP $API_STATUS)" ;;
+    ext:*)
+      api_json PUT "/v2/spaces/$space" || {
+        [ "$API_STATUS" != 401 ] || key_refused_die
+        die "cannot create the Space $space (HTTP $API_STATUS)"
+      } ;;
   esac
   if ! api_json GET "/v2/spaces/$space" || ! space_id=$(json_field id); then
+    [ "$API_STATUS" != 401 ] || key_refused_die
     die "there is no Space named '$space' (HTTP $API_STATUS): create it in the console (Spaces), or name one of its own \
 for a repository, such as ext:my-repo"
   fi
@@ -912,7 +964,7 @@ or pass -p NAME"
       else ok "Compose project $(project) (COMPOSE_PROJECT_NAME in .env)"; fi
       ;;
     dotenv) ok "Compose project $(project) (COMPOSE_PROJECT_NAME in .env)" ;;
-    running) ok "Compose project $(project) (the one Mirabase project running; nothing runs under the default name, -p NAME for another)" ;;
+    running) ok "Compose project $(project) (the only Mirabase project running from this checkout; nothing runs under the default name, -p NAME for another)" ;;
     *) ok "Compose project $(project) (the default)" ;;
   esac
 }
@@ -1043,8 +1095,13 @@ Starting again continues the partial file; a mirror of the file in MIRABASE_EMBE
     elif [ -s "$DIR/root-key.json" ]; then token=$(root_token "$DIR/root-key.json"); fi
     if [ -n "$token" ]; then
       status=$(api_status /v2/whoami "$token")
-      if [ "$status" = 200 ]; then ok "the root key is accepted (GET /v2/whoami)"; else bad "GET /v2/whoami with the root key answers $status"; fi
-    else warn "no root key found to check with"; fi
+      if [ "$status" = 200 ]; then ok "the root key of Compose project '$(project)' ($(root_key_source)) is accepted by port $API_PORT (GET /v2/whoami)"
+      elif [ "$status" = 401 ]; then
+        bad "GET /v2/whoami with the root key of Compose project '$(project)' ($(root_key_source)) answers 401: port $API_PORT refused \
+that key. The key and the port belong to different stacks, or the database was recreated. Name the stack whose key it is with \
+-p NAME, and its port with --port PORT"
+      else bad "GET /v2/whoami with the root key of Compose project '$(project)' ($(root_key_source)) answers $status"; fi
+    else warn "no root key found to check with (Compose project '$(project)')"; fi
     if [ "$DOCTOR_DEEP" = yes ]; then
       echo "Models (checked from the engine: one embedding call, a short call to each model, a summary and a memory extraction)"
     else
@@ -1202,23 +1259,30 @@ HELPER_IMAGE=${MIRABASE_HELPER_IMAGE:-alpine:3.23@sha256:469c9ea410b9215eaee7976
 
 backup() {
   preflight
-  local name v dest
+  local name v dest owner
   name=$(project)
   for v in $(volumes); do docker volume inspect "${name}_$v" >/dev/null 2>&1 || die "volume ${name}_$v does not exist: nothing to back up"; done
   # A stack set up before the object store had a signing key: Compose cannot stop or start it without the file.
   [ "$STACK" = starter ] || objects_key
   dest="$ROOT/backup/$name-$(date -u +%Y%m%dT%H%M%SZ)"
+  # Everything in the backup belongs to the user who ran this, not to root: under `sudo` it is that user (SUDO_UID), and
+  # the helper container, which runs as root, hands its archives over before it exits.
+  owner="$(id -u):$(id -g)"
+  if [ "$(id -u)" = 0 ] && [ -n "${SUDO_UID:-}" ]; then owner="$SUDO_UID:${SUDO_GID:-$SUDO_UID}"; fi
   mkdir -p "$dest" && chmod 700 "$ROOT/backup" "$dest"
+  chown "$owner" "$ROOT/backup" "$dest" 2>/dev/null || true
   say "stopping the stack while the volumes are copied"
   compose stop
   # Started again also when a copy fails.
   trap 'compose up -d --wait' EXIT
   for v in $(volumes); do
-    docker run --rm -v "${name}_$v":/data:ro -v "$dest":/backup "$HELPER_IMAGE" tar czf "/backup/$v.tgz" -C /data .
+    docker run --rm -v "${name}_$v":/data:ro -v "$dest":/backup "$HELPER_IMAGE" \
+      sh -c 'tar czf "/backup/$1.tgz" -C /data . && chown "$2" "/backup/$1.tgz"' sh "$v" "$owner"
     say "copied $v"
   done
   [ "$STACK" = starter ] || cp -a "$DIR" "$dest/self-host"
   touch "$dest/COMPLETE"
+  chown -R "$owner" "$dest" 2>/dev/null || true
   say "backup complete: ${dest#"$ROOT"/} (it holds your secrets$([ "$STACK" = starter ] || echo " and the root key"): keep it private)"
 }
 
@@ -1368,10 +1432,29 @@ fi
 # for it such a starter stops the command with a -p hint. With several, nothing is chosen and the command says to pass -p.
 PORT_FROM=""
 running_project() {
-  local file=docker-compose.yml found count port elsewhere
+  local file=docker-compose.yml found count port elsewhere all all_count default_up=no
   command -v docker >/dev/null 2>&1 || return 0
   [ "$STACK" = starter ] && file=compose.quickstart.yml
-  [ -z "$(compose ps -q engine 2>/dev/null </dev/null)" ] || return 0
+  # Every Mirabase project running, from any directory, the default one included: `agent` and `console` take the root
+  # key of one stack and so must not guess between several.
+  all=$(compose_running_projects "$file")
+  if [ -n "$(compose ps -q engine 2>/dev/null </dev/null)" ]; then
+    default_up=yes
+    all=$(printf '%s\n%s\n' "$(project)" "$all" | sed '/^$/d' | sort -u)
+  fi
+  all_count=$(printf '%s' "$all" | grep -c . || true)
+  if [ "$all_count" -gt 1 ]; then
+    case "$COMMAND" in
+      agent | console)
+        die "$all_count Mirabase Compose projects run ($(printf '%s' "$all" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')) and none is named, so \
+the root key to use is not clear. Name one: scripts/self-host.sh $COMMAND$([ "$STACK" = starter ] && echo " --starter") -p NAME" ;;
+    esac
+  fi
+  if [ "$default_up" = yes ]; then
+    [ "$all_count" -le 1 ] || [ "$COMMAND" = doctor ] \
+      || say "$all_count Mirabase Compose projects run ($(printf '%s' "$all" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')); using '$(project)', the default name (-p NAME for another)"
+    return 0
+  fi
   found=$(compose_running_projects "$file" "$ROOT")
   if [ -z "$found" ] && [ "$STACK" = starter ]; then
     elsewhere=$(compose_running_projects "$file")
@@ -1399,7 +1482,9 @@ or pass -p NAME"
       PORT_ARG=$port; export MIRABASE_PORT=$port; API_PORT=$port; PORT_FROM=running; OPTIONS_TEXT="$OPTIONS_TEXT --port $port"
     fi
   fi
-  [ "$COMMAND" = doctor ] || say "using Compose project '$found', the one Mirabase stack running$([ "$PORT_FROM" != running ] || echo " (API port $API_PORT)") (-p NAME for another)"
+  case "$COMMAND" in doctor | agent | console) ;; *)
+    say "using Compose project '$found', the only Mirabase project running from this checkout$([ "$PORT_FROM" != running ] || echo " (API port $API_PORT)") (-p NAME for another)" ;;
+  esac
 }
 # `agent` and `console` on the one-machine stack read .self-host/client.env and ask Compose nothing.
 if [ "$PROJECT_FROM" = default ]; then
@@ -1420,6 +1505,6 @@ case "$COMMAND" in
   console) console ${ARGS[@]+"${ARGS[@]}"} ;;
   agent) agent ;;
   upgrade-env) upgrade_env ;;
-  -h|--help|"") sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|"") sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "usage: scripts/self-host.sh [up|console|agent|models|doctor|backup|restore|reindex|init|upgrade-env|rotate-certs|env|client-env]" ;;
 esac

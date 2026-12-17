@@ -51,12 +51,19 @@ for _ in $(seq 1 30); do
 done
 [ -n "$found" ] || { echo "serve: search did not find /notes/plan.md" >&2; docker logs --tail 80 "$NAME" >&2 || true; exit 1; }
 echo "serve: a written file is found by search"
-# docker stop: start.sh stops the engine and PostgreSQL in order and exits 0 (a nonzero code here meant the shutdown
-# was cut short and PostgreSQL ran crash recovery on the next start).
-docker stop -t 30 "$NAME" >/dev/null
+# docker stop with Docker's documented default timeout of 10 s (given explicitly: some daemons use a shorter one), as the
+# README runs it: start.sh stops the engine and PostgreSQL in order and
+# exits 0 (137 here meant the shutdown was cut short and PostgreSQL ran crash recovery on the next start). Some files
+# are written just before, so that the workers have jobs to hand back.
+for n in 1 2 3 4 5 6 7 8; do
+  curl -fsS -X PUT "$API/v2/spaces/default/files?path=/notes/stop-$n.md" \
+    -H "Authorization: Bearer $MIRABASE_API_KEY" -H "Content-Type: text/markdown" --data-binary "Note $n before docker stop." >/dev/null
+done
+stop_started=$(date +%s)
+docker stop -t 10 "$NAME" >/dev/null
 code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME")
-[ "$code" = 0 ] || { echo "serve: docker stop ended the container with status $code, expected 0" >&2; docker logs --tail 80 "$NAME" >&2 || true; exit 1; }
-echo "serve: docker stop exits 0"
+[ "$code" = 0 ] || { echo "serve: docker stop -t 10 ended the container with status $code, expected 0" >&2; docker logs --tail 80 "$NAME" >&2 || true; exit 1; }
+echo "serve: docker stop exits 0 after $(( $(date +%s) - stop_started )) s"
 cleanup
 
 # mcp-stdio: one `initialize` on standard input; standard input then closes, and the bridge exits after the reply.

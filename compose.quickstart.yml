@@ -40,8 +40,9 @@ x-engine-image: &engine-image
   build:
     context: .
     dockerfile: apps/mirabase-engine/Dockerfile
-    # The commit the starter prints next to the engine version. Compose cannot read git, so it is empty unless you set
-    # it (`MIRABASE_SOURCE_REVISION=$(git rev-parse HEAD)`); the starter then says "commit not recorded".
+    # The commit the starter prints next to the engine version. Compose cannot read git, so with `docker compose up`
+    # it is empty unless you set it (`MIRABASE_SOURCE_REVISION=$(git rev-parse HEAD)`); the starter then says "commit
+    # not recorded". Only `scripts/self-host.sh up` (the one-machine stack) sets it for you.
     args:
       MIRABASE_SOURCE_REVISION: ${MIRABASE_SOURCE_REVISION:-}
 

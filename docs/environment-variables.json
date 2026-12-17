@@ -1908,7 +1908,7 @@
       "tier": "common"
     },
     "MIRABASE_WORKER_DRAIN_SECONDS": {
-      "description": "On SIGTERM a worker stops claiming and lets running jobs finish for up to this many seconds (0–600, default 25); jobs still running then go back on the queue without using up an attempt. Keep it below the orchestrator's stop timeout: 110 with an ECS `stopTimeout` of 120.",
+      "description": "On SIGTERM a worker stops claiming and lets running jobs finish for up to this many seconds (0–600, default 25); jobs still running then go back on the queue without using up an attempt. Keep it below the orchestrator's stop timeout: 110 with an ECS `stopTimeout` of 120. The all-in-one image sets 2, so that `docker stop` (10 seconds) exits 0; override it with `docker run -e`.",
       "default": "25",
       "tier": "common"
     },

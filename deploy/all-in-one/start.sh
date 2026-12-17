@@ -190,6 +190,11 @@ set_default MIRABASE_MEMORY_LINKING on
 set_default MIRABASE_MEMORY_PROFILE on
 set_default MIRABASE_EXPERIENCE on
 set_default MIRABASE_MEMORY_DREAMING on
+# `docker stop` kills the container when it has not exited within its timeout (10 s by default, 5 s on some Docker
+# versions): exit 137, and PostgreSQL left to crash recovery. The engine's own default of 25 s for running jobs to finish
+# after the TERM is longer than that. The jobs it hands back go on the queue without using up an attempt and run again at
+# the next start; 2 s leaves the rest for closing the engine, the model server and PostgreSQL.
+set_default MIRABASE_WORKER_DRAIN_SECONDS 2
 
 # The embedding model. By default the image runs one itself (Ollama, on 127.0.0.1); MIRABASE_EMBED_URL or another
 # MIRABASE_EMBEDDING uses yours instead, and `hash` uses none (word matches only, for checks and demos).

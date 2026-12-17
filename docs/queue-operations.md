@@ -58,6 +58,8 @@ On the one-machine Compose stack the operator secret is `MIRABASE_API_KEY` in `.
 - On `SIGTERM` a worker stops claiming and lets running jobs finish for `MIRABASE_WORKER_DRAIN_SECONDS` (25 by default);
   jobs still running are handed back without counting an attempt. The Compose files give the engine 40 seconds to stop
   (`stop_grace_period`); keep it above the drain time if you raise that, and do the same in your own orchestrator.
+  The all-in-one image sets the drain time to 2 seconds so that `docker stop` (10 seconds) exits 0; override it with
+  `docker run -e` and keep it below the stop timeout.
 - A model provider that rate-limits does not burn attempts: the job waits as the provider asks, up to 30 rounds.
 
 ## When work does not move
