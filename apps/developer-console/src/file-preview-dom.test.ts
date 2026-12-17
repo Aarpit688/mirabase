@@ -48,7 +48,7 @@ let edition: { fileReads: boolean }
 
 before(async () => {
   ;({ createRoot } = await import("react-dom/client"))
-  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "silent", optimizeDeps: { noDiscovery: true }, cacheDir: "node_modules/.vite/test-file-preview-dom" })
+  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "silent", optimizeDeps: { noDiscovery: true }, cacheDir: "node_modules/.vite/test-file-preview-dom", resolve: { conditions: ["mirabase-local"] }, ssr: { resolve: { conditions: ["mirabase-local"] } } })
   i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
   ;({ resetSpaceStore } = await server.ssrLoadModule("/src/space-store.ts") as typeof import("./space-store.ts"))
   ;({ edition } = await server.ssrLoadModule("/src/edition/local.tsx") as { edition: { fileReads: boolean } })
