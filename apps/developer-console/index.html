@@ -5,17 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#111112" />
     <meta name="robots" content="noindex" />
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem("mirabase-console-theme");
-          var theme = t === "light" ? "light" : "dark";
-          document.documentElement.dataset.theme = theme;
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", theme === "light" ? "#f4f4f1" : "#111112");
-        } catch (_) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <link rel="icon" href="/favicon.ico?v=1127" sizes="any" />
     <link rel="icon" type="image/png" href="/mirabase-icon.png?v=1127" />
     <link rel="apple-touch-icon" href="/mirabase-icon.png?v=1127" />

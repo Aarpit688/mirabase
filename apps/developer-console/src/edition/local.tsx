@@ -125,6 +125,32 @@ function Page({ api, route, session, navigate }: EditionPageProps) {
   return null
 }
 
+/**
+ * The versions of what serves this console: the engine's, from its `/health` (`service.version`), and the CLI's, from
+ * `/api/status`. A read that fails leaves its half out; nothing is drawn when neither answers.
+ */
+function LocalVersions() {
+  const { t } = useI18n()
+  const [engine, setEngine] = useState<string | undefined>(undefined)
+  const [cli, setCli] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    localRequest<LocalStatus>(localPage, "/api/status").then((status) => { if (live) setCli(status.cli_version) }, () => undefined)
+    localRequest<{ readonly service?: { readonly version?: unknown } }>(localPage, "/api/mirabase/health").then(
+      (health) => { if (live && typeof health.service?.version === "string") setEngine(health.service.version) },
+      () => undefined,
+    )
+    return () => { live = false }
+  }, [])
+  const parts = [
+    ...(engine === undefined || engine === "" ? [] : [t("nav.version.engine", { v: engine })]),
+    ...(cli === undefined || cli === "" ? [] : [t("nav.version.cli", { v: cli })]),
+  ]
+  if (parts.length === 0) return null
+  const line = parts.join(" · ")
+  return <p className="account-email" title={line}>{line}</p>
+}
+
 export const edition: Edition = {
   name: "local",
   apiUrl: localPage.apiUrl,
@@ -145,4 +171,5 @@ export const edition: Edition = {
   fileReads: true,
   signOut: false,
   accountLabel: localPage.apiUrl.replace(/^https?:\/\//u, ""),
+  VersionNote: LocalVersions,
 }

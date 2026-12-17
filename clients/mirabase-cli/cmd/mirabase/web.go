@@ -32,7 +32,8 @@ address in .self-host/client.env; MIRABASE_API_URL is used for it only when clie
 machine or a private network. The file must be private (mode 0600) and yours.
 
 --classic opens the small dashboard of earlier versions instead (agent hosts, a key entered in the page). A binary
-built without the console (go install, a plain go build) always opens that one.`
+built without the console (go install, a plain go build) always opens that one; the released CLI has the console, and
+from a checkout "node scripts/build-console.mjs" before "go build" builds it in (clients/mirabase-cli/README.md).`
 
 func cmdWeb(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("web", flag.ContinueOnError)
@@ -81,7 +82,8 @@ func cmdWeb(ctx context.Context, args []string) error {
 	} else {
 		fmt.Printf("Mirabase dashboard: %s (this machine only; stop it with Ctrl-C)\n", dashboardURL)
 		if !*classic {
-			fmt.Println("This binary was built without the console (clients/mirabase-cli/internal/web/console/README.md), so it opens the classic dashboard.")
+			fmt.Println("This binary was built without the console, so it opens the classic dashboard. The released CLI (npm, Homebrew, a release archive) has the console.")
+			fmt.Println("To build it in from a checkout (Node.js 24 and npm): cd clients/mirabase-cli && node scripts/build-console.mjs && go build -o bin/mirabase ./cmd/mirabase")
 		}
 	}
 	switch {

@@ -86,7 +86,7 @@ const pageServer: typeof fetch = async (input, init) => {
   const url = new URL(raw, location.origin)
   const method = (init?.method ?? "GET").toUpperCase()
   assert.equal(new Headers(init?.headers).get("X-Mirabase-Dashboard"), "page-token", `${method} ${url.pathname} carries the page's token`)
-  if (url.pathname === "/api/status") return json(200, { connected: true, base_url: ENGINE, key_prefix: "mb_root" })
+  if (url.pathname === "/api/status") return json(200, { connected: true, base_url: ENGINE, key_prefix: "mb_root", cli_version: "0.11.5" })
   assert.ok(url.pathname.startsWith("/api/mirabase/"), `the page only talks to its own server: ${raw}`)
   const path = url.pathname.slice("/api/mirabase".length)
   requests.push(`${method} ${path}`)
@@ -219,6 +219,22 @@ test("the sidebar lists the shared pages; Tasks only where the engine has task r
   const labels = navLabels(withTasks.host)
   assert.equal(labels.indexOf("Tasks"), labels.indexOf("Context") + 1)
   for (const cloudOnly of ["Team", "Billing"]) assert.ok(!labels.includes(cloudOnly), cloudOnly)
+})
+
+test("the sidebar's account block names the engine's version and the CLI's, read from /health and /api/status", async () => {
+  routes = { "GET /health": () => json(200, { ok: true, service: { name: "mirabase-service", version: "0.11.4", roles: [] } }) }
+  const { host } = await openConsole("/spaces")
+  await until("the versions", () => /Engine 0\.11\.4/u.test(textOf(host.querySelector(".account") as HTMLElement)))
+  assert.match(textOf(host.querySelector(".account") as HTMLElement), /Engine 0\.11\.4 · CLI 0\.11\.5/u)
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<div id="root"></div>'
+
+  // An engine that does not answer /health with a version: only the CLI's, and the page is not disturbed.
+  routes = { "GET /health": () => json(503, { error: { code: "unavailable", message: "down" } }) }
+  const quiet = await openConsole("/spaces")
+  await until("the CLI's version", () => /CLI 0\.11\.5/u.test(textOf(quiet.host.querySelector(".account") as HTMLElement)))
+  assert.doesNotMatch(textOf(quiet.host.querySelector(".account") as HTMLElement), /Engine/u)
 })
 
 test("each shared page opens from its address", async () => {

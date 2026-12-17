@@ -116,4 +116,6 @@ export type Edition = {
   readonly signOut: boolean
   /** A line for the sidebar's account block when there is no account to name: the engine the console is connected to. */
   readonly accountLabel?: string
+  /** A quiet line under the account block: the versions of what serves this console. */
+  readonly VersionNote?: ComponentType
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react"
 import type { AccountQueue, Api, Space } from "../api.ts"
 import { useI18n } from "../i18n.ts"
 import { AppLink } from "../modules/kit/AppLink.tsx"
-import { BUCKETS, fromSpaceSummary, type ProcessingSummary } from "../processing.ts"
+import { BUCKETS, fromSpaceSummary, waitText, type ProcessingSummary } from "../processing.ts"
 import { useSpaces } from "../space-store.ts"
 import { ErrorNote, IconButton, PageHeader, RefreshMark, Skeleton, StatusLabel, useErrorText } from "../ui.tsx"
 
@@ -55,14 +55,13 @@ export function Processing({ api }: { readonly api: Api }) {
     return () => { clearInterval(timer) }
   }, [load])
 
-  const seconds = (value: number | undefined) => value === undefined ? "–" : t("processing.seconds", { n: value.toLocaleString("en-US") })
   const figures: readonly (readonly [string, string])[] = queue === undefined ? [] : [
     [t("processing.queued"), queue.queued.toLocaleString("en-US")],
     [t("processing.running"), queue.running.toLocaleString("en-US")],
     [t("processing.due"), queue.due.toLocaleString("en-US")],
     [t("processing.delayed"), queue.delayed.toLocaleString("en-US")],
-    [t("processing.oldest"), seconds(queue.oldest_queued_seconds)],
-    [t("processing.eta"), seconds(queue.eta_seconds)],
+    [t("processing.oldest"), waitText(t, queue.oldest_queued_seconds)],
+    [t("processing.eta"), waitText(t, queue.eta_seconds)],
     [t("processing.limit"), queue.limit.toLocaleString("en-US")],
   ]
   return (
@@ -102,6 +101,7 @@ export function Processing({ api }: { readonly api: Api }) {
                 </tbody>
               </table>
             </div>
+            <p className="small muted">{t("processing.waitHelp")}</p>
           </>
         )}
       </section>

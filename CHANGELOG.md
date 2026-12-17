@@ -38,6 +38,7 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Added
 
+- The self-hosted console shows the engine's and the CLI's version at the bottom of the sidebar.
 - The self-hosted console can now read a file: the Files page has a Preview button (also a double click, or Enter on
   the selected row) that shows text, Markdown, pictures, PDF, audio and video in place of the list, and the extracted
   text of anything else, a window at a time. The preview is read-only, picks a version, compares it with the one
@@ -155,6 +156,15 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- Console: the theme you pick is remembered after a reload. The script that applies it before the first paint was inline
+  and the console's Content-Security-Policy blocks inline script; it is now a file of its own (`theme-init.js`), so the
+  policy is unchanged.
+- Console: the Processing page says the queue's waits as a duration (`1 h 29 min`, not `5,360 s`) and explains what
+  Oldest wait and Estimated time mean.
+- Console: with a search on the Memory page, the list footer says how many memories match of all of them ("Showing 1 of
+  11 memories") instead of repeating the unfiltered total.
+- `mirabase web` on a binary built without the console tells you how to build it in (`node scripts/build-console.mjs`
+  before `go build`), and the CLI README says that `go install` has no console.
 - `./scripts/self-host.sh agent` and `console` (with `--starter`) say which Compose project, address and key they use,
   and why (named with `-p`, the default name, or the only project running). When several Mirabase projects run and none
   is named they list them and ask for `-p NAME` instead of taking one; the message no longer calls a project "the one

@@ -192,6 +192,7 @@ export function Sidebar({ shell, routes, route, go, session, onSignOut, navRef }
         )}
         {session.email !== undefined && <p className="account-email" title={session.email}>{session.email}</p>}
         {edition.accountLabel !== undefined && <p className="account-email" title={edition.accountLabel}>{edition.accountLabel}</p>}
+        {edition.VersionNote !== undefined && <edition.VersionNote />}
         {edition.signOut && <button type="button" className="sidebar-link" onClick={onSignOut}>{t("nav.signout")}</button>}
       </div>
     </aside>

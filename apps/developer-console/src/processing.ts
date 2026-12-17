@@ -12,6 +12,7 @@
  * 这里只有纯函数和类型，请求和计时在 `progress.tsx`。
  */
 import type { EntryProcessing } from "./api.ts"
+import type { Translate } from "./i18n.ts"
 import type { Entry, KnowledgeState } from "./space-data.ts"
 import { tallyOf, tallyText, type Tally } from "./tally.ts"
 
@@ -303,4 +304,16 @@ export function pendingNote(summary: ProcessingSummary): { readonly key: "onboar
   if (facts.waiting.n > 0) return { key: "onboard.pending.search", n: tallyText(facts.waiting) }
   if (facts.enriching.n > 0) return { key: "onboard.pending.memory", n: tallyText(facts.enriching) }
   return undefined
+}
+
+/** 队列里的等待时间按人说话：`45 s`、`1 min 35 s`、`1 h 29 min`。没有读数写成破折号；小时以上不再写秒。 */
+export function waitText(t: Translate, seconds: number | undefined): string {
+  if (seconds === undefined) return "–"
+  const whole = Math.max(0, Math.round(seconds))
+  const hours = Math.floor(whole / 3600)
+  const minutes = Math.floor((whole % 3600) / 60)
+  const rest = whole % 60
+  if (hours > 0) return minutes > 0 ? t("processing.hoursMinutes", { h: hours, m: minutes }) : t("processing.hours", { h: hours })
+  if (minutes > 0) return rest > 0 ? t("processing.minutesSeconds", { m: minutes, s: rest }) : t("processing.minutes", { m: minutes })
+  return t("processing.seconds", { n: rest })
 }

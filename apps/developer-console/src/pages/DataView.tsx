@@ -551,6 +551,14 @@ function filterFromLocation(): string {
   return MEMORY_FILTERS.some(([id]) => id === asked) ? asked ?? "live" : "live"
 }
 
+/** The Memory list's foot: with a search narrowing what is loaded, how many it leaves of all of them; otherwise the count. */
+function memoryFootText(t: Translate, complete: boolean, searching: boolean, matching: number, loaded: number): string {
+  const count = loaded.toLocaleString("en-US")
+  // A search over a Space that is not fully loaded asks the server instead (the finder's own foot), so this is complete.
+  if (searching && complete) return t("memories.matching", { n: matching.toLocaleString("en-US"), total: count })
+  return t(complete ? "memories.total" : "memories.loaded", { n: count })
+}
+
 export function MemoryGraph({ board, selection, onSelect, withTable = false }: {
   readonly board: Board
   readonly selection: Selection | undefined
@@ -621,7 +629,7 @@ export function MemoryGraph({ board, selection, onSelect, withTable = false }: {
         </div>
       )}
       {finder === undefined
-        ? <ListFoot text={t(complete ? "memories.total" : "memories.loaded", { n: snapshot.memories.length.toLocaleString("en-US") })} board={board} kind="memories" />
+        ? <ListFoot text={memoryFootText(t, complete, needle !== "", source.memories.length, snapshot.memories.length)} board={board} kind="memories" />
         : <FinderFoot finder={finder} text={t("memories.found", { n: tallyText(finder.found) })} />}
     </>
   )
