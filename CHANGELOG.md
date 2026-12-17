@@ -155,6 +155,10 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- A long file whose distillation was stopped by `MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS` (or that gave its place back
+  after a batch of model calls) no longer starts again one second later ahead of the files waiting in its Space. It
+  now goes to the back of that Space's queue and continues from the parts it already has, so small files written
+  after it are distilled in between.
 - Console: the memory card can confirm or reject a candidate, correct a memory and forget it (the notice restores it),
   where the session may. A failed read of Files or Memory shows a Try again button instead of an empty Space, and one
   failing key or audit read no longer stops the files from loading. Knowledge, Tasks, Context and Files say when the

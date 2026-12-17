@@ -286,7 +286,8 @@ function nonNegativeInteger(raw: string | undefined, fallback: number): number {
  * after it waited behind it (field retest of 0.11.4, 2026-12-13).
  *
  * At the limit the model call in flight is aborted. A windowed run that extracted windows before the limit keeps them
- * (their replies are saved) and gives its slot back like a run that reached its call budget (`yielded`). Any other
+ * (their replies are saved) and gives its slot back like a run that reached its call budget (`yielded`), going to the
+ * back of its Space's queue (`requeueBehind`) so the files that waited run before it continues. Any other
  * run fails with `distill_deadline_exceeded` and is retried on the side-stage schedule (`sideStageRetry`),
  * spending an attempt, so a model that cannot finish one call in time ends in a failed job that names the cause
  * instead of running on. An invalid value falls back to the default. The clock includes time the calls wait for a
@@ -1188,7 +1189,7 @@ async function followUpFor(
   // 500,000-character file read `parked`, `processed` and `terminal` after its first 8 windows, and a client stopping
   // at `terminal` never saw its memories).
   if (plan.pace !== undefined) {
-    return { versionId, delaySeconds: delay, slotSeconds: plan.pace.slotSeconds, park: plan.outcome !== "yielded" || (pauseRemaining ?? 0) > 0 }
+    return { versionId, delaySeconds: delay, slotSeconds: plan.pace.slotSeconds, park: plan.outcome !== "yielded" || (pauseRemaining ?? 0) > 0, ...(plan.outcome === "yielded" ? { requeueBehind: true } : {}) }
   }
   const spacingSeconds = enqueueSpacingSeconds(engine.env)
   // On the developer API a paused job (free plan model budget used up, paused until next month) is parked too: one

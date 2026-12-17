@@ -31,6 +31,12 @@ export type SideStageFollowUp = {
    * be claimed. Jobs of other deployment modes do not set it.
    */
   readonly park?: boolean
+  /**
+   * Puts the job at the back of its Space's queue (`fair_rank` as a new job would get it), so files that waited are
+   * claimed before it. A windowed distillation that gave its slot back sets this: with its old rank the same job was
+   * claimed again first, and the files queued behind it never ran.
+   */
+  readonly requeueBehind?: boolean
 }
 
 /**
@@ -67,6 +73,12 @@ export async function finishSideStageJob(
             error = CASE WHEN $3::boolean THEN NULL ELSE error END${errorColumnsSql("CASE WHEN $3::boolean THEN NULL ELSE error END", "jobs")},
             parked = $3::boolean AND $10::boolean,
             slot_at = NULL,
+            fair_rank = CASE WHEN $3::boolean AND $12::boolean THEN GREATEST(
+              COALESCE((SELECT max(queued.fair_rank) + 1 FROM jobs AS queued
+                         WHERE queued.tenant = $7 AND queued.fair_flow = jobs.fair_flow AND queued.fair_class = jobs.fair_class
+                           AND queued.status = 'queued'), 0),
+              COALESCE((SELECT frontier.fair_rank FROM job_fair_frontier AS frontier WHERE frontier.fair_class = jobs.fair_class), 0)
+            ) ELSE fair_rank END,
             run_after = CASE WHEN $3::boolean AND $11::timestamptz IS NOT NULL THEN GREATEST(
               now() + make_interval(secs => $5::double precision), $11::timestamptz
             ) WHEN $3::boolean THEN GREATEST(
@@ -107,6 +119,7 @@ export async function finishSideStageJob(
       followUp?.slotSeconds ?? null,
       followUp?.park === true,
       turnAt ?? null,
+      followUp?.requeueBehind === true,
     ],
   )
   if (finished.rows[0] === undefined) await assertActiveLease(tx, job)

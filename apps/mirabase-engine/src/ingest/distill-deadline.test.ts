@@ -16,7 +16,7 @@ import { TREE_ENV, TREE_SPACE } from "../developer-api/tree-test-support.js"
 import { createEntry } from "../entries/entries.js"
 import type { Engine } from "../engine.js"
 import { createEngine } from "../engine.js"
-import { processUntilIdle } from "../ingest.js"
+import { processOneJob, processUntilIdle } from "../ingest.js"
 import { FakeEntryCentroidIndex, FakeSearchIndex } from "../testing/fake-search-index.js"
 import { distillationReply, promptEvent, scriptedClassifier, textParsers } from "./distill-test-support.js"
 import { DEFAULT_DISTILL_JOB_TIMEOUT_SECONDS, distillJobTimeoutSeconds, MAX_DISTILL_JOB_TIMEOUT_SECONDS } from "./stage-distill.js"
@@ -145,14 +145,17 @@ async function startDeveloper(distiller: FactExtractor, env: Readonly<Record<str
 }
 
 /** Writes the conversation through `POST /v2/spaces/{s}/ingest` with a key holding `memory:confirm`; does not run jobs. */
-async function writeConversation(sessionId: string): Promise<string> {
+async function writeConversation(
+  sessionId: string,
+  messages: readonly { readonly role: string; readonly content: string }[] = windowedMessages(),
+): Promise<string> {
   const { fixture: opened, env } = developer!
   await opened.admin.query("UPDATE principals SET roles = ARRAY['tenant_admin'] WHERE id = 'principal-alice'")
   const key = await opened.seedKey({ principalId: "principal-alice" })
   const response = await opened.appWithEnv(env).request(`/v2/spaces/${TREE_SPACE}/ingest`, {
     method: "POST",
     headers: keyHeaders(key.token),
-    body: JSON.stringify({ kind: "conversation", session_id: sessionId, messages: windowedMessages() }),
+    body: JSON.stringify({ kind: "conversation", session_id: sessionId, messages }),
   })
   expect(response.status, await response.clone().text()).toBe(202)
   return (await response.json() as { entry_id: string }).entry_id
@@ -378,4 +381,72 @@ describe("MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS", () => {
     expect(resent).not.toContain(model.prompts[0])
     expect(resent.length).toBeGreaterThan(0)
   })
+
+    test("a windowed run stopped by the limit goes behind the files waiting in its Space instead of being claimed again first", async () => {
+    const deadline = heldDeadline(HELD_LIMIT_SECONDS)
+    let hang = true
+    const model = slowModel((prompt) => hang && prompt.includes("needle-") && prompt !== model.prompts[0], (call) => {
+      if (hang && call === 2) deadline.expire()
+    })
+    await startDeveloper(model.distiller, { MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: String(HELD_LIMIT_SECONDS) })
+    const longEntry = await writeConversation("deadline-long")
+    const smallEntry = await writeConversation("deadline-small", [
+      { role: "user", content: "small-file-marker: the plant order arrives on Tuesday." },
+      { role: "assistant", content: "Noted, the plant order arrives on Tuesday." },
+    ])
+    // Everything before the distillations first; the small file's distillation is held back while the long one runs.
+    const beforeDistill = "SELECT count(*)::int AS count FROM jobs WHERE status = 'queued' AND stage <> 'distill' AND run_after <= now()"
+    while ((await db().query<{ count: number }>(beforeDistill)).rows[0]!.count > 0) await processOneJob(engine!)
+    await db().query("UPDATE jobs SET run_after = now() + interval '1 hour' WHERE entry_id = $1 AND stage = 'distill'", [smallEntry])
+    await processUntilIdle(engine!)
+    expect(await distillJob(longEntry)).toMatchObject({ status: "queued", attempts: 0 })
+    const firstRound = model.prompts.length
+
+    // The yielded job and the waiting file are both due: the file that waited goes first. The yielded job used to keep
+    // its old place in the claim order, so the same job was claimed again at once.
+    hang = false
+    await db().query("UPDATE jobs SET run_after = now() WHERE stage = 'distill' AND status = 'queued'")
+    await processUntilIdle(engine!)
+    expect(promptEvent(model.prompts[firstRound]!).text).toContain("small-file-marker")
+    expect(await distillJob(smallEntry)).toMatchObject({ status: "done" })
+    expect(await distillJob(longEntry)).toMatchObject({ status: "done" })
+  })
 })
+
+// The reply of a small local model that is cut off or not JSON at all (field retest of 0.11.4, 2026-12-16): the job
+// fails with the reason on the entry after a bounded number of tries, and the files behind it are not held up.
+describe("a model reply that is not valid JSON", () => {
+  test("is retried a bounded number of times, names the cause on the job, and does not hold up the next file", async () => {
+    const BAD = "周六上午我把旧机房的备份磁带搬去了北郊仓库。\n下周一要核对恢复手册的第三步。"
+    const GOOD = "周日下午我在家里修好了阳台的水管。\n周三要去物业交钥匙。"
+    const prompts: string[] = []
+    const distiller: FactExtractor = {
+      configured: true,
+      extractFacts: (prompt: string): Promise<ExtractionResult> => {
+        prompts.push(prompt)
+        const json = promptEvent(prompt).text.includes("备份磁带") ? '{"memoryFacts":[{"id":"f1","kind":"fact","statement":"周六' : distillationReply(prompt)
+        return Promise.resolve({ kind: "generated", json, finishReason: json.startsWith('{"memoryFacts":[{"id":"f1"') ? "length" : "stop" })
+      },
+    }
+    await start(distiller, { MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS: "0" })
+    const bad = await writeNote(BAD, "bad-json")
+    const good = await writeNote(GOOD, "good-json")
+    await processUntilIdle(engine!)
+    // The file behind it got its memories in the same pass; the bad one waits for its retry with the cause.
+    expect(await distillJob(good)).toMatchObject({ status: "done" })
+    expect(await liveFacts(good)).toBe(2)
+    expect(await distillJob(bad)).toMatchObject({ status: "queued", attempts: 1 })
+    expect((await distillJob(bad))?.error).toMatch(/^distill provider failed: extraction malformed: no_json_object \(finish_reason=length\)/u)
+
+    for (let round = 0; round < 5; round += 1) {
+      await db().query("UPDATE jobs SET run_after = now() WHERE entry_id = $1 AND stage = 'distill' AND status = 'queued'", [bad])
+      await processUntilIdle(engine!)
+    }
+    // Three tries in all (`MAX_JOB_ATTEMPTS`), then the job stays failed with the cause; no memories were written.
+    expect(prompts.filter((prompt) => promptEvent(prompt).text.includes("备份磁带"))).toHaveLength(3)
+    expect(await distillJob(bad)).toMatchObject({ status: "failed", attempts: 3 })
+    expect((await distillJob(bad))?.error).toContain("extraction malformed")
+    expect(await liveFacts(bad)).toBe(0)
+  })
+})
+
