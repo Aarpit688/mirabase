@@ -17,7 +17,7 @@ mirabase sync ./notes --space spc_123 --once     # pull, push local changes, exi
 | `mirabase ls [path] --space <id>` | Lists a folder of the Space on main; `-R` for everything below it. A read-only key is enough |
 | `mirabase cat <path> --space <id>` | Prints a file; `--text` prints the parsed text, `--offset` and `--max-chars` a part of it |
 | `mirabase pull <dir> --space <id>` | Downloads the Space into a folder and, on later runs, only what changed. Keeps files you edited unless `--force`; deletes nothing |
-| `mirabase connect <host>` | Adds the Mirabase MCP server to Claude Code, Codex, Cursor, VS Code, Windsurf, Claude Desktop or DeepSeek Harness. Writes no key |
+| `mirabase connect <host>` | Adds the Mirabase MCP server to Claude Code, Codex, Cursor, VS Code, Windsurf, Claude Desktop or DeepSeek Harness (since 0.11.5). Writes no key |
 | `mirabase web` | Starts a local dashboard in the browser, on this machine only: queue and usage, agent hosts and keys, Spaces and files, retrieval |
 | `mirabase drain [dir]` | Waits until every local write is uploaded (exit 0 all uploaded, 1 a write gave up, 2 timed out, 3 overwritten) |
 | `mirabase branch ...` | `create`, `list`, `get`, `rename`, `extend`, `diff`, `checkpoint`, `checkpoints`, `rollback`, `merge`, `abandon` |

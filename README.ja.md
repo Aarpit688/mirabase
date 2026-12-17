@@ -201,10 +201,15 @@ docker compose -f compose.quickstart.yml up -d --wait
 ```bash
 docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.3
 docker logs -f mirabase                                               # "Mirabase is ready" が表示されたら Ctrl-C
+docker exec mirabase node /app/dist/starter/main.js demo
 eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # API URL とキーを読み込む
 ```
 
-初回起動時に埋め込みモデル（610 MiB）がボリュームにダウンロードされます。言語モデルは接続されていないため、設定するまで回答とメモリは無効のままです。このイメージは Mirabase の試用向けです。実際のデータを使う場合は、独自の埋め込みサービスと言語モデルを使用し、データベースを個別に実行してください（[デプロイ](#デプロイ)）。
+`0.11.3` は Docker Hub にある最新の all-in-one イメージです。リリース 0.11.4 には all-in-one イメージがありません。イメージを公開したリリースはリリースノート（「All-in-one image」）でそう伝え、この行はそのバージョンに移ります。
+
+初回起動時に埋め込みモデル（610 MiB）がボリュームにダウンロードされます。デモは `/demo/launch.md` を書き込んで編集し、手順 4 に編集後のバージョンと “We ship the Quokka release on Monday.” が表示されます。言語モデルは接続されていないため、メモリと回答の手順はスキップされ、設定するまでそれらの機能は無効のままです。モデルを使うには、[`docker run` にモデル設定を渡し](docs/self-hosting.md#the-all-in-one-image)、同じボリュームを使い続けます。0.11.3 のデモ末尾にある `setup-models.sh` の案内は Compose 専用です。このイメージは Mirabase の試用向けです。実際のデータを使う場合は、独自の埋め込みサービスと言語モデルを使用し、データベースを個別に実行してください（[デプロイ](#デプロイ)）。
+
+コンテナは `docker stop -t 90 mirabase` で止めます。正常なシャットダウンには 30 秒ほどかかることがあります。Docker 既定の 10 秒ではコンテナが強制終了され（終了コード 137）、次の起動時に PostgreSQL がログからデータベースを復旧します。`docker run` に `--stop-timeout 90` を付けると、すべての `docker stop` に同じ待ち時間が適用されます。データボリュームは残ります。
 
 ### Mirabase Cloud を使う
 
@@ -612,7 +617,7 @@ Mirabase はソースファイルを信頼できる唯一の情報源として�
 
 <details><summary>クライアントごとの違い</summary>
 
-`npx @mirabase/mcp install` は Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop、DeepSeek Harness の設定を書き込みます。デフォルトでは、プラグインのフックは Claude Code でのみ動作します。フックがない場合、Codex は MCP で接続して `AGENTS.md` の 1 セクションを読み込み、会話は保存されません。Cursor などの MCP のみのクライアントはフックなしでツールを使えるため、引き継ぎメモと編集リースはありません。
+`npx @mirabase/mcp install` は Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop、DeepSeek Harness（0.11.5 以降）の設定を書き込みます。デフォルトでは、プラグインのフックは Claude Code でのみ動作します。フックがない場合、Codex は MCP で接続して `AGENTS.md` の 1 セクションを読み込み、会話は保存されません。Cursor などの MCP のみのクライアントはフックなしでツールを使えるため、引き継ぎメモと編集リースはありません。
 
 `mirabase-team init` はロール（lead、worker、reviewer、reader）ごとにエージェントを 1 つ作成し、それぞれに専用のキーと表示名を持たせます。worker は他のエージェントのファイルを提案を通じて変更し、reader は読み取りのみ行います。`assign --codex` は Codex のチェックアウトに同じフックを設定します。引き継ぎメモと編集リースが有効になり、会話も Claude Code と同じように Space に保存されます。コマンドは [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project) にあります。
 
@@ -741,7 +746,7 @@ Mirabase Cloud は、同じエンジンと API をホスト型サービスとし
 
 | カテゴリ | 内容 |
 |---|---|
-| エージェントクライアント | `/mcp` の MCP サーバー。Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop、DeepSeek Harness 向けの設定とインストーラー（[integrations/mcp](integrations/mcp/)）。スキルとフックを備えたエージェントプラグイン（[mirabase/skills](https://github.com/mirabase/skills)） |
+| エージェントクライアント | `/mcp` の MCP サーバー。Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop、DeepSeek Harness（0.11.5 以降） 向けの設定とインストーラー（[integrations/mcp](integrations/mcp/)）。スキルとフックを備えたエージェントプラグイン（[mirabase/skills](https://github.com/mirabase/skills)） |
 | SDK | TypeScript（`@mirabase/sdk`）、Python（`mirabase`）、Go、および Space をマウントして同期する Go 製 CLI（[docs/sdks.md](docs/sdks.md#cli)） |
 | TypeScript フレームワーク | Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK、Mastra |
 | Python フレームワーク | LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI、Google ADK |

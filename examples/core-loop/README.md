@@ -47,7 +47,8 @@ Only the key changes. Create a key in the console (https://console.mirabase.io),
 export MIRABASE_API_KEY="mb_live_..."     # MIRABASE_API_URL is not needed: it defaults to https://api.mirabase.io
 
 npm init -y && npm pkg set type=module && npm install /path/to/mirabase/integrations/.sdk/mirabase-sdk-0.11.4.tgz && node main.ts
-# or
+# or (Debian, Ubuntu and Homebrew Python refuse pip outside a virtual environment, PEP 668: create one first)
+python3 -m venv .venv && . .venv/bin/activate
 pip install /path/to/mirabase/sdk-python && python main.py
 ```
 

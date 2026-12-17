@@ -230,7 +230,10 @@ A release published while the repository has immutable releases on also carries 
    under the all-in-one image, or when `docker buildx imagetools inspect docker.io/mirabase/mirabase:X.Y.Z`, logged
    out, gives the digest in the notes; otherwise copy it by hand first ([Docker Hub](#docker-hub)). Before that, run
    the line once as written, with the bundled embedding model, on amd64 and on arm64 (`deploy/all-in-one/smoke.sh`
-   in the release runs with `MIRABASE_EMBEDDING=hash` and never downloads the model).
+   in the release runs with `MIRABASE_EMBEDDING=hash` and never downloads the model). The sentence under that line in
+   each README says why it names an older version than the release (`pin-image.sh` moves only the engine's Docker Hub
+   lines, not this one): when the line moves to `X.Y.Z`, delete that sentence in all seven; when it stays behind, check
+   that it still names the newest version Docker Hub has.
 5. Copy the three SDK files from the GitHub release to the website (`public/sdk/`, byte for byte) and append the lines
    shown in the run summary to its `SHA256SUMS`.
 6. **Final versions:** tag the plugin repository, `mirabase/skills`, with the same `vX.Y.Z` at the commit whose

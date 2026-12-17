@@ -14,6 +14,8 @@ It is on PyPI:
 pip install mirabase-crewai
 ```
 
+On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environment is refused (PEP 668): run `python3 -m venv .venv && . .venv/bin/activate` first.
+
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
 ## Use

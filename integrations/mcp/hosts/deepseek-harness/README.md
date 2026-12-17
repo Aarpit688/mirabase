@@ -1,5 +1,7 @@
 # Mirabase in DeepSeek Harness
 
+Since 0.11.5: the installer and CLI of 0.11.4 and earlier do not know this host.
+
 Install the DeepSeek Harness CLI with `npm install -g @deepseek-ai/dsh`. The [DeepSeek Harness guide](../../../../docs/mcp.md#deepseek-harness) lists the tested `dsh` version.
 
 [`mirabase.cordis.yml`](mirabase.cordis.yml) is a Cordis patch with one `@deepseek-ai/dsh-mcp-client` entry, the way dsh's own guide connects a third-party memory server. Try it for one run with `dsh web --patch "$PWD/mirabase.cordis.yml"`, or keep it for every profile in `~/.dsh/cordis.patch.yml` (`$DSH_HOME/cordis.patch.yml`). That file may already hold your settings, so do not copy over it: merge the `- insert:` item into it by hand, or let the installer do it, `npx @mirabase/mcp install --host deepseek-harness --key-env AGENT_KEY` or `mirabase connect deepseek-harness --key-env AGENT_KEY`. Both add the item between two marker comments and replace only that block when run again.

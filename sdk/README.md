@@ -74,6 +74,14 @@ console.log(answer.status, answer.answer, answer.citations);
 const mine = await mb.space("spc_123").search("when do we ship?");
 ```
 
+Three results are easy to misread. A memory made with `mb.memories.create` is not in `mb.search(...)` unless you pass
+`{ include: ["memory"] }` (`mb.memories.list({ q: "..." })` matches memory text literally). A write can be `searchable`
+before it is indexed: its hits carry `freshness: "pending_index"` and a long file is found by its first 64 KiB only,
+so wait with `mb.processing.wait(receipt)` (below) instead of trusting the write response. And `mb.answer` resolves
+normally with `status: "abstained"` when it has no answer, for example `reason: "deadline_exceeded"` after 20 seconds
+on a slow local model: read `status` every time. A server you run gets more time with
+`MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` ([API, what a search returns](../docs/api.md#what-a-search-returns-and-what-an-answer-can-be)).
+
 Every operation of the API is also available as a typed method on `mb.raw`. `mb.raw` is not pinned: it sends what
 you pass.
 

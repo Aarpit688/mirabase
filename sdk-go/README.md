@@ -59,6 +59,13 @@ func main() {
 `Answer` and `AnswerStream` need an LLM on the server: a local stack without one returns 503 `answer_not_configured`
 (use `mb.Search` there, or see [Configuration](../docs/configuration.md#models)).
 
+Three results are easy to misread. A memory made with `Memories.Create` is not in `Search` unless the params set
+`IncludeMemory` (`Memories.List` with `Q` matches memory text literally). A write can be searchable before it is
+indexed: a long file is then found by its first 64 KiB only, so check the processing state before you trust a search
+right after a write. And `Answer` returns without an error and with `Status == "abstained"` when it has no answer, for
+example `Reason == "deadline_exceeded"` after 20 seconds on a slow local model: read `Status` every time. A server you
+run gets more time with `MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` ([API, what a search returns](../docs/api.md#what-a-search-returns-and-what-an-answer-can-be)).
+
 A complete program is in [examples/quickstart](examples/quickstart/main.go). Run it from this directory with
 `MIRABASE_API_KEY` set (and `MIRABASE_API_URL` for a local or self-hosted server): `go run ./examples/quickstart`.
 
@@ -90,7 +97,7 @@ The client is safe for concurrent use. Printing it (`%v`, `%+v`, `%#v`) or encod
 | Spaces | `Spaces.List`, `Get`, `Default`, `Create`, `Ensure`, `FindByExternalID`, `Delete`; `Client.Space`, `SpaceFor`, `SpaceID` |
 | Entries | `Entries.List`, `Get`, `Delete`, `Restore` (out of the trash); `ListVersions`, `Revert` (an older version becomes the latest, as a new version) |
 | Retrieval | `Search`, `Context`, `ContextFeedback`, `Answer`, `AnswerStream` |
-| Memory | `Conversations.Add` (chat history in, memories out); `Memories.List`, `Create`, `Get`, `Forget`, `Restore` (bring a forgotten memory back) |
+| Memory | `Conversations.Add` (chat history in, memories out); `Memories.List`, `Create`, `Get`, `Forget`, `Restore` (bring a forgotten memory back; since 0.11.5) |
 | Account | `Whoami`; `Keys.List`, `Get`; `Usage.Summary`, `Limits`; `Billing.Balance`, `Ledger` (Mirabase Cloud only: a self-hosted server answers 404) |
 | Jobs | `Jobs.Get`, `Wait` (follow `IngestReceipt.JobID` until the content is indexed) |
 

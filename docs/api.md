@@ -67,6 +67,7 @@ A write returns once it is committed; processing continues in the background. To
 - `N` is 0 to 10 seconds. With `for=memories` on a conversation `ingest` (`Prefer: wait=N; for=memories`), it is up to 30 seconds and waits until memories are distilled.
 - A larger `N`, or one that is not a whole number, is `422 validation_error` on these requests. Upload completion, batch writes, reverts and reprocessing ignore such a value and do not wait.
 - A wait that runs out is not an error: the write is committed either way.
+- A write response can already show `knowledge.state: "searchable"` while indexing is still running. Then search finds the first 64 KiB of the text by its words only (its hits carry `freshness: "pending_index"`), so a long file (a manual, a CSV) answers from its beginning until the state is `indexed`. Do not treat the write response as proof that the whole file is indexed: read `GET /v2/entries/{entry_id}/processing` (`knowledge_state` `indexed`, `stage` `ready`), or send `Prefer: wait` on the write.
 
 A request is validated before the resource it names is looked up, so a malformed request is `422` even for a Space you cannot see; a well-formed request for a Space you cannot see is `404`, the same as for one that does not exist.
 
@@ -77,6 +78,11 @@ A request is validated before the resource it names is looked up, so a malformed
 The three retrieval calls name their input differently: `POST /v2/retrieval/search` takes `query`, `POST /v2/retrieval/context` takes `task`, and `POST /v2/retrieval/answer` takes `question`. Another name is `422 validation_error`.
 
 When a context task names an absolute file path such as `/a/README.md`, only that path in the selected Spaces gets the named-file boost. A bare `README.md` can match several directories. Other retrieval sources can still return relevant passages. Use the request scope and key permissions to limit access.
+
+### What a search returns, and what an answer can be
+
+- **Memories written directly are not in the default search.** `POST /v2/retrieval/search` ranks passages of files and entries. A memory you created with `POST /v2/memories` (or `memories.create` in an SDK) does not come back unless the request has `"include": ["memory"]`. To browse memories by their text, `GET /v2/memories?q=...` matches it literally, ignoring case.
+- **`200` is not "answered".** `POST /v2/retrieval/answer` returns HTTP 200 with `status: "abstained"` and a `reason` (`no_evidence`, `model_abstained`, `insufficient_evidence` or `deadline_exceeded`) when it has no answer: `answer` is empty and `citations` is `[]`. Read `status` on every response, not only the HTTP code. With `deadline_exceeded` the model did not finish within the answer deadline (20 seconds by default), `partial` is `true` and `evidence` lists what it read. A slow model, a local one for example, needs more time: set `MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` (1000 to 600000; the local-model presets of `setup-models.sh` write 120000), see [Local models, Waits](local-models.md#waits). A retry with the same `Idempotency-Key` runs again.
 
 ### Find a retrieval trace
 

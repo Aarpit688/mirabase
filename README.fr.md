@@ -201,10 +201,15 @@ Pour essayer Mirabase en une seule commande, l'image [`mirabase/mirabase`](https
 ```bash
 docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.3
 docker logs -f mirabase                                               # attendre "Mirabase is ready", puis Ctrl-C
+docker exec mirabase node /app/dist/starter/main.js demo
 eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # charge l'URL et la clé de l'API
 ```
 
-Le premier démarrage télécharge le modèle d'embeddings (610 Mio) dans le volume. Aucun modèle de langage n'est connecté ; les réponses et les mémoires restent donc désactivées tant que vous n'en configurez pas un. Cette image est destinée à essayer Mirabase : pour des données réelles, utilisez votre propre service d'embeddings et votre propre modèle de langage, et exécutez la base de données séparément ([Déploiement](#déploiement)).
+`0.11.3` est la plus récente image tout-en-un sur Docker Hub : la version 0.11.4 est sortie sans elle. Une version qui publie l'image l'indique dans ses notes (« All-in-one image »), et cette ligne passe alors à cette version.
+
+Le premier démarrage télécharge le modèle d'embeddings (610 Mio) dans le volume. La démo écrit et modifie `/demo/launch.md` ; l'étape 4 montre la version modifiée et « We ship the Quokka release on Monday. ». Aucun modèle de langage n'est connecté ; les étapes des mémoires et des réponses sont donc ignorées, et ces fonctions restent désactivées tant que vous n'en configurez pas un : [transmettez les réglages du modèle à `docker run`](docs/self-hosting.md#the-all-in-one-image) et réutilisez le même volume. Le conseil sur `setup-models.sh` à la fin de la démo de 0.11.3 ne vaut que pour Compose. Cette image est destinée à essayer Mirabase : pour des données réelles, utilisez votre propre service d'embeddings et votre propre modèle de langage, et exécutez la base de données séparément ([Déploiement](#déploiement)).
+
+Arrêtez le conteneur avec `docker stop -t 90 mirabase`. Un arrêt propre peut prendre environ 30 secondes ; avec les 10 secondes par défaut de Docker, le conteneur est tué (code de sortie 137) et PostgreSQL récupère la base à partir de son journal au démarrage suivant. `--stop-timeout 90` sur `docker run` fixe la même attente pour chaque `docker stop`. Le volume de données est conservé.
 
 ### Utiliser Mirabase Cloud
 
@@ -612,7 +617,7 @@ Chaque agent peut avoir sa propre clé et un rôle viewer ou editor, et travaill
 
 <details><summary>Différences entre clients</summary>
 
-`npx @mirabase/mcp install` écrit la configuration pour Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop et DeepSeek Harness. Par défaut, les hooks du plugin ne s'exécutent que dans Claude Code. Sans eux, Codex se connecte via MCP et lit une section de `AGENTS.md`, et ses conversations ne sont pas enregistrées. Cursor et les autres clients MCP seuls obtiennent les outils sans hooks, et n'ont donc ni passations ni baux d'édition.
+`npx @mirabase/mcp install` écrit la configuration pour Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop et DeepSeek Harness (depuis la 0.11.5). Par défaut, les hooks du plugin ne s'exécutent que dans Claude Code. Sans eux, Codex se connecte via MCP et lit une section de `AGENTS.md`, et ses conversations ne sont pas enregistrées. Cursor et les autres clients MCP seuls obtiennent les outils sans hooks, et n'ont donc ni passations ni baux d'édition.
 
 `mirabase-team init` crée un agent par rôle (lead, worker, reviewer, reader), chacun avec sa propre clé et son nom d'affichage ; le worker modifie les fichiers des autres agents au moyen de propositions, et le reader ne fait que lire. `assign --codex` donne les mêmes hooks à un checkout Codex : ses passations et baux d'édition fonctionnent, et ses conversations sont enregistrées dans le Space comme celles de Claude Code. Les commandes se trouvent dans [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project).
 
@@ -741,7 +746,7 @@ MCP pour les agents de code, des SDK TypeScript, Python et Go, une CLI et des ad
 
 | Catégorie | Inclus |
 |---|---|
-| Clients d'agents | Serveur MCP sur `/mcp` ; configurations et installateur pour Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop et DeepSeek Harness ([integrations/mcp](integrations/mcp/)) ; plugin d'agent avec skills et hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
+| Clients d'agents | Serveur MCP sur `/mcp` ; configurations et installateur pour Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop et DeepSeek Harness (depuis la 0.11.5) ([integrations/mcp](integrations/mcp/)) ; plugin d'agent avec skills et hooks ([mirabase/skills](https://github.com/mirabase/skills)) |
 | SDK | TypeScript (`@mirabase/sdk`), Python (`mirabase`), Go et une CLI Go qui monte et synchronise un Space ([docs/sdks.md](docs/sdks.md#cli)) |
 | Frameworks TypeScript | Vercel AI SDK, LangChain.js, LangGraph.js, OpenAI Agents SDK, Mastra |
 | Frameworks Python | LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, CrewAI, Google ADK |

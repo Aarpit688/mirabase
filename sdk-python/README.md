@@ -76,6 +76,14 @@ mine = mb.space("spc_123").search("when do we ship?")
 `AsyncMirabase` has the same methods for `asyncio`. Every operation of the API is also available as
 a method on `mb.raw`, which is not pinned: it sends what you pass.
 
+Three results are easy to misread. A memory made with `mb.memories.create` is not in `mb.search(...)` unless you
+pass `include=["memory"]` (`mb.memories.list(q="...")` matches memory text literally). A write can be `searchable`
+before it is indexed: its hits carry `freshness="pending_index"` and a long file is found by its first 64 KiB only, so
+wait with `mb.processing.wait(receipt)` (below) instead of trusting the write response. And `mb.answer` returns
+normally with `status == "abstained"` when it has no answer, for example `reason == "deadline_exceeded"` after 20
+seconds on a slow local model: read `status` every time. A server you run gets more time with
+`MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` ([API, what a search returns](../docs/api.md#what-a-search-returns-and-what-an-answer-can-be)).
+
 `files.write` accepts seekable binary streams. It handles short reads and raises `EOFError` if the stream
 ends before its reported size.
 
@@ -244,8 +252,8 @@ One call stores the batch as one Entry, and memories are distilled from it after
 that turn it on: `settings`, `dreams` and `proposals` for consolidation, which proposes merges and corrections for
 review, and `graph` for the links between memories.
 
-To write a memory yourself, without a conversation to distill it from, pass the request as a dict or the same fields
-as keywords. A `project` memory goes in the client's Space unless you give `space_id`:
+To write a memory yourself, without a conversation to distill it from, pass the request as a dict or, since 0.11.5, the same
+fields as keywords. A `project` memory goes in the client's Space unless you give `space_id`:
 
 ```python
 mb.memories.create({"scope": "project", "kind": "preference", "text": "Use pnpm, not npm."})

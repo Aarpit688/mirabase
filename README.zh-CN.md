@@ -204,7 +204,11 @@ docker logs -f mirabase                                               # 等待�
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
+`0.11.3` 是 Docker Hub 上最新的 all-in-one 镜像：0.11.4 版本没有随附该镜像。发布了该镜像的版本会在发布说明（“All-in-one image”）中写明，届时这一行会改为该版本。
+
 首次启动会把嵌入模型（610 MiB）下载到数据卷。演示会写入并修改 `/demo/launch.md`。第 4 步应显示新版本和 “We ship the Quokka release on Monday.”。未配置语言模型时，跳过记忆和回答两步属于正常现象。
+
+用 `docker stop -t 90 mirabase` 停止容器。正常关闭可能需要约 30 秒；Docker 默认的 10 秒会强制终止容器（退出码 137），下次启动时 PostgreSQL 要从日志恢复数据库。`docker run` 加 `--stop-timeout 90` 可让每次 `docker stop` 都等这么久。数据卷会保留。
 
 这个镜像仅供本机试用。要配置模型，请按[单容器说明](docs/self-hosting.md#the-all-in-one-image)在 `docker run` 时传入模型设置并沿用原数据卷。0.11.3 演示末尾提到的 `setup-models.sh` 仅用于 Compose。需要用 SDK 或 CLI 管理本地实例时，再在单独的管理终端加载根密钥，切勿把它交给 Agent。
 
@@ -617,7 +621,7 @@ Mirabase 以源文件为唯一可信来源，版本、检索段落和记忆都�
 
 <details><summary>客户端差异</summary>
 
-`npx @mirabase/mcp install` 会为 Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 和 DeepSeek Harness 写入配置。默认情况下，插件的钩子只在 Claude Code 中运行。没有钩子时，Codex 通过 MCP 连接并读取 `AGENTS.md` 中的一节，它的会话内容不会保存。Cursor 和其他仅支持 MCP 的客户端可以使用工具，但没有钩子，因此没有交接记录和编辑租约。
+`npx @mirabase/mcp install` 会为 Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 和 DeepSeek Harness（自 0.11.5 起） 写入配置。默认情况下，插件的钩子只在 Claude Code 中运行。没有钩子时，Codex 通过 MCP 连接并读取 `AGENTS.md` 中的一节，它的会话内容不会保存。Cursor 和其他仅支持 MCP 的客户端可以使用工具，但没有钩子，因此没有交接记录和编辑租约。
 
 `mirabase-team init` 为每个角色（lead、worker、reviewer、reader）各创建一个 Agent，每个 Agent 有自己的密钥和显示名称；worker 通过提案修改其他 Agent 的文件，reader 只能读取。`assign --codex` 为 Codex 的检出目录配置同样的钩子：交接记录和编辑租约生效，会话内容也会像 Claude Code 一样保存到 Space。具体命令见 [mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)。
 
@@ -681,7 +685,7 @@ LoCoMo，1,540 道题：
 | [AWS 自托管](docs/self-hosting.md#aws) | 模板创建 RDS | 默认使用 PostgreSQL 中的向量，也可通过 `VectorIndexUrl` 接入已有 Qdrant | S3 |
 | [Kubernetes](docs/self-hosting.md#kubernetes) | 自备 | 默认自备 Qdrant，精简配置使用 PostgreSQL | S3 兼容存储或持久卷 |
 
-存放真实数据请使用单机服务栈：引擎及其数据库、向量索引和对象存储，由一个脚本完成配置。请先释放 4010 端口。单容器用 `docker stop mirabase`，Compose 入门环境用 `docker compose -f compose.quickstart.yml down`。两种方式都会保留数据卷。从克隆的仓库开始；如果已经有 `mirabase` 目录，跳过第一行，在该目录中运行其余命令：
+存放真实数据请使用单机服务栈：引擎及其数据库、向量索引和对象存储，由一个脚本完成配置。请先释放 4010 端口。单容器用 `docker stop -t 90 mirabase`，Compose 入门环境用 `docker compose -f compose.quickstart.yml down`。两种方式都会保留数据卷。从克隆的仓库开始；如果已经有 `mirabase` 目录，跳过第一行，在该目录中运行其余命令：
 
 ```bash
 git clone https://github.com/mirabase/mirabase.git && cd mirabase
@@ -755,7 +759,7 @@ Mirabase Cloud 在 [mirabase.io](https://mirabase.io) 以托管服务的形式�
 
 | 类别 | 包含内容 |
 |---|---|
-| Agent 客户端 | `/mcp` 处的 MCP 服务，面向 Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 和 DeepSeek Harness 的配置与安装器（[integrations/mcp](integrations/mcp/)），以及包含 skills 和 hooks 的 Agent 插件（[mirabase/skills](https://github.com/mirabase/skills)） |
+| Agent 客户端 | `/mcp` 处的 MCP 服务，面向 Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 和 DeepSeek Harness（自 0.11.5 起） 的配置与安装器（[integrations/mcp](integrations/mcp/)），以及包含 skills 和 hooks 的 Agent 插件（[mirabase/skills](https://github.com/mirabase/skills)） |
 | SDK | TypeScript（`@mirabase/sdk`）、Python（`mirabase`）、Go，以及用于挂载和同步 Space 的 Go CLI（[docs/sdks.md](docs/sdks.md#cli)） |
 | TypeScript 框架 | Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK、Mastra |
 | Python 框架 | LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI、Google ADK |

@@ -50,7 +50,7 @@ mb = Mirabase()  # reads MIRABASE_API_KEY and MIRABASE_API_URL
 mb.files.write("/notes/plan.md", "# Plan\n\nWe ship on Friday.\n")
 hits = mb.search("when do we ship?")
 
-# A memory: pass the request as a dict, or the same fields as keywords
+# A memory: pass the request as a dict, or (since 0.11.5) the same fields as keywords
 mb.memories.create({"scope": "project", "kind": "preference", "text": "Use pnpm, not npm."})
 mb.memories.create(scope="project", kind="preference", text="Use pnpm, not npm.")
 ```

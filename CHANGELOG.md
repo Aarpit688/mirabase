@@ -122,9 +122,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 - Parser version 3 → 4 (`PARSER_VERSION` in `@mirabase/document-parsing`). In a PDF's text layer, Kangxi radical and
   CJK radical supplement code points are folded to the unified ideographs (`⾦额` becomes `金额`), so keyword and vector
   search match them. A PDF metadata title that is the file name of another format (`q4-review.html`, `notes.md`) gives
-  way to the first line. Only PDF output changes, but every Entry parsed with version 3 is now stale:
-  `pnpm -C apps/mirabase-engine reprocess-stale` lists them, and `--apply` reparses and reindexes them. Without it,
-  existing PDFs keep their old text until they are written again.
+  way to the first line. Only PDF output changes, but every Entry parsed with version 3 is now stale: existing PDFs keep
+  their old text until they are written again or reprocessed with `POST /v2/entries/{entry_id}/reprocess` (see
+  [Upgrading](docs/self-hosting.md#upgrading)).
 - MCP: a `401` for a request without `Authorization` on the MCP paths, when MCP OAuth is on, says to sign in through
   the MCP client (it starts OAuth from the `WWW-Authenticate` header) or to send an API key. `/v2` is unchanged.
 - Context packs (`POST /v2/retrieval/context` and `/v2/retrieval/answer`):
@@ -312,6 +312,20 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `mirabase-go/<version>`, as well as `Go-http-client/`.
 - In the Go SDK, `AnswerStream.Text()` and `Final()` now reflect the event returned by `Next()` even when several
   events arrive together. Errors follow earlier events. Closing or canceling the stream stops buffered events.
+- Documentation: the one-container section of the seven READMEs says why it names `mirabase/mirabase:0.11.3` (0.11.4
+  came without an all-in-one image, and the release notes of a release that has one say so), shows the demo command in
+  every language, and stops the container with `docker stop -t 90 mirabase`: Docker's default 10 seconds ends in exit
+  code 137 and PostgreSQL crash recovery at the next start. Self-hosting says what the all-in-one section of the
+  release notes holds.
+- Documentation: the examples and the Python integration pages that run `pip install` say to use a virtual
+  environment first (Debian, Ubuntu and Homebrew Python refuse it otherwise, PEP 668).
+- Documentation: [Upgrading](docs/self-hosting.md#upgrading) covers moving from a release to a build of `main` (point
+  `MIRABASE_IMAGE` at the image you built, or the stack keeps running the release) and reprocessing files stored before
+  a parser change. [API](docs/api.md#what-a-search-returns-and-what-an-answer-can-be) and the SDK READMEs say that a
+  memory created directly is not in a default search (`include: ["memory"]`), that `searchable` is not `indexed`, and
+  that an answer can be HTTP 200 with `status: "abstained"`, for example `deadline_exceeded` on a slow local model
+  (`MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS`). The Python keyword form of `memories.create`, Go `Memories.Restore` and
+  the DeepSeek Harness host are marked "since 0.11.5".
 
 ### Upgrade notes
 
@@ -325,6 +339,8 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   old layout for new collections too and stops the message.
 - During a rolling upgrade, send `display_name` only once every replica runs this version: an older replica refuses
   the field (422), also when it replays an idempotent retry.
+- Parser version 4 changes how PDFs are read, and an upgrade does not reprocess stored files: reprocess the PDFs you
+  want to read with the new parser with `POST /v2/entries/{entry_id}/reprocess`.
 
 ## [0.11.4] - 2026-12-12
 

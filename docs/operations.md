@@ -184,3 +184,4 @@ the same comparison on its own every `MIRABASE_PROJECTION_RECONCILE_INTERVAL_SEC
 
 [Self-hosting, Upgrading](self-hosting.md#upgrading) has the order. On Kubernetes and AWS, take the backup with the
 scripts above (step 3 there), and run `doctor` once the new version is up.
+Moving from a release to a build of `main`, and files processed before an upgrade, are covered there too.
