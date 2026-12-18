@@ -100,8 +100,17 @@ function messagesOf(list: readonly unknown[], skipped: SkipLog): PlanMessage[] {
 }
 
 function segment(value: string): string {
-  const safe = value.normalize("NFKC").replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[-.]+|[-.]+$/gu, "");
+  const safe = trimDashesAndDots(value.normalize("NFKC").replace(/[^\p{L}\p{N}._-]+/gu, "-"));
   return safe === "" ? "unnamed" : safe.slice(0, 80);
+}
+
+/** Drops leading and trailing "-" and "." in one linear pass (a `[-.]+$` pattern backtracks on long runs). */
+function trimDashesAndDots(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && (value[start] === "-" || value[start] === ".")) start += 1;
+  while (end > start && (value[end - 1] === "-" || value[end - 1] === ".")) end -= 1;
+  return value.slice(start, end);
 }
 
 function blocks(list: readonly unknown[], folder: string, skipped: SkipLog, items: PlanItem[]): void {

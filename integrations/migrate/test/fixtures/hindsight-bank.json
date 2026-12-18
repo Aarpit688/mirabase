@@ -1,0 +1,50 @@
+{
+  "manifest": {
+    "schema_version": 1,
+    "source_bank_id": "support-team",
+    "exported_at": "2026-12-01T09:00:00Z",
+    "document_count": 3,
+    "fact_count": 4,
+    "observation_count": 2,
+    "mental_model_count": 1,
+    "knowledge_page_count": 3,
+    "archive_type": "bank",
+    "directive_count": 2,
+    "webhook_count": 1,
+    "includes_history": true,
+    "scope": { "data": true, "bank_config": true, "history": true },
+    "attachment_count": 1,
+    "operation_count": 5,
+    "invalidated_memory_count": 1,
+    "bank_rows_json_encoding": "decoded"
+  },
+  "documents": [
+    {
+      "id": "ticket-4812",
+      "original_text": "Customer: The export button does nothing on Safari.\nAgent: Thanks, Imani. We shipped a fix in build 9.2; please reload the page.",
+      "retain_params": { "context": "Support ticket" },
+      "tags": ["user:imani"],
+      "created_at": "2026-10-04T14:30:00Z",
+      "chunks": [{ "chunk_index": 0, "chunk_text": "Customer: The export button does nothing on Safari." }],
+      "facts": [
+        { "text": "Imani reported that the export button does nothing on Safari", "source_id": "f-001", "fact_type": "experience", "occurred_start": "2026-10-04T14:30:00Z", "entities": ["Imani", "Safari"] },
+        { "text": "The Safari export bug was fixed in build 9.2", "source_id": "f-002", "fact_type": "world", "mentioned_at": "2026-10-04T14:31:00Z", "causal_relations": [{ "relation_type": "caused_by", "target_fact_index": 0 }] }
+      ]
+    },
+    {
+      "id": "notes/2026-10 retro",
+      "original_text": null,
+      "tags": [],
+      "created_at": "2026-10-31T17:00:00Z",
+      "chunks": [
+        { "chunk_index": 1, "chunk_text": "Next month the team moves reviews to Tuesdays." },
+        { "chunk_index": 0, "chunk_text": "Retro: on-call load was too high in October." }
+      ],
+      "facts": [
+        { "text": "The team moves reviews to Tuesdays from November", "fact_type": "world" },
+        { "text": "On-call load was high in October", "fact_type": "experience" }
+      ]
+    },
+    { "id": "empty-upload", "original_text": null, "tags": [], "chunks": [], "facts": [] }
+  ]
+}

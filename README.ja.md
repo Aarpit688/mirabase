@@ -118,7 +118,7 @@
 
 Mirabase を動かす場所を選び、エージェントかコードを接続します。
 
-**Mem0、Zep、Letta から移行するには**、[ローカルの JSON ファイルからデータをインポート](integrations/migrate/)できます。Node.js 22 以降で `npx @mirabase/migrate mem0 memories.json` を実行すると、データを送信せずに Mem0 のメモリのインポート内容を確認できます。
+**Mem0、Zep、Letta、Hindsight をお使いですか？** [コマンド 1 つでデータを移行できます](#migrate)。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-ja-dark.svg">
@@ -153,6 +153,20 @@ Docker Compose でスタータースタックを起動し、デモを実行し�
 ```
 
 エージェントは MCP クライアント用に、権限を絞った別のキーを作成します。クライアントに Mirabase が表示されるのは再起動後です。クライアントを終了して開き直すか、新しいセッションを開始してください。
+
+<a id="migrate"></a>
+### Mem0、Zep、Letta、Hindsight から移行する
+
+データはそのまま持ってこられます。コマンド 1 つでディスク上のエクスポートを読み込み、インポートされる内容を正確に表示します。書き込むには `--apply` を付けます。移行元のサービスには一切アクセスせず、その認証情報も不要です。再実行しても同じものが二重に書き込まれることはありません。
+
+```bash
+npx @mirabase/migrate mem0 memories.json           # すべてのメモリ。ユーザーまたはエージェントごとに整理
+npx @mirabase/migrate zep thread.json edges.json   # 会話とその時刻、現在も有効な事実
+npx @mirabase/migrate letta agent.af               # メモリブロックはファイルに。会話とアーカイブのパッセージも
+npx @mirabase/migrate hindsight bank.zip           # 各ドキュメントの原文。バンクごとに整理
+```
+
+Mirabase では、データは単なるメモリの一覧ではなくなります。ドキュメントと会話はバージョン管理されたファイルになり、そこから抽出されるメモリには、根拠となるファイルのバージョンと文が必ず記録され、ファイルが変わればメモリも追従します。Node.js 22 以降が必要です。Hindsight のインポートは次のリリースに含まれます。[移行元ごとに引き継がれる内容とインポートの再開方法](integrations/migrate/)、または[ドキュメント](https://mirabase.io/developers/integrations)をご覧ください。
 
 ### インストーラーを実行する
 
@@ -517,7 +531,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 | TypeScript、Python、curl で最初の呼び出しを試す | [docs/quickstart.md](docs/quickstart.md)：ファイルを書き込み、そのファイルを検索で見つけ、そのファイルを引用した回答を取得し、MCP 経由でエージェントを接続する |
 | より詳しいウォークスルーをたどる | [docs/walkthrough.md](docs/walkthrough.md)：ファイルの書き込み、安全な編集、履歴の参照、ブランチでの作業、検索、質問 |
 | 自分のインフラで動かす | [セルフホスティング](docs/self-hosting.md) |
-| Mem0、Zep、Letta から移行する | [@mirabase/migrate](integrations/migrate/)（初期段階。各サービスからエクスポートまたは保存した JSON をインポート） |
+| Mem0、Zep、Letta、Hindsight から移行する | [移行元ごとにコマンド 1 つ](#migrate)。[@mirabase/migrate](integrations/migrate/) がディスク上のエクスポートをインポートし、メモリ、会話、ドキュメントの原文を引き継ぎます |
 | Mirabase Cloud と自分のサーバーの間で移行する | ファイルは Space のエクスポートとインポートで移せますが、メモリとバージョン履歴は移りません（[移せるもの](docs/editions.md#moving-data-between-deployments)、[まだテストしていないこと](#まだ用意されていないもの)） |
 
 ## 仕組み

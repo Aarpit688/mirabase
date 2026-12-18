@@ -1,0 +1,9 @@
+{
+  "items": [
+    { "id": "5d0c1f0e-0001", "text": "Imani prefers email over phone calls", "context": "Support ticket", "date": "2026-10-04T14:30:00Z", "fact_type": "world", "document_id": "ticket-4812", "entities": "Imani", "tags": ["user:imani"], "metadata": {}, "state": "valid" },
+    { "id": "5d0c1f0e-0002", "text": "Imani uses Safari on a work laptop", "context": "", "date": "", "fact_type": "experience", "document_id": "ticket-4812", "entities": "Imani, Safari", "tags": [], "metadata": {}, "state": "valid", "occurred_start": "2026-10-04T14:30:00Z" }
+  ],
+  "total": 4,
+  "limit": 2,
+  "offset": 0
+}

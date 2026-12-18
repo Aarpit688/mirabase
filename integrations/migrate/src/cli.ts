@@ -1,27 +1,48 @@
 #!/usr/bin/env node
 /**
- * mirabase-migrate: import a Mem0, Zep or Letta export into Mirabase.
+ * mirabase-migrate: import a Mem0, Zep, Letta or Hindsight export into Mirabase.
  *
- *   mirabase-migrate <mem0|zep|letta> <file.json>... [--apply] [--space <id> | --space-per-user] [--space-prefix <p>]
- *                    [--state <file>] [--api-url <url>] [--no-redact-secrets] [--json]
+ *   mirabase-migrate <mem0|zep|letta|hindsight> <file>... [--apply] [--space <id> | --space-per-user]
+ *                    [--space-prefix <p>] [--state <file>] [--api-url <url>] [--no-redact-secrets] [--json]
+ *                    [--facts] [--bank <id>]
  *
  * Without --apply it reads the files and prints what it would write: no network request is made and no key is
  * needed. With --apply it writes to the Mirabase account of MIRABASE_API_KEY. It never contacts the source product.
  */
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readSync } from "node:fs";
 import { basename, extname } from "node:path";
 
-import { applyPlan, mergePlans, type Placement, placementProblem, planExport, readState, SOURCES, type Source, summarize, type Target, writeState } from "./index.js";
+import {
+  applyPlan,
+  looksLikeZip,
+  mergePlans,
+  type Placement,
+  type Plan,
+  placementProblem,
+  planExport,
+  readExport,
+  readHindsightArchive,
+  readState,
+  SOURCES,
+  type Source,
+  summarize,
+  type Target,
+  writeState,
+} from "./index.js";
 
 const USAGE = `Usage:
-  mirabase-migrate <${SOURCES.join("|")}> <file.json>... [--apply] [--space <id> | --space-per-user] [--space-prefix <prefix>]
+  mirabase-migrate <${SOURCES.join("|")}> <file>... [--apply] [--space <id> | --space-per-user] [--space-prefix <prefix>]
                    [--state <file>] [--api-url <url>] [--no-redact-secrets] [--json]
+  Hindsight only:  [--facts] [--bank <id>]
+
+Files are JSON, or JSON Lines (.jsonl, .ndjson); for Hindsight also a transfer archive (.zip). --facts imports the
+facts Hindsight extracted instead of the original documents. --bank names the bank that memory list pages came from.
 
 Reads export files from your disk. Without --apply nothing is sent anywhere; with it, the items are written to the
 Mirabase account of MIRABASE_API_KEY. The source product is never contacted.`;
 
-const VALUE_FLAGS = new Set(["--space", "--space-prefix", "--state", "--api-url"]);
-const SWITCHES = new Set(["--apply", "--space-per-user", "--no-redact-secrets", "--json", "--help", "-h"]);
+const VALUE_FLAGS = new Set(["--space", "--space-prefix", "--state", "--api-url", "--bank"]);
+const SWITCHES = new Set(["--apply", "--space-per-user", "--no-redact-secrets", "--json", "--facts", "--help", "-h"]);
 
 function parse(args: readonly string[]) {
   const positional: string[] = [];
@@ -41,6 +62,47 @@ function parse(args: readonly string[]) {
   return { positional, values, switches };
 }
 
+function startsLikeZip(file: string): boolean {
+  const fd = openSync(file, "r");
+  try {
+    const head = Buffer.alloc(4);
+    return looksLikeZip(head.subarray(0, readSync(fd, head, 0, 4, 0)));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function named<T>(file: string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(message.startsWith(`${file}:`) ? message : `${file}: ${message}`);
+  }
+}
+
+/**
+ * Hindsight: each archive is checked and planned on its own. The JSON files are read as one list, because the
+ * pages of a memory list are only complete together.
+ */
+function planHindsightFiles(files: readonly string[], options: { facts: boolean; bank: string | undefined }): Plan[] {
+  const plans: Plan[] = [];
+  const loose: unknown[] = [];
+  for (const file of files) {
+    if (startsLikeZip(file)) {
+      plans.push(named(file, () => planExport("hindsight", readHindsightArchive(file), options)));
+      continue;
+    }
+    const root = named(file, () => readExport(file));
+    // Read once alone, so that a file of the wrong shape is named.
+    named(file, () => planExport("hindsight", root, { ...options, requireCompleteList: false }));
+    if (Array.isArray(root)) loose.push(...root);
+    else loose.push(root);
+  }
+  if (loose.length > 0) plans.push(planExport("hindsight", loose, options));
+  return plans;
+}
+
 async function main(args: readonly string[]): Promise<number> {
   const { positional, values, switches } = parse(args);
   if (switches.has("--help") || switches.has("-h")) {
@@ -50,21 +112,14 @@ async function main(args: readonly string[]): Promise<number> {
   const [source, ...files] = positional;
   if (source === undefined || !SOURCES.includes(source as Source)) throw new Error(`Name the source first: ${SOURCES.join(", ")}.`);
   if (files.length === 0) throw new Error("Name at least one export file.");
+  if (source !== "hindsight" && (switches.has("--facts") || values.has("--bank"))) throw new Error("--facts and --bank apply to hindsight only.");
   const plan = mergePlans(
-    files.map((file) => {
-      const bytes = readFileSync(file);
-      let root: unknown;
-      try {
-        root = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-      } catch {
-        throw new Error(`${file}: expected valid UTF-8 JSON.`);
-      }
-      try {
-        return planExport(source as Source, root, { name: basename(file, extname(file)) });
-      } catch (error) {
-        throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }),
+    source === "hindsight"
+      ? planHindsightFiles(files, { facts: switches.has("--facts"), bank: values.get("--bank") })
+      : files.map((file) => {
+          const root = readExport(file);
+          return named(file, () => planExport(source as Source, root, { name: basename(file, extname(file)) }));
+        }),
   );
   const placement: Placement = { space: values.get("--space"), spacePerOwner: switches.has("--space-per-user"), spacePrefix: values.get("--space-prefix") };
   const summary = summarize(plan);

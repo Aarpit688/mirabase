@@ -87,7 +87,7 @@ def npm_line(name: str, version: str) -> str:
     if name == "@mirabase/mcp":
         return f"npx {name}@{version} install"
     if name == "@mirabase/migrate":
-        return f"npx {name}@{version} <mem0|zep|letta> <export.json>"
+        return f"npx {name}@{version} <mem0|zep|letta|hindsight> <export file>"
     return f"npm install {name}@{version}"
 
 

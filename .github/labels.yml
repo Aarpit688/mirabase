@@ -63,6 +63,9 @@
 - name: area/integrations
   color: 5319e7
   description: Framework integrations (integrations/)
+- name: area/migrate
+  color: 0e8a16
+  description: Importers in integrations/migrate
 - name: area/console
   color: 5319e7
   description: The console (apps/developer-console/), served by mirabase web

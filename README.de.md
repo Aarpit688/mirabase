@@ -118,7 +118,7 @@
 
 Wähle, wo Mirabase läuft, und verbinde dann deinen Agenten oder deinen Code.
 
-**Du wechselst von Mem0, Zep oder Letta?** [Importiere deine Daten aus einer lokalen JSON-Datei](integrations/migrate/). Mit Node.js 22 oder neuer zeigt dir `npx @mirabase/migrate mem0 memories.json` den Importplan für eine Mem0-Liste an, ohne Daten hochzuladen.
+**Du kommst von Mem0, Zep, Letta oder Hindsight?** [Bring deine Daten mit einem Befehl mit](#migrate).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-de-dark.svg">
@@ -155,6 +155,20 @@ Erkläre jeden Schritt; wenn ein Befehl fehlschlägt, halte an und erkläre, war
 ```
 
 Der Agent erstellt für deinen MCP-Client einen eigenen, eingeschränkten Schlüssel. Der Client zeigt Mirabase erst nach einem Neustart an: Beende ihn und öffne ihn erneut, oder starte eine neue Sitzung.
+
+<a id="migrate"></a>
+### Du kommst von Mem0, Zep, Letta oder Hindsight?
+
+Bring deine Daten mit. Ein Befehl liest den Export auf deiner Festplatte und zeigt genau, was importiert wird; mit `--apply` wird geschrieben. Er ruft den anderen Dienst nie auf, braucht keine seiner Zugangsdaten und lässt sich erneut ausführen, ohne etwas doppelt zu schreiben.
+
+```bash
+npx @mirabase/migrate mem0 memories.json           # jede Erinnerung, unter ihrem Nutzer oder Agenten
+npx @mirabase/migrate zep thread.json edges.json   # Gespräche mit ihren Zeiten und die Fakten, die noch gelten
+npx @mirabase/migrate letta agent.af               # Memory-Blöcke als Dateien, das Gespräch, Archiv-Passagen
+npx @mirabase/migrate hindsight bank.zip           # der Originaltext jedes Dokuments, unter seiner Bank
+```
+
+In Mirabase sind deine Daten mehr als eine Liste von Erinnerungen. Dokumente und Gespräche werden zu versionierten Dateien, und jede daraus extrahierte Erinnerung nennt die Dateiversion und den Satz, aus dem sie stammt, und folgt der Datei, wenn sie sich ändert. Benötigt Node.js 22 oder neuer; der Hindsight-Import erscheint mit der nächsten Version. Siehe [was aus jeder Quelle übernommen wird und wie du einen Import fortsetzt](integrations/migrate/) oder die [Dokumentation](https://mirabase.io/developers/integrations).
 
 ### Installationsskript ausführen
 
@@ -519,7 +533,7 @@ Die Request-Bodys unterscheiden sich je nach Operation: Die Suche nimmt `query`,
 | Die ersten Aufrufe mit TypeScript, Python oder curl machen | [docs/quickstart.md](docs/quickstart.md): eine Datei schreiben, sie per Suche finden, eine Antwort erhalten, die diese Datei als Quelle nennt, einen Agenten über MCP anbinden |
 | Einer längeren Schritt-für-Schritt-Anleitung folgen | [docs/walkthrough.md](docs/walkthrough.md): eine Datei schreiben, sie sicher bearbeiten, ihre Historie lesen, auf einem Branch arbeiten, suchen, eine Frage stellen |
 | Mirabase auf eigener Infrastruktur betreiben | [Self-Hosting](docs/self-hosting.md) |
-| Von Mem0, Zep oder Letta umziehen | [@mirabase/migrate](integrations/migrate/) (frühes Stadium), das JSON importiert, das du aus diesen Diensten exportiert oder gespeichert hast |
+| Von Mem0, Zep, Letta oder Hindsight umziehen | [Ein Befehl pro Quelle](#migrate) mit [@mirabase/migrate](integrations/migrate/): importiert den Export auf deiner Festplatte und behält Erinnerungen, Gespräche und Originaldokumente |
 | Zwischen Mirabase Cloud und dem eigenen Server umziehen | Dateien ziehen mit Export und Import eines Space um, Erinnerungen und Versionsverlauf nicht ([was umzieht](docs/editions.md#moving-data-between-deployments); [was noch nicht getestet ist](#was-noch-fehlt)) |
 
 ## Funktionsweise

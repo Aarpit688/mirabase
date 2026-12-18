@@ -124,7 +124,7 @@
 
 先在本机试用？[用 Docker 启动单容器](#在单个容器中运行)，无需模型密钥即可写入、查看历史和搜索。要连接编码助手，可以直接[让 Agent 完成配置](#让-agent-帮你完成配置)。
 
-**已在使用 Mem0、Zep 或 Letta？** 可以[从本地 JSON 文件导入数据](integrations/migrate/)。以 Mem0 为例，在 Node.js 22 或更高版本下运行 `npx @mirabase/migrate mem0 memories.json` 即可预览导入计划，数据不会上传。
+**已在使用 Mem0、Zep、Letta 或 Hindsight？** [一条命令把数据带过来](#migrate)。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-zh-CN-dark.svg">
@@ -153,6 +153,20 @@
 ```
 
 Agent 会为你的 MCP 客户端单独创建一个权限受限的密钥。客户端重启后才会显示 Mirabase：请退出后重新打开，或开始一个新会话。
+
+<a id="migrate"></a>
+### 从 Mem0、Zep、Letta 或 Hindsight 迁移
+
+把数据一起带过来。一条命令读取你磁盘上的导出文件，并准确列出将要导入的内容；加上 `--apply` 才会写入。它不会访问原服务，不需要原服务的凭据，重复运行也不会重复写入。
+
+```bash
+npx @mirabase/migrate mem0 memories.json           # 全部记忆，按用户或 Agent 归属
+npx @mirabase/migrate zep thread.json edges.json   # 对话及其时间，以及仍然成立的事实
+npx @mirabase/migrate letta agent.af               # 记忆块存为文件，另有对话和归档段落
+npx @mirabase/migrate hindsight bank.zip           # 每份文档的原文，按 bank 归属
+```
+
+到了 Mirabase，数据不再只是一份记忆列表：文档和对话成为带版本的文件，从中提取的每条记忆都标注所依据的文件版本和原句，文件修改后记忆随之更新。需要 Node.js 22 或更高版本；Hindsight 导入随下一个版本发布。参见[各来源保留的内容与恢复导入的方法](integrations/migrate/)，或查看[文档](https://mirabase.io/zh/developers/integrations)。
 
 ### 运行安装脚本
 
@@ -520,7 +534,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 | 用 TypeScript、Python 或 curl 完成首次调用 | [docs/quickstart.md](docs/quickstart.md)：写入文件、通过检索找到该文件、得到引用该文件的回答、通过 MCP 接入 Agent |
 | 跟随更完整的演练 | [docs/walkthrough.md](docs/walkthrough.md)：写入文件、安全地编辑、查看历史、在分支上工作、检索、提问 |
 | 部署到自己的基础设施 | [自托管](docs/self-hosting.md) |
-| 从 Mem0、Zep 或 Letta 迁移 | [@mirabase/migrate](integrations/migrate/)：导入你从这些服务导出或保存的 JSON |
+| 从 Mem0、Zep、Letta 或 Hindsight 迁移 | [每个来源一条命令](#migrate)，使用 [@mirabase/migrate](integrations/migrate/)：导入磁盘上的导出文件，保留记忆、对话和文档原文 |
 | 在 Mirabase Cloud 与自己的服务器之间迁移 | 文件可以通过 Space 导出和导入迁移，记忆和版本历史不会随之迁移（[迁移范围](docs/editions.md#moving-data-between-deployments)） |
 
 ## 工作原理

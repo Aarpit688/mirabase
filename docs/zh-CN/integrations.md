@@ -51,8 +51,8 @@ pip install mirabase-crewai
 
 同一目录还有两个工具。`@mirabase/mcp` 把 Mirabase 添加到本机的 Agent 客户端，见 [本机的所有客户端](../mcp.md#all-clients-on-this-machine)。
 
-`@mirabase/migrate` 从本地导出的 JSON 文件中导入记忆、对话和文本。使用 Node.js 22 或更新版本，
-运行 `npx @mirabase/migrate <来源> <文件.json>` 可在本机预览计划，不会发送数据。加上 `--apply` 后，
+`@mirabase/migrate` 从 Mem0、Zep、Letta 和 Hindsight 的本地导出文件（JSON、JSON Lines 或 Hindsight 迁移包）中导入记忆、对话和文档。使用 Node.js 22 或更新版本，
+运行 `npx @mirabase/migrate <来源> <文件>` 可在本机预览计划，不会发送数据。加上 `--apply` 后，
 命令会在本地保存进度，下次运行时跳过已完成的项目。如果无法保存进度，导入会停止。
 参见[支持的文件格式和恢复导入的方法](../../integrations/migrate/README.md)。
 

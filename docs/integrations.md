@@ -51,8 +51,9 @@ pip install mirabase-crewai
 
 Two more tools are in the same folder. `@mirabase/mcp` adds Mirabase to the agent hosts on a machine. See [All clients on this machine](mcp.md#all-clients-on-this-machine).
 
-`@mirabase/migrate` imports memories, conversations and texts from local JSON exports. With Node.js 22 or newer, run
-`npx @mirabase/migrate <source> <file.json>` to preview the plan without sending any data. With `--apply`, the command
+`@mirabase/migrate` imports memories, conversations and documents from local exports of Mem0, Zep, Letta and Hindsight:
+JSON, JSON Lines, or a Hindsight transfer archive. With Node.js 22 or newer, run
+`npx @mirabase/migrate <source> <file>` to preview the plan without sending any data. With `--apply`, the command
 saves progress locally so it can skip completed items on the next run. If it cannot save progress, it stops.
 See [the supported formats and how to resume an import](../integrations/migrate/README.md).
 

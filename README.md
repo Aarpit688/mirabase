@@ -130,7 +130,7 @@ Where do you want to start?
 
 To try a write, version history and search without a model key, [run one Docker container](#run-it-in-one-container). To set up a coding assistant, [let your agent install the starter](#let-your-agent-set-it-up).
 
-**Moving from Mem0, Zep, or Letta?** [Import your data from a local JSON file](integrations/migrate/). With Node.js 22 or later, run `npx @mirabase/migrate mem0 memories.json` to preview a Mem0 memory list without uploading it.
+**Coming from Mem0, Zep, Letta or Hindsight?** [Bring your data with one command](#migrate).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-en-dark.svg">
@@ -164,6 +164,20 @@ Explain each step; if a command fails, stop and explain why.
 ```
 
 The agent creates a separate, limited key for your MCP client. The client shows Mirabase only after it restarts: quit and reopen it, or start a new session.
+
+<a id="migrate"></a>
+### Coming from Mem0, Zep, Letta or Hindsight?
+
+Bring your data with you. One command reads the export on your disk and shows exactly what will be imported; add `--apply` to write it. It never calls the other service, needs none of its credentials, and can be run again without writing anything twice.
+
+```bash
+npx @mirabase/migrate mem0 memories.json           # every memory, under its user or agent
+npx @mirabase/migrate zep thread.json edges.json   # conversations with their times, and the facts that still hold
+npx @mirabase/migrate letta agent.af               # memory blocks as files, the conversation, archival passages
+npx @mirabase/migrate hindsight bank.zip           # the original text of every document, under its bank
+```
+
+In Mirabase your data is more than a list of memories. Documents and conversations become versioned files, and every memory extracted from them cites the file version and sentence it came from and follows the file when it changes. Needs Node.js 22 or later; the Hindsight reader ships with the next release. See [what each source keeps and how to resume an import](integrations/migrate/), or the [docs](https://mirabase.io/developers/integrations).
 
 ### Run the installer
 
@@ -533,7 +547,7 @@ Request bodies differ by operation: search takes `query`, the Context Compiler t
 | Make your first calls from TypeScript, Python or curl | [docs/quickstart.md](docs/quickstart.md): write a file, find it with a search, get an answer that cites it, connect an agent over MCP |
 | Follow a longer walk-through | [docs/walkthrough.md](docs/walkthrough.md): write a file, edit it safely, read its history, work on a branch, search, ask a question |
 | Run it on your own infrastructure | [Self-hosting](docs/self-hosting.md) |
-| Move from Mem0, Zep or Letta | [@mirabase/migrate](integrations/migrate/), which imports JSON you exported or saved from them |
+| Move from Mem0, Zep, Letta or Hindsight | [One command per source](#migrate) with [@mirabase/migrate](integrations/migrate/): it imports the export on your disk and keeps memories, conversations and original documents |
 | Move between Mirabase Cloud and your own server | Files move with a Space export and import; memories and version history do not ([what moves](docs/editions.md#moving-data-between-deployments)) |
 
 ## How it works

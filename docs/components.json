@@ -172,7 +172,7 @@
         "zh": "面向 Agent 框架的集成包、迁移工具和可运行的示例。"
       },
       "code": ["integrations/js", "integrations/python", "integrations/migrate", "examples"],
-      "labels": ["area/integrations", "area/examples"],
+      "labels": ["area/integrations", "area/migrate", "area/examples"],
       "docs": "docs/integrations.md",
       "availability": "both"
     },

@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 
-export type Source = "mem0" | "zep" | "letta";
+export type Source = "mem0" | "zep" | "letta" | "hindsight";
 
 export interface PlanMessage {
   readonly role: string;

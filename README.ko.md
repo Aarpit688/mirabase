@@ -118,7 +118,7 @@
 
 Mirabase를 어디서 실행할지 고른 뒤 에이전트나 코드를 연결하세요.
 
-**Mem0, Zep, Letta에서 이전하시나요?** [로컬 JSON 파일에서 데이터를 가져올 수 있습니다](integrations/migrate/). Node.js 22 이상에서 `npx @mirabase/migrate mem0 memories.json`을 실행하면 데이터를 업로드하지 않고도 가져올 Mem0 메모리를 미리 확인할 수 있습니다.
+**Mem0, Zep, Letta, Hindsight를 쓰고 계신가요?** [명령 하나로 데이터를 옮길 수 있습니다](#migrate).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-ko-dark.svg">
@@ -151,6 +151,20 @@ docs/mcp.md 문서를 따라 default Space에 대해 해당 권한의 전용 API
 ```
 
 에이전트는 MCP 클라이언트용으로 권한이 제한된 별도의 키를 만듭니다. 클라이언트는 다시 시작한 뒤에야 Mirabase를 표시합니다. 클라이언트를 종료했다가 다시 열거나 새 세션을 시작하세요.
+
+<a id="migrate"></a>
+### Mem0, Zep, Letta, Hindsight에서 옮겨 오기
+
+데이터를 그대로 가져오세요. 명령 하나로 디스크에 있는 내보내기 파일을 읽고, 무엇이 가져와질지 정확히 보여 줍니다. 실제로 쓰려면 `--apply`를 붙이세요. 기존 서비스를 호출하지 않고, 그 서비스의 자격 증명도 필요 없으며, 다시 실행해도 같은 항목을 두 번 쓰지 않습니다.
+
+```bash
+npx @mirabase/migrate mem0 memories.json           # 모든 메모리, 사용자 또는 에이전트별로 정리
+npx @mirabase/migrate zep thread.json edges.json   # 대화와 그 시각, 지금도 유효한 사실
+npx @mirabase/migrate letta agent.af               # 메모리 블록은 파일로, 대화와 아카이브 구절도 함께
+npx @mirabase/migrate hindsight bank.zip           # 모든 문서의 원문, 뱅크별로 정리
+```
+
+Mirabase에서는 데이터가 메모리 목록 그 이상이 됩니다. 문서와 대화는 버전이 관리되는 파일이 되고, 거기서 추출된 모든 메모리는 근거가 된 파일 버전과 문장을 기록하며 파일이 바뀌면 함께 갱신됩니다. Node.js 22 이상이 필요하며, Hindsight 가져오기는 다음 릴리스에 포함됩니다. [소스별로 유지되는 내용과 가져오기를 이어서 하는 방법](integrations/migrate/) 또는 [문서](https://mirabase.io/developers/integrations)를 참고하세요.
 
 ### 설치 스크립트 실행하기
 
@@ -514,7 +528,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 | TypeScript, Python, curl로 첫 호출 해 보기 | [docs/quickstart.md](docs/quickstart.md): 파일 작성, 검색으로 해당 파일 찾기, 그 파일을 인용한 답변 받기, MCP로 에이전트 연결 |
 | 더 긴 단계별 안내 따라 하기 | [docs/walkthrough.md](docs/walkthrough.md): 파일 작성, 안전한 수정, 이력 조회, 브랜치 작업, 검색, 질문 |
 | 직접 운영하는 인프라에서 실행하기 | [셀프 호스팅](docs/self-hosting.md) |
-| Mem0, Zep, Letta에서 옮겨 오기 | [@mirabase/migrate](integrations/migrate/)(초기 단계): 각 서비스에서 내보내거나 저장한 JSON을 가져옵니다 |
+| Mem0, Zep, Letta, Hindsight에서 옮겨 오기 | [소스마다 명령 하나](#migrate). [@mirabase/migrate](integrations/migrate/)가 디스크의 내보내기 파일을 가져와 메모리, 대화, 문서 원문을 유지합니다 |
 | Mirabase Cloud와 직접 운영하는 서버 사이에서 옮기기 | 파일은 Space 내보내기와 가져오기로 옮길 수 있습니다. 메모리와 버전 기록은 옮겨지지 않습니다([옮겨지는 것](docs/editions.md#moving-data-between-deployments); [아직 테스트하지 않은 것](#아직-준비되지-않은-것)) |
 
 ## 동작 방식

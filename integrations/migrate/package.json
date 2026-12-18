@@ -1,7 +1,7 @@
 {
   "name": "@mirabase/migrate",
   "version": "0.11.4",
-  "description": "Import memories and conversations exported from Mem0, Zep or Letta into Mirabase, from JSON files on your disk",
+  "description": "Import memories, conversations and documents exported from Mem0, Zep, Letta or Hindsight into Mirabase, from files on your disk",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -35,7 +35,8 @@
     "memory",
     "mem0",
     "zep",
-    "letta"
+    "letta",
+    "hindsight"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

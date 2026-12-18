@@ -76,9 +76,9 @@ TypeScript (`@mirabase/sdk`), Python (`mirabase`) and Go, plus a Go CLI that mou
 
 In TypeScript: the Vercel AI SDK, LangChain.js, LangGraph.js, the OpenAI Agents SDK and Mastra. In Python: LangChain, LangGraph, LlamaIndex, the OpenAI Agents SDK, CrewAI and Google ADK (not on PyPI yet). See [Framework integrations](integrations.md).
 
-### Can I move from Mem0, Zep or Letta?
+### Can I move from Mem0, Zep, Letta or Hindsight?
 
-Yes. [`@mirabase/migrate`](../integrations/migrate/) imports the memories and conversations you exported from them. It reads JSON files on your disk, never calls the other service, and prints a plan without writing anything unless you pass `--apply`.
+Yes, with one command per source. [`@mirabase/migrate`](../integrations/migrate/) imports the memories, conversations and documents you exported from them. It reads files on your disk, never calls the other service, and prints a plan without writing anything unless you pass `--apply`.
 
 ### Which file types can agents store?
 

@@ -1,0 +1,11 @@
+{
+  "id": "handbook/returns",
+  "bank_id": "support-team",
+  "original_text": "Returns are accepted within 30 days with a receipt.",
+  "content_hash": "c0ffee",
+  "created_at": "2026-09-12T08:00:00Z",
+  "updated_at": "2026-09-12T08:00:00Z",
+  "memory_unit_count": 1,
+  "tags": [],
+  "retain_params": { "context": "Handbook" }
+}

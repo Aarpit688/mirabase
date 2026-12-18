@@ -66,6 +66,13 @@ events reads that index instead of the tenant's whole change feed, with memory e
 on the migrated database.
 
 ### Added
+- Import (`@mirabase/migrate`): Hindsight is a source. `npx @mirabase/migrate hindsight bank.zip` reads a version 1
+  transfer archive (the ZIP of a bank or document export), pages of the memory list API, and saved documents. The
+  manifest's document and fact counts are checked against the archive before any write. Each document's original
+  text is imported under its bank; `--facts` imports the extracted facts as memories instead. Bank configuration,
+  directives, webhooks, mental models, observations, attachments and history are counted and left out, and nothing in
+  an archive is run. The archive is read in place with entry-count and size limits. Every source now also reads JSON
+  Lines (`.jsonl`, `.ndjson`).
 - `npx @mirabase/mcp install` asks how agents sign in. In a terminal it asks which applications to connect (the ones
   found are selected), then *Sign in with OAuth (browser)* or *Use an API key*, then whether to replace an entry that
   is already there. With sign-in, each entry is the address alone (Codex also gets `oauth_resource`), and the installer

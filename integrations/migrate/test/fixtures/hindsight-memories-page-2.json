@@ -1,0 +1,9 @@
+{
+  "items": [
+    { "id": "5d0c1f0e-0003", "text": "The office closes on Fridays", "context": "", "date": "", "fact_type": "world", "document_id": null, "entities": "", "tags": [], "metadata": {}, "state": "invalidated", "invalidation_reason": "superseded" },
+    { "id": "5d0c1f0e-0004", "text": "Imani often writes in about browser issues", "context": "", "date": "", "fact_type": "observation", "document_id": null, "entities": "Imani", "tags": [], "metadata": {}, "state": "valid", "proof_count": 3 }
+  ],
+  "total": 4,
+  "limit": 2,
+  "offset": 2
+}
