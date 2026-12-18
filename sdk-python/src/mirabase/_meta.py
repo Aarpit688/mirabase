@@ -185,4 +185,7 @@ def usable_base_url(given: object, allow_insecure_http: bool = False) -> str:
             "use https://, or pass allow_insecure_http=True if this network is private"
         )
     netloc = parts.netloc.rsplit("@", 1)[-1]
-    return urllib.parse.urlunsplit((scheme, netloc, parts.path, "", "")).rstrip("/")
+    path = parts.path.rstrip("/")
+    # Every operation path starts with ``/v2``: an address copied with it (``https://api.mirabase.io/v2``) would send
+    # ``/v2/v2/...`` and get a bare 404, so the API's own prefix is dropped.
+    return urllib.parse.urlunsplit((scheme, netloc, path.removesuffix("/v2").rstrip("/"), "", ""))

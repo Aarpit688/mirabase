@@ -70,6 +70,11 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Metrics `mirabase_context_rerank_rounds_total` (by whether the budget cut the round short) and
   `mirabase_context_rerank_candidates` (texts sent per rerank call), and the request phase `context.planner` (time spent
   waiting for the context planner).
+- `remember` in the TypeScript and Python SDKs takes `waitSeconds` (`wait_seconds`): it holds the call until search
+  finds what was stored, so the quick start's `recall` right after it returns the new memory. For one sentence the SDK
+  polls the memory's processing (a memory is found once it is indexed, usually a few seconds after the write);
+  for messages it is the service's `Prefer: wait`, rounded up to whole seconds and capped at 10. The write is
+  committed either way; a sentence's result has `searchable`, false when the time ran out. Without the option nothing changes. The SDK quick starts use it.
 
 ### Changed
 
@@ -115,6 +120,10 @@ Template for each release. Keep the headings in this order and leave out the emp
   the console was updated, shows a notice with a button that reloads the page instead of a blank console.
 - `mirabase web` lets the browser keep the console's content-hashed files (`/assets/`) for a year instead of reading
   them again on every page load; the page itself is still never cached.
+- The console's processing section keeps "searchable" apart from "done": a line under the status says how many
+  files search already finds while follow-up processing such as memory extraction still runs, with the memory lane's
+  own estimate, which for a large import can be hours while the rest becomes searchable in minutes. The status line's
+  estimate now says it is the time until every file is searchable, and the Overview step adds the memory estimate too.
 
 ### Fixed
 
@@ -125,6 +134,14 @@ Template for each release. Keep the headings in this order and leave out the emp
 - `mirabase-mcp install --auth key` without a terminal exits with status 1 and writes nothing when the key's variable is
   empty, instead of writing entries for a key that is not there and reporting success; `--no-verify` still writes them
   for a key set later.
+- The TypeScript, Python and Go SDKs drop a trailing `/v2` from the base URL (`https://api.mirabase.io/v2`, as copied
+  from an endpoint), which sent every request to `/v2/v2/...` and returned a bare 404.
+- The console read the `stages` form of a Space's processing summary with `indexing` counted as searchable; it now
+  counts as processing and `enriching` as searchable.
+- `integrations/mcp/README.md` says which VS Code install link the docs and the console use, and why this package
+  generates only the `vscode:` one. docs/mcp.md says that a sign-in for `/mcp/lean` or `/mcp/full` needs that address
+  as the OAuth `resource`. docs/releasing.md has the step that moves the npm dist-tag `next` off old release
+  candidates after a final version.
 
 ### Security
 

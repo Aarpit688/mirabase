@@ -338,7 +338,9 @@ func usableBaseURL(raw string, insecure bool) (string, error) {
 	if u.Scheme == "http" && !insecure && !privateHost(host) {
 		return "", invalid("uses plain http on a public host, which would send the API key unencrypted; use https, or WithInsecureHTTP inside a private network")
 	}
-	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"), nil
+	// Every operation path starts with /v2: an address copied with it (https://api.mirabase.io/v2) would send
+	// /v2/v2/... and get a bare 404, so the API's own prefix is dropped.
+	return u.Scheme + "://" + u.Host + strings.TrimRight(strings.TrimSuffix(strings.TrimRight(u.EscapedPath(), "/"), "/v2"), "/"), nil
 }
 
 // literalIP parses an IP literal, including the forms the system resolver reads as IPv4 without a lookup

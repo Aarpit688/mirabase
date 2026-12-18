@@ -425,7 +425,10 @@ export function usableBaseUrl(given: string, allowInsecureHttp = false): string 
     );
   }
   // The lookbehind anchors the run at its first slash: a plain `/\/+$/` retries from every slash of a long run.
-  return `${url.origin}${url.pathname}`.replace(/(?<!\/)\/+$/, "");
+  const trimmed = (path: string) => path.replace(/(?<!\/)\/+$/, "");
+  // Every operation path starts with `/v2`: an address copied with it (`https://api.mirabase.io/v2`) would send
+  // `/v2/v2/...` and get a bare 404, so the API's own prefix is dropped.
+  return `${url.origin}${trimmed(trimmed(url.pathname).replace(/\/v2$/u, ""))}`;
 }
 
 export class HttpClient {

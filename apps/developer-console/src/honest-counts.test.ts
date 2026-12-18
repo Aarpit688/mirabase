@@ -4,7 +4,7 @@ import { test } from "node:test"
 import { batchSize, createApi, SNAPSHOT_BATCH } from "./api.ts"
 import { translator } from "./i18n.ts"
 import {
-  addSample, estimateEta, factsOf, fromEntries, fromSpaceSummary, pendingNote, processingComplete, processingStatus,
+  addSample, enrichmentNote, estimateEta, factsOf, fromEntries, fromSpaceSummary, pendingNote, processingComplete, processingStatus,
   type Counts, type ProcessingSummary,
 } from "./processing.ts"
 import { appendUnique, mergeEntries, type Entry } from "./space-data.ts"
@@ -218,4 +218,34 @@ test("预计时间：停住超过一分钟就不报（按旧速度算只会越�
   assert.equal(estimateEta(samples, 30), undefined, "最后一次进展在 75 秒前")
   samples = addSample(samples, { at: 100_000, settled: 25 })
   assert.equal(estimateEta(samples, 10), 40)
+})
+
+test("searchable is not done: the Space endpoint's stages and memory lane are read, and enrichment is reported apart", () => {
+  // `stages`: indexing is not searchable yet; enriching is (it equals counts.searchable).
+  const staged = fromSpaceSummary({ stages: { queued: 48, extracting: 1, indexing: 3, enriching: 60 } })
+  assert.deepEqual(staged?.counts, { queued: 48, processing: 4, searchable: 60, ready: 0, failed: 0 })
+
+  const read = fromSpaceSummary({
+    counts: { queued: 0, processing: 2, searchable: 60, ready: 8, failed: 0 }, eta_seconds: 74, memory: { pending: 60, eta_seconds: 7200 },
+  })
+  assert.deepEqual(read?.memory, { pending: 60, etaSeconds: 7200 })
+  assert.deepEqual(enrichmentNote(read!), { n: 60, memoryEtaSeconds: 7200 })
+  // The status keeps the two estimates apart: minutes to searchable, hours to memories.
+  const status = processingStatus(read!, 74)
+  assert.equal(status.eta, 74)
+  assert.equal(status.enriching, "60")
+  assert.equal(status.memoryEta, 7200)
+
+  // No memory estimate when nothing waits for it, or a malformed one.
+  assert.deepEqual(fromSpaceSummary({ counts: { ready: 1 }, memory: { pending: 0, eta_seconds: 30 } })?.memory, { pending: 0 })
+  assert.equal(fromSpaceSummary({ counts: { ready: 1 } })?.memory, undefined)
+  assert.deepEqual(fromSpaceSummary({ counts: { searchable: 1 }, memory: { pending: 1, eta_seconds: Number.NaN } })?.memory, { pending: 1 })
+
+  // Counted from the list, `searchable` is text that is not indexed yet: no enrichment note.
+  assert.equal(enrichmentNote(fromEntries([{ id: "1", knowledge: { state: "searchable" } }] as never)), undefined)
+  assert.equal(enrichmentNote(summary({ ready: 3 })), undefined)
+  assert.equal(processingStatus(summary({ ready: 3 }, { memory: { pending: 0, etaSeconds: 10 } }), undefined).memoryEta, undefined)
+
+  assert.equal(en("progress.memoryEta", { time: en("progress.eta.hours", { h: 2, m: 0 }) }), " Memory extraction: about 2 h 0 min left.")
+  assert.equal(zh("progress.eta", { time: zh("progress.eta.minutes", { n: 3 }) }), "，预计 3 分钟后全部可搜索")
 })

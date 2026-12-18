@@ -36,6 +36,7 @@ let pages: {
   Spaces: ComponentType<Props>
   ProgressStrip: ComponentType<Props>
   fromEntries: typeof import("./processing.ts").fromEntries
+  fromSpaceSummary: typeof import("./processing.ts").fromSpaceSummary
 }
 
 before(async () => {
@@ -53,7 +54,7 @@ before(async () => {
   const spaces = await server.ssrLoadModule("/src/pages/Spaces.tsx") as { Spaces: ComponentType<Props> }
   const progress = await server.ssrLoadModule("/src/progress.tsx") as { ProgressStrip: ComponentType<Props> }
   const processing = await server.ssrLoadModule("/src/processing.ts") as typeof import("./processing.ts")
-  pages = { DataView: data.DataView, Trash: trash.Trash, Spaces: spaces.Spaces, ProgressStrip: progress.ProgressStrip, fromEntries: processing.fromEntries }
+  pages = { DataView: data.DataView, Trash: trash.Trash, Spaces: spaces.Spaces, ProgressStrip: progress.ProgressStrip, fromEntries: processing.fromEntries, fromSpaceSummary: processing.fromSpaceSummary }
 })
 after(async () => {
   await server.close()
@@ -430,7 +431,8 @@ test("处理进度：从第一帧画出标题和说明（刷新在页头）；�
   assert.match(line, /已就绪 1/u)
   assert.match(line, /可搜索 1/u)
   assert.match(line, /失败 1/u)
-  assert.match(line, /预计还需 3 分钟/u)
+  // The estimate is for the rest to become searchable, not for every step to finish.
+  assert.match(line, /预计 3 分钟后全部可搜索/u)
   assert.equal(host.querySelector(".progress-failed")?.textContent?.includes("失败 1"), true)
   assert.equal(host.querySelector(".progress-line")?.getAttribute("role"), "status")
   assert.ok(host.querySelector(".progress-bar"))
@@ -440,4 +442,47 @@ test("处理进度：从第一帧画出标题和说明（刷新在页头）；�
   document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
   host = await mount("en", pages.ProgressStrip, { state: state([busy[3]] as never), nonFile: { n: 0, exact: true } })
   assert.match(host.querySelector(".progress-line")?.textContent ?? "", /^1 file ready$/u)
+})
+
+test("处理进度：可搜索不等于处理完——另起一行说后续处理还在进行的文件数，和记忆提炼自己的预计时间", async () => {
+  const state = (body: Parameters<typeof pages.fromSpaceSummary>[0]) => ({
+    summary: pages.fromSpaceSummary(body), etaSeconds: body.eta_seconds, checked: true, refreshing: false, kick: () => undefined, refresh: () => undefined,
+  })
+  // A large import: the rest is searchable in minutes, memory extraction takes hours.
+  const importing = {
+    counts: { queued: 40, processing: 4, searchable: 60, ready: 8, failed: 0 },
+    eta_seconds: 150,
+    memory: { pending: 60, eta_seconds: 7_500, files: "distill" },
+  }
+  let host = await mount("en", pages.ProgressStrip, { state: state(importing), nonFile: { n: 0, exact: true } })
+  assert.match(host.querySelector(".progress-line")?.textContent ?? "", /60 searchable/u)
+  assert.match(host.querySelector(".progress-line")?.textContent ?? "", / · all searchable in about 3 min$/u)
+  assert.equal(
+    host.querySelector(".progress-enriching")?.textContent,
+    "Search already finds 60 files whose follow-up processing, such as memory extraction, is still running. Memory extraction: about 2 h 5 min left.",
+  )
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  // Only background steps left, without an estimate from the memory lane: the count alone.
+  host = await mount("zh", pages.ProgressStrip, {
+    state: state({ counts: { queued: 0, processing: 0, searchable: 1, ready: 3, failed: 0 }, memory: { pending: 0, files: "index_only" } }),
+    nonFile: { n: 0, exact: true },
+  })
+  assert.equal(host.querySelector(".progress-enriching")?.textContent, "1 个文件已可搜索，后续处理（如记忆提炼）仍在进行。")
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  // Everything done: no such line.
+  host = await mount("en", pages.ProgressStrip, { state: state({ counts: { queued: 0, processing: 0, searchable: 0, ready: 4, failed: 0 } }), nonFile: { n: 0, exact: true } })
+  assert.equal(host.querySelector(".progress-enriching"), null)
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  // Counted from the list, `searchable` is not indexed yet: no enrichment line.
+  host = await mount("en", pages.ProgressStrip, {
+    state: { summary: pages.fromEntries([{ id: "1", knowledge: { state: "searchable" } }] as never), etaSeconds: undefined, checked: true, refreshing: false, kick: () => undefined, refresh: () => undefined },
+    nonFile: { n: 0, exact: true },
+  })
+  assert.equal(host.querySelector(".progress-enriching"), null)
 })

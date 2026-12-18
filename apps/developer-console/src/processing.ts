@@ -32,6 +32,12 @@ export type ProcessingSummary = {
   readonly source: "space" | "entries"
   /** 自己数时列表没读完（资料太多）：计数只覆盖读到的那些，界面要说出来。 */
   readonly partial?: boolean
+  /**
+   * Memory extraction, a separate lane after search finds a file (`memory` of the Space endpoint): how many files
+   * wait for it, and its own estimate, which for a large import can be hours while `etaSeconds` is minutes. Only from
+   * the Space endpoint.
+   */
+  readonly memory?: { readonly pending: number; readonly etaSeconds?: number }
 }
 
 /**
@@ -43,12 +49,15 @@ export type SpaceProcessingSummary = {
   readonly stages?: Readonly<Record<string, number>>
   readonly eta_seconds?: number
   readonly eta_at?: string
+  readonly memory?: { readonly pending?: number; readonly eta_seconds?: number; readonly files?: string }
 }
 
+// `stages` of the Space endpoint: `indexing` is not searchable yet, `enriching` is (`stages.enriching` equals
+// `counts.searchable`).
 const ALIASES: Readonly<Record<Bucket, readonly string[]>> = {
   queued: ["queued", "accepted", "pending"],
-  processing: ["processing", "extracting", "parsing", "running"],
-  searchable: ["searchable", "indexing"],
+  processing: ["processing", "extracting", "indexing", "parsing", "running"],
+  searchable: ["searchable", "enriching"],
   ready: ["ready", "indexed", "published", "done"],
   failed: ["failed"],
 }
@@ -70,7 +79,30 @@ export function fromSpaceSummary(body: SpaceProcessingSummary, now = Date.now())
   if (!found) return undefined
   const eta = typeof body.eta_seconds === "number" ? body.eta_seconds
     : body.eta_at === undefined ? undefined : (Date.parse(body.eta_at) - now) / 1000
-  return { counts, merged: false, source: "space", ...(eta === undefined || !Number.isFinite(eta) || eta <= 0 ? {} : { etaSeconds: Math.round(eta) }) }
+  const memory = memoryLaneOf(body.memory)
+  return {
+    counts, merged: false, source: "space",
+    ...(eta === undefined || !Number.isFinite(eta) || eta <= 0 ? {} : { etaSeconds: Math.round(eta) }),
+    ...(memory === undefined ? {} : { memory }),
+  }
+}
+
+function memoryLaneOf(raw: SpaceProcessingSummary["memory"]): ProcessingSummary["memory"] {
+  if (raw === undefined || raw === null || typeof raw !== "object") return undefined
+  const pending = typeof raw.pending === "number" && Number.isFinite(raw.pending) ? Math.max(0, raw.pending) : 0
+  const eta = raw.eta_seconds
+  return { pending, ...(pending > 0 && typeof eta === "number" && Number.isFinite(eta) && eta > 0 ? { etaSeconds: Math.round(eta) } : {}) }
+}
+
+/**
+ * The line under the status that keeps "searchable" apart from "done": how many files search already finds while
+ * follow-up processing (relations, summaries, memory extraction) still runs, and the memory lane's own estimate. Only
+ * when the counts come from the Space endpoint; counted from the list, `searchable` means not indexed yet.
+ */
+export function enrichmentNote(summary: ProcessingSummary): { readonly n: number; readonly memoryEtaSeconds?: number } | undefined {
+  if (summary.source !== "space" || summary.counts.searchable === 0) return undefined
+  const eta = summary.memory?.etaSeconds
+  return { n: summary.counts.searchable, ...(eta === undefined ? {} : { memoryEtaSeconds: eta }) }
 }
 
 /**
@@ -277,6 +309,8 @@ export type ProcessingStatus = {
   readonly headline: { readonly key: StatusKey; readonly values: Readonly<Record<string, string>> }
   readonly eta: number | undefined
   readonly enriching: string | undefined
+  /** The memory lane's own estimate while files are still being enriched: often far longer than `eta`. */
+  readonly memoryEta: number | undefined
   readonly failed: string | undefined
 }
 
@@ -300,6 +334,7 @@ export function processingStatus(summary: ProcessingSummary, etaSeconds: number 
     headline: { key, values },
     eta: facts.waiting.n > 0 ? etaSeconds : undefined,
     enriching: facts.enriching.n > 0 ? text(facts.enriching) : undefined,
+    memoryEta: facts.enriching.n > 0 ? summary.memory?.etaSeconds : undefined,
     failed: facts.failed.n > 0 ? text(facts.failed) : undefined,
   }
 }

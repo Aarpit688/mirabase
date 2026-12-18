@@ -206,6 +206,7 @@ class Mirabase:
         pinned: bool | None = None,
         redact_secrets: bool = True,
         wait_for_memories: int | None = None,
+        wait_seconds: float | None = None,
         idempotency_key: str | None = None,
         options: RequestOptions | None = None,
     ) -> Remembered:
@@ -218,11 +219,18 @@ class Mirabase:
         to ``"project"``, and ``pinned=True`` lists it first). A list of chat messages is stored as a conversation
         batch and its memories are distilled afterwards (``conversations.add``; ``session_id`` is made for the call
         when you give none, ``redact_secrets`` is on, ``wait_for_memories`` holds the response until they are
-        distilled). Both go to this client's Space unless you name ``space``."""
+        distilled). Both go to this client's Space unless you name ``space``.
+
+        ``wait_seconds`` holds the call up to that many seconds until search finds what was stored, so a ``recall``
+        right after it can use it: for a sentence the SDK polls the memory's processing (``entries.wait_until``), and
+        a memory is found once it is indexed, usually a few seconds after the write; for messages it is the service's
+        ``Prefer: wait`` (whole seconds, at most 10). The write is committed either way; a sentence's result then has
+        ``searchable``, ``False`` when the time ran out."""
         space = one_space(space, space_id)
         return _simple.remember(
             self, content, session_id=session_id, space=space, kind=kind, scope=scope, pinned=pinned,
-            redact_secrets=redact_secrets, wait_for_memories=wait_for_memories, idempotency_key=idempotency_key,
+            redact_secrets=redact_secrets, wait_for_memories=wait_for_memories, wait_seconds=wait_seconds,
+            idempotency_key=idempotency_key,
             options=options,
         )
 

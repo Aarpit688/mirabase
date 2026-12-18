@@ -9,7 +9,7 @@ import unittest
 from typing import Any
 
 from fake_server import FakeServer
-from mirabase import AsyncMirabase, Mirabase, auto_memory
+from mirabase import AsyncMirabase, Mirabase, MirabaseError, auto_memory
 
 CONTEXT = "/v2/retrieval/context"
 INGEST = "/v2/spaces/spc_default/ingest"
@@ -87,6 +87,78 @@ class Simple(unittest.TestCase):
         self.assertRegex(stored["session_id"], r"^remember-[0-9a-f-]{36}$")
         self.assertIs(self.body(INGEST)["redact_secrets"], False)
         self.assertEqual(self.server.to("POST", INGEST)[0].headers.get("Prefer"), "wait=20; for=memories")
+
+    def _processing(self, stage: str) -> dict[str, Any]:
+        indexed = stage in ("enriching", "ready")
+        return {
+            "entry_id": "ent_mem", "version_id": "ver_mem", "status": "published" if indexed else "processing",
+            "knowledge_state": "indexed" if indexed else "searchable", "stage": stage,
+            "progress": {"done": 3 if stage == "ready" else 1, "total": 3},
+        }
+
+    def test_wait_seconds_holds_a_sentence_until_search_finds_the_memory(self) -> None:
+        processing = "/v2/entries/ent_mem/processing"
+        self.server.queue("POST", MEMORIES, {"status": 201, "json": {**MEMORY, "entry_id": "ent_mem"}})
+        self.server.queue("GET", processing, {"json": self._processing("queued")})
+        self.server.queue("GET", processing, {"json": self._processing("indexing")})
+        self.server.route("GET", processing, {"json": self._processing("enriching")})
+        stored = self.mb.remember("Ada prefers short answers.", wait_seconds=10, idempotency_key="remember-1")
+        self.assertEqual((stored["kind"], stored["id"], stored["searchable"]), ("memory", "mem_1", True))
+        polls = self.server.to("GET", processing)
+        self.assertEqual(len(polls), 3)
+        # The write's own key is not sent with the reads.
+        self.assertTrue(all(poll.headers.get("Idempotency-Key") is None for poll in polls))
+        self.assertEqual(self.server.to("POST", MEMORIES)[0].headers.get("Idempotency-Key"), "remember-1")
+
+    def test_without_wait_seconds_a_sentence_says_nothing_about_search(self) -> None:
+        self.server.queue("POST", MEMORIES, {"status": 201, "json": {**MEMORY, "entry_id": "ent_mem"}})
+        stored = self.mb.remember("Ada prefers short answers.")
+        self.assertNotIn("searchable", stored)
+        self.assertEqual(self.server.to("GET", "/v2/entries/ent_mem/processing"), [])
+
+    def test_wait_seconds_running_out_returns_the_memory_with_searchable_false(self) -> None:
+        processing = "/v2/entries/ent_mem/processing"
+        self.server.queue("POST", MEMORIES, {"status": 201, "json": {**MEMORY, "entry_id": "ent_mem"}})
+        self.server.route("GET", processing, {"json": self._processing("indexing")})
+        stored = self.mb.remember("Ada prefers short answers.", wait_seconds=0)
+        self.assertEqual((stored["id"], stored["searchable"]), ("mem_1", False))
+
+    def test_wait_seconds_a_failed_version_is_not_searchable_and_other_errors_raise(self) -> None:
+        processing = "/v2/entries/ent_mem/processing"
+        self.server.queue("POST", MEMORIES, {"status": 201, "json": {**MEMORY, "entry_id": "ent_mem"}})
+        self.server.queue("GET", processing, {"json": self._processing("failed")})
+        self.assertFalse(self.mb.remember("x", wait_seconds=5)["searchable"])
+        self.server.queue("POST", MEMORIES, {"status": 201, "json": {**MEMORY, "entry_id": "ent_mem"}})
+        self.server.queue(
+            "GET", processing, {"status": 403, "json": {"error": {"code": "forbidden", "message": "no", "status": 403}}}
+        )
+        with self.assertRaises(MirabaseError) as raised:
+            self.mb.remember("x", wait_seconds=5)
+        self.assertEqual((raised.exception.status, raised.exception.code), (403, "forbidden"))
+
+    def test_wait_seconds_on_messages_is_the_services_prefer_wait(self) -> None:
+        self.mb.remember([{"role": "user", "content": "hi"}], wait_seconds=10)
+        self.assertEqual(self.server.to("POST", INGEST)[0].headers.get("Prefer"), "wait=10")
+        self.mb.remember([{"role": "user", "content": "hi"}], wait_seconds=10, wait_for_memories=20)
+        self.assertEqual(self.server.to("POST", INGEST)[1].headers.get("Prefer"), "wait=20; for=memories")
+
+    def test_wait_seconds_on_messages_is_sent_as_the_whole_seconds_up_to_10_that_prefer_wait_accepts(self) -> None:
+        for wait_seconds in (30, 2.5, 0, -1):
+            self.mb.remember([{"role": "user", "content": "hi"}], wait_seconds=wait_seconds)
+        self.assertEqual(
+            [request.headers.get("Prefer") for request in self.server.to("POST", INGEST)],
+            ["wait=10", "wait=3", "wait=0", "wait=0"],
+        )
+
+    def test_the_async_client_passes_wait_seconds(self) -> None:
+        processing = "/v2/entries/ent_mem/processing"
+        self.server.queue("POST", MEMORIES, {"status": 201, "json": {**MEMORY, "entry_id": "ent_mem"}})
+        self.server.route("GET", processing, {"json": self._processing("ready")})
+
+        async def run() -> Any:
+            return await AsyncMirabase(_client=self.mb).remember("Ada prefers short answers.", wait_seconds=10)
+
+        self.assertTrue(asyncio.run(run())["searchable"])
 
     def test_recall_returns_a_fenced_block_and_its_citations(self) -> None:
         found = self.mb.space("spc_default").recall("when do we ship?")

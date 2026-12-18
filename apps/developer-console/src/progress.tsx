@@ -7,9 +7,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { ApiError, type Api, type EntryProcessing } from "./api.ts"
-import { useI18n, type MessageKey } from "./i18n.ts"
+import { useI18n, type MessageKey, type Translate } from "./i18n.ts"
 import {
-  addSample, AWAIT_FIRST_MS, BUCKETS, PROGRESS_PAGES, countsEqual, estimateEta, etaParts, factsOf, fromEntries, fromSpaceSummary, inFlight, nextDelay, POLL_START_MS, PROBE_LIMIT,
+  addSample, AWAIT_FIRST_MS, BUCKETS, PROGRESS_PAGES, countsEqual, enrichmentNote, estimateEta, etaParts, factsOf, fromEntries, fromSpaceSummary, inFlight, nextDelay, POLL_START_MS, PROBE_LIMIT,
   processingStatus, processingSummaryText, total, type ProcessingSummary, type Sample,
 } from "./processing.ts"
 import { Disclosure } from "./layers/Disclosure.tsx"
@@ -223,6 +223,13 @@ export function useProcessing(api: Api, source: ProcessingSource, options: { rea
 }
 
 
+/** The memory lane's estimate as a sentence, or "" without one. */
+function memoryEtaText(t: Translate, seconds: number | undefined): string {
+  if (seconds === undefined) return ""
+  const parts = etaParts(seconds)
+  return parts.key === "progress.eta.lessMinute" ? t("progress.memoryEtaSoon") : t("progress.memoryEta", { time: t(parts.key, parts.values) })
+}
+
 /** 五格按份数占宽度的那一条。排队和处理分不清时不画“排队”那一格（已经并进“处理中”）。 */
 function Bar({ summary }: { readonly summary: ProcessingSummary }) {
   const buckets = BUCKETS.filter((bucket) => !(summary.merged && bucket === "queued"))
@@ -286,7 +293,7 @@ export function ProcessPanel({ state, memories, failedHref, onOpenFailed }: {
       )}
       <div className="process-status" role="status" aria-live="polite">
         <p>{t(status.headline.key, { ...status.headline.values, eta, etaSentence })}</p>
-        {status.enriching !== undefined && <p className="muted small">{t("process.enriching", { n: status.enriching })}</p>}
+        {status.enriching !== undefined && <p className="muted small">{t("process.enriching", { n: status.enriching })}{memoryEtaText(t, status.memoryEta)}</p>}
       </div>
       {status.failed !== undefined && (
         <p className="note note-error small">
@@ -324,6 +331,9 @@ export function ProgressStrip({ state, nonFile, unavailable = false }: {
   const busy = inFlight(summary.counts) > 0
   const eta = busy && etaSeconds !== undefined ? etaParts(etaSeconds) : undefined
   const ready = !unavailable && state.checked && nonFile !== undefined
+  // Searchable is not done: say how many files search finds while follow-up processing still runs, and how long
+  // memory extraction has left, which for a large import is hours while the time to searchable is minutes.
+  const enriching = !unavailable && state.checked ? enrichmentNote(summary) : undefined
   return (
     <section className={busy ? "progress" : "progress progress-idle"} aria-labelledby="progress-title">
       <div className="progress-head">
@@ -354,6 +364,11 @@ export function ProgressStrip({ state, nonFile, unavailable = false }: {
           )}
       </p>
       <div className="progress-track">{!unavailable && state.checked && all > 0 && <Bar summary={summary} />}</div>
+      {enriching !== undefined && (
+        <p className="muted small progress-note progress-enriching">
+          {t("progress.enriching", { n: enriching.n })}{memoryEtaText(t, enriching.memoryEtaSeconds)}
+        </p>
+      )}
       {/* Until both the status and the count of links and conversations are read, the note's line is held, so the strip
           keeps its height and the note appears once, with its final count. */}
       {ready && nonFile.n > 0 && <p className="muted small progress-note">{t("proc.includes", { n: tallyText(nonFile) })}</p>}

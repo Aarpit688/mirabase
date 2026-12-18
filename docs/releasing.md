@@ -255,6 +255,20 @@ A release published while the repository has immutable releases on also carries 
    version needs one. Before tagging, check the skills' install and status sentences (the CLI paragraph of
    `skills/mirabase-sync/SKILL.md`) against what this release published on npm, Homebrew and the GitHub release:
    neither the sentences `pin-image.sh` lists (step 4) nor `guard.py` cover that repository.
+7. **Final versions:** move the npm dist-tag `next` of every package whose `next` is an older release candidate to
+   this version, so `npm install <package>@next` does not install a candidate older than `latest`. The workflow cannot
+   do it: the trusted publishers allow `npm publish` only (One-time setup, step 5). Once `npm`, `cli-npm` and
+   `npm-integrations` have succeeded, a member of the `mirabase` organization, with two-factor authentication, runs:
+   ```sh
+   V=X.Y.Z
+   for p in sdk cli cli-darwin-arm64 cli-darwin-x64 cli-linux-arm64 cli-linux-x64 \
+            langchain langgraph mastra openai-agents vercel-ai mcp migrate; do
+     next=$(npm view "@mirabase/$p" dist-tags.next 2>/dev/null) || continue
+     # Only a candidate of this version or an earlier one; a candidate of a later version keeps `next`.
+     [ -n "$next" ] && [ "$next" != "$V" ] && [ "$(printf '%s\n' "${next%%-*}" "$V" | sort -V | tail -n 1)" = "$V" ] &&
+       npm dist-tag add "@mirabase/$p@$V" next
+   done
+   ```
 
 A version that is out cannot be changed or re-used. If something is wrong, deprecate it on npm, yank it on PyPI and
 release the next patch version. For a vulnerability, follow [SECURITY.md](../SECURITY.md#how-a-fix-is-released):

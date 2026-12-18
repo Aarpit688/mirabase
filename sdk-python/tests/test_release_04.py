@@ -129,6 +129,11 @@ class BaseUrl(unittest.TestCase):
         ("https://api.mirabase.io", "https://api.mirabase.io"),
         ("https://api.mirabase.io/", "https://api.mirabase.io"),
         ("https://gateway.example.com/mirabase/", "https://gateway.example.com/mirabase"),
+        # The API's own prefix, copied from an endpoint, is dropped: operation paths already start with it.
+        ("https://api.mirabase.io/v2", "https://api.mirabase.io"),
+        ("https://api.mirabase.io/v2/", "https://api.mirabase.io"),
+        ("https://gateway.example.com/mirabase/v2", "https://gateway.example.com/mirabase"),
+        ("https://gateway.example.com/v20", "https://gateway.example.com/v20"),
         ("HTTPS://API.mirabase.io", "https://API.mirabase.io"),
         ("http://127.0.0.1:4379", "http://127.0.0.1:4379"),
         ("http://localhost:4379", "http://localhost:4379"),

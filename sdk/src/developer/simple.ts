@@ -15,7 +15,8 @@ import type {
 import type { RequestOptions } from "./http.js";
 import type { ContextOptions, MemoriesResource } from "./knowledge.js";
 import { contextOf } from "./llm.js";
-import type { ConversationAddOptions, ConversationsResource } from "./resources.js";
+import { MirabaseError } from "./errors.js";
+import type { ConversationAddOptions, ConversationsResource, EntriesResource } from "./resources.js";
 
 export interface RememberOptions extends SpaceOption {
   /** For messages: your id for the conversation. One is made for this call when you give none. */
@@ -30,11 +31,22 @@ export interface RememberOptions extends SpaceOption {
   readonly redactSecrets?: boolean | undefined;
   /** For messages: hold the response up to this many seconds (at most 30) until memories are distilled. */
   readonly waitForMemoriesSeconds?: number | undefined;
+  /**
+   * Hold the call up to this many seconds until search finds what was stored, so a `recall` right after it can use
+   * it. For one sentence the SDK polls the memory's processing (`mb.entries.waitUntil`); a memory is found by `recall`
+   * once it is indexed, usually a few seconds after the write. For messages it is the service's `Prefer: wait`, in
+   * whole seconds and at most 10. The write is committed either way: running out of time only means `searchable` is
+   * false.
+   */
+  readonly waitSeconds?: number | undefined;
 }
 
-/** What `remember` stored: one memory, or a conversation batch whose memories are distilled afterwards. */
+/**
+ * What `remember` stored: one memory, or a conversation batch whose memories are distilled afterwards. With
+ * `waitSeconds`, a memory also says whether search finds it yet.
+ */
 export type Remembered =
-  | { readonly kind: "memory"; readonly id: string; readonly memory: Memory }
+  | { readonly kind: "memory"; readonly id: string; readonly memory: Memory; readonly searchable?: boolean }
   | { readonly kind: "conversation"; readonly id: string; readonly sessionId: string; readonly receipt: IngestReceipt };
 
 export interface RecallOptions extends SpaceOption {
@@ -73,6 +85,7 @@ export interface Recalled {
 
 interface Backend {
   readonly memories: Pick<MemoriesResource, "create" | "forget">;
+  readonly entries: Pick<EntriesResource, "waitUntil">;
   readonly conversations: Pick<ConversationsResource, "add">;
   context(task: string, options?: ContextOptions): Promise<ContextResponse>;
 }
@@ -80,13 +93,28 @@ interface Backend {
 const RECALL_BUDGET_TOKENS = 2500;
 /** `task` is limited to 1000 characters by the service; the end of a long query says what is being asked. */
 const QUERY_MAX = 1000;
+/** The first poll of a memory's processing after this long; later polls back off (`pollProcessing`). */
+const REMEMBER_POLL_MS = 500;
+/** The longest `Prefer: wait` the service accepts on a conversation write without `for=memories`. */
+const PREFER_WAIT_MAX_SECONDS = 10;
+
+/**
+ * `waitSeconds` as the service's `Prefer: wait`, which takes whole seconds up to 10 and answers 400 to anything else:
+ * rounded up, and capped, so the value a sentence accepts does not refuse the write of messages.
+ */
+function preferWaitSeconds(waitSeconds: number): number {
+  if (!(waitSeconds > 0)) return 0;
+  return waitSeconds >= PREFER_WAIT_MAX_SECONDS ? PREFER_WAIT_MAX_SECONDS : Math.ceil(waitSeconds);
+}
 
 export async function remember(
   backend: Backend,
   input: string | readonly ConversationMessage[],
   options: RememberOptions = {},
 ): Promise<Remembered> {
-  const { sessionId, kind, scope, pinned, redactSecrets, waitForMemoriesSeconds, space: _space, spaceId: _spaceId, ...request } = options;
+  const {
+    sessionId, kind, scope, pinned, redactSecrets, waitForMemoriesSeconds, waitSeconds, space: _space, spaceId: _spaceId, ...request
+  } = options;
   const space = spaceOf(options);
   if (typeof input === "string") {
     const memoryScope = scope ?? "project";
@@ -100,17 +128,38 @@ export async function remember(
       },
       request,
     );
-    return { kind: "memory", id: memory.id, memory };
+    if (waitSeconds === undefined || memory.entry_id === undefined) return { kind: "memory", id: memory.id, memory };
+    return { kind: "memory", id: memory.id, memory, searchable: await searchableWithin(backend, memory.entry_id, waitSeconds, request) };
   }
   const session = sessionId ?? `remember-${crypto.randomUUID()}`;
   const add: ConversationAddOptions = {
     ...request,
     sessionId: session,
     redactSecrets: redactSecrets ?? true,
-    ...defined({ space, waitForMemoriesSeconds }),
+    ...defined({ space, waitForMemoriesSeconds, waitSeconds: waitSeconds === undefined ? undefined : preferWaitSeconds(waitSeconds) }),
   };
   const receipt = await backend.conversations.add(input, add);
   return { kind: "conversation", id: receipt.entry_id, sessionId: session, receipt };
+}
+
+/**
+ * Polls the memory's Entry until search finds it (`stage` `enriching` or `ready`) or the time runs out. Only running
+ * out of time is answered with false; any other failure of the read is thrown, as the call's own errors are.
+ */
+async function searchableWithin(backend: Backend, entryId: string, waitSeconds: number, request: RequestOptions): Promise<boolean> {
+  try {
+    // Only what applies to a read: the write's own idempotency key and headers are not sent with the polls.
+    const status = await backend.entries.waitUntil(entryId, {
+      ...defined({ signal: request.signal, timeoutMs: request.timeoutMs, maxRetries: request.maxRetries, onResponse: request.onResponse }),
+      until: "searchable",
+      waitTimeoutMs: waitSeconds > 0 ? waitSeconds * 1000 : 0,
+      pollIntervalMs: REMEMBER_POLL_MS,
+    });
+    return status.stage !== "failed";
+  } catch (error) {
+    if (error instanceof MirabaseError && error.code === "wait_timeout") return false;
+    throw error;
+  }
 }
 
 export async function recall(backend: Backend, query: string, options: RecallOptions = {}): Promise<Recalled> {

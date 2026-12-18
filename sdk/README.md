@@ -15,13 +15,16 @@ import { Mirabase } from "@mirabase/sdk"; // npm install @mirabase/sdk
 
 const mb = new Mirabase(); // reads MIRABASE_API_KEY, and MIRABASE_API_URL (default https://api.mirabase.io)
 
-await mb.remember("Ada prefers short answers and ships on Fridays.");
+// waitSeconds holds the call until search finds the new memory (usually a few seconds), so recall can use it.
+await mb.remember("Ada prefers short answers and ships on Fridays.", { waitSeconds: 10 });
 const { text, citations } = await mb.recall("How should I answer Ada?");
 console.log(text); // ready for a system prompt; citations say where each line came from
 ```
 
 `mb.remember` accepts a string (stored directly as one memory) or an array of chat messages (stored as a
-conversation, from which memories are distilled once it is processed). `mb.recall` returns the matching context as
+conversation, from which memories are distilled once it is processed). A new memory is found by `recall` once it is
+indexed, a few seconds after the write: `waitSeconds` waits for that, and the result's `searchable` says whether it
+happened in time. `mb.recall` returns the matching context as
 text inside `<mirabase_context>` tags, and `mb.forget(id)` removes one memory by its id. To have every model call recall and remember by itself, see
 [Memory for your LLM client](#memory-for-your-llm-client).
 

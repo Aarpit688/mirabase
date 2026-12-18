@@ -93,6 +93,72 @@ describe("remember", () => {
   });
 });
 
+describe("remember with waitSeconds", () => {
+  const PROCESSING = "/v2/entries/ent_mem/processing";
+  const stored = { ...memory, entry_id: "ent_mem" };
+  const status = (stage: string) => ({
+    entry_id: "ent_mem",
+    version_id: "ver_mem",
+    status: stage === "enriching" || stage === "ready" ? "published" : "processing",
+    knowledge_state: stage === "enriching" || stage === "ready" ? "indexed" : "searchable",
+    stage,
+    progress: { done: stage === "ready" ? 3 : 1, total: 3 },
+  });
+
+  test("without it, a sentence is one request and says nothing about search", async () => {
+    server.queue("POST", MEMORIES, { status: 201, json: stored });
+    const result = await mb.remember("Ada prefers short answers.");
+    expect(result).not.toHaveProperty("searchable");
+    expect(server.to("GET", PROCESSING)).toHaveLength(0);
+  });
+
+  test("a sentence is held until search finds the memory, so the quick-start recall right after it can use it", async () => {
+    server
+      .queue("POST", MEMORIES, { status: 201, json: stored })
+      .queue("GET", PROCESSING, { json: status("queued") })
+      .queue("GET", PROCESSING, { json: status("indexing") })
+      .route("GET", PROCESSING, { json: status("enriching") });
+    const result = await mb.remember("Ada prefers short answers.", { waitSeconds: 10, idempotencyKey: "remember-1" });
+    expect(result).toMatchObject({ kind: "memory", id: "mem_1", searchable: true });
+    const polls = server.to("GET", PROCESSING);
+    expect(polls).toHaveLength(3);
+    // The write's own key is not sent with the reads.
+    expect(polls.every((poll) => poll.headers["idempotency-key"] === undefined)).toBe(true);
+    expect(server.to("POST", MEMORIES)[0]?.headers["idempotency-key"]).toBe("remember-1");
+  });
+
+  test("running out of time returns the stored memory with searchable false instead of throwing", async () => {
+    server.queue("POST", MEMORIES, { status: 201, json: stored }).route("GET", PROCESSING, { json: status("indexing") });
+    const result = await mb.remember("Ada prefers short answers.", { waitSeconds: 0 });
+    expect(result).toMatchObject({ kind: "memory", id: "mem_1", searchable: false });
+  });
+
+  test("a failed version is not searchable; other errors of the poll are thrown", async () => {
+    server.queue("POST", MEMORIES, { status: 201, json: stored }).queue("GET", PROCESSING, { json: status("failed") });
+    expect(await mb.remember("x", { waitSeconds: 5 })).toMatchObject({ searchable: false });
+    server.queue("POST", MEMORIES, { status: 201, json: stored }).queue("GET", PROCESSING, { status: 403, json: { error: { code: "forbidden", message: "no", status: 403 } } });
+    await expect(mb.remember("x", { waitSeconds: 5 })).rejects.toMatchObject({ status: 403, code: "forbidden" });
+  });
+
+  test("a memory without an Entry is returned at once", async () => {
+    const result = await mb.remember("I am a designer.", { scope: "account", kind: "role", waitSeconds: 10 });
+    expect(result).toMatchObject({ kind: "memory", id: "mem_1" });
+    expect(result).not.toHaveProperty("searchable");
+  });
+
+  test("for messages it is the service's Prefer: wait; waiting for memories takes precedence", async () => {
+    await mb.remember([{ role: "user", content: "hi" }], { waitSeconds: 10 });
+    expect(server.to("POST", INGEST)[0]?.headers.prefer).toBe("wait=10");
+    await mb.remember([{ role: "user", content: "hi" }], { waitSeconds: 10, waitForMemoriesSeconds: 20 });
+    expect(server.to("POST", INGEST)[1]?.headers.prefer).toBe("wait=20; for=memories");
+  });
+
+  test("for messages it is sent as the whole seconds, up to 10, that Prefer: wait accepts", async () => {
+    for (const waitSeconds of [30, 2.5, 0, -1]) await mb.remember([{ role: "user", content: "hi" }], { waitSeconds });
+    expect(server.to("POST", INGEST).map((request) => request.headers.prefer)).toEqual(["wait=10", "wait=3", "wait=0", "wait=0"]);
+  });
+});
+
 describe("recall", () => {
   test("returns a fenced block and its citations from one compact context request", async () => {
     const recalled = await mb.space("spc_default").recall("when do we ship?");

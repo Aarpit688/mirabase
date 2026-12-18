@@ -274,8 +274,10 @@ export class Mirabase {
    * unless you say otherwise). A list of chat messages is stored as a conversation batch and its memories are
    * distilled afterwards (`conversations.add`, credentials redacted). Both go to this client's Space.
    *
+   * `waitSeconds` holds the call until search finds what was stored, so a `recall` right after it can use it.
+   *
    * @example
-   * await mb.remember("Ada prefers short answers.");
+   * await mb.remember("Ada prefers short answers.", { waitSeconds: 10 });
    * await mb.remember([{ role: "user", content: "We ship on Friday." }], { sessionId: "chat-42" });
    */
   remember(input: string | readonly ConversationMessage[], options?: RememberOptions): Promise<Remembered> {
