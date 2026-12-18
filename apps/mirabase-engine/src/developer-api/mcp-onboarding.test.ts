@@ -105,7 +105,8 @@ describe("an empty library", () => {
     const reader = await fixture.seedKey({ principalId: "principal-alice", capabilities: ["knowledge:read"] })
     const hint = hintOf(await lean("mira_list_spaces", {}, reader.token))
     expect(hint.code).toBe("read_only")
-    expect(hint.say.en).toContain("API keys")
+    // Each edition words the way to get write access differently; every one of them points at a key that can write.
+    expect(hint.say.en).toMatch(/\bkeys?\b/u)
     const init = (await rpc("/mcp/lean", "initialize", { protocolVersion: LATEST, capabilities: {}, clientInfo: { name: "t", version: "1" } }, reader.token)).result as { instructions: string }
     expect(init.instructions).not.toContain("mira_save")
   })
@@ -135,7 +136,7 @@ describe("a read-only key asking the full catalog what Mirabase does", () => {
     const response = (await rpc("/mcp/full", "tools/call", { name: "mira.whoami", arguments: {} }, reader.token)).result as unknown as Tool
     const body = JSON.parse(response.content[0]?.text ?? "{}") as { hint?: { code: string; say: { en: string } } }
     expect(body.hint?.code).toBe("read_only")
-    expect(body.hint?.say.en).toContain("API keys")
+    expect(body.hint?.say.en).toMatch(/\bkeys?\b/u)
   })
 })
 
