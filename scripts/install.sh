@@ -465,7 +465,7 @@ next_steps() {
   say "  ./scripts/self-host.sh console --starter"
   if ! command -v mirabase >/dev/null 2>&1; then
     say ""
-    say "The console is served by the mirabase CLI: 'brew install mirabase/tap/mirabase' or 'npm install -g @mirabase/cli'."
+    say "The console is served by the mirabase CLI: 'brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase' or 'npm install -g @mirabase/cli'."
   fi
 }
 

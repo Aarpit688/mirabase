@@ -138,7 +138,8 @@ Choisissez où faire tourner Mirabase, puis connectez votre agent ou votre code.
 Ouvrez votre agent de code dans un dossier vide et collez ce prompt. Tout agent capable d'exécuter des commandes shell convient : Claude Code, Codex, Cursor, Gemini CLI et d'autres.
 
 ```text
-Clonez https://github.com/mirabase/mirabase, placez-vous dans le nouveau dossier mirabase et
+Exécutez git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git,
+placez-vous dans le nouveau dossier mirabase et
 lisez AGENTS.md. Installez Mirabase sur cette machine comme décrit dans sa section
 "If you were asked to set Mirabase up for someone" : vérifiez les prérequis, démarrez la pile
 starter avec Docker Compose, lancez la démo, puis chargez l'URL et la clé API.
@@ -236,7 +237,7 @@ Les clients fonctionnent avec un moteur auto-hébergé comme avec Mirabase Cloud
 | --- | --- | --- |
 | MCP dans vos agents de code | `npx @mirabase/mcp install` | Node.js 22 ou ultérieur. Pour Mirabase Cloud, l'installateur demande si les agents se connectent avec OAuth ou utilisent une clé d'API ; pour votre propre moteur, une clé d'API et `--api-url` ([détails](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY` et, pour votre propre moteur, `MIRABASE_API_URL` ([Utiliser depuis le code](#utiliser-depuis-le-code)) |
-| CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS ou Linux ; `MIRABASE_API_KEY` et, pour votre propre moteur, `MIRABASE_API_URL` ([CLI](docs/sdks.md#cli)) |
+| CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS ou Linux ; `MIRABASE_API_KEY` et, pour votre propre moteur, `MIRABASE_API_URL` ([CLI](docs/sdks.md#cli)) |
 
 Pour parcourir fichiers, versions et mémoires dans le navigateur, installez la CLI et lancez `./scripts/self-host.sh console` dans la copie d'une pile sur une machine (`--starter` pour le starter), ou `mirabase web --open` dans le shell où vous avez chargé l'adresse et la clé de l'API ([la console](docs/sdks.md#the-console)).
 
@@ -303,16 +304,16 @@ Pour une mémoire d'une session à l'autre dans Claude Code, le plugin [mirabase
 
 <details><summary>Partir d'un clone plutôt que du script d'installation</summary>
 
-Pour modifier le code, partez plutôt d'un clone : clonez le dépôt, démarrez le moteur et la base de données, chargez l'URL et la clé API dans votre shell, puis lancez la démo :
+Ou partez d'un clone : clonez la version publiée, démarrez le moteur et la base de données, chargez l'URL et la clé API dans votre shell, puis lancez la démo :
 
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-Le clone démarre la même image publiée. Pour exécuter le moteur construit à partir de votre dépôt cloné, définissez `MIRABASE_IMAGE=mirabase-engine:local` et ajoutez `--build` à la ligne `up` ; la construction prend environ 6 à 15 minutes, selon la machine et le réseau. Pour récupérer plutôt l'image depuis Docker Hub, définissez `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4` (comme indiqué plus haut), ou une version plus récente si [Docker Hub en liste une](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
+Le clone est celui de l'étiquette de la version, donc le starter récupère l'image publiée de cette version. Pour modifier le code, clonez plutôt `main` (sans `--branch` ni `--depth`). `main` nomme en général lui aussi l'image publiée de la dernière version ; pendant la publication d'une nouvelle version, il nomme l'image de cette version avant qu'elle n'existe, et Compose construit alors le moteur à partir de votre dépôt cloné. Pour lancer le moteur construit à partir de votre dépôt cloné, définissez `MIRABASE_IMAGE=mirabase-engine:local` et ajoutez `--build` à la ligne `up`. La construction prend environ 6 à 15 minutes, selon la machine et le réseau, et demande 12 Go de disque et 6 Gio de mémoire. Pour récupérer plutôt l'image depuis Docker Hub, définissez `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4` (comme indiqué plus haut), ou une version plus récente si [Docker Hub en liste une](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
 
 </details>
 
@@ -433,7 +434,7 @@ Arrêtez le starter avec `docker compose -f compose.quickstart.yml down` (ajoute
 | TypeScript | `npm install @mirabase/sdk` | [SDK TypeScript](docs/sdks.md#typescript) |
 | Python | `pip install mirabase` | [SDK Python](docs/sdks.md#python) |
 | Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.5` | [SDK Go](docs/sdks.md#go) |
-| CLI (macOS, Linux) | `brew install mirabase/tap/mirabase` ou `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
+| CLI (macOS, Linux) | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` ou `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Sous Debian, Ubuntu ou avec le Python de Homebrew, `pip install` refuse d'installer hors d'un environnement virtuel (PEP 668) : installez dans un environnement virtuel, `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.
 
@@ -689,7 +690,7 @@ Les trois systèmes ont été exécutés dans le même framework d'évaluation (
 Pour des données réelles, utilisez la pile sur une seule machine : le moteur avec sa base de données, son index vectoriel et son stockage d'objets, configurés par un script. Si le starter tourne, arrêtez-le d'abord (`docker compose -f compose.quickstart.yml down` dans son répertoire conserve ses données) : les deux utilisent le port 4010. Depuis un clone, ou depuis le répertoire `mirabase` que vous avez déjà (sautez alors la première ligne) :
 
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 ./scripts/self-host.sh up
 ./scripts/self-host.sh models
 eval "$(./scripts/self-host.sh client-env)"
@@ -699,7 +700,7 @@ mirabase web --open
 1. `./scripts/self-host.sh up` génère les secrets, démarre la pile et enregistre la clé racine. Le premier démarrage télécharge l'image du moteur et un modèle d'embeddings de 610 Mio. Pour un domaine avec HTTPS automatique, mettez `MIRABASE_DOMAIN` dans `.env` avant ce premier `up` (voir Production plus bas).
 2. `./scripts/self-host.sh models` configure un modèle pour les mémoires et les réponses : exportez d'abord une clé de fournisseur (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, …) ou lancez Ollama. Il demande avant de modifier quoi que ce soit ; la recherche par le sens fonctionne sans.
 3. `eval "$(./scripts/self-host.sh client-env)"` charge l'adresse de l'API et la clé racine dans ce shell, pour la CLI et les SDK. La clé racine peut tout faire : administrez Mirabase depuis ce shell et donnez à chaque agent sa propre clé (voir Production plus bas).
-4. `mirabase web --open` sert la console sur `http://127.0.0.1:4011` sur la machine où vous le lancez et l'ouvre dans le navigateur : les fichiers et leurs versions, les mémoires et leurs sources, ce qu'un agent reçoit pour une question, les agents connectés avec leurs Spaces, les clés, les membres et la file de traitement. Installez d'abord la CLI : `brew install mirabase/tap/mirabase` ou `npm install -g @mirabase/cli`. Si le moteur tourne sur un serveur, lancez-le sur votre propre ordinateur avec l'adresse de l'API du serveur et une clé.
+4. `mirabase web --open` sert la console sur `http://127.0.0.1:4011` sur la machine où vous le lancez et l'ouvre dans le navigateur : les fichiers et leurs versions, les mémoires et leurs sources, ce qu'un agent reçoit pour une question, les agents connectés avec leurs Spaces, les clés, les membres et la file de traitement. Installez d'abord la CLI : `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` ou `npm install -g @mirabase/cli`. Si le moteur tourne sur un serveur, lancez-le sur votre propre ordinateur avec l'adresse de l'API du serveur et une clé.
 
 Juste pour essayer ? Le starter de [Démarrage rapide](#démarrage-rapide) démarre en une commande, mais il n'est pas fait pour des données réelles. `./scripts/self-host.sh doctor` vérifie à tout moment les prérequis, les conteneurs et les modèles ([Auto-hébergement](docs/self-hosting.md#docker-compose-one-machine)).
 
@@ -775,7 +776,7 @@ Voir [docs/sdks.md](docs/sdks.md) pour compiler les SDK et la CLI depuis ce dép
 La CLI `mirabase` monte et synchronise un Space, et `mirabase web` sert la console sur votre machine ([docs/sdks.md](docs/sdks.md#cli)). `mirabase sync` et un montage écrivent dans une branche ; les modifications apparaissent dans main et dans la recherche sur main une fois cette branche fusionnée avec `mirabase branch merge`. Sous macOS et Linux, installez la CLI avec Homebrew ou npm :
 
 ```bash
-brew install mirabase/tap/mirabase
+brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase
 npm install -g @mirabase/cli
 ```
 

@@ -25,14 +25,14 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "A Mirabase API key, sent as a bearer token. Create one at https://console.mirabase.io",
+          "description": "Optional. Clients that support MCP authorization sign in with OAuth and need no key; otherwise send a Mirabase API key as a bearer token. Create one at https://console.mirabase.io",
           "value": "Bearer {api_key}",
-          "isRequired": true,
+          "isRequired": false,
           "isSecret": true,
           "variables": {
             "api_key": {
-              "description": "The API key (mb_live_...)",
-              "isRequired": true,
+              "description": "The API key (mb_live_...), for clients that do not sign in with OAuth",
+              "isRequired": false,
               "isSecret": true
             }
           }

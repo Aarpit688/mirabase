@@ -62,6 +62,28 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Hosted seam: `billing.assertStorageGrowthCovered(tx, tenant, addedBytes)` receives the bytes the write added instead
   of the account's limits, so the port decides from the growth itself. It is called only on a metered plan, only when
   the write added bytes, and inside the write: a refusal rolls the usage counter back.
+- Releases publish no package before the engine image of their version. `pypi`, `npm`, `cli-npm`, `go-sdk` and the
+  integration jobs (and through them the CLI archives and the Homebrew tap) wait for the `image` job, so an image that
+  fails a check stops the whole release instead of leaving npm, PyPI and Go one version ahead of the engine, as 0.11.5
+  did with the CLI on npm. The `verify` job waits up to 45 minutes for a CI run of the tagged commit that is still
+  going, instead of failing at once; it still fails at once when every CI run of the commit has ended without
+  passing ([docs/releasing.md](docs/releasing.md)).
+- The MCP Registry entry (`server.json`) no longer requires the `Authorization` header: clients that support MCP
+  authorization sign in with OAuth, and a key stays optional.
+- The README files and the self-hosting pages clone the newest release whose image is published
+  (`git clone --branch vX.Y.Z --depth 1 …`) instead of `main`: while a release is being published, `main` names an
+  image that does not exist yet, and Compose builds it from the source for 6 to 15 minutes.
+  `scripts/publish/pin-image.sh` moves these lines when it pins a final release's image.
+
+### Fixed
+
+- The Homebrew install line is `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase`
+  everywhere (README files, `AGENTS.md`, docs, `scripts/install.sh`, `scripts/self-host.sh`, the release notes): current
+  Homebrew no longer installs from a tap that was not tapped, and from 5.1 on loads its casks only once it is trusted.
+  `homebrew-verify` runs the README's line as written, and `pnpm lint` (`check:homebrew-line`) fails on any other form.
+- `mirabase-mcp install --auth key` without a terminal exits with status 1 and writes nothing when the key's variable is
+  empty, instead of writing entries for a key that is not there and reporting success; `--no-verify` still writes them
+  for a key set later.
 
 ### Security
 

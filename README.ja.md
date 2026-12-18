@@ -138,7 +138,8 @@ Mirabase を動かす場所を選び、エージェントかコードを接続�
 空のディレクトリでコーディングエージェントを開き、次のプロンプトを貼り付けてください。シェルコマンドを実行できるエージェントならどれでも使えます（Claude Code、Codex、Cursor、Gemini CLI など）。
 
 ```text
-https://github.com/mirabase/mirabase をクローンして新しい mirabase ディレクトリに移動し、
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git を実行して
+新しい mirabase ディレクトリに移動し、
 AGENTS.md を読んでください。その中の "If you were asked to set Mirabase up for someone"
 セクションの手順に従って、このマシンに Mirabase をセットアップしてください。前提条件を確認し、
 Docker Compose でスタータースタックを起動し、デモを実行して、API URL とキーを読み込みます。
@@ -236,7 +237,7 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # API URL 
 | --- | --- | --- |
 | コーディングエージェントの MCP | `npx @mirabase/mcp install` | Node.js 22 以降。Mirabase Cloud では、エージェントを OAuth でサインインさせるか API キーを使うかをインストーラーが尋ねます。自分のエンジンには API キーと `--api-url` を指定（[詳細](docs/mcp.md#all-clients-on-this-machine)） |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`。自分のエンジンには `MIRABASE_API_URL` も設定（[コードから使う](#コードから使う)） |
-| CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS または Linux、`MIRABASE_API_KEY`。自分のエンジンには `MIRABASE_API_URL` も設定（[CLI](docs/sdks.md#cli)） |
+| CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS または Linux、`MIRABASE_API_KEY`。自分のエンジンには `MIRABASE_API_URL` も設定（[CLI](docs/sdks.md#cli)） |
 
 ファイル、バージョン、メモリをブラウザで見るには、CLI をインストールし、単一マシン構成のチェックアウトで `./scripts/self-host.sh console`（スターターでは `--starter` を付ける）を実行するか、API のアドレスとキーを読み込んだシェルで `mirabase web --open` を実行します（[コンソール](docs/sdks.md#the-console)）。
 
@@ -303,16 +304,16 @@ Claude Code でセッションをまたぐメモリを使うには、会話を�
 
 <details><summary>インストーラーの代わりにクローンから始める</summary>
 
-コードを変更したい場合は、クローンから始めます。リポジトリをクローンし、エンジンとデータベースを起動して、API URL とキーをシェルに読み込み、デモを実行します。
+インストーラーの代わりにクローンから始めることもできます。リリースをクローンし、エンジンとデータベースを起動して、API URL とキーをシェルに読み込み、デモを実行します。
 
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-クローンから起動した場合も、同じ公開済みイメージが使われます。チェックアウトからビルドしたエンジンを動かすには、`MIRABASE_IMAGE=mirabase-engine:local` を設定し、`up` の行に `--build` を付けてください。ビルドにはマシンとネットワークにより約 6〜15 分かかります。代わりに Docker Hub からイメージを取得するには、`MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4` を設定してください（手順は上記のとおりです）。[Docker Hub に新しいバージョンがあれば](https://hub.docker.com/r/mirabase/mirabase-engine/tags)、そちらを指定してください。
+クローンするのはリリースのタグなので、スターターはそのリリースの公開済みイメージを取得します。コードを変更するには、代わりに `main` をクローンしてください（`--branch` と `--depth` を付けません）。`main` も通常は最新リリースの公開済みイメージを指定します。ただし新しいリリースの公開中は、まだ存在しないそのリリースのイメージを指定するため、Compose はチェックアウトからエンジンをビルドします。チェックアウトからビルドしたエンジンを動かすには、`MIRABASE_IMAGE=mirabase-engine:local` を設定し、`up` の行に `--build` を付けてください。ビルドにはマシンとネットワークにより約 6〜15 分かかり、12 GB のディスクと 6 GiB のメモリが必要です。代わりに Docker Hub からイメージを取得するには、`MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4` を設定してください（手順は上記のとおりです）。[Docker Hub に新しいバージョンがあれば](https://hub.docker.com/r/mirabase/mirabase-engine/tags)、そちらを指定してください。
 
 </details>
 
@@ -433,7 +434,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 | TypeScript | `npm install @mirabase/sdk` | [TypeScript SDK](docs/sdks.md#typescript) |
 | Python | `pip install mirabase` | [Python SDK](docs/sdks.md#python) |
 | Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.5` | [Go SDK](docs/sdks.md#go) |
-| CLI（macOS、Linux） | `brew install mirabase/tap/mirabase` または `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
+| CLI（macOS、Linux） | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` または `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Debian、Ubuntu、Homebrew の Python では、仮想環境の外での `pip install` は拒否されます（PEP 668）。仮想環境の中でインストールします：`python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`。
 
@@ -689,7 +690,7 @@ LoCoMo（1,540 問）：
 本番データには単一マシン構成のスタックを使います。エンジンとそのデータベース、ベクトルインデックス、オブジェクトストアを 1 つのスクリプトでセットアップします。スターターが動いている場合は先に停止してください（そのディレクトリで `docker compose -f compose.quickstart.yml down` を実行すると、データは残ります）。どちらもポート 4010 を使います。クローンから、またはすでにある `mirabase` ディレクトリから実行します（その場合は 1 行目を飛ばします）：
 
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 ./scripts/self-host.sh up
 ./scripts/self-host.sh models
 eval "$(./scripts/self-host.sh client-env)"
@@ -699,7 +700,7 @@ mirabase web --open
 1. `./scripts/self-host.sh up` はシークレットを生成し、スタックを起動して、ルートキーを保存します。初回はエンジンのイメージと 610 MiB の埋め込みモデルをダウンロードします。自動 HTTPS 付きのドメインを使う場合は、この最初の `up` の前に `MIRABASE_DOMAIN` を `.env` に書いてください（下の「本番運用」を参照）。
 2. `./scripts/self-host.sh models` はメモリと回答のためのモデルを設定します。先にプロバイダーのキー（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY` など）をエクスポートするか、Ollama を起動してください。変更する前に必ず確認を求めます。意味による検索はモデルなしでも使えます。
 3. `eval "$(./scripts/self-host.sh client-env)"` は API のアドレスとルートキーをこのシェルに読み込み、CLI と SDK から使えるようにします。ルートキーはすべての操作ができるため、このシェルは Mirabase の管理に使い、エージェントにはそれぞれ専用のキーを渡してください（下の「本番運用」を参照）。
-4. `mirabase web --open` は、実行したマシンの `http://127.0.0.1:4011` でコンソールを起動し、ブラウザで開きます。ファイルとそのバージョン、メモリとその出典、ある質問に対してエージェントが受け取る内容、接続済みのエージェントとその Space、キー、メンバー、処理キューを確認できます。先に CLI をインストールしてください：`brew install mirabase/tap/mirabase` または `npm install -g @mirabase/cli`。エンジンがサーバー上にある場合は、サーバーの API アドレスとキーを使って自分のコンピューターで実行します。
+4. `mirabase web --open` は、実行したマシンの `http://127.0.0.1:4011` でコンソールを起動し、ブラウザで開きます。ファイルとそのバージョン、メモリとその出典、ある質問に対してエージェントが受け取る内容、接続済みのエージェントとその Space、キー、メンバー、処理キューを確認できます。先に CLI をインストールしてください：`brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` または `npm install -g @mirabase/cli`。エンジンがサーバー上にある場合は、サーバーの API アドレスとキーを使って自分のコンピューターで実行します。
 
 試すだけなら、[クイックスタート](#クイックスタート)のスターターが 1 コマンドで起動しますが、本番データ向けではありません。`./scripts/self-host.sh doctor` で前提条件、コンテナ、モデルをいつでも確認できます（[セルフホスト](docs/self-hosting.md#docker-compose-one-machine)）。
 
@@ -775,7 +776,7 @@ Mirabase Cloud は、同じエンジンと API をホスト型サービスとし
 `mirabase` CLI は Space のマウントと同期を行い、`mirabase web` はお使いのマシン上でコンソールを提供します（[docs/sdks.md](docs/sdks.md#cli)）。`mirabase sync` とマウントはブランチに書き込みます。変更が main と main での検索結果に反映されるのは、`mirabase branch merge` でそのブランチをマージした後です。macOS と Linux では Homebrew か npm でインストールできます。
 
 ```bash
-brew install mirabase/tap/mirabase
+brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase
 npm install -g @mirabase/cli
 ```
 

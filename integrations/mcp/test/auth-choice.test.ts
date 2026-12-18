@@ -524,6 +524,25 @@ describe("the command without a terminal", () => {
     expect(json(file(".cursor", "mcp.json")).mcpServers.mirabase.headers.Authorization).toBe(`Bearer ${KEY}`);
   });
 
+  test("--auth key with the key's variable empty stops with status 1 and writes nothing; --no-verify writes for a key set later", async () => {
+    mkdirSync(file(".cursor"));
+    for (const env of [{}, { MIRABASE_API_KEY: "" }]) {
+      const empty = await run(["install", "--auth", "key", "--hosts", "cursor", "--api-url", apiUrl, "--yes"], env);
+      expect(empty.code).toBe(1);
+      expect(empty.out).toContain("MIRABASE_API_KEY is not set");
+      expect(empty.out).toContain("--no-verify");
+      expect(empty.out).not.toContain("Usage:");
+      expect(existsSync(file(".cursor", "mcp.json"))).toBe(false);
+    }
+    const named = await run(["install", "--auth", "key", "--key-env", "AGENT_KEY", "--hosts", "cursor", "--yes"], { MIRABASE_API_KEY: KEY });
+    expect(named.code).toBe(1);
+    expect(named.out).toContain("AGENT_KEY is not set");
+    expect(existsSync(file(".cursor", "mcp.json"))).toBe(false);
+    const later = await run(["install", "--auth", "key", "--hosts", "cursor", "--api-url", apiUrl, "--yes", "--no-verify"]);
+    expect(later.code).toBe(0);
+    expect(json(file(".cursor", "mcp.json")).mcpServers.mirabase.headers.Authorization).toBe("Bearer ${env:MIRABASE_API_KEY}");
+  });
+
   test("--keep-existing, --write-key without a key, an unknown host or method, and sign-in on a server without it", async () => {
     const before = JSON.stringify({ mcpServers: { mirabase: { url: "https://old.example/mcp" } } });
     seed(file(".cursor", "mcp.json"), before);

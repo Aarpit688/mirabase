@@ -52,7 +52,7 @@ flowchart TB
 | 自部署 · 安装脚本 | `curl -fsSL https://raw.githubusercontent.com/mirabase/mirabase/main/scripts/install.sh \| sh` | `http://127.0.0.1:4010` | 数据留在本机；需要 Docker |
 | 自部署 · 容器镜像 | 在克隆的仓库中运行 `docker compose -f compose.quickstart.yml up -d --wait` | `http://127.0.0.1:4010` | 在一台机器上从克隆的仓库试用，例如修改代码 |
 | 自部署 · 服务器或集群 | 单台服务器上的 Docker Compose、Helm Chart 或 AWS 模板 | 你的服务器地址 | 存放真实数据的部署，见 [部署方式](self-hosting-overview.md#deploy) |
-| 两者通用 · CLI | `brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli` | `MIRABASE_API_URL` | 在终端中读取、同步文件；默认连接托管版 |
+| 两者通用 · CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli` | `MIRABASE_API_URL` | 在终端中读取、同步文件；默认连接托管版 |
 
 <!-- switch:hosted -->
 **托管版（Mirabase Cloud）**
@@ -91,7 +91,7 @@ flowchart TB
 
 <!-- code: 启动入门环境并载入地址和 Key -->
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 ```

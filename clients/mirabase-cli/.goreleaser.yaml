@@ -120,7 +120,8 @@ release:
   replace_existing_artifacts: false
 
 # A cask, not a formula: GoReleaser 2.10 and later write prebuilt binaries as casks (`brews` is deprecated), and
-# Homebrew installs casks on macOS and Linux. Users run `brew install mirabase/tap/mirabase`.
+# Homebrew installs casks on macOS and Linux. Users run
+# `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` (README.md).
 homebrew_casks:
   - name: mirabase
     ids: [mirabase]

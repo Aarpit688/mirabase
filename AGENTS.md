@@ -111,8 +111,8 @@ runs, its containers and models.
 Afterwards:
 
 - Tell the user how to open the console: `./scripts/self-host.sh console --starter` (it needs the CLI:
-  `brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli`). It lists the files, memories, the agent
-  with its Space and its key.
+  `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` or
+  `npm install -g @mirabase/cli`). It lists the files, memories, the agent with its Space and its key.
 
 - No answer model is chosen. Search by meaning already works (the bundled embedding model); answers return
   `503 answer_not_configured` and no memories are extracted until a model is connected. Tell the user so, and ask them

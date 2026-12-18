@@ -35,7 +35,8 @@ In a terminal, install asks which applications to connect and how they sign in. 
 it uses the flags:
   --auth oauth      Each application signs in through the browser; no key is written. Mirabase Cloud only.
   --auth key        Each entry names the key's variable (--key-env, default MIRABASE_API_KEY). The key in that
-                    variable is checked with the server first (--no-verify skips the check).
+                    variable is checked with the server first; with the variable empty, nothing is written.
+                    --no-verify skips the check and writes the entries for a key set later.
   --write-key       With --auth key: write the key itself into the configuration files (plain text).
   --hosts a,b       Applications to connect (--host <name> repeats). Default: the ones found on this computer.
   --keep-existing   Keep an entry of the same name that is already there instead of replacing it.
@@ -201,6 +202,15 @@ async function runInstall(parsed: Parsed): Promise<number> {
   }
   if (parsed.switches.has("--write-key") && (link.auth !== "key" || keyValue === undefined)) {
     throw new Error(`--write-key needs --auth key and the key in ${keyEnv}.`);
+  }
+  // --auth key promises a checked key. With the variable empty there is nothing to check, and the applications would
+  // start without a key, so stop instead of reporting success; --no-verify writes the entries for a key set later.
+  if (link.auth === "key" && keyValue === undefined && !parsed.switches.has("--no-verify")) {
+    console.error(
+      `${keyEnv} is not set, so there is no key to check and the applications would start without one. Nothing was written.\n` +
+        `Set ${keyEnv} to the agent's key and run this again, or add --no-verify to write the entries now and set the key later.`,
+    );
+    return 1;
   }
   if (link.auth === "key" && keyValue !== undefined && !parsed.switches.has("--no-verify")) {
     const check = await checkKey(options, keyValue);

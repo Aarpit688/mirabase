@@ -24,7 +24,7 @@ Mirabase 引擎以 Apache-2.0 许可开源，代码在 [github.com/mirabase/mira
 <!-- code: 启动并运行演示 -->
 
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 
@@ -49,7 +49,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 ```
 
 - `agent` 为 Agent 创建主体，把它加为一个 Space 的成员，并签发一个只限该 Space 的 Key。Key 保存在 `~/.config/mirabase/agent.env`，仅本人可读，不会打印出来。`--read-only` 签发只读 Key，`--space ext:<仓库名>` 为 Agent 创建独立的 Space，`--name` 用于连接更多 Agent。在单机部署上去掉 `--starter`。
-- `console` 用部署的地址和根 Key 运行 `mirabase web --open`。请先安装 CLI：`brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli`。不在仓库目录中时，在已设置 `MIRABASE_API_URL` 和 `MIRABASE_API_KEY` 的 shell 中运行 `mirabase web --open`，打开的是同一个控制台。
+- `console` 用部署的地址和根 Key 运行 `mirabase web --open`。请先安装 CLI：`brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli`。不在仓库目录中时，在已设置 `MIRABASE_API_URL` 和 `MIRABASE_API_KEY` 的 shell 中运行 `mirabase web --open`，打开的是同一个控制台。
 - 本地控制台具备 Mirabase Cloud 的各项管理页面：**已连接的 Agent**（列出每个 Agent 的 Space、在各 Space 中的角色和写入方式及其 Key；可设为只读、要求审阅写入、添加或移除 Space、断开连接，或连接新的 Agent）、**API Key**（每个 Key 的权限，以及限定的 Space 和元数据范围）、**Spaces** 及其访问权限、**成员**和**审阅**，以及文件库、知识、记忆、上下文、用量、请求日志和处理队列。只有登录和计费仅在 Mirabase Cloud 上提供。见 [The console](../sdks.md#the-console) 和 [See and change what an agent reaches](../mcp.md#see-and-change-what-an-agent-reaches)。
 - 页面取决于控制台使用的 Key。使用根 Key 时显示全部页面；使用 Agent 的 Key 或只限部分 Space 的 Key 时，控制台不显示签发 Key 和修改访问权限的页面，因为引擎会拒绝这些请求。
 

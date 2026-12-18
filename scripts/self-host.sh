@@ -698,7 +698,7 @@ console() {
     cat >&2 <<'OUT'
 The console is served by the mirabase CLI, which is not installed. Install it with one of:
 
-  brew install mirabase/tap/mirabase
+  brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase
   npm install -g @mirabase/cli
 
 Then run this again.
@@ -794,7 +794,7 @@ database was recreated. Run './scripts/self-host.sh doctor$([ "$STACK" = starter
 key and port are used; name the stack with -p NAME (and its port with --port PORT) when several run"
 }
 
-CLI_INSTALL="'brew install mirabase/tap/mirabase' or 'npm install -g @mirabase/cli'"
+CLI_INSTALL="'brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase' or 'npm install -g @mirabase/cli'"
 
 api_json() {
   # api_json <method> <path> [body]: a request with the root key. Sets RESPONSE to the body and API_STATUS to the HTTP

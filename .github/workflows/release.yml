@@ -1,9 +1,11 @@
 # One release, from one tag. Pushing vX.Y.Z (or vX.Y.Z-rc.N) on main runs:
 #
-#   verify     the tagged commit is on main and CI passed on it; the tag names the version in every package;
-#              CHANGELOG.md has the entry
+#   verify     the tagged commit is on main and CI passed on it (it waits up to 45 minutes for a CI run that is still
+#              going); the tag names the version in every package; CHANGELOG.md has the entry
 #
-# then two lines side by side, neither waiting for the other:
+# then two lines side by side. The image line waits for nothing; every job that publishes a package waits for `image`,
+# so a release whose image fails a check publishes no package at all, and never leaves npm, PyPI, the Go proxy and
+# Homebrew on a version that has no engine image:
 #
 #   image      builds, scans, tries, signs and publishes the engine image for amd64 and arm64 (release-image.yml)
 #   image-all-in-one
@@ -16,9 +18,9 @@
 #
 #   notes      drafts the GitHub release from CHANGELOG.md and the merged pull requests (release-notes.yml)
 #   sdk        builds the TypeScript and Python SDKs reproducibly and checks that no published file would change
-#   pypi, npm  publish them with trusted publishing (OIDC): no stored tokens. Each waits for a maintainer's approval
-#              in its environment; both show up together under "Review deployments", with cli-npm (below), which
-#              uses the npm environment too.
+#   pypi, npm  publish them with trusted publishing (OIDC): no stored tokens. Each waits for the image, then for a
+#              maintainer's approval in its environment; both show up together under "Review deployments", with
+#              cli-npm (below), which uses the npm environment too.
 #   go-sdk     tags sdk-go/vX.Y.Z and clients/mirabase-cli/vX.Y.Z, the two Go modules (release-go-sdk.yml)
 #   cli-build  the CLI's tests and shell completions, in a job without credentials
 #   cli        GoReleaser, without its before hooks (cli-build ran them): CLI archives on the draft GitHub release, the
@@ -30,7 +32,8 @@
 #   cli-latest final versions: releases/latest (what scripts/install.sh installs) leads to this release
 #   cli-npm-build, cli-npm
 #              the CLI's npm packages (@mirabase/cli and its four platform packages): built without credentials, then
-#              published with trusted publishing in the npm environment, with the version of this tag
+#              published with trusted publishing in the npm environment, with the version of this tag, once the image
+#              is out
 #
 #   integrations         builds the integration packages (integrations/) reproducibly, tests the TypeScript ones
 #                        against the SDK tarball built above (CI tested the Python ones on this commit), and checks
@@ -39,9 +42,9 @@
 #                        imports it; a job of its own, because what it downloads is not pinned. Code in a job can
 #                        replace this run's artifacts, so every job that takes the built files checks them against
 #                        the digest of SHA256SUMS that the job that built them gave as an output
-#   pypi-integrations,   publish them with the same trusted publishing, once both SDKs are out: they take the SDK of
-#   npm-integrations     their own version, so they never reach a registry before it. Both wait for the SDK jobs,
-#                        so they ask for approval together; go-sdk and cli do not wait for them.
+#   pypi-integrations,   publish them with the same trusted publishing, once both SDKs and the image are out: they
+#   npm-integrations     take the SDK of their own version, so they never reach a registry before it. Both wait for
+#                        the SDK jobs, so they ask for approval together; go-sdk and cli do not wait for them.
 #
 #   homebrew-verify
 #              final versions, once the tap is set up: installs the cask on macOS and Linux (homebrew-verify.yml)
@@ -108,15 +111,46 @@ jobs:
             exit 1
           fi
       # The release runs only the SDK tests itself; everything else was tested by ci.yml when the commit reached main.
+      # A tag pushed right after its commit reached main finds CI still running (0.11.5 was stopped here at once), so
+      # this waits for it: up to 45 minutes while a ci.yml run of the commit is queued or in progress, or none has
+      # started yet. It stops at once when every run of the commit has ended and none passed: fix the cause or re-run
+      # CI, then re-run this job.
       - name: CI passed on the tagged commit
+        timeout-minutes: 50
         env:
           GH_TOKEN: ${{ github.token }}
+          WAIT_MINUTES: 45
+        shell: bash
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)
-          if [ "${passed:-0}" -lt 1 ]; then
-            echo "ci.yml has no successful run for $GITHUB_SHA; wait for it (or fix it) and re-run this job" >&2
-            exit 1
-          fi
+          deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100"
+          # passed, still going, all: three numbers on one line
+          counts='[([.workflow_runs[] | select(.conclusion == "success")] | length), ([.workflow_runs[] | select(.status != "completed")] | length), (.workflow_runs | length)] | @tsv'
+          while :; do
+            if line=$(gh api "$runs" --jq "$counts"); then
+              read -r passed going all <<<"$line"
+              if [ "$passed" -ge 1 ]; then
+                echo "ci.yml passed on $GITHUB_SHA"
+                exit 0
+              fi
+              if [ "$all" -ge 1 ] && [ "$going" -eq 0 ]; then
+                echo "::error::every ci.yml run of $GITHUB_SHA has ended and none passed; fix the cause or re-run CI, then re-run this job"
+                exit 1
+              fi
+              if [ "$all" -eq 0 ]; then
+                echo "ci.yml has not started a run for $GITHUB_SHA yet; waiting"
+              else
+                echo "ci.yml on $GITHUB_SHA: $going of $all run(s) still going; waiting"
+              fi
+            else
+              echo "::warning::could not read the ci.yml runs of $GITHUB_SHA; trying again"
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::ci.yml has no successful run for $GITHUB_SHA after $WAIT_MINUTES minutes; wait for it (or fix it) and re-run this job"
+              exit 1
+            fi
+            sleep 60
+          done
       - name: The tag names the version in every package
         id: versions
         shell: bash # with pipefail: without it the step takes tee's status and a failing guard passes
@@ -210,8 +244,10 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  # No package goes out before the engine image of its version: pypi, npm, cli-npm, go-sdk and the integrations all
+  # wait for `image` (go-sdk and cli wait through pypi and npm too).
   pypi:
-    needs: [verify, notes, sdk]
+    needs: [verify, notes, sdk, image]
     if: needs.sdk.outputs.pypi == 'publish'
     runs-on: ubuntu-latest
     environment:
@@ -243,7 +279,7 @@ jobs:
           skip-existing: true
 
   npm:
-    needs: [verify, notes, sdk]
+    needs: [verify, notes, sdk, image]
     if: needs.sdk.outputs.npm == 'publish'
     runs-on: ubuntu-latest
     environment:
@@ -422,11 +458,13 @@ jobs:
         run: scripts/publish/check-integrations.sh "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/integrations-release"
 
   pypi-integrations:
-    needs: [verify, sdk, integrations, integrations-check, pypi, npm]
+    needs: [verify, sdk, integrations, integrations-check, pypi, npm, image]
     # pypi and npm are skipped when the SDK files are already published (a re-run: sdk said "skip") and also when
-    # something before them failed; only the first lets the integrations, which require this SDK, go out.
+    # something before them failed; only the first lets the integrations, which require this SDK, go out. The image
+    # is checked on its own, because the "already published" case does not wait for it.
     if: >-
-      !cancelled() && needs.integrations.result == 'success' && needs.integrations-check.result == 'success'
+      !cancelled() && needs.image.result == 'success'
+      && needs.integrations.result == 'success' && needs.integrations-check.result == 'success'
       && needs.integrations.outputs.pypi == 'publish'
       && (needs.pypi.result == 'success' || (needs.pypi.result == 'skipped' && needs.sdk.outputs.pypi == 'skip'))
       && (needs.npm.result == 'success' || (needs.npm.result == 'skipped' && needs.sdk.outputs.npm == 'skip'))
@@ -456,9 +494,10 @@ jobs:
           skip-existing: true
 
   npm-integrations:
-    needs: [verify, sdk, integrations, integrations-check, pypi, npm]
+    needs: [verify, sdk, integrations, integrations-check, pypi, npm, image]
     if: >-
-      !cancelled() && needs.integrations.result == 'success' && needs.integrations-check.result == 'success'
+      !cancelled() && needs.image.result == 'success'
+      && needs.integrations.result == 'success' && needs.integrations-check.result == 'success'
       && needs.integrations.outputs.npm == 'publish'
       && (needs.pypi.result == 'success' || (needs.pypi.result == 'skipped' && needs.sdk.outputs.pypi == 'skip'))
       && (needs.npm.result == 'success' || (needs.npm.result == 'skipped' && needs.sdk.outputs.npm == 'skip'))
@@ -517,11 +556,12 @@ jobs:
           done
 
   go-sdk:
-    needs: [verify, sdk, pypi, npm]
+    needs: [verify, sdk, pypi, npm, image]
     # pypi and npm are skipped when their files are already published (a re-run: sdk said "skip") and also when
-    # something before them failed (notes); only the first lets the release go on without them.
+    # something before them failed (notes or image); only the first lets the release go on without them. The image is
+    # checked on its own for the same reason as in pypi-integrations.
     if: >-
-      !cancelled() && needs.sdk.result == 'success'
+      !cancelled() && needs.sdk.result == 'success' && needs.image.result == 'success'
       && (needs.pypi.result == 'success' || (needs.pypi.result == 'skipped' && needs.sdk.outputs.pypi == 'skip'))
       && (needs.npm.result == 'success' || (needs.npm.result == 'skipped' && needs.sdk.outputs.npm == 'skip'))
     uses: ./.github/workflows/release-go-sdk.yml
@@ -532,7 +572,8 @@ jobs:
 
   # The CLI's npm packages: built by a job without credentials, then published by one that checks it got exactly those
   # files. They carry this tag's version, so `npx @mirabase/cli` and the CLI archives of the release are the same
-  # version.
+  # version. cli-npm waits for the image: 0.11.5 put the CLI on npm while its image failed a scan, so `npm install`
+  # gave a CLI one version ahead of the engine, the SDKs and Homebrew.
   cli-npm-build:
     needs: verify
     runs-on: ubuntu-latest
@@ -589,7 +630,7 @@ jobs:
           if-no-files-found: error
 
   cli-npm:
-    needs: [verify, notes, cli-npm-build]
+    needs: [verify, notes, cli-npm-build, image]
     runs-on: ubuntu-latest
     environment:
       name: npm
@@ -1082,7 +1123,8 @@ jobs:
             echo "discussion: $url"
           fi
 
-  # The image needs nothing from the packages: it is built from the tagged source alone, so it starts with them.
+  # The image needs nothing from the packages: it is built from the tagged source alone, so it starts with them. Every
+  # package publisher waits for it (see pypi).
   image:
     needs: verify
     uses: ./.github/workflows/release-image.yml

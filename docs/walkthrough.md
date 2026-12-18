@@ -16,7 +16,7 @@ You need Git and Docker; `curl` and `jq` for the examples below. No Node.js, Pyt
 [Self-hosting](self-hosting.md#what-you-need) says why each is needed, and `./scripts/self-host.sh doctor --starter` checks them.
 
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"   # MIRABASE_API_URL, MIRABASE_API_KEY
 ```

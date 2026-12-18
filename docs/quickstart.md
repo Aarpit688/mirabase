@@ -52,7 +52,7 @@ flowchart TB
 | Self-hosted · Install script | `curl -fsSL https://raw.githubusercontent.com/mirabase/mirabase/main/scripts/install.sh \| sh` | `http://127.0.0.1:4010` | Data that stays on your machine; needs Docker |
 | Self-hosted · Container image | In a clone of the repository, `docker compose -f compose.quickstart.yml up -d --wait` | `http://127.0.0.1:4010` | Trying it on one machine from a clone of the repository, for example to change the code |
 | Self-hosted · Server or cluster | Docker Compose on one server, the Helm chart or the AWS template | Your server's address | A deployment that keeps real data: see [Deployments](self-hosting-overview.md#deploy) |
-| Both · CLI | `brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli` | `MIRABASE_API_URL` | Reading and syncing files from a terminal; hosted by default |
+| Both · CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli` | `MIRABASE_API_URL` | Reading and syncing files from a terminal; hosted by default |
 
 <!-- switch:hosted -->
 **Hosted (Mirabase Cloud)**
@@ -91,7 +91,7 @@ Steps 1 to 4 below use the hosted address in their examples. Where a step differ
 
 <!-- code: Start the starter and load the address and key -->
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 ```

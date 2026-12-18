@@ -21,6 +21,10 @@
 # docs/troubleshooting.md), but only when Docker Hub, asked without credentials, serves the version at the same digest:
 # the Docker Hub copy is optional and can be missing or late (docs/releasing.md, "Docker Hub"). Otherwise those lines
 # keep the version they name, which Docker Hub has, and the script says so; it never fails on Docker Hub.
+# The second also moves the clone lines of the documentation (`git clone --branch vX.Y.Z` in the README files and
+# docs/) to a final version: they name the newest release whose image is published. A clone of main pulls that image
+# too, except between a release commit and this step, when main names an image that does not exist yet and Compose
+# builds it from the source (6 to 15 minutes).
 # To run an image built from the checkout instead, set MIRABASE_IMAGE=mirabase-engine:local and use `up -d --build`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -139,6 +143,18 @@ else
   echo "Once Docker Hub serves $VERSION at this digest (docs/releasing.md, \"Docker Hub\"), run this script again to"
   echo "move them. Lines:"
   grep -n -E "$hub_re:[0-9]+\.[0-9]+\.[0-9]+" "${HUB_FILES[@]}" 2>/dev/null || true
+fi
+
+# The clone lines, for a final version only: a release candidate's image is not what a new user should start.
+if [ "${VERSION#*-}" = "$VERSION" ]; then
+  for file in README*.md docs/*.md docs/*/*.md; do
+    grep -Eq 'git clone --branch v[0-9]+\.[0-9]+\.[0-9]+' "$file" || continue
+    next=$(mktemp)
+    sed -E "s/(git clone --branch )v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?/\1v$VERSION/g" "$file" >"$next"
+    cat "$next" >"$file"
+    rm -f "$next"
+    echo "$file: clone lines name v$VERSION"
+  done
 fi
 
 echo

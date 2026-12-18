@@ -24,7 +24,7 @@ Clone the repository, start the engine and the database, and load the API addres
 <!-- code: Start and run the demo -->
 
 ```bash
-git clone https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 
@@ -49,7 +49,7 @@ From the checkout, give an agent its own key and open the console in your browse
 ```
 
 - `agent` creates a principal for the agent, makes it a member of one Space, and issues it a key limited to that Space. It keeps the key in `~/.config/mirabase/agent.env`, readable only by you, and never prints it. `--read-only` issues a key that only reads, `--space ext:<repository>` gives the agent a Space of its own, and `--name` connects another agent. On the one-machine stack, leave out `--starter`.
-- `console` runs `mirabase web --open` with the deployment's address and root key. Install the CLI first: `brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli`. Anywhere else, `mirabase web --open` in a shell where `MIRABASE_API_URL` and `MIRABASE_API_KEY` are set opens the same console.
+- `console` runs `mirabase web --open` with the deployment's address and root key. Install the CLI first: `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli`. Anywhere else, `mirabase web --open` in a shell where `MIRABASE_API_URL` and `MIRABASE_API_KEY` are set opens the same console.
 - The local console has the control pages of Mirabase Cloud: **Connected agents** (each agent with its Spaces, its role and write mode in each, and its keys; make an agent read-only, require review of its writes, add or remove a Space, disconnect it, or connect a new one), **API keys** (what each key may do, and the Spaces and metadata scope it is limited to), **Spaces** with their access, **Members** and **Reviews**, as well as Files, Knowledge, Memory, Context, Usage, Request logs and Processing. Only sign-in and billing stay on Mirabase Cloud. See [The console](sdks.md#the-console) and [See and change what an agent reaches](mcp.md#see-and-change-what-an-agent-reaches).
 - The pages follow the key the console holds. With the root key every page is listed; with an agent's key, or a key limited to some Spaces, the console leaves out the pages that issue keys or change access, because the engine would refuse those requests.
 

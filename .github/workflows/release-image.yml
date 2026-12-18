@@ -1,5 +1,6 @@
 # Builds, scans, tries, signs and publishes the engine image (amd64 and arm64) to the GitHub container registry. Called
-# by release.yml for every release tag, next to the package jobs: the image waits for no package approval.
+# by release.yml for every release tag, before the package jobs: the image waits for no package approval, and no
+# package is published until this workflow has passed.
 #
 # Nothing gets a public name before it is checked. In this order:
 #

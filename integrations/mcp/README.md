@@ -61,7 +61,7 @@ npx @mirabase/mcp install --hosts cursor --key-env CURSOR_MIRABASE_KEY
 | Flag | Meaning |
 | --- | --- |
 | `--auth oauth` | Sign in through the browser; no key is written. Refused for a server that does not offer sign-in. |
-| `--auth key` | Entries name the key's variable; the key in it is checked first (`--no-verify` skips the check, a refused key stops the installer with nothing written). |
+| `--auth key` | Entries name the key's variable; the key in it is checked first. A refused key, or an empty variable, stops the installer with nothing written and exit status 1; `--no-verify` skips the check and writes the entries for a key set later. |
 | `--write-key` | With `--auth key`: write the key itself into the configuration files (plain text). Never into project files. |
 | `--hosts a,b` | The applications to connect (`--host <name>` repeats). Default: the ones found. |
 | `--keep-existing` | Keep an entry of the same name that is already there instead of replacing it. |

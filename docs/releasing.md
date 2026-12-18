@@ -5,11 +5,15 @@ One version number covers the engine, the API document, the TypeScript, Python a
 [`.github/workflows/release.yml`](../.github/workflows/release.yml). Apart from the first version of a new npm package
 (One-time setup, step 5), no one uploads anything by hand, and no workflow holds a long-lived registry token.
 
-After `verify`, two lines run side by side. The image does not wait for the packages or their approvals.
+After `verify`, two lines run side by side. The image does not wait for the packages or their approvals, but every
+job that publishes a package (`pypi`, `npm`, `cli-npm`, `go-sdk`, `pypi-integrations`, `npm-integrations`, and through
+them `cli` and the Homebrew tap) waits for `image`. A release whose image fails a check therefore publishes no package:
+0.11.5 put the CLI on npm while its arm64 image failed the vulnerability scan, and `npm install` gave a CLI one version
+ahead of the engine, the SDKs and Homebrew.
 
 | Job | Publishes | Guard |
 | --- | --- | --- |
-| `verify` | nothing | The tag's version is in every package manifest (the integrations' too, whose SDK range must take the SDK of this release), `apps/mirabase-engine/src/version.ts`, `sdk/src/developer/version.ts`, `sdk-python` (`X.Y.ZrcN` spelling), `sdk-go/version.go`, the API document (`schema/developer.tsp`, `schema/package.json`), the MCP Registry entry (`server.json`), the chart's `appVersion`, the AWS template's default image and the engine image of the two Compose files (built from the checkout, or this release's image by tag); the README files and `docs/sdks.md` name no release candidate but this one, and no `@next` in a final release; `CHANGELOG.md` has a dated entry with "Breaking changes" and "Migrations", and `sdk-go/CHANGELOG.md` a heading `## X.Y.Z`; the CLI's GoReleaser configuration is valid (`goreleaser check`); the commit is on `main` and the CI workflow has passed on it |
+| `verify` | nothing | The tag's version is in every package manifest (the integrations' too, whose SDK range must take the SDK of this release), `apps/mirabase-engine/src/version.ts`, `sdk/src/developer/version.ts`, `sdk-python` (`X.Y.ZrcN` spelling), `sdk-go/version.go`, the API document (`schema/developer.tsp`, `schema/package.json`), the MCP Registry entry (`server.json`), the chart's `appVersion`, the AWS template's default image and the engine image of the two Compose files (built from the checkout, or this release's image by tag); the README files and `docs/sdks.md` name no release candidate but this one, and no `@next` in a final release; `CHANGELOG.md` has a dated entry with "Breaking changes" and "Migrations", and `sdk-go/CHANGELOG.md` a heading `## X.Y.Z`; the CLI's GoReleaser configuration is valid (`goreleaser check`); the commit is on `main` and the CI workflow has passed on it. While a CI run of the commit is queued or in progress, or none has started yet, it waits up to 45 minutes; when every run has ended and none passed, it fails at once |
 | **Image line** | | |
 | `image` ([`release-image.yml`](../.github/workflows/release-image.yml)) | `ghcr.io/<owner>/mirabase-engine:X.Y.Z` (and `X.Y`, `latest` for final versions that are the newest in their line, or overall), for amd64 and arm64 | Each platform is built on a runner of that platform by a job that can only read the repository (`check`): scanned layer by layer for secrets (`release-scan.sh --image`), scanned by Trivy (a fixable critical or high vulnerability stops the release), and started with the README quickstart, all before anything is pushed. A second job (`index`), the first with write access to the registry, pushes exactly those bytes by digest, joins them into one index, and signs and attests the index. Both platforms then pull the index by digest without logging in and run the quickstart. Only after that do the tags appear. An existing `X.Y.Z` is never replaced |
 | `dockerhub` (in `release-image.yml`) | the same digest and tags as `docker.io/<namespace>/mirabase-engine` (namespace: the variable `DOCKERHUB_NAMESPACE`, `mirabase` when unset) | Off until the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` exist (One-time setup, step 12), with a warning on the run of a release tag; then it runs after the tags. It copies the signed index from ghcr.io by digest (no rebuild), checks that every tag resolves to that digest, signs it there, reads it logged out and verifies the signature. An existing `X.Y.Z` that points elsewhere is never replaced. A failure here does not fail the release: see [Docker Hub](#docker-hub) |
@@ -19,7 +23,7 @@ After `verify`, two lines run side by side. The image does not wait for the pack
 | **Package line** | | |
 | `notes` | a draft GitHub release: the changelog entry and the notes generated from merged pull requests | an existing draft is reused |
 | `sdk` | nothing | Both SDKs are tested and built reproducibly (`scripts/publish/build-sdk.sh`); `scripts/publish/guard.py published` compares every file with PyPI, npm and the website's `SHA256SUMS`: absent is published, identical is skipped, different stops the release; `scripts/publish/release-scan.sh` scans the tarball, wheel and sdist for secrets and internal data and stops the release on a finding |
-| `pypi`, `npm` | `mirabase` on PyPI, `@mirabase/sdk` on npm (with provenance) | Trusted publishing; each job waits for approval in its environment |
+| `pypi`, `npm` | `mirabase` on PyPI, `@mirabase/sdk` on npm (with provenance) | Trusted publishing; each job waits for `image`, then for approval in its environment |
 | `go-sdk` | the tags sdk-go/vX.Y.Z and clients/mirabase-cli/vX.Y.Z (`go get` of the SDK, `go install` of the CLI) | Version, changelog and tests of `sdk-go/`; the CLI's `go.mod` has no `replace` (`go install` would refuse it); an existing tag must point at the same commit |
 | `cli-build` | nothing | The before hooks of the CLI's `.goreleaser.yaml` (`go mod verify`, `go test ./...` and the shell completions), in a job without credentials; gives the SHA-256 of the completions' `SHA256SUMS` as an output |
 | `cli` | CLI archives (with shell completions) and `mirabase_X.Y.Z_SHA256SUMS` on the draft GitHub release, the cask in `mirabase/homebrew-tap` | Takes the completions from `cli-build` after checking them against that digest, and runs GoReleaser without its before hooks (`--skip=before`), so no code of the repository or its dependencies runs next to the tap token and the signing credentials. GoReleaser leaves the release a draft (`cli-bundle` publishes it) and never replaces an uploaded file, so once it has uploaded the archives this job cannot run again (Every release, step 3); release candidates do not update the tap. The cask is pushed before the release is public: until `cli-bundle` has published it, a `brew install` of the new version fails to download. CI already built a snapshot of all of it on macOS, and ran the darwin binary (`ci.yml`, job `cli-release`) |
@@ -28,11 +32,11 @@ After `verify`, two lines run side by side. The image does not wait for the pack
 | `cli-latest` | nothing | Final versions: once the release is published, the repository's `releases/latest` must lead to `vX.Y.Z`, because `scripts/install.sh` without `MIRABASE_VERSION` installs that release. If it does not, open the release, choose Edit, tick "Set as the latest release" and save, then "Re-run failed jobs": this job runs alone |
 | `homebrew-verify` ([`homebrew-verify.yml`](../.github/workflows/homebrew-verify.yml)) | nothing | Final versions, once the tap is set up: `brew install` of the cask on macOS (Apple silicon and Intel) and Linux; the installed CLI must report this version, refuse to run without a key, have its completions, and on macOS carry no quarantine attribute. The Intel leg runs but does not decide the result (Homebrew no longer supports macOS on Intel), so the Homebrew line of the notes keys on Apple silicon and Linux |
 | `announce` | a discussion in Announcements, linked to a final release (release candidates get none) | Runs once `cli-bundle` has published the release. First runs on the first final release, so it is untested until then. When GitHub refuses (no Announcements category, or one in the Announcement format, which GitHub has refused for release discussions before), the job passes with a warning: open the release, choose Edit, and start the discussion there |
-| `cli-npm-build`, `cli-npm` | `@mirabase/cli` and its four platform packages on npm (with provenance), with the tag's version | Built by a job without credentials (Go tests, `packaging/npm/build.mjs --strict`, an install test of the packed files), published by a job in the `npm` environment that first checks the files against the build job's `SHA256SUMS`; platform packages first, so the launcher's optional dependencies resolve at once; a version already on npm with the same bytes is skipped, with other bytes the job stops |
+| `cli-npm-build`, `cli-npm` | `@mirabase/cli` and its four platform packages on npm (with provenance), with the tag's version | Built by a job without credentials (Go tests, `packaging/npm/build.mjs --strict`, an install test of the packed files), published, once `image` has passed, by a job in the `npm` environment that first checks the files against the build job's `SHA256SUMS`; platform packages first, so the launcher's optional dependencies resolve at once; a version already on npm with the same bytes is skipped, with other bytes the job stops |
 | `mcp-registry` ([`mcp-registry.yml`](../.github/workflows/mcp-registry.yml)) | `server.json`, Mirabase Cloud's MCP endpoint, in the official MCP Registry as `io.github.mirabase/mirabase` | Final versions only, and only once Mirabase Cloud reports this version on `/health` (otherwise a warning; run it by hand later). The name is proved by the workflow's GitHub OIDC token; `server.json` carries the tag's version (`verify` checks it). Off until `MCP_REGISTRY=enabled` |
 | `integrations` | nothing | The TypeScript integration packages are built, type-checked and tested against the SDK tarball of this release; the Python ones were tested by CI on the tagged commit. All are packed reproducibly (`scripts/publish/build-integrations.sh`); `guard.py published --integrations` compares each file with npm and PyPI the same way; `release-scan.sh` scans every tarball, wheel and sdist |
 | `integrations-check` | nothing | Installs each built package the way its users will, with the SDK of this release and its framework from PyPI or npm, imports it and runs its commands (`scripts/publish/check-integrations.sh`); `twine check --strict` on the Python files. A job of its own because what it downloads is not pinned. Code in a job can replace the run's artifacts, so every job that takes the built files (the SDK's, the integrations', the image files) first checks them against the SHA-256 the job that built them gave as an output |
-| `pypi-integrations`, `npm-integrations` | the five Python integrations on PyPI, the seven TypeScript ones on npm (with provenance) | Trusted publishing in the `pypi` and `npm` environments. They start when `integrations-check` passed and both SDK jobs are done, or were skipped because the SDK files are already out (a re-run), so the SDK is on the registry before anything that requires it; both ask for approval together. `go-sdk` and `cli` do not wait for them |
+| `pypi-integrations`, `npm-integrations` | the five Python integrations on PyPI, the seven TypeScript ones on npm (with provenance) | Trusted publishing in the `pypi` and `npm` environments. They start when `image` and `integrations-check` passed and both SDK jobs are done, or were skipped because the SDK files are already out (a re-run), so the SDK is on the registry before anything that requires it; both ask for approval together. `go-sdk` and `cli` do not wait for them |
 | **Last** | | |
 | `image-notes` | the image digest, the command that verifies its signature, and the chart, in the release notes | Runs when both lines have ended, so it never edits the notes while GoReleaser is adding the archives to the draft (`cli`). Publishing (`cli-bundle`) changes only the draft flag, so the two may run at the same time |
 | `install-notes` | "Install this version" in the release notes: a line for each package, Go tag, CLI channel and the installer | Each line is checked first (npm, PyPI, the tags, the release's files, the `install-script` and `homebrew-verify` jobs); a registry that answers anything but found or not found stops the job. A re-run replaces the section |
@@ -156,7 +160,8 @@ A release published while the repository has immutable releases on also carries 
    candidate (see "Rehearsing a release") sets `0.11.0-rc.N` everywhere and gets its own changelog entry; `v0.11.0`
    sets 0.11.0 everywhere and gets its own dated `## [0.11.0]` entry (`guard.py versions --tag v0.11.0` lists every
    file still on the candidate). Leave the Compose files alone: they build the image locally until step 4.
-2. Wait until CI is green on that commit of `main` (`verify` refuses a commit without a successful CI run). Every push
+2. Tag only after CI is green on that commit of `main`. `verify` waits up to 45 minutes for a CI run that is still
+   going, but refuses a commit whose CI runs have all ended without passing. Every push
    to `main` gets its own CI run, which a later push does not cancel; if that run was cancelled or failed for a reason
    outside the commit (a runner, the network), open it and use "Re-run all jobs"; if the tag is already pushed and
    `verify` failed on it, re-run the release's failed jobs once CI is green.
@@ -172,9 +177,11 @@ A release published while the repository has immutable releases on also carries 
    needs `gh` logged in and changes nothing.
    **First release:** just before the tag, recreate every npm trusted publisher that has not published yet (One-time
    setup, step 5), so that each has the full 48 hours; then tag and approve within them.
-3. Approve `pypi`, `npm` and `cli-npm` under the run's "Review deployments", and then `pypi-integrations` and `npm-integrations`,
-   which ask together once both SDK jobs are done. The image line asks once, in the `images` environment, after every scan and
-   both quickstart runs have passed; approve it to give the image its tags. If a job fails, fix the cause and use
+3. The image line asks first, in the `images` environment, after every scan and both quickstart runs have passed;
+   approve it to give the image its tags. Only then do `pypi`, `npm` and `cli-npm` ask under the run's "Review
+   deployments"; approve them, and then `pypi-integrations` and `npm-integrations`, which ask together once both SDK
+   jobs are done. If the image fails, nothing asks and no package is published: fix the cause and re-run the failed
+   jobs, or, when the fix needs a new commit, release the next patch version (a tag never moves). If a job fails, fix the cause and use
    "Re-run failed jobs": jobs that passed do not run again, a job that runs again runs all its steps and skips what
    is already published, and the image has no tag until every check on it has passed. Never "Re-run all jobs": a build on a newer runner image can give other bytes, and a version that is
    partly published cannot change. If `integrations-check` fails because a framework's newest release is broken (the
@@ -193,7 +200,7 @@ A release published while the repository has immutable releases on also carries 
    - Check that `releases/latest` leads to the release (see `cli-latest` in the table above).
 
    **The Homebrew window.** For a final version, `cli` pushes the cask while the release is still a draft, so
-   `brew install mirabase/tap/mirabase` fails to download the new version until `cli-bundle` has published it. If
+   a `brew install` of the new version fails to download it until `cli-bundle` has published the release. If
    `cli-attest` or `cli-bundle` cannot pass soon, do one of these:
    - Fix the cause and "Re-run failed jobs"; `cli-bundle` publishes the release when it passes.
    - Publish the draft by hand from its Edit page, with "Set as the latest release". The release then has no
@@ -222,6 +229,10 @@ A release published while the repository has immutable releases on also carries 
    files and `docs/troubleshooting.md`), but only when Docker Hub, asked logged out, serves `X.Y.Z` at the same
    digest: otherwise it leaves them on the version they name and says so, and running it again once the copy is there
    moves them. It never fails on Docker Hub.
+   For a final version, the same command moves the clone lines of the README files and `docs/`
+   (`git clone --branch vX.Y.Z --depth 1 …`) to this release. They name the newest release whose image is published,
+   and only this step moves them: a clone of a tag whose image is not out, or of `main` between step 1 and this step,
+   builds the engine from the source, which takes 6 to 15 minutes.
    The same command also moves the default engine of the all-in-one image (`ARG ENGINE_IMAGE` in
    `deploy/all-in-one/Dockerfile`), so that a build from `main` without arguments starts from this release. Then the
    `docker run` line under "Run it in one container" in the README files (all seven languages): it names the Docker
@@ -417,7 +428,9 @@ Done once by an owner of the GitHub organization and of the PyPI and npm project
    release, before it reaches the tap. Without the tap the first cask comes with the next final version.
    Once a cask is out, `homebrew-verify` installs it after every final release; run it by hand (Actions →
    homebrew-verify → Run workflow, with the version) to check the tap at any time. Only then do the READMEs and
-   `docs/sdks.md` name `brew install mirabase/tap/mirabase`.
+   `docs/sdks.md` name the Homebrew line, `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install
+   mirabase/tap/mirabase`. `homebrew-verify` runs that line exactly as `README.md` writes it, and
+   `pnpm check:homebrew-line` fails when any other file writes the install differently.
    **Signing and notarizing the macOS binaries** (optional, needs an Apple Developer ID): add the secrets
    `MACOS_SIGN_P12` (the Developer ID Application certificate and key, `.p12`, base64), `MACOS_SIGN_PASSWORD`,
    `MACOS_NOTARY_ISSUER_ID`, `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_KEY` (an App Store Connect API key, `.p8`,

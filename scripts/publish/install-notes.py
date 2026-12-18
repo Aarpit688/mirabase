@@ -113,7 +113,9 @@ def section(args: argparse.Namespace, available) -> str:
     if available("npm", "@mirabase/cli"):
         cli.append(f"npm install -g @mirabase/cli@{v}")
     if args.homebrew and args.prerelease == "false":
-        cli.append(f"brew install {repo.split('/')[0]}/tap/mirabase")
+        tap = f"{repo.split('/')[0]}/tap"
+        # The line README.md documents and homebrew-verify runs: Homebrew 5.1 and later need the tap trusted.
+        cli.append(f"brew tap {tap} && brew trust --tap {tap} && brew install {tap}/mirabase")
     if f"refs/tags/clients/mirabase-cli/v{v}" in refs:
         cli.append(f"go install {go_module('clients/mirabase-cli/go.mod')}/cmd/mirabase@v{v}")
     note = "The CLI:"

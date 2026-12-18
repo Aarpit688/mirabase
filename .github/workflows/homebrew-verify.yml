@@ -1,6 +1,8 @@
 # Installs the CLI from the Homebrew tap the way a user does, on macOS (Apple silicon and Intel) and Linux, and checks
-# what they get: the version of the release, the error a missing API key gives, the shell completions, and on macOS
-# that the binary is not quarantined (it is not notarized yet; the cask's postflight removes the attribute).
+# what they get. "The way a user does" is the Homebrew line of README.md, run exactly as written (tap, trust, install;
+# scripts/quality/homebrew-line.mjs keeps every other copy of it the same). It checks the version of the release, the
+# error a missing API key gives, the shell completions, and on macOS that the binary is not quarantined (it is not
+# notarized yet; the cask's postflight removes the attribute).
 #
 # release.yml calls it after the `cli-bundle` job, which publishes the release the cask downloads from, for a final
 # version once the tap is set up (release candidates do not update the tap). Run it by hand for the version the tap
@@ -46,25 +48,34 @@ jobs:
       HOMEBREW_NO_ANALYTICS: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
-      - name: Install, then check what was installed
+      # Only README.md is read: the line to run. Nothing of the checkout is executed.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: /README.md
+          sparse-checkout-cone-mode: false
+      - name: Install with the documented line, then check what was installed
         env:
           VERSION: ${{ inputs.version }}
           TAP: ${{ github.repository_owner }}/tap
+        shell: bash
         run: |
+          set -euo pipefail
           case "$VERSION" in *[!0-9.]* | "") echo "version must look like 0.11.0, not '$VERSION'" >&2; exit 1 ;; esac
+          # The line a user copies: the README's line that taps, trusts and installs, character for character.
+          line=$(grep -m1 -E '^brew tap [^ ]+/tap && brew trust --tap [^ ]+/tap && brew install [^ ]+/tap/mirabase$' README.md || true)
+          [ -n "$line" ] || { echo "::error::README.md has no Homebrew line (brew tap … && brew trust --tap … && brew install …)" >&2; exit 1; }
+          case "$line" in *"$TAP"*) ;; *) echo "::error::README.md's Homebrew line names another tap than $TAP: $line" >&2; exit 1 ;; esac
+          echo "running: $line"
           # The Linux runners have Homebrew installed, but not on PATH.
           if [ "$RUNNER_OS" = Linux ]; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
           # Runner images turn Homebrew's auto-update off, so their Homebrew can be months old; a user's `brew install`
           # updates it first. Update here too, or a cask written by the current GoReleaser (`zap :not_required`) does
-          # not load on an older image.
+          # not load on an older image, and an image whose Homebrew predates `brew trust` (5.1) could not run the line.
           brew update --quiet
-          brew tap "$TAP"
-          # Homebrew 5.1 and later load casks of a third-party tap only once it is trusted; a user runs the same line
-          # (README.md, docs/sdks.md). Older versions have no `brew trust` and load them as before.
-          if brew trust --help >/dev/null 2>&1; then brew trust --tap "$TAP"; fi
+          bash -euo pipefail -c "$line"
           have=$(brew info --cask --json=v2 "$TAP/mirabase" | jq -r '.casks[0].version')
           [ "$have" = "$VERSION" ] || { echo "::error::the tap's cask installs $have, not $VERSION" >&2; exit 1; }
-          brew install --cask "$TAP/mirabase"
 
           out=$(mirabase version)
           [ "$out" = "mirabase $VERSION" ] || { echo "::error::mirabase version printed '$out'" >&2; exit 1; }

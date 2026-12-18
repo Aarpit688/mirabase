@@ -70,7 +70,7 @@ When you [stream an answer](../sdk-go/README.md#streaming-answers), each success
 Install it one of these ways:
 
 - npm, for macOS and Linux (arm64 and x64, Node.js 18 or newer): `npm install -g @mirabase/cli`.
-- Homebrew, on macOS and Linux: `brew install mirabase/tap/mirabase`. It installs the shell completions too.
+- Homebrew, on macOS and Linux: `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase`. It installs the shell completions too. Homebrew 5.1 and later install a cask from a third-party tap only once the tap is trusted; an older Homebrew has no `brew trust`, so leave that step out there.
 - An archive from a [GitHub release](https://github.com/mirabase/mirabase/releases): `mirabase_<version>_<darwin|linux>_<amd64|arm64>.tar.gz`, checked against `mirabase_<version>_SHA256SUMS` and its provenance attestation ([docs/self-hosting.md](https://github.com/mirabase/mirabase/blob/main/docs/self-hosting.md)). It holds the completion scripts in `completions/`. The macOS binaries are not notarized yet: a download from a browser is blocked by Gatekeeper until `xattr -d com.apple.quarantine mirabase`.
 - Go 1.27.3 or newer: `go install github.com/mirabase/mirabase/clients/mirabase-cli/cmd/mirabase@latest`. It installs the newest version the release workflow has tagged (tags named clients/mirabase-cli/vX.Y.Z, so `@vX.Y.Z` pins one), or the newest commit of `main` before the first such tag.
 - From a checkout of this repository: `cd clients/mirabase-cli && go build -o bin/mirabase ./cmd/mirabase`.
