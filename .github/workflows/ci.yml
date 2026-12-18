@@ -31,8 +31,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Biome, workspace versions, module boundaries
+      - name: Biome, workspace versions, module boundaries, expiry of vulnerability-scan exceptions
         run: pnpm lint
+      - name: Quality check tests
+        run: node --test scripts/quality/*.test.mjs
       - name: Repository agent types and event tests
         run: |
           pnpm exec tsc -p scripts/review-bot/tsconfig.json

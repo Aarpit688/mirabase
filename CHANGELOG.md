@@ -23,6 +23,17 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+### Security
+
+- The arm64 images accept, through 2026-12-30 only (the exception expires at 2026-12-31 00:00 UTC), the busybox,
+  sqlite-libs and cups-libs findings that Alpine has fixed for x86_64 but not yet published for aarch64
+  (CVE-2026-124747, CVE-2026-38754, CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, CVE-2026-119586, CVE-2026-55453;
+  Alpine v3.23's aarch64 index has not been updated since 2026-12-15). The amd64 images have no fixable critical or high
+  findings and are scanned with no exception. Each accepted finding is limited to its package, revision and
+  architecture, the exception expires by itself, and `pnpm lint` fails once it has expired until it is removed.
+  [SECURITY.md](SECURITY.md#temporary-exception-for-arm64-expires-2026-12-31) lists the findings and why they are
+  accepted.
+
 ## [0.11.5] - 2026-12-19
 
 The self-hosted console reads files, agents connect with OAuth or their own key and keys can be shown again, every

@@ -34,6 +34,8 @@ USER root
 # They are pinned per architecture because Alpine has published these revisions for x86_64 only; aarch64 still has the
 # revisions the engine image carries, the newest ones there, so its pins keep them. Move the aarch64 pins up once
 # Alpine publishes the new revisions for it. An unknown architecture fails the build.
+# Until then the arm64 vulnerability scan accepts these findings, through 2026-12-30 only, expiring
+# 2026-12-31 00:00 UTC (.github/trivy/arm64-alpine-lag.yaml; delete it when these pins move).
 RUN case "$(apk --print-arch)" in \
       x86_64) apk add --no-cache sqlite-libs=3.54.1-r1 busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 \
         ssl_client=1.37.0-r34 cups-libs=2.4.21-r0 ;; \
