@@ -1,8 +1,10 @@
 import { createElement, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { ApiError, CAPABILITIES, type Capability, type Page } from "./api.ts"
+import { routeEntry, type RoutePath } from "./routes.ts"
+import { formatDate, formatDateTime, formatTimestamp } from "./time.ts"
 import { onColorSchemeChange, readTheme, toggleTheme, type ConsoleTheme } from "./color-scheme.ts"
-import { LANGUAGE_SWITCH_SHOWN, lookup, useI18n, type Language, type Translate } from "./i18n.ts"
+import { LANGUAGE_SWITCH_SHOWN, lookup, translator, useI18n, type Language, type Translate } from "./i18n.ts"
 import FooterDither from "./FooterDither.tsx"
 import { ConsoleLockup } from "./product-lockup.tsx"
 import { PANEL_ICONS, pixelIconPath, sectionIconPath, type PanelIconName, type SectionIconName } from "./section-icons.ts"
@@ -44,15 +46,73 @@ export function capabilityNames(capabilities: readonly Capability[], language: L
   return capabilities.map((capability) => lookup(language, `cap.${capability}`, capability)).join(language === "zh" ? "、" : ", ")
 }
 
+/** The name of one capability for a sentence ("Write files"), or "Unknown" for a code the console does not know. */
+function capabilityName(capability: string, language: Language): string {
+  return lookup(language, `cap.${capability}`, lookup(language, "common.unknown", "Unknown"))
+}
+
+/** The capability a 403 names: the envelope's `required_capability`, else the one the engine's message names. */
+function requiredCapabilityOf(error: ApiError): string | undefined {
+  if (error.requiredCapability !== undefined) return error.requiredCapability
+  return /lacks ([a-z]+:[a-z]+)/u.exec(error.message)?.[1]
+}
+
+/** The `error.status.*` sentence for a status the code has no sentence of its own for. */
+function statusKey(status: number): string {
+  if (status === 400 || status === 422) return "error.status.400"
+  if (status === 401 || status === 403 || status === 404 || status === 409 || status === 413) return `error.status.${String(status)}`
+  if (status === 429) return "error.rate_limited"
+  if (status >= 500) return "error.status.5xx"
+  return "error.unexpected"
+}
+
+/**
+ * One short translated sentence for any error, never the server's own text:
+ * 1. an API error whose code has an `error.<code>` sentence;
+ * 2. a 403 from a capability check: "This action requires the Write files capability.";
+ * 3. otherwise by status (`error.status.*`); a network failure says to check the connection;
+ * 4. a runtime fault (a bug) says so plainly. An `Error` the console throws on purpose already carries translated text.
+ * The raw message goes to `console.debug` only.
+ */
+export function errorText(error: unknown, language: Language): string {
+  if (error instanceof ApiError) {
+    const own = lookup(language, `error.${error.code}`, "")
+    if (own !== "" && !(error.status === 403 && error.code === "forbidden" && requiredCapabilityOf(error) !== undefined)) return own
+    debugError(error)
+    if (error.status === 403) {
+      const capability = requiredCapabilityOf(error)
+      if (capability !== undefined) return translator(language)("error.capability", { capability: capabilityName(capability, language) })
+    }
+    // Only a failed fetch is a network failure; other status-0 errors (a job, an upload) fall through.
+    if (error.status === 0 && error.code === "network_error") return lookup(language, "error.network_error", "Could not reach Mirabase. Check your connection.")
+    return lookup(language, statusKey(error.status), lookup(language, "error.unexpected", ""))
+  }
+  // A runtime fault in the page ("Cannot read properties of undefined") is a bug, not something the reader can act on.
+  if (isRuntimeFault(error)) {
+    debugError(error)
+    return lookup(language, "error.unexpected", "Something went wrong. Reload the page and try again.")
+  }
+  return error instanceof Error ? error.message : String(error)
+}
+
+function debugError(error: unknown): void {
+  if (typeof console !== "undefined") console.debug("[mirabase console]", error)
+}
+
+/**
+ * The API's code when the sentence came from the status fallback (a code the console has no sentence for), so the
+ * reader can quote it to support; undefined otherwise.
+ */
+export function errorCodeOf(error: unknown, language: Language = "en"): string | undefined {
+  if (!(error instanceof ApiError) || error.status === 0) return undefined
+  if (lookup(language, `error.${error.code}`, "") !== "") return undefined
+  if (error.status === 403 && requiredCapabilityOf(error) !== undefined) return undefined
+  return error.code === "unexpected_response" ? undefined : error.code
+}
+
 export function useErrorText(): (error: unknown) => string {
   const { language } = useI18n()
-  return useCallback((error: unknown) => {
-    if (error instanceof ApiError) return lookup(language, `error.${error.code}`, error.message)
-    // A runtime fault in the page ("Cannot read properties of undefined") is a bug, not something the reader can act on:
-    // say so plainly instead of printing the engine's text. Errors the console throws on purpose keep their message.
-    if (isRuntimeFault(error)) return lookup(language, "error.unexpected", "Something went wrong. Reload the page and try again.")
-    return error instanceof Error ? error.message : String(error)
-  }, [language])
+  return useCallback((error: unknown) => errorText(error, language), [language])
 }
 
 /** The JavaScript engine's own error types: their text comes from the runtime, never from Mirabase. */
@@ -60,8 +120,36 @@ function isRuntimeFault(error: unknown): boolean {
   return error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError
 }
 
-export function ErrorNote({ children }: { readonly children: ReactNode }) {
-  return children === undefined || children === "" ? null : <p className="note note-error" role="alert">{children}</p>
+/**
+ * An error line. Give it `error` (the caught value) to have the sentence chosen here, with the API's code at the end
+ * when the sentence is only the status's ("Error code: quota_kind"); or give it text as children.
+ */
+export function ErrorNote({ children, error }: { readonly children?: ReactNode; readonly error?: unknown }) {
+  const { t, language } = useI18n()
+  if (error !== undefined && error !== null && error !== "") {
+    const code = errorCodeOf(error, language)
+    return (
+      <p className="note note-error" role="alert">
+        {typeof error === "string" ? error : errorText(error, language)}
+        {code !== undefined && <> <span className="error-code">{t("error.codeLine", { code })}</span></>}
+      </p>
+    )
+  }
+  return children === undefined || children === "" || children === null || children === false ? null : <p className="note note-error" role="alert">{children}</p>
+}
+
+/** A section or page that could not be read: the sentence as the title and a quiet Retry. */
+export function ErrorState({ error, onRetry }: { readonly error: unknown; readonly onRetry?: (() => void) | undefined }) {
+  const { t, language } = useI18n()
+  const code = errorCodeOf(error, language)
+  return (
+    <StateBlock
+      tone="error" title={typeof error === "string" ? error : errorText(error, language)}
+      action={onRetry === undefined ? undefined : <button type="button" className="button button-quiet" onClick={onRetry}>{t("common.retry")}</button>}
+    >
+      {code === undefined ? undefined : t("error.codeLine", { code })}
+    </StateBlock>
+  )
 }
 
 export function CopyButton({ value, label, primary = false }: { readonly value: string; readonly label?: string; readonly primary?: boolean }) {
@@ -110,8 +198,10 @@ export const CONFIRM_GUARD_MS = 350
  * 键盘焦点跟着走：进入确认时落到确认按钮上，取消或做完后回到原按钮；这一行做完就没了（吊销）时落到正文。
  * 不这样的话原按钮被换掉，焦点掉回 `<body>`，键盘用户要从页面开头重新找。
  */
-export function ConfirmButton({ label, confirmLabel, onConfirm, danger = false, disabled = false, onArmedChange }: {
+export function ConfirmButton({ label, confirmLabel, onConfirm, danger = false, disabled = false, onArmedChange, consequence }: {
   readonly label: string
+  /** One muted line beside the armed buttons (under them on a phone): what confirming does ("This cannot be undone."). */
+  readonly consequence?: string | undefined
   /** 确认按钮上写明确认的是什么（“确认吊销”），不只是“确认”。 */
   readonly confirmLabel?: string | undefined
   readonly onConfirm: () => Promise<void>
@@ -155,7 +245,7 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, danger = false, 
   if (!armed) {
     return (
       <button
-        ref={trigger} type="button" className="button button-quiet button-small" disabled={disabled}
+        ref={trigger} type="button" className={danger ? "button button-danger-quiet button-small" : "button button-quiet button-small"} disabled={disabled}
         onClick={() => { armedAt.current = Date.now(); setArmed(true) }}
       >
         {label}
@@ -179,6 +269,7 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, danger = false, 
       <button type="button" className="button button-quiet button-small" disabled={busy} onClick={() => { setArmed(false) }}>
         {t("common.cancel")}
       </button>
+      {consequence !== undefined && consequence !== "" && <span className="confirm-consequence">{consequence}</span>}
     </span>
   )
 }
@@ -187,7 +278,7 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, danger = false, 
  * 只显示一次的东西（Key 明文、邀请链接）。出现时把焦点放到标题上：读屏会念出来，键盘从这里往下走就是复制按钮；
  * 窄屏上面板在页面顶部而触发它的按钮在底部，聚焦也把它带进视野。
  */
-export function RevealPanel({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+export function RevealPanel({ title, children }: { readonly title: ReactNode; readonly children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const id = useId()
   useEffect(() => {
@@ -269,20 +360,66 @@ export function ListFooter({ list }: { readonly list: PagedList<unknown> }) {
   )
 }
 
-export function PageHeader({ title, subtitle, action }: {
-  readonly title: string
+/** A link to a page of the developer docs on mirabase.io, in a new tab, marked with ↗. */
+export function DocsLink({ path, children, className = "text-link" }: { readonly path?: string | undefined; readonly children: ReactNode; readonly className?: string }) {
+  const { t, language } = useI18n()
+  return (
+    <a className={className} href={docsUrl(language, path)} target="_blank" rel="noopener noreferrer">
+      {children}<span aria-hidden="true"> ↗</span><span className="visually-hidden">{t("site.newTab")}</span>
+    </a>
+  )
+}
+
+/**
+ * The header of every signed-in page: the title, the Space it shows (Space-scoped pages), one line saying what the
+ * page is for, ending in a link to its docs, and the page's actions on the right. Title, line and docs come from the
+ * page's entry in `routes.ts`; `title` and `subtitle` override them only where an edition words the page differently
+ * (the local edition's Members). `intro` is one sentence said before that line, in the same paragraph: the Overview puts
+ * the product sentence there, the one the sign-in page says. The action slot is always drawn, so the content below does
+ * not move when an action appears.
+ */
+export function PageHeader({ route, title, subtitle, intro, space, action }: {
+  readonly route?: RoutePath | undefined
+  readonly title?: string | undefined
   readonly subtitle?: string | undefined
+  readonly intro?: string | undefined
+  /** The Space meta row (`SpaceMeta` in `picker.tsx`), under the title. */
+  readonly space?: ReactNode
   readonly action?: ReactNode
 }) {
+  const { t, language } = useI18n()
+  const entry = route === undefined ? undefined : routeEntry(route)
+  const heading = title ?? (entry === undefined ? "" : t(entry.label))
+  const lead = subtitle ?? (entry === undefined ? undefined : t(entry.purpose))
+  const docs = entry?.docs
   return (
     <header className="page-header">
-      <div>
-        <h1>{title}</h1>
-        {subtitle !== undefined && <p className="lead">{subtitle}</p>}
+      <div className="page-heading">
+        <h1>{heading}</h1>
+        {space !== undefined && space !== null && space !== false && <div className="page-meta-row">{space}</div>}
+        {lead !== undefined && (
+          <p className="lead">
+            {intro !== undefined && <>{intro}{language === "zh" ? "" : " "}</>}
+            {lead}
+            {docs !== undefined && <>{language === "zh" ? "" : " "}<DocsLink path={docs}>{t("common.readDocs")}</DocsLink></>}
+          </p>
+        )}
       </div>
-      {action}
+      <div className="page-actions">{action === false ? null : action}</div>
     </header>
   )
+}
+
+/**
+ * The browser tab's title for this screen: "{page} · Mirabase Console", or "Mirabase Console" with no page. `null`
+ * leaves the title to a screen drawn inside this one (the edition's frame around the shell).
+ */
+export function usePageTitle(page: string | null | undefined): void {
+  const { t } = useI18n()
+  useEffect(() => {
+    if (page === null || typeof document === "undefined") return
+    document.title = page === undefined || page === "" ? `${t("brand.product")} ${t("brand.console")}` : t("title.page", { page })
+  }, [page, t])
 }
 
 /** 状态标签的几种状态。方块的形状跟着变（实心、半格、空心、叉），所以不只靠颜色；文字总在。 */
@@ -316,14 +453,16 @@ export function PagePending({ rows = 3 }: { readonly rows?: number }) {
  * 状态块：空、出错、权限受限共用。标题说发生了什么，正文说下一步能做什么，动作放右边（窄屏在下面）。
  * 出错用 `role="alert"`，其余是 `role="status"`。
  */
-export function StateBlock({ tone = "empty", title, children, action }: {
+export function StateBlock({ tone = "empty", title, children, action, className }: {
   readonly tone?: "empty" | "error" | "limited"
   readonly title: string
   readonly children?: ReactNode
   readonly action?: ReactNode
+  /** An extra class for a state block with its own role on a page (for example `get-started-empty`). */
+  readonly className?: string
 }) {
   return (
-    <div className="state-block" data-tone={tone} role={tone === "error" ? "alert" : "status"}>
+    <div className={className === undefined ? "state-block" : `state-block ${className}`} data-tone={tone} role={tone === "error" ? "alert" : "status"}>
       <i aria-hidden="true" />
       <div className="state-text">
         <p className="state-title">{title}</p>
@@ -338,6 +477,29 @@ export function StateBlock({ tone = "empty", title, children, action }: {
  * 图标按钮：正方形的线框按钮，名字写在 `aria-label` 和 `title` 上。进行中（`busy`）时不再触发，
  * 但不用 `disabled`：焦点留在按钮上，键盘用户不用回头找。
  */
+/**
+ * A ref for a sideways-scrolling table wrapper (`.table-scroll`): marks it `data-overflow` only while its content is
+ * wider than it, so the right-edge fade is drawn only on a table that really scrolls.
+ */
+export function useOverflowMark(): (node: HTMLElement | null) => void {
+  const observer = useRef<ResizeObserver | undefined>(undefined)
+  return useCallback((node: HTMLElement | null) => {
+    observer.current?.disconnect()
+    observer.current = undefined
+    if (node === null) return
+    const mark = () => {
+      if (node.scrollWidth > node.clientWidth + 1) node.setAttribute("data-overflow", "")
+      else node.removeAttribute("data-overflow")
+    }
+    mark()
+    if (typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(mark)
+    watch.observe(node)
+    if (node.firstElementChild !== null) watch.observe(node.firstElementChild)
+    observer.current = watch
+  }, [])
+}
+
 export function IconButton({ label, busy = false, onClick, children }: {
   readonly label: string
   readonly busy?: boolean
@@ -365,26 +527,17 @@ export function RefreshMark() {
   )
 }
 
-export function formatDate(value: string, language: string): string {
-  return new Date(value).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+export { formatAge, formatDate, formatDateTime, formatLogTime, formatMonth, formatTimestamp, formatUtcDay } from "./time.ts"
+
+/** Kept for old callers: the same as `formatDate`. */
+export function formatDay(value: string, language: string): string {
+  return formatDate(value, language)
 }
 
-/** 表格里的日期：今年的不写年份，省一行。`now` 只给测试用。 */
-export function formatDay(value: string, language: string, now: Date = new Date()): string {
-  const date = new Date(value)
-  return date.toLocaleDateString(language === "zh" ? "zh-CN" : "en-US", {
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-    month: "short", day: "numeric",
-  })
-}
-
-/** 到分钟：用在“最近使用”这类要知道是不是刚才的地方。今年的不写年份，省地方。 */
-export function formatDateTime(value: string, language: string): string {
-  const date = new Date(value)
-  return date.toLocaleString(language === "zh" ? "zh-CN" : "en-US", {
-    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
-    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-  })
+/** A date-time in a table or card: the short form, with the full moment and zone one hover away. */
+export function Time({ value, seconds = false }: { readonly value: string; readonly seconds?: boolean }) {
+  const { language } = useI18n()
+  return <time dateTime={value} title={formatTimestamp(value, language)}>{seconds ? formatTimestamp(value, language) : formatDateTime(value, language)}</time>
 }
 
 /**
@@ -402,15 +555,15 @@ function GlobeMark() {
 }
 
 /** mirabase.io's home page in this language. */
-function siteUrl(language: Language): string {
+export function siteUrl(language: Language): string {
   return `${DOCS_ORIGIN}${language === "zh" ? "/zh" : "/"}`
 }
 
 /** A link out of the console: a new tab, marked with an arrow, announced as such. */
-function OutLink({ href, children }: { readonly href: string; readonly children: ReactNode }) {
+function OutLink({ href, className, children }: { readonly href: string; readonly className?: string; readonly children: ReactNode }) {
   const { t } = useI18n()
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
+    <a href={href} className={className} target="_blank" rel="noopener noreferrer">
       {children}<span className="topbar-out" aria-hidden="true">↗</span><span className="visually-hidden">{t("site.newTab")}</span>
     </a>
   )
@@ -510,8 +663,9 @@ export function Topbar({ nav, command }: { readonly nav?: TopbarNav | undefined;
         <ConsoleLockup className="brand-lockup" />
       </a>
       <nav className="topbar-pages" aria-label={t("site.label")}>
-        <OutLink href={docsUrl(language)}>{t("site.docs")}</OutLink>
-        <OutLink href={siteUrl(language)}>{t("site.website")}</OutLink>
+        <OutLink href={docsUrl(language)} className="topbar-docs">{t("site.docs")}</OutLink>
+        {/* Below 420px the Website link leaves the bar; it stays in the account sheet and the palette. */}
+        <OutLink href={siteUrl(language)} className="topbar-website">{t("site.website")}</OutLink>
       </nav>
       <div className="topbar-actions">
         {command !== undefined && (
@@ -519,11 +673,11 @@ export function Topbar({ nav, command }: { readonly nav?: TopbarNav | undefined;
             type="button"
             className="topbar-cmd"
             onClick={command.onOpen}
-            aria-label={t("cmd.open")}
             title={`${t("cmd.open")} (${command.apple ? "⌘K" : "Ctrl+K"})`}
             aria-keyshortcuts={command.apple ? "Meta+K" : "Control+K"}
           >
-            <span>{command.apple ? "⌘K" : "Ctrl K"}</span>
+            <span>{t("cmd.jump")}</span>
+            <kbd>{command.apple ? "⌘K" : "Ctrl K"}</kbd>
           </button>
         )}
         <ThemeToggle />

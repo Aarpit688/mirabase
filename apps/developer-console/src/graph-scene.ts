@@ -1,5 +1,6 @@
 import type { GraphMode, LayoutResult } from "./graph-layout.ts"
 import { boundsOf, fitBounds, keepInView, keepNodeInView, radiusOf, type Bounds } from "./graph-shape.ts"
+import { LIFE_STATES, LIFE_SWATCH, type LifeState } from "./layers/memory-life.ts"
 
 /**
  * 脑图的画布：一张 Canvas 画全部节点、连线和名字，不碰 React。
@@ -24,6 +25,8 @@ export type SceneNode = {
   readonly type?: string
   readonly degree: number
   readonly status?: string
+  /** A memory's state (`lifeStateOf`): its node takes that state's swatch. */
+  readonly life?: LifeState
   readonly state?: string
   /** 进来的时间（ISO）：扫描按这个先后。 */
   readonly at: string
@@ -46,35 +49,76 @@ export type ScanProgress = {
 }
 
 /**
- * The counts beside the graph, as label and value. Memories written directly have no source file: "Indexed 0/0" beside
- * "Memories 1" read as nothing indexed, so the share of indexed sources is shown only when there are
- * sources.
+ * The counts beside the graph, as label and value, each named by its scope: the memories drawn, the source
+ * files they cite, the links between them. Taken from the graph itself, never from the scan's progress, so they never
+ * tick up from 0 while the filter chips above already have their numbers.
  */
-export function graphCounts(progress: Pick<ScanProgress, "memories" | "sources" | "links" | "indexed">): readonly (readonly ["graph.count.memories" | "graph.count.sources" | "graph.count.links" | "graph.count.indexed", string])[] {
+export function graphCounts(graph: { readonly nodes: readonly { readonly kind: string }[]; readonly edges: readonly unknown[] }): readonly (readonly ["graph.count.memories" | "graph.count.sources" | "graph.count.links", string])[] {
   const n = (value: number): string => value.toLocaleString("en-US")
+  const memories = graph.nodes.reduce((sum, node) => (node.kind === "memory" ? sum + 1 : sum), 0)
   return [
-    ["graph.count.memories", n(progress.memories)],
-    ["graph.count.sources", n(progress.sources)],
-    ["graph.count.links", n(progress.links)],
-    ...(progress.sources === 0 ? [] : [["graph.count.indexed", `${n(progress.indexed)}/${n(progress.sources)}`] as const]),
+    ["graph.count.memories", n(memories)],
+    ["graph.count.sources", n(graph.nodes.length - memories)],
+    ["graph.count.links", n(graph.edges.length)],
   ]
 }
 
 type Theme = { readonly ink: string; readonly muted: string; readonly accent: string; readonly surface: string; readonly danger: string; readonly font: string }
-type Rgb = readonly [number, number, number]
 type View = { k: number; x: number; y: number }
 type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly at?: number }
 
 
-/** 节点的几种样式，顺序就是 `Item.style` 的取值。 */
-const STYLE_ORDER = ["failed", "pending", "hub", "file", "candidate", "superseded", "memory"] as const
-const GLYPHS = ["!", ":", "#", "F", "+", "-", "0"] as const
+type Rgb = readonly [number, number, number]
+const HOVER_BLUE: Rgb = [4, 106, 249]
+
+/** How a node is drawn: one style for each kind of file, and one for each memory state (`LIFE_SWATCH`). */
+export type NodeStyle = "failed" | "pending" | "hub" | "file" | LifeState
+
+/**
+ * The one table of node styles, colour and glyph, in the order of `Item.style`. The canvas draws a node's tile in its
+ * colour and, zoomed in, its glyph; the legend draws its swatch from the same table. Memories of
+ * one state share one glyph, the same as the Lifecycle tab's.
+ */
+export const NODE_STYLES: readonly { readonly name: NodeStyle; readonly rgb: Rgb; readonly glyph: string }[] = [
+  { name: "failed", rgb: [205, 44, 61], glyph: "!" },
+  { name: "pending", rgb: [181, 112, 14], glyph: ":" },
+  { name: "hub", rgb: [101, 60, 207], glyph: "#" },
+  { name: "file", rgb: HOVER_BLUE, glyph: "F" },
+  ...LIFE_STATES.map((state) => ({ name: state, rgb: LIFE_SWATCH[state].rgb, glyph: LIFE_SWATCH[state].glyph })),
+]
+
+/** A memory's state from its raw status, for a node that does not carry `life`. */
+function lifeOfStatus(status: string | undefined): LifeState {
+  return status === "candidate" ? "candidate" : status === "superseded" ? "superseded" : status === "rejected" ? "rejected" : "in_effect"
+}
+
+/** The style a node is drawn in. */
+export function nodeStyle(node: Pick<SceneNode, "kind" | "state" | "status" | "life">, hub: boolean): NodeStyle {
+  if (node.kind === "file") return node.state === "failed" ? "failed" : node.state === "readable" || node.state === "searchable" ? "pending" : hub ? "hub" : "file"
+  return node.life ?? lifeOfStatus(node.status)
+}
 
 function styleIndex(node: SceneNode, hub: boolean): number {
-  const name = node.kind === "file"
-    ? node.state === "failed" ? "failed" : node.state === "readable" || node.state === "searchable" ? "pending" : hub ? "hub" : "file"
-    : node.status === "candidate" ? "candidate" : node.status === "superseded" || node.status === "rejected" ? "superseded" : "memory"
-  return STYLE_ORDER.indexOf(name)
+  return NODE_STYLES.findIndex((style) => style.name === nodeStyle(node, hub))
+}
+
+/**
+ * How many memories a file must be cited by to be drawn as a hub: at least 12, and only the ten most cited (the top
+ * 8% when there are fewer). The legend lists a hub by the same rule.
+ */
+export function hubFloorOf(fileDegrees: readonly number[]): number {
+  const files = [...fileDegrees].sort((a, b) => b - a)
+  return Math.max(12, files[Math.min(9, Math.floor(files.length * 0.08))] ?? Infinity)
+}
+
+/**
+ * A style's tile colour as the canvas paints it, at `weight` between the paper (0) and the full hue (1): the legend's
+ * swatch uses it, so the mark beside a name is the mark on the canvas.
+ */
+export function tileColor(style: NodeStyle, weight = 0.7): string {
+  const hue = NODE_STYLES.find((item) => item.name === style)?.rgb ?? HOVER_BLUE
+  const mix = (paper: number, channel: number): number => Math.round(paper + (channel - paper) * weight)
+  return `rgb(${String(mix(249, hue[0]))}, ${String(mix(249, hue[1]))}, ${String(mix(247, hue[2]))})`
 }
 
 /** 一个节点在画布里的全部状态。`x`、`y` 是排版坐标（以簇中心为原点），补间时从 `from` 走到 `to`。 */
@@ -102,12 +146,6 @@ const HOVER_MS = 680
 /** 刚扫到的记忆连向出处的线亮多久：比圈短，同一时刻只亮最近的几条，不连成一张橙色的网。 */
 const LINK_FLASH_MS = 360
 /** 平时连线的不透明度：一层灰雾，不是一张黑网。 */
-const HOVER_BLUE: Rgb = [4, 106, 249]
-const ASCII_HUES: readonly Rgb[] = [
-  [205, 44, 61], [181, 112, 14], [101, 60, 207], HOVER_BLUE,
-  [186, 49, 150], [98, 103, 127], [0, 128, 107],
-]
-const MEMORY_GLYPHS = ["0", "a", "%", "m", "x", ":", "*"] as const
 const EDGE_ALPHA = 0.05
 const TWEEN_MS = 400
 const CAMERA_MS = 240
@@ -305,9 +343,8 @@ export class GraphScene {
       const id = previousId(index)
       return id === undefined ? [] : [id]
     })
-    const files = model.nodes.filter((node) => node.kind === "file").map((node) => node.degree).sort((a, b) => b - a)
     // 枢纽：被引得最多的那几份资料（至少被 12 条记忆引用，最多 10 个），深色、画外圈和四角的准星。
-    const hubFloor = Math.max(12, files[Math.min(9, Math.floor(files.length * 0.08))] ?? Infinity)
+    const hubFloor = hubFloorOf(model.nodes.filter((node) => node.kind === "file").map((node) => node.degree))
     const sequence = scanSequence(model.nodes)
     const fresh = sequence.filter((node) => !previous.has(node.id))
     const animate = scan && !this.reducedMotion && fresh.length > 0
@@ -751,7 +788,7 @@ export class GraphScene {
           context.fillRect(sx - 1, sy - 1, item.hub ? 4 : 2, item.hub ? 4 : 2)
           continue
         }
-        const hue = ASCII_HUES[item.style]!
+        const hue = NODE_STYLES[item.style]?.rgb ?? HOVER_BLUE
         const depth = Math.min(1, Math.log2(1 + item.node.degree) / 5)
         const weight = ghost ? 0.06 : 0.26 + depth * 0.74
         const tile: Rgb = [
@@ -765,7 +802,7 @@ export class GraphScene {
         context.fillRect(sx - cellSize / 2, sy - cellSize / 2, cellSize, cellSize)
         if (!detail || ghost) continue
         context.fillStyle = depth >= 0.8 ? "#fff" : "#16161a"
-        context.fillText(item.style === STYLE_ORDER.indexOf("memory") ? MEMORY_GLYPHS[at % MEMORY_GLYPHS.length]! : GLYPHS[item.style]!, sx, sy)
+        context.fillText(NODE_STYLES[item.style]?.glyph ?? "", sx, sy)
       }
       context.textAlign = "start"
       context.textBaseline = "alphabetic"

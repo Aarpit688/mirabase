@@ -17,6 +17,8 @@ export type QuickstartSteps = {
   readonly write: string
   readonly read: string
   readonly search: string
+  /** Step 03, "Retrieve context": the context call itself, not a search. */
+  readonly context: string
 }
 
 const AUTH = `-H "Authorization: Bearer $MIRABASE_API_KEY"`
@@ -48,19 +50,25 @@ export function quickstartSteps({ apiUrl, spaceId, token }: QuickstartInput): Qu
     write: `curl -X PUT ${quoted(file)} \\\n  ${AUTH} \\\n  -H 'Content-Type: text/markdown' \\\n  --data-binary ${quoted(LAUNCH_NOTE)}`,
     read: `curl ${quoted(file)} \\\n  ${AUTH}`,
     search: `curl -X POST ${quoted(`${apiUrl}/v2/retrieval/search`)} \\\n  ${AUTH} \\\n  -H 'Content-Type: application/json' \\\n  -d ${quoted(search)}`,
+    context: `curl -X POST ${quoted(`${apiUrl}/v2/retrieval/context`)} \\\n  ${AUTH} \\\n  -H 'Content-Type: application/json' \\\n  -d ${quoted(contextBody(spaceId))}`,
   }
+}
+
+/** The body of the context call that step 03 makes, in Quickstart and in the setup dialog alike. */
+function contextBody(spaceId: string): string {
+  return JSON.stringify({ task: LAUNCH_QUESTION, space_ids: [spaceId] })
 }
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
-  const units = ["KB", "MB", "GB", "TB"]
+  const units = ["KiB", "MiB", "GiB", "TiB"]
   let value = bytes
   let unit = -1
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024
     unit += 1
   }
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit] ?? "TB"}`
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit] ?? "TiB"}`
 }
 
 export function formatFigure(metric: string, value: number): string {
@@ -81,6 +89,8 @@ export type FirstRunSnippets = {
   readonly write: Readonly<Record<Language, string>>
   readonly answer: Readonly<Record<Language, string>>
   readonly search: Readonly<Record<Language, string>>
+  /** Step 3, "Retrieve context": the context an agent receives for a question about the file. */
+  readonly context: Readonly<Record<Language, string>>
   readonly agent: Readonly<Record<AgentClient, string>>
 }
 
@@ -149,6 +159,14 @@ export function firstRunSnippets({ apiUrl, spaceId, token, tools = "full" }: Fir
       ]),
       typescript: `${tsClient(apiUrl, token, spaceId)}\n\nconst hits = await mb.search(${literal(LAUNCH_SEARCH)})\nconsole.log(hits)`,
       python: `${pyClient(apiUrl, token, spaceId)}\n\nhits = mb.search(${literal(LAUNCH_SEARCH)})\nprint(hits)`,
+    },
+    context: {
+      curl: curl([
+        `curl -X POST ${quoted(`${apiUrl}/v2/retrieval/context`)}`, AUTH, "-H 'Content-Type: application/json'",
+        `-d ${quoted(contextBody(spaceId))}`,
+      ]),
+      typescript: `${tsClient(apiUrl, token, spaceId)}\n\nconst pack = await mb.context(${literal(LAUNCH_QUESTION)})\nconsole.log(pack)`,
+      python: `${pyClient(apiUrl, token, spaceId)}\n\npack = mb.context(${literal(LAUNCH_QUESTION)})\nprint(pack)`,
     },
     agent: {
       // `--scope user`: without it the server is added to the current project only and is missing everywhere else.

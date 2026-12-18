@@ -39,7 +39,7 @@ export function SpacesModule({ board }: { readonly board: Pick<Board, "spaces" |
               >
                 <span className="module-row-name"><span className="module-row-label" title={space.name}>{space.name}</span></span>
                 <span className="module-row-meta">
-                  {lookup(language, `spaces.role.${space.access_role}`, space.access_role)}
+                  {lookup(language, `module.spaceRole.${space.access_role}`, lookup(language, "common.unknown", ""))}
                   {space.is_default && <> · {t("spaces.default")}</>}
                 </span>
               </button>

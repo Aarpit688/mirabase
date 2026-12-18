@@ -1,4 +1,4 @@
-/* The empty Space: the picture of what an import builds, one line per layer, Add source. */
+/* The empty Space: the picture of what happens to written files, one line per layer, the next step as a named link. */
 .overview-empty-body { display: grid; grid-template-columns: minmax(220px, 340px) minmax(0, 1fr); grid-template-areas: "figure layers" "figure actions"; align-items: center; gap: 16px 32px; padding-block: 20px; }
 .overview-preview { grid-area: figure; width: 100%; height: auto; color: var(--ink); }
 .overview-preview-link line { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 4; }
@@ -8,7 +8,7 @@
 .overview-layers { grid-area: layers; display: flex; flex-direction: column; gap: 10px; }
 .overview-layers li { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: baseline; font-size: 0.8125rem; }
 .overview-layer-name { color: var(--muted); font: 500 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
-.overview-empty-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 8px; }
+.overview-empty-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; }
 @media (prefers-reduced-motion: no-preference) {
   .overview-preview circle, .overview-preview rect { animation: preview-in 480ms var(--ease, ease-out) both; }
   .overview-preview-fact { animation-delay: 120ms !important; }

@@ -14,7 +14,8 @@ export type ChainCell = {
   /** Still loading: the cell shows a skeleton the size of the number instead of “–”. */
   readonly pending?: boolean | undefined
   readonly unit: MessageKey
-  readonly attention?: { readonly text: string; readonly href: string; readonly alert: boolean } | undefined
+  /** `title`: what the count is made of, as a tooltip. Absent when nothing needs attention. */
+  readonly attention?: { readonly text: string; readonly href: string; readonly alert: boolean; readonly title?: string } | undefined
 }
 
 const LAYER_LABEL: Readonly<Record<ChainCell["layer"], MessageKey>> = {
@@ -34,7 +35,7 @@ function cellValue(cell: ChainCell): ReactNode {
 export function ChainStrip({ cells }: { readonly cells: readonly ChainCell[] }) {
   const { t } = useI18n()
   return (
-    <ol className="chain-strip" aria-label={t("chain.title")}>
+    <ol className="chain-strip" aria-label={t("chain.strip.title")}>
       {cells.map((cell) => (
         <li key={cell.layer} className="chain-cell">
           <AppLink href={cell.href} className="chain-cell-main">
@@ -43,8 +44,10 @@ export function ChainStrip({ cells }: { readonly cells: readonly ChainCell[] }) 
             <span className="chain-cell-unit small muted">{t(cell.unit)}</span>
           </AppLink>
           {cell.attention === undefined && cell.pending === true && <span className="chain-cell-attention is-pending skeleton" aria-hidden="true" />}
+          {/* Nothing needs attention: the line is left out, its room kept so the strip keeps its height. */}
+          {cell.attention === undefined && cell.pending !== true && <span className="chain-cell-attention is-empty" aria-hidden="true" />}
           {cell.attention !== undefined && (
-            <AppLink href={cell.attention.href} className={cell.attention.alert ? "chain-cell-attention is-alert" : "chain-cell-attention"}>{cell.attention.text}</AppLink>
+            <AppLink href={cell.attention.href} className={cell.attention.alert ? "chain-cell-attention is-alert" : "chain-cell-attention"} title={cell.attention.title}>{cell.attention.text}</AppLink>
           )}
         </li>
       ))}
@@ -56,7 +59,7 @@ export function ChainStrip({ cells }: { readonly cells: readonly ChainCell[] }) 
 export function ChainModule({ cells }: { readonly cells: readonly ChainCell[] }) {
   const { t } = useI18n()
   return (
-    <ModuleFrame id="chain" title={t("chain.title")} className="chain-module">
+    <ModuleFrame id="chain" title={t("chain.strip.title")} className="chain-module">
       <ChainStrip cells={cells} />
     </ModuleFrame>
   )

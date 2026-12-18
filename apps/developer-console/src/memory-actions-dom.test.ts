@@ -201,7 +201,7 @@ test("without memory:confirm the review and correct buttons are disabled and say
   const { host } = await open(memory("ent_x", "candidate"), ["knowledge:read"])
   for (const label of ["Confirm", "Reject", "Correct", "Forget"]) assert.equal(button(host, label).disabled, true, `${label} is disabled`)
   assert.match(host.textContent ?? "", /Requires the memory:confirm capability\./u)
-  assert.match(host.textContent ?? "", /Requires the knowledge:write capability\./u)
+  assert.match(host.textContent ?? "", /Your role cannot forget memories in this Space\./u)
 })
 
 test("a failed request is said on the card and the card stays", async () => {

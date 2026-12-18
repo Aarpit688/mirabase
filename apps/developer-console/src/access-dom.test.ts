@@ -104,11 +104,15 @@ async function type(input: Element, value: string): Promise<void> {
     input.dispatchEvent(new Event("input", { bubbles: true }))
   })
 }
-async function choose(select: Element, value: string): Promise<void> {
-  await act(async () => {
-    ;(select as unknown as HTMLSelectElement).value = value
-    select.dispatchEvent(new Event("change", { bubbles: true }))
-  })
+
+/** Chooses an option of a Picker (`picker.tsx`) by its visible label. */
+async function pick(scope: Element, picker: string, label: string): Promise<void> {
+  const root = scope.querySelector(`.${picker}`)
+  assert.ok(root, `no picker .${picker}`)
+  await click(root.querySelector(".picker-trigger") as unknown as Element)
+  const option = [...root.querySelectorAll('[role="option"]')].find((item) => item.querySelector(".picker-label")?.textContent === label)
+  assert.ok(option, `no option "${label}" in .${picker}`)
+  await click(option)
 }
 
 // ---- A recording engine: every request the pages make, answered from a table ----
@@ -185,7 +189,7 @@ test("Members lists the principals with role, capabilities, live keys and Spaces
   const ana = row(host, "prn_ana")
   assert.match(text(ana), /Member/u)
   assert.equal(text(ana.querySelectorAll("td")[3] ?? null), "2")
-  assert.match(text(ana), /Handbook \(Editor\)/u)
+  assert.match(text(ana), /Handbook \(Space editor\)/u)
   for (const label of ["Issue key", "Change capabilities", "Remove access"]) assert.ok(hasButton(ana, label), label)
   // An agent is managed on Connected agents; without that page's path there is no link and no button.
   assert.equal(row(host, "prn_bot").querySelectorAll(".col-actions button, .col-actions a").length, 0)
@@ -204,7 +208,7 @@ test("an agent's row links to Connected agents where the edition has that page",
   assert.deepEqual(went, ["/connections"])
 })
 
-test("adding a person sends POST /v2/principals with the chosen capabilities, then a key for that principal; the key is shown once", async () => {
+test("adding a person is one form: a name and capabilities; one submit sends POST /v2/principals, then the first key; the key is shown once", async () => {
   const fake = membersEngine()
   const host = await mount(Members, { api: fake.api, session: SESSION, navigate: () => undefined })
   await click(button(host, "Add person"))
@@ -212,16 +216,18 @@ test("adding a person sends POST /v2/principals with the chosen capabilities, th
   const boxes = [...form.querySelectorAll('input[type="checkbox"]')] as unknown as HTMLInputElement[]
   assert.equal(boxes.length, 6)
   assert.deepEqual(boxes.filter((box) => box.checked).length, 1)
-  await click(button(form, "Add person"))
-  assert.deepEqual(fake.writes(), [{ method: "POST", path: "/v2/principals", body: { kind: "human", grant_capabilities: ["knowledge:read"] } }])
-  // The key form offers only what the new person holds.
-  const keyForm = host.querySelector("form") as unknown as HTMLElement
-  assert.equal(keyForm.querySelectorAll(".check-grid code.capability").length, 1)
-  await type(keyForm.querySelector("input[required]") as unknown as Element, "laptop")
-  await click(button(keyForm, i18n.translator("en")("keys.create")))
-  const issued = fake.writes()[1]
-  assert.equal(issued?.path, "/v2/api-keys")
-  assert.deepEqual(issued?.body, { actor_id: "prn_new", name: "laptop", grant_capabilities: ["knowledge:read"] })
+  // Capability codes are in the tooltip, never on the page.
+  assert.equal(form.querySelectorAll("code").length, 0)
+  // Without a name nothing is sent; cancelling leaves nothing behind.
+  await click(button(form, "Add and issue key"))
+  assert.match(text(form), /Enter a name\./u)
+  assert.deepEqual(fake.writes(), [])
+  await type(form.querySelector("input[required]") as unknown as Element, "laptop")
+  await click(button(form, "Add and issue key"))
+  assert.deepEqual(fake.writes(), [
+    { method: "POST", path: "/v2/principals", body: { kind: "human", grant_capabilities: ["knowledge:read"] } },
+    { method: "POST", path: "/v2/api-keys", body: { actor_id: "prn_new", name: "laptop", grant_capabilities: ["knowledge:read"] } },
+  ])
   assert.match(text(host), /mb_live_new_secret/u)
   await click(button(host, "Close"))
   assert.doesNotMatch(text(host), /mb_live_new_secret/u)
@@ -231,7 +237,7 @@ test("a capability the console's own key lacks is not offered; with none to give
   const narrow = membersEngine(["knowledge:read", "knowledge:write"])
   const host = await mount(Members, { api: narrow.api, session: SESSION, navigate: () => undefined })
   await click(button(host, "Add person"))
-  const offered = [...host.querySelectorAll("form code.capability")].map((item) => item.textContent)
+  const offered = [...host.querySelectorAll("form .check-grid .check")].map((item) => item.getAttribute("title"))
   assert.deepEqual(offered, ["knowledge:read", "knowledge:write"])
   beforeEachReset()
   const none = membersEngine([])
@@ -263,11 +269,10 @@ test("removing access revokes the person's live keys and removes their membershi
   const host = await mount(Members, { api: fake.api, session: SESSION, navigate: () => undefined })
   await click(button(row(host, "prn_ana"), "Remove access"))
   const panel = host.querySelector(".confirm-panel") as unknown as HTMLElement
-  assert.match(text(panel), /Revokes 2 API keys and removes 1 membership in Spaces that the key of this console owns\./u)
-  assert.match(text(panel), /cannot see are not listed and are not removed/u)
-  assert.match(text(panel), /principals cannot be deleted/u)
+  assert.match(text(panel), /Remove access of key_a1/u)
+  assert.match(text(panel), /Revokes 2 API keys and removes 1 Space membership\. Files keep their author\./u)
   await act(async () => { await pause(CONFIRM_GUARD_MS + 20) })
-  await click(button(panel, "Remove access"))
+  await click(button(panel, "Confirm removal"))
   assert.deepEqual(fake.writes().map((call) => `${call.method} ${call.path}`), [
     "DELETE /v2/api-keys/key_a1", "DELETE /v2/api-keys/key_a2", "DELETE /v2/spaces/spc_1/members/prn_ana",
   ])
@@ -279,15 +284,15 @@ test("removing access touches only Spaces the console's key owns, and names the 
   const host = await mount(Members, { api: fake.api, session: SESSION, navigate: () => undefined })
   await click(button(row(host, "prn_ana"), "Remove access"))
   const panel = host.querySelector(".confirm-panel") as unknown as HTMLElement
-  assert.match(text(panel), /removes 1 membership/u)
+  assert.match(text(panel), /removes 1 Space membership/u)
   assert.match(text(panel), /Memberships in Spaces that this key does not own remain: Team notes\./u)
   await act(async () => { await pause(CONFIRM_GUARD_MS + 20) })
-  await click(button(panel, "Remove access"))
+  await click(button(panel, "Confirm removal"))
   assert.deepEqual(fake.writes().map((call) => `${call.method} ${call.path}`), [
     "DELETE /v2/api-keys/key_a1", "DELETE /v2/api-keys/key_a2", "DELETE /v2/spaces/spc_1/members/prn_ana",
   ])
   assert.ok(!fake.calls.some((call) => call.method === "DELETE" && call.path.startsWith("/v2/spaces/spc_2/")))
-  assert.match(text(host), /Removed access of prn_ana in part: 2 API keys revoked, 1 Space membership removed\. Memberships remain in: Team notes\./u)
+  assert.match(text(host), /Removed access of key_a1 in part: 2 API keys revoked, 1 Space membership removed\. Memberships remain in: Team notes\./u)
 })
 
 test("a refused membership removal does not stop the rest, and is named afterwards", async () => {
@@ -296,7 +301,7 @@ test("a refused membership removal does not stop the rest, and is named afterwar
   await click(button(row(host, "prn_ana"), "Remove access"))
   const panel = host.querySelector(".confirm-panel") as unknown as HTMLElement
   await act(async () => { await pause(CONFIRM_GUARD_MS + 20) })
-  await click(button(panel, "Remove access"))
+  await click(button(panel, "Confirm removal"))
   assert.deepEqual(fake.writes().map((call) => `${call.method} ${call.path}`), [
     "DELETE /v2/api-keys/key_a1", "DELETE /v2/api-keys/key_a2", "DELETE /v2/spaces/spc_1/members/prn_ana", "DELETE /v2/spaces/spc_2/members/prn_ana",
   ])
@@ -307,7 +312,7 @@ test("a narrowed console key offers a member's key only what both hold, and does
   const fake = membersEngine(["knowledge:read"])
   const host = await mount(Members, { api: fake.api, session: SESSION, navigate: () => undefined })
   await click(button(row(host, "prn_ana"), "Issue key"))
-  assert.deepEqual([...host.querySelectorAll("form code.capability")].map((item) => item.textContent), ["knowledge:read"])
+  assert.deepEqual([...host.querySelectorAll("form .check-grid .check")].map((item) => item.getAttribute("title")), ["knowledge:read"])
   await click(button(host, "Cancel"))
   await click(button(row(host, "prn_ana"), "Change capabilities"))
   const form = host.querySelector("form") as unknown as HTMLElement
@@ -332,6 +337,9 @@ function accessEngine() {
   ]
   return engine((call) => {
     if (call.method === "GET" && call.path.startsWith("/v2/spaces/spc_1/members")) return page(members)
+    // Members are named, never shown by id: people and agents come from the principals, agents by their newest key.
+    if (call.method === "GET" && call.path.startsWith("/v2/principals")) return page([ROOT, ANA, BOT])
+    if (call.method === "GET" && call.path.startsWith("/v2/api-keys")) return page([{ ...KEY("key_a1", "prn_ana"), name: "Ana laptop" }, { ...KEY("key_bot", "prn_bot"), name: "Docs agent" }])
     if (call.method === "PUT" && call.path.startsWith("/v2/spaces/spc_1/members/")) return { body: { principal_id: call.path.split("/").pop(), ...(call.body as object) } }
     if (call.method === "DELETE" && call.path.startsWith("/v2/spaces/spc_1/members/")) return { status: 204, body: null }
     return undefined
@@ -342,10 +350,12 @@ test("Space access lists each member with role, write mode and folders; the owne
   const fake = accessEngine()
   const host = await mount(SpaceAccess, { api: fake.api, space: SPACE, capabilities: ALL, onClose: () => undefined })
   const owner = host.querySelector('tr[data-member="prn_root"]') as unknown as HTMLElement
-  assert.match(text(owner), /Owner.*Write directly.*Whole Space/u)
+  assert.match(text(owner), /Space owner.*Writes apply directly.*Whole Space/u)
   assert.equal(owner.querySelectorAll("button").length, 0)
   const bot = host.querySelector('tr[data-member="prn_bot"]') as unknown as HTMLElement
-  assert.match(text(bot), /Editor.*Propose changes.*\/docs.*\/docs\/drafts/u)
+  assert.match(text(bot), /^Docs agentAgentSpace editor.*Writes need review.*\/docs.*\/docs\/drafts/u)
+  assert.equal(bot.querySelector("strong")?.getAttribute("title"), "prn_bot")
+  assert.doesNotMatch(text(host.querySelector("table") as unknown as Element), /prn_/u)
   assert.ok(hasButton(bot, "Edit access"))
   assert.ok(hasButton(bot, "Remove member"))
 })
@@ -354,16 +364,27 @@ test("an edit sends PUT with the role and write mode as chosen, and null for a c
   const fake = accessEngine()
   const host = await mount(SpaceAccess, { api: fake.api, space: SPACE, capabilities: ALL, onClose: () => undefined })
   await click(button(host.querySelector('tr[data-member="prn_bot"]') as unknown as Element, "Edit access"))
-  const form = host.querySelector("form") as unknown as HTMLElement
-  await choose(form.querySelector('select[name="role"]') as unknown as Element, "viewer")
-  await choose(form.querySelector('select[name="write_mode"]') as unknown as Element, "direct")
+  let form = host.querySelector("form") as unknown as HTMLElement
+  assert.match(text(form.querySelector("h2")), /Edit access of “Docs agent”/u)
+  await pick(form, "access-write-mode", "Writes apply directly")
   await type(form.querySelector('input[name="write_root"]') as unknown as Element, "")
   await click(button(form, "Save access"))
   assert.deepEqual(fake.writes(), [{
     method: "PUT", path: "/v2/spaces/spc_1/members/prn_bot",
-    body: { role: "viewer", write_mode: "direct", read_root: "/docs", write_root: null },
+    body: { role: "editor", write_mode: "direct", read_root: "/docs", write_root: null },
   }])
   assert.equal(host.querySelector("form"), null)
+  // A Viewer does not write: the form drops the write mode and write folder, and sends no write folder.
+  await click(button(host.querySelector('tr[data-member="prn_bot"]') as unknown as Element, "Edit access"))
+  form = host.querySelector("form") as unknown as HTMLElement
+  await pick(form, "access-role", "Space viewer")
+  assert.equal(form.querySelector(".access-write-mode"), null)
+  assert.equal(form.querySelector('input[name="write_root"]'), null)
+  await click(button(form, "Save access"))
+  assert.deepEqual(fake.writes()[1], {
+    method: "PUT", path: "/v2/spaces/spc_1/members/prn_bot",
+    body: { role: "viewer", write_mode: "proposal", read_root: "/docs", write_root: null },
+  })
 })
 
 test("a write folder outside the read folder is refused before anything is sent", async () => {
@@ -371,8 +392,14 @@ test("a write folder outside the read folder is refused before anything is sent"
   const host = await mount(SpaceAccess, { api: fake.api, space: SPACE, capabilities: ALL, onClose: () => undefined })
   await click(button(host, "Add member"))
   const form = host.querySelector("form") as unknown as HTMLElement
-  await type(form.querySelector('input[name="principal"]') as unknown as Element, "prn_ana")
-  await choose(form.querySelector('select[name="role"]') as unknown as Element, "editor")
+  // Members already in the Space are not offered; the one left is named by her key, never by id.
+  await click(form.querySelector(".access-principal .picker-trigger") as unknown as Element)
+  assert.deepEqual([...form.querySelectorAll('.access-principal [role="option"] .picker-label')].map((item) => item.textContent), ["Select a person or agent", "Ana laptop"])
+  await click(form.querySelector(".access-principal .picker-trigger") as unknown as Element)
+  await click(button(form, "Save access"))
+  assert.match(text(form), new RegExp(i18n.translator("en")("access.principalRequired"), "u"))
+  await pick(form, "access-principal", "Ana laptop")
+  await pick(form, "access-role", "Space editor")
   await type(form.querySelector('input[name="read_root"]') as unknown as Element, "/docs")
   await type(form.querySelector('input[name="write_root"]') as unknown as Element, "/docs-private")
   await click(button(form, "Save access"))
@@ -384,6 +411,24 @@ test("a write folder outside the read folder is refused before anything is sent"
     method: "PUT", path: "/v2/spaces/spc_1/members/prn_ana",
     body: { role: "editor", write_mode: "proposal", read_root: "/docs", write_root: "/docs/shared" },
   }])
+})
+
+test("the member picker never shows a principal id: an owner of unknown kind reads Unknown", async () => {
+  const members = [{ principal_id: "prn_root", role: "owner", write_mode: "direct" }]
+  const fake = engine((call) => {
+    if (call.method === "GET" && call.path.startsWith("/v2/spaces/spc_1/members")) return page(members)
+    // The principals cannot be read, so a key's principal other than the caller is of unknown kind.
+    if (call.method === "GET" && call.path.startsWith("/v2/principals")) return refused(403, "forbidden", "no")
+    if (call.method === "GET" && call.path.startsWith("/v2/api-keys")) return page([{ ...KEY("key_ghost", "prn_ghost"), name: "Ghost key" }])
+    return undefined
+  })
+  const host = await mount(SpaceAccess, { api: fake.api, space: SPACE, capabilities: ALL, onClose: () => undefined })
+  await click(button(host, "Add member"))
+  const form = host.querySelector("form") as unknown as HTMLElement
+  await click(form.querySelector(".access-principal .picker-trigger") as unknown as Element)
+  const options = [...form.querySelectorAll('.access-principal [role="option"]')].map((item) => item.textContent ?? "")
+  assert.ok(options.some((option) => /Unknown/u.test(option)), options.join(" | "))
+  assert.doesNotMatch(options.join(" "), /prn_/u)
 })
 
 test("removing a member sends DELETE; a caller who is not the owner, or lacks knowledge:manage, sees the list and the reason", async () => {
@@ -400,7 +445,7 @@ test("removing a member sends DELETE; a caller who is not the owner, or lacks kn
   assert.equal(hasButton(editor, "Edit access"), false)
   beforeEachReset()
   const reader = await mount(SpaceAccess, { api: accessEngine().api, space: SPACE, capabilities: ["knowledge:read"], onClose: () => undefined })
-  assert.match(text(reader), /Changing access requires the knowledge:manage capability\./u)
+  assert.match(text(reader), new RegExp(i18n.translator("en")("access.needManage"), "u"))
   assert.equal(hasButton(reader, "Edit access"), false)
 })
 
@@ -412,6 +457,24 @@ test("the Spaces page offers Manage access to those who administer the tenant, n
   beforeEachReset()
   const member = await mount(Spaces, { api, session: { role: "member" } })
   assert.equal(hasButton(member, "Manage access"), false)
+})
+
+test("the Spaces page draws no New Space or Delete Space for a role without Manage Spaces, and says why in one line", async () => {
+  const memberCapabilities = ["knowledge:read", "knowledge:answer", "knowledge:write", "memory:candidate"]
+  const member = await mount(Spaces, { api: engine(() => undefined, memberCapabilities, [{ ...SPACE, access_role: "editor" }]).api, session: { role: "member" } })
+  assert.equal(hasButton(member, "New Space"), false)
+  assert.equal(hasButton(member, "Delete Space"), false)
+  assert.equal(member.querySelector("#spaces-need-manage")?.textContent, i18n.translator("en")("spaces.needManage"))
+  assert.doesNotMatch(text(member), /delete files permanently/u)
+  beforeEachReset()
+  const owner = await mount(Spaces, { api: engine(() => undefined).api, session: { role: "owner" } })
+  assert.equal(hasButton(owner, "New Space"), true)
+  assert.equal(hasButton(owner, "Delete Space"), true)
+  assert.equal(owner.querySelector("#spaces-need-manage"), null)
+  // A Member granted Manage Spaces gets both.
+  beforeEachReset()
+  const granted = await mount(Spaces, { api: engine(() => undefined).api, session: { role: "member" } })
+  assert.equal(hasButton(granted, "New Space"), true)
 })
 
 // ---- Reviews ----
@@ -427,6 +490,9 @@ function reviewsEngine(decision: (call: Call) => Answer, capabilities: readonly 
     if (call.method === "GET" && call.path.startsWith("/v2/spaces/spc_1/proposals")) return page(call.path.includes("status=open") ? open : [])
     if (call.method === "GET" && call.path === "/v2/proposals/prp_1") return { body: PROPOSAL }
     if (call.method === "GET" && call.path === "/v2/proposals/prp_1/diff") return { body: { identical: false, unified_diff: "--- a\n+++ b\n@@ -1 +1 @@\n-old line\n+new line" } }
+    // Authors are named by their newest key; the page never shows a principal id.
+    if (call.method === "GET" && call.path.startsWith("/v2/principals")) return page([ROOT, BOT])
+    if (call.method === "GET" && call.path.startsWith("/v2/api-keys")) return page([KEY("key_root", "prn_root"), { ...KEY("key_bot", "prn_bot"), name: "Docs agent" }])
     if (call.method === "POST" && call.path.startsWith("/v2/proposals/prp_1/")) {
       const answer = decision(call)
       open = []
@@ -441,40 +507,44 @@ test("Reviews lists open proposals, opens one with its diff, and approve calls t
   const fake = reviewsEngine(() => ({ body: { ...PROPOSAL, status: "approved", approved_version_id: "ver_3" } }))
   const host = await mount(Reviews, { api: fake.api, session: SESSION })
   assert.equal(text(host.querySelector("h1")), "Reviews")
-  assert.match(text(host.querySelector('tr[data-proposal-row="prp_1"]')), /\/docs\/plan\.md.*Handbook.*prn_bot/u)
+  assert.match(text(host.querySelector('tr[data-proposal-row="prp_1"]')), /\/docs\/plan\.md.*Handbook.*Docs agent/u)
+  assert.doesNotMatch(text(host), /prn_bot/u)
   assert.equal(reviewCount.openReviews(), 1)
   await click(button(host, "View changes"))
   const panel = host.querySelector('[data-proposal="prp_1"]') as unknown as HTMLElement
   assert.equal(panel.querySelectorAll('.review-diff [data-line="added"]').length, 1)
   assert.equal(text(panel.querySelector('.review-diff [data-line="removed"]')).trim(), "-old line")
   const listsBefore = fake.calls.filter((call) => call.path.startsWith("/v2/spaces/spc_1/proposals")).length
-  await click(button(panel, "Approve change"))
+  await click(button(panel, "Approve"))
   assert.deepEqual(fake.writes(), [{ method: "POST", path: "/v2/proposals/prp_1/approve", body: {} }])
   assert.equal(fake.calls.filter((call) => call.path.startsWith("/v2/spaces/spc_1/proposals")).length, listsBefore + 1)
   assert.equal(host.querySelector('[data-proposal="prp_1"]'), null)
-  assert.match(text(host), /No proposals have this status\./u)
+  assert.match(text(host), /No open proposals\./u)
+  assert.equal(host.querySelector('a[href="/spaces"]')?.textContent?.includes("Open Spaces"), true)
   assert.match(text(host), /Approved the change to \/docs\/plan\.md\./u)
   assert.equal(reviewCount.openReviews(), 0)
 })
 
-test("reject calls …/reject; a decision that was already made (409) shows the engine's sentence and reads the list again", async () => {
+test("reject calls …/reject; a decision that was already made (409) says so in the console's words and reads the list again", async () => {
   const fake = reviewsEngine(() => refused(409, "proposal_closed", "this proposal is no longer open"))
   const host = await mount(Reviews, { api: fake.api, session: SESSION })
   await click(button(host, "View changes"))
-  await click(button(host, "Reject change"))
+  await click(button(host, "Reject"))
   assert.deepEqual(fake.writes().map((call) => `${call.method} ${call.path}`), ["POST /v2/proposals/prp_1/reject"])
-  assert.match(text(host.querySelector('[data-proposal="prp_1"] [role="alert"]')), /this proposal is no longer open/u)
+  assert.match(text(host.querySelector('[data-proposal="prp_1"] [role="alert"]')), /This proposal was already decided or the file changed\. The list is refreshed\./u)
+  assert.doesNotMatch(text(host), /this proposal is no longer open/u)
   assert.equal(host.querySelector('tr[data-proposal-row="prp_1"]'), null)
 })
 
 test("a key without knowledge:write reads the same list and the diff, without the two decisions", async () => {
   const fake = reviewsEngine(() => refused(403, "forbidden", "no"), ["knowledge:read"])
   const host = await mount(Reviews, { api: fake.api, session: SESSION })
-  assert.match(text(host), /Deciding on a proposal requires the knowledge:write capability\./u)
+  assert.match(text(host), /You can view proposals but not approve them\. Ask the owner for the .+ capability\./u)
+  assert.doesNotMatch(text(host), /knowledge:write/u)
   await click(button(host, "View changes"))
   assert.ok(host.querySelector(".review-diff"))
-  assert.equal(hasButton(host, "Approve change"), false)
-  assert.equal(hasButton(host, "Reject change"), false)
+  assert.equal(hasButton(host, "Approve"), false)
+  assert.equal(hasButton(host, "Reject"), false)
 })
 
 test("the proposal's own author does not see the two decisions; the oldest 100 per Space are named when there are more", async () => {
@@ -487,8 +557,9 @@ test("the proposal's own author does not see the two decisions; the oldest 100 p
   const host = await mount(Reviews, { api: fake.api, session: { ...SESSION, principal_id: "prn_bot" } })
   assert.match(text(host), /the oldest 100 of each Space are listed/u)
   await click(button(host, "View changes"))
-  assert.equal(hasButton(host, "Approve change"), false)
-  assert.equal(hasButton(host, "Reject change"), false)
+  assert.equal(hasButton(host, "Approve"), false)
+  assert.equal(hasButton(host, "Reject"), false)
+  assert.match(text(host), /You cannot decide on your own proposal\./u)
 })
 
 test("where proposals are not served to this sign-in (a Cloud console session), the page says to use an API key", async () => {
@@ -535,7 +606,7 @@ test("the sidebar calls /team Members here, and shows the number of open proposa
   assert.equal(host.querySelector(".sidebar-count"), null)
   const zh = i18n.translator("zh")
   assert.equal(zh("nav.members"), "成员")
-  assert.equal(zh("nav.reviews"), "审阅")
+  assert.equal(zh("nav.reviews"), "审核")
 })
 
 test("folders and capabilities: what the forms send and what they refuse", () => {
@@ -553,4 +624,48 @@ test("folders and capabilities: what the forms send and what they refuse", () =>
   assert.deepEqual(access.grantable(ALL, undefined), [])
   // The decisions are the engine's route names.
   assert.deepEqual(access.REVIEW_DECISIONS, ["approve", "reject"])
+})
+
+test("“Writes need review” is offered only where the edition has Reviews, or where a membership already says so", async () => {
+  const { offeredWriteModes } = await server.ssrLoadModule("/src/pages/SpaceAccess.tsx") as typeof import("./pages/SpaceAccess.tsx")
+  assert.deepEqual(offeredWriteModes(true), access.WRITE_MODES)
+  assert.deepEqual(offeredWriteModes(false), ["direct"])
+  assert.deepEqual(offeredWriteModes(false, "proposal"), access.WRITE_MODES)
+})
+
+test("Spaces: the default first, then by name; a new Space becomes the current one, with a link to its files", async () => {
+  const store = await server.ssrLoadModule("/src/space-store.ts") as typeof import("./space-store.ts")
+  const spaces = [{ ...TEAM_SPACE, name: "Zeta" }, { ...TEAM_SPACE, id: "spc_3", name: "Alpha" }, SPACE]
+  const created = { id: "spc_9", name: "Research", is_default: false, access_role: "owner", created_at: "2026-12-12T00:00:00Z" }
+  const fake = accessEngine()
+  const api = { ...fake.api, listSpaces: async () => ({ data: spaces }), createSpace: async (name: string) => { fake.calls.push({ method: "POST", path: "/v2/spaces", body: { name } }); return { ...created, name } } }
+  const host = await mount(Spaces, { api, session: { role: "owner", principal_id: "prn_root" } })
+  assert.deepEqual([...host.querySelectorAll(".space-open")].map((link) => link.textContent), ["Handbook", "Alpha", "Zeta"])
+  await click(button(host, "New Space"))
+  // The header's action steps aside while the form is open: one primary button per area.
+  assert.equal(hasButton(host, "New Space"), false)
+  const form = host.querySelector("form") as unknown as HTMLElement
+  // The button works without a name and says what is missing.
+  await click(button(form, "Create Space"))
+  assert.match(text(form), new RegExp(i18n.translator("en")("spaces.nameRequired"), "u"))
+  assert.deepEqual(fake.writes(), [])
+  await type(form.querySelector('input[name="name"]') as unknown as Element, "Research")
+  await click(button(form, "Create Space"))
+  assert.deepEqual(fake.writes().map((call) => `${call.method} ${call.path}`), ["POST /v2/spaces"])
+  assert.equal(store.spaceState().currentId, "spc_9")
+  assert.equal(host.querySelector('.notice a[href="/files"]')?.textContent?.includes("Open files"), true)
+})
+
+test("Spaces: Edit details sends only what changed", async () => {
+  const changes: unknown[] = []
+  const fake = accessEngine()
+  const api = { ...fake.api, listSpaces: async () => ({ data: [SPACE] }), updateSpace: async (id: string, change: unknown) => { changes.push([id, change]); return { ...SPACE, ...(change as object) } } }
+  const host = await mount(Spaces, { api, session: { role: "owner" } })
+  await click(button(host, "Edit details"))
+  const form = host.querySelector("form") as unknown as HTMLElement
+  assert.equal((form.querySelector('input[name="name"]') as unknown as HTMLInputElement).value, "Handbook")
+  await type(form.querySelector('input[name="description"]') as unknown as Element, "Team rules")
+  await click(button(form, "Save Space"))
+  assert.deepEqual(changes, [["spc_1", { description: "Team rules" }]])
+  assert.equal(host.querySelector("form"), null)
 })

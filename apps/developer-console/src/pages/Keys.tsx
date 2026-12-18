@@ -1,24 +1,24 @@
-import { Fragment, useCallback, useEffect, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 
 import { edition } from "#edition"
 import { isAwaitingApproval, managesTeam, type Api, type ApiKey, type IssuedKey, type Session, type Space } from "../api.ts"
-import { useI18n, type Translate } from "../i18n.ts"
-import { ActionsHeader, capabilityNames, ConfirmButton, ErrorNote, formatDate, formatDateTime, formatDay, ListFooter, PageHeader, Rich, useErrorText, usePagedList } from "../ui.tsx"
-import { scopeLines } from "../metadata-scope.ts"
+import { useI18n } from "../i18n.ts"
+import { keyActions, type Directory, type KeyActions } from "../key-owners.ts"
+import { scopeLines, scopeText } from "../metadata-scope.ts"
+import { NextLink } from "../modules/kit/AppLink.tsx"
+import {
+  ActionsHeader, capabilityNames, ConfirmButton, DocsLink, ErrorNote, formatAge, formatDate, formatTimestamp, ListFooter, PageHeader,
+  PagePending, Rich, StateBlock, useErrorText, usePagedList,
+} from "../ui.tsx"
+import { Disclosure } from "../layers/Disclosure.tsx"
+import { useDirectory } from "../use-people.ts"
 import { KeyForm, TokenReveal } from "./KeyPanels.tsx"
-import { KeyDetail, statusOf } from "./KeyScope.tsx"
+import { KeyDetail, NAME_MARK, Named, statusOf } from "./KeyScope.tsx"
 
 type Editing = { readonly kind: "closed" } | { readonly kind: "new" } | { readonly kind: "narrow"; readonly key: ApiKey }
-type Revealed = { readonly issued: IssuedKey; readonly replaces?: ApiKey; readonly revokedOld?: boolean }
-
-/** “最近使用”说成多久以前。服务端的精度是一分钟。 */
-function usedAgo(value: string, t: Translate): string {
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60_000))
-  if (minutes < 2) return t("keys.usedJustNow")
-  if (minutes < 60) return t("keys.usedMinutes", { n: minutes })
-  if (minutes < 60 * 24) return t("keys.usedHours", { n: Math.floor(minutes / 60) })
-  return t("keys.usedDays", { n: Math.floor(minutes / (60 * 24)) })
-}
+type Revealed = { readonly issued: IssuedKey; readonly replaces?: ApiKey; readonly rotated?: ApiKey; readonly revokedOld?: boolean }
+/** The row action waiting for its confirmation: a note under the row says what it does. */
+type Armed = { readonly id: string; readonly action: "rotate" | "revoke" }
 
 async function allSpaces(api: Api): Promise<readonly Space[]> {
   const spaces: Space[] = []
@@ -31,32 +31,75 @@ async function allSpaces(api: Api): Promise<readonly Space[]> {
   return spaces
 }
 
+/** Active keys first, then the newest first. */
+export function sortKeys(keys: readonly ApiKey[]): readonly ApiKey[] {
+  return [...keys].sort((a, b) => Number(statusOf(a) !== "active") - Number(statusOf(b) !== "active") || b.created_at.localeCompare(a.created_at))
+}
+
+/** Who a key belongs to: "You", a team member's email, or "Agent" (with the agent's name when it differs from the key's). */
+function BelongsTo({ apiKey, owners }: { readonly apiKey: ApiKey; readonly owners: Directory | undefined }) {
+  const { t } = useI18n()
+  const owner = owners?.get(apiKey.principal_id)
+  if (owner === undefined) return <span className="muted">–</span>
+  if (owner.self) return <span className="badge">{t("keys.owner.you")}</span>
+  if (owner.kind === "person") {
+    return <span className="email" title={owner.name}>{owner.name ?? t("keys.owner.person")}</span>
+  }
+  if (owner.kind === "agent") {
+    return (
+      <span>
+        {t("keys.owner.agent")}
+        {owner.name !== undefined && owner.name !== apiKey.name && <span className="muted"> · <span title={owner.name}>{owner.name}</span></span>}
+      </span>
+    )
+  }
+  return <span className="muted">{t("keys.owner.unknown")}</span>
+}
+
 /**
- * Key 的表格。只管显示：数据和动作都从外面给，所以测试能直接渲染它。
- * `rotatingId` 是正在等确认轮换的那把 Key。`locked`：一把新 Key 的明文还显示在页面上，
- * 这时会再生成明文的动作（收窄、轮换）都停用，免得把那段只显示一次的明文换掉。
+ * The API key table. It only displays: data and actions come from outside, so tests can render it directly.
+ * `armed`: the row action waiting for confirmation; a note under that row says what it does. `locked`: a new key's
+ * secret is still on the page, so the actions that would make another secret (issue a restricted key, rotate) are
+ * disabled and the secret shown only once is not replaced.
+ * `actionsOf`: which actions the caller may take on a key (`keyActions`); every action when not given.
  */
-export function KeyTable({ keys, spaces = [], openId, rotatingId, locked = false, onOpen, onNarrow, onRotate, onRevoke, onRotateArmed }: {
+export function KeyTable({ keys, spaces = [], owners, actionsOf, openId, armed, locked = false, onOpen, onNarrow, onRotate, onRevoke, onArmed }: {
   readonly keys: readonly ApiKey[]
   readonly spaces?: readonly Space[]
+  readonly owners?: Directory | undefined
+  readonly actionsOf?: ((key: ApiKey) => KeyActions) | undefined
   readonly openId?: string | undefined
-  readonly rotatingId?: string | undefined
+  readonly armed?: Armed | undefined
   readonly locked?: boolean
   readonly onOpen: (id: string | undefined) => void
   readonly onNarrow: (key: ApiKey) => void
   readonly onRotate: (key: ApiKey) => Promise<void>
   readonly onRevoke: (key: ApiKey) => Promise<void>
-  readonly onRotateArmed: (key: ApiKey, armed: boolean) => void
+  readonly onArmed: (key: ApiKey, action: Armed["action"], armed: boolean) => void
 }) {
   const { t, language } = useI18n()
+  const columns = 7
   return (
     <div className="table-wrap table-cards key-table">
       <table>
         <thead>
           <tr>
-            <th>{t("common.name")}</th>
-            <th>{t("keys.access")}</th>
-            <th>{t("keys.status")}</th>
+            {/* Fixed column widths (styles.css, "keys: fixed columns"): showing revoked and expired keys adds rows without
+                moving the columns. */}
+            <th className="col-name">{t("common.name")}</th>
+            <th className="col-owner">{t("keys.belongsTo")}</th>
+            <th className="col-access">
+              <div className="th-help">
+                {t("keys.access")}
+                <Disclosure help label={t("keys.access.help")} className="help-pop">
+                  <p>{t("keys.access.help.capabilities")}</p>
+                  <p>{t("keys.access.help.spaces")}</p>
+                  <p>{t("keys.access.help.scope")} <DocsLink path="/authentication">{t("common.readDocs")}</DocsLink></p>
+                </Disclosure>
+              </div>
+            </th>
+            <th className="col-status">{t("keys.status")}</th>
+            <th className="col-used">{t("keys.lastUsed")}</th>
             <th className="col-created">{t("common.created")}</th>
             <ActionsHeader />
           </tr>
@@ -65,11 +108,16 @@ export function KeyTable({ keys, spaces = [], openId, rotatingId, locked = false
           {keys.map((key) => {
             const status = statusOf(key)
             const open = openId === key.id
-            // 轮换沿用范围：在等确认的那一刻说，跟在这一行下面。放进操作那一格会把它撑宽。
-            const keepsScope = status === "active" && rotatingId === key.id && key.metadata_scope !== undefined
+            const allowed = actionsOf?.(key) ?? { reissue: true, revoke: true }
+            // The armed action's consequence, in a row of its own under this one: in the actions cell it would widen it.
+            const note = status !== "active" || armed?.id !== key.id
+              ? undefined
+              : armed.action === "revoke"
+                ? t("keys.revokeNote")
+                : key.metadata_scope === undefined ? t("keys.rotateNote") : `${t("keys.rotateNote")} ${t("keys.rotateKeepsScope")}`
             return (
               <Fragment key={key.id}>
-                <tr className={[status !== "active" ? "row-faded" : "", keepsScope || open ? "has-note" : ""].filter(Boolean).join(" ")}>
+                <tr className={[status !== "active" ? "row-faded" : "", note !== undefined || open ? "has-note" : ""].filter(Boolean).join(" ")}>
                   <td className="cell-title">
                     <button
                       type="button" className="key-open" id={`key-open-${key.id}`} aria-label={t("keys.open", { name: key.name })}
@@ -80,6 +128,7 @@ export function KeyTable({ keys, spaces = [], openId, rotatingId, locked = false
                     </button>
                     <code className="capability">{key.prefix}…</code>
                   </td>
+                  <td className="cell-owner" data-label={t("keys.belongsTo")}><BelongsTo apiKey={key} owners={owners} /></td>
                   <td className="cell-access" data-label={t("keys.access")}>
                     <div className="wraps">{capabilityNames(key.capabilities, language, t)}</div>
                     <div className="muted small">
@@ -88,55 +137,68 @@ export function KeyTable({ keys, spaces = [], openId, rotatingId, locked = false
                         : t("keys.spaces", { count: key.allowed_space_ids.length })}
                     </div>
                     {key.metadata_scope !== undefined && (
-                      <>
-                        {/* 范围可以有八个键、每个八个值：这一格最多放三行，放不下的截断，完整的在悬停提示和详情里。 */}
-                        <div className="small scope-line" title={scopeLines(key.metadata_scope).join("\n")}>
-                          <code>{scopeLines(key.metadata_scope).join("; ")}</code>
-                        </div>
-                        <div className="muted small wraps">{t("keys.scopeOnly")}</div>
-                      </>
+                      // 范围可以有八个键、每个八个值：这一格最多放三行，放不下的截断，完整的在悬停提示和详情里。
+                      <div className="small scope-line" title={scopeLines(key.metadata_scope).join("\n")}>
+                        {t("keys.scopeLine", { scope: scopeText(key.metadata_scope) })}
+                      </div>
                     )}
                   </td>
                   <td className="cell-badge">
                     <span className={`badge badge-${status}`}>{t(`keys.${status}`)}</span>
                     {status === "active" && key.expires_at !== undefined && (
-                      <div className="muted small">{t("keys.expires", { date: formatDay(key.expires_at, language) })}</div>
+                      <div className="muted small" title={formatTimestamp(key.expires_at, language)}>{t("keys.expires", { date: formatDate(key.expires_at, language) })}</div>
                     )}
+                    {status === "revoked" && key.revoked_at !== undefined && (
+                      <div className="muted small" title={formatTimestamp(key.revoked_at, language)}>{t("keys.revokedOn", { date: formatDate(key.revoked_at, language) })}</div>
+                    )}
+                  </td>
+                  <td className="nowrap col-used" data-label={t("keys.lastUsed")}>
+                    {key.last_used_at === undefined
+                      ? <span className="muted">{t("keys.neverUsed")}</span>
+                      : <time dateTime={key.last_used_at} title={formatTimestamp(key.last_used_at, language)}>{formatAge(key.last_used_at, language, t)}</time>}
                   </td>
                   <td className="nowrap col-created" data-label={t("common.created")}>
-                    {formatDate(key.created_at, language)}
-                    {/* 只说多久以前，准确时间在悬停提示和详情里。 */}
-                    <div className="muted small" title={key.last_used_at === undefined ? undefined : formatDateTime(key.last_used_at, language)}>
-                      {key.last_used_at === undefined ? t("keys.neverUsed") : usedAgo(key.last_used_at, t)}
-                    </div>
+                    <time dateTime={key.created_at} title={formatTimestamp(key.created_at, language)}>{formatDate(key.created_at, language)}</time>
                   </td>
                   <td className="actions">
-                    {status === "active" && (
+                    {status === "active" && (allowed.reissue || allowed.revoke) && (
                       <span className="actions-row">
-                        <button
-                          type="button"
-                          className="button button-quiet button-small"
-                          disabled={locked}
-                          onClick={() => { onNarrow(key) }}
-                        >
-                          {t("keys.narrow")}
-                        </button>
-                        <ConfirmButton
-                          label={t("keys.rotate")} confirmLabel={t("keys.confirmRotate")} disabled={locked}
-                          onConfirm={() => onRotate(key)}
-                          onArmedChange={(armed) => { onRotateArmed(key, armed) }}
-                        />
-                        <ConfirmButton danger label={t("keys.revoke")} confirmLabel={t("common.confirmRevoke")} onConfirm={() => onRevoke(key)} />
+                        {allowed.reissue && (
+                          <>
+                            <button
+                              type="button" id={`key-narrow-${key.id}`}
+                              className="button button-quiet button-small"
+                              disabled={locked}
+                              onClick={() => { onNarrow(key) }}
+                            >
+                              {t("keys.narrow")}
+                            </button>
+                            {/* Rotate revokes the old key at once: its confirmation is a danger action, as Revoke's is. */}
+                            <ConfirmButton
+                              danger label={t("keys.rotate")} confirmLabel={t("keys.confirmRotate")} disabled={locked}
+                              onConfirm={() => onRotate(key)}
+                              onArmedChange={(on) => { onArmed(key, "rotate", on) }}
+                            />
+                          </>
+                        )}
+                        {allowed.revoke && (
+                          <ConfirmButton
+                            danger label={t("keys.revoke")} confirmLabel={t("common.confirmRevoke")} onConfirm={() => onRevoke(key)}
+                            onArmedChange={(on) => { onArmed(key, "revoke", on) }}
+                          />
+                        )}
                       </span>
                     )}
+                    {/* An active key this role may not change says why its row has no buttons. */}
+                    {status === "active" && !allowed.reissue && !allowed.revoke && <span className="muted small">{t("keys.managedByOwner")}</span>}
                   </td>
                 </tr>
-                {keepsScope && (
-                  <tr className={open ? "row-note has-note" : "row-note"}><td colSpan={5}><div className="muted small" role="status">{t("keys.rotateKeepsScope")}</div></td></tr>
+                {note !== undefined && (
+                  <tr className={open ? "row-note has-note" : "row-note"}><td colSpan={columns}><div className="muted small" role="status">{note}</div></td></tr>
                 )}
                 {open && (
                   <tr className="row-detail">
-                    <td colSpan={5}>
+                    <td colSpan={columns}>
                       <KeyDetail
                         apiKey={key} spaces={spaces}
                         onClose={() => {
@@ -167,12 +229,17 @@ export function Keys({ api, session }: { readonly api: Api; readonly session: Se
   if (!managesTeam(session)) {
     return (
       <>
-        <PageHeader title={t("keys.title")} />
+        <PageHeader route="/keys" />
         <p className="note"><Rich text={t(edition.name === "local" ? "keys.adminOnly.local" : "keys.adminOnly")} /></p>
       </>
     )
   }
   return <ManagedKeys api={api} session={session} />
+}
+
+/** Moves focus to an element by id once the next frame is drawn (it may only now appear again). */
+function focusLater(id: string): void {
+  requestAnimationFrame(() => { document.getElementById(id)?.focus() })
 }
 
 function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Session }) {
@@ -185,12 +252,17 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
   const [revealed, setRevealed] = useState<Revealed | undefined>(undefined)
   const [error, setError] = useState("")
   const [openId, setOpenId] = useState<string | undefined>(undefined)
-  /** 正在等确认的那次轮换：带范围的 Key 在这时说明范围会沿用。 */
-  const [rotatingId, setRotatingId] = useState<string | undefined>(undefined)
+  const [armed, setArmed] = useState<Armed | undefined>(undefined)
+  const [showInactive, setShowInactive] = useState(false)
 
   useEffect(() => {
     allSpaces(api).then(setSpaces).catch((caught: unknown) => { setError(errorText(caught)) })
   }, [api, errorText])
+  // Whose each key is (`use-people.ts`): named by the keys this page holds.
+  const { directory: owners } = useDirectory(api, session.principal_id, list.items)
+  const sorted = useMemo(() => sortKeys(list.items), [list.items])
+  const inactive = sorted.filter((key) => statusOf(key) !== "active").length
+  const shown = showInactive ? sorted : sorted.filter((key) => statusOf(key) === "active")
 
   /** 做成了回 `true`；失败时把原因写在页面上，回 `false`。 */
   const act = async (action: () => Promise<void>): Promise<boolean> => {
@@ -204,73 +276,107 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
       return false
     }
   }
-  const rotate = async (key: ApiKey) => { await act(async () => { setRevealed({ issued: await api.rotateKey(key.id) }) }) }
+  const rotate = async (key: ApiKey) => { await act(async () => { setRevealed({ issued: await api.rotateKey(key.id), rotated: key }) }) }
   const revoke = async (key: ApiKey) => { await act(async () => { await api.revokeKey(key.id) }) }
   const created = (issued: IssuedKey) => {
     setRevealed(editing.kind === "narrow" ? { issued, replaces: editing.key } : { issued })
     setEditing({ kind: "closed" })
     list.reload()
   }
+  const busyPanel = editing.kind !== "closed" || revealed !== undefined
+  const firstLoad = list.loading && list.items.length === 0 && list.error === ""
 
   return (
     <>
       <PageHeader
-        title={t("keys.title")}
-        subtitle={t("keys.subtitle")}
-        action={editing.kind === "closed" && (
-          // 明文还显示着的时候不开新表单：新建出来的 Key 会把页面上这段只显示一次的明文换掉。
-          <button type="button" className="button button-primary" disabled={revealed !== undefined} onClick={() => { setEditing({ kind: "new" }) }}>{t("keys.new")}</button>
+        route="/keys"
+        // While a form or a key shown once is open, the header has no action: one primary per area, and a new key
+        // would replace the text shown only once.
+        action={!busyPanel && (
+          <button type="button" id="keys-new" className="button button-primary" onClick={() => { setEditing({ kind: "new" }) }}>{t("keys.new")}</button>
         )}
       />
+      {/* The local edition draws the form for it below; Mirabase Cloud connects agents on Quickstart. */}
+      {edition.name !== "local" && <p className="page-links"><NextLink href="/quickstart#agent">{t("keys.connectAgent")}</NextLink></p>}
       {/* Without accounts an agent gets a principal and a key of its own, limited to one Space (`edition/local.tsx`). */}
       {edition.name === "local" && <edition.AgentConnect api={api} session={session} allowKey onIssued={list.reload} />}
       {revealed !== undefined && (
-        <TokenReveal issued={revealed.issued} awaitingApproval={isAwaitingApproval(session)}>
+        <TokenReveal
+          issued={revealed.issued} awaitingApproval={isAwaitingApproval(session)} nextStep
+          {...(revealed.rotated === undefined ? {} : { title: <Named text={t("keys.rotatedTitle", { name: NAME_MARK })} name={revealed.rotated.name} /> })}
+        >
           <div className="row">
-            <button type="button" className="button button-primary" onClick={() => { setRevealed(undefined) }}>{t("common.done")}</button>
-            {revealed.replaces !== undefined && (
+            <button
+              type="button" className="button button-primary"
+              onClick={() => { setRevealed(undefined); focusLater("keys-new") }}
+            >
+              {t("common.done")}
+            </button>
+            {revealed.replaces !== undefined && revealed.revokedOld !== true && (
               <ConfirmButton
                 danger
-                label={t("keys.revokeOld")} confirmLabel={t("common.confirmRevoke")}
+                label={t("keys.revokeOld")} confirmLabel={t("common.confirmRevoke")} consequence={t("keys.revokeNote")}
                 onConfirm={async () => {
                   const old = revealed.replaces
                   if (old === undefined) return
                   const revoked = await act(async () => { await api.revokeKey(old.id) })
-                  if (revoked) setRevealed({ issued: revealed.issued, revokedOld: true })
+                  if (revoked) setRevealed({ ...revealed, revokedOld: true })
                 }}
               />
             )}
             {revealed.revokedOld === true && <span className="muted small" role="status">{t("keys.revokedOld")}</span>}
           </div>
+          <p className="muted small">{t("keys.revealLocked")}</p>
         </TokenReveal>
       )}
       {editing.kind !== "closed" && (
         <KeyForm
+          key={editing.kind === "narrow" ? editing.key.id : "new"}
           api={api}
-          principalId={session.principal_id}
+          // A restricted key acts as the same principal as the key it comes from (an agent, a member), not as the caller.
+          principalId={editing.kind === "narrow" ? editing.key.principal_id ?? session.principal_id : session.principal_id}
           spaces={spaces}
           base={editing.kind === "narrow" ? editing.key : undefined}
           onCreated={created}
-          onCancel={() => { setEditing({ kind: "closed" }) }}
+          onCancel={() => {
+            const back = editing.kind === "narrow" ? `key-narrow-${editing.key.id}` : "keys-new"
+            setEditing({ kind: "closed" })
+            focusLater(back)
+          }}
         />
       )}
       <ErrorNote>{error}</ErrorNote>
-      {list.items.length === 0 && !list.loading && list.error === "" && <p className="muted empty">{t("keys.empty")}</p>}
-      {list.items.length > 0 && (
+      {firstLoad && <PagePending rows={3} />}
+      {list.items.length === 0 && !list.loading && list.error === "" && (
+        // The header's "Connect an agent →" is the next step; the empty state does not repeat it.
+        <StateBlock title={t("empty.keys.title")}>
+          {t("empty.keys.body")}
+        </StateBlock>
+      )}
+      {shown.length > 0 && (
         <KeyTable
-          keys={list.items}
+          keys={shown}
           spaces={spaces}
-          locked={revealed !== undefined || editing.kind !== "closed"}
+          owners={owners}
+          actionsOf={(key) => keyActions(key, session, owners)}
+          locked={busyPanel}
           openId={openId}
-          rotatingId={rotatingId}
+          armed={armed}
           onOpen={setOpenId}
           onNarrow={(key) => { setEditing({ kind: "narrow", key }) }}
           onRotate={rotate}
           onRevoke={revoke}
-          onRotateArmed={(key, armed) => { setRotatingId((current) => (armed ? key.id : current === key.id ? undefined : current)) }}
+          onArmed={(key, action, on) => { setArmed((current) => (on ? { id: key.id, action } : current?.id === key.id && current.action === action ? undefined : current)) }}
         />
       )}
-      <ListFooter list={list} />
+      {inactive > 0 && (
+        <p>
+          <button type="button" className="button button-quiet button-small" aria-pressed={showInactive} onClick={() => { setShowInactive(!showInactive) }}>
+            {showInactive ? t("keys.hideInactive") : t("keys.showInactive", { n: inactive })}
+          </button>
+        </p>
+      )}
+      {!firstLoad && <ListFooter list={list} />}
     </>
   )
 }

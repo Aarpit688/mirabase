@@ -42,7 +42,9 @@ export function MemoryActions({ api, space, memory, onChanged, onSelect, notify 
 
   const account = isAccountMemory(memory.id)
   const confirmReason: MessageKey | undefined = capabilities !== undefined && !capabilities.includes("memory:confirm") ? "perm.needConfirm" : undefined
-  const forgetReason = account ? confirmReason : permissionsFor(capabilities, space).trash
+  // Forgetting a memory of a file needs write access to the Space; say it about memories, not about files.
+  const trashReason = permissionsFor(capabilities, space).trash
+  const forgetReason: MessageKey | undefined = account ? confirmReason : trashReason === "perm.needWrite" ? "perm.needWriteMemory" : trashReason
   const live = memory.status === "candidate" || memory.status === "confirmed"
 
   const run = async (work: () => Promise<void>) => {

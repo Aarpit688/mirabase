@@ -18,6 +18,29 @@ export type SpaceState = {
   /** The last read failed (the list, if any, is the one before). */
   readonly error: unknown
   readonly currentId: string | undefined
+  /** More Spaces exist than the store reads (`SPACE_PAGES` pages of `SPACE_PAGE_SIZE`). */
+  readonly more?: boolean
+}
+
+/** The store reads Spaces in pages of this many (the API's maximum)… */
+export const SPACE_PAGE_SIZE = 100
+/** …and at most this many pages; an account with more says so (`more`). */
+export const SPACE_PAGES = 10
+
+/**
+ * Every Space the session can see, up to the cap: the API returns 20 per page by default, ordered by id, so one page
+ * left pickers without Spaces and could miss the default one.
+ */
+export async function readAllSpaces(api: Pick<Api, "listSpaces">): Promise<{ readonly spaces: readonly Space[]; readonly more: boolean }> {
+  const spaces: Space[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < SPACE_PAGES; page += 1) {
+    const read = await api.listSpaces(cursor, SPACE_PAGE_SIZE)
+    spaces.push(...read.data)
+    cursor = read.next_cursor
+    if (cursor === undefined) return { spaces, more: false }
+  }
+  return { spaces, more: true }
 }
 
 /** A copy younger than this is used as it is when a page opens; an older one is shown and read again behind it. */
@@ -95,12 +118,12 @@ export function loadSpaces(api: Pick<Api, "listSpaces">, options: { readonly for
   if (inFlight !== undefined) return inFlight
   if (options.force !== true && state.spaces !== undefined && Date.now() - readAt < FRESH_MS) return Promise.resolve(state.spaces)
   const mine = owner
-  const read = api.listSpaces().then((page) => {
+  const read = readAllSpaces(api).then(({ spaces, more }) => {
     if (mine === owner) {
       readAt = Date.now()
-      set({ ...state, spaces: page.data, error: undefined })
+      set({ ...state, spaces, error: undefined, more })
     }
-    return page.data
+    return spaces
   }, (caught: unknown) => {
     if (mine === owner) set({ ...state, error: caught })
     throw caught

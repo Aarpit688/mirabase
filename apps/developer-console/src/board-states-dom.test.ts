@@ -150,15 +150,15 @@ test("an expired session on the key read is an error, not an empty list", async 
   await until("error", () => host.querySelector('[role="alert"]') !== null)
 })
 
-test("a failed read of the files says so with a Try again button instead of drawing an empty Space", async () => {
+test("a failed read of the files says so with a Retry button instead of drawing an empty Space", async () => {
   const { api, failing, requests } = fakeBackend({ failing: { "GET /v2/entries": 502 } })
   const host = await mount("en", pages.DataView, { api, lens: "files" })
   await until("error", () => host.querySelector('[role="alert"]') !== null)
-  assert.equal(host.querySelector(".lens-empty"), null, "no empty-Space prompt beside an error")
+  assert.equal(host.querySelector(".lens-empty, .get-started-empty"), null, "no empty-Space prompt beside an error")
   assert.doesNotMatch(text(host), /Upload source files/u)
   const before = requests.filter((route) => route === "GET /v2/entries").length
   delete failing["GET /v2/entries"]
-  await click(button(host, "Try again"))
+  await click(button(host, "Retry"))
   await until("files table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
   assert.ok(requests.filter((route) => route === "GET /v2/entries").length > before)
   assert.equal(host.querySelector('[role="alert"]'), null)
@@ -168,7 +168,7 @@ test("an account with no Space says so on Files, Knowledge, Tasks and Context in
   for (const [name, props] of [["DataView", { lens: "files" }], ["Knowledge", {}], ["Tasks", {}], ["Context", { session: {} }]] as const) {
     const { api } = fakeBackend({ spaces: [] })
     const host = await mount("en", pages[name], { api, ...props })
-    await until(`${name} no-Space note`, () => /This account has no Space yet/u.test(text(host)))
+    await until(`${name} no-Space note`, () => /This account has no Space/u.test(text(host)))
     assert.doesNotMatch(text(host), /Loading…/u, `${name} still says Loading`)
     assert.equal(host.querySelector(".skeleton, .tasks-skeleton, [aria-busy='true']"), null, `${name} still shows a skeleton`)
     act(() => { root?.unmount() })
@@ -178,12 +178,12 @@ test("an account with no Space says so on Files, Knowledge, Tasks and Context in
   }
 })
 
-test("a failed read of the Space list gets a Try again button that reads it again", async () => {
+test("a failed read of the Space list gets a Retry button that reads it again", async () => {
   for (const name of ["Knowledge", "Tasks", "Context"] as const) {
     const { api, requests } = fakeBackend({ spacesFailOnce: true })
     const host = await mount("en", pages[name], { api, session: {} })
     await until(`${name} error`, () => host.querySelector('[role="alert"]') !== null)
-    await click(button(host, "Try again"))
+    await click(button(host, "Retry"))
     await until(`${name} second read`, () => requests.filter((route) => route === "GET /v2/spaces").length >= 2 && host.querySelector('[role="alert"]') === null)
     act(() => { root?.unmount() })
     root = undefined

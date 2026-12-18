@@ -157,12 +157,13 @@ test("something that is not a file (text, a row) is left alone when writes are o
   assert.equal(refusals, 0)
 })
 
-test("the shared empty state says Cloud has no browser upload, and offers the one action", async () => {
+test("the shared empty state says Mirabase Cloud has no browser upload, and names the one next step", async () => {
   const host = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: false, onboarding: true })
-  assert.match(host.textContent ?? "", /Uploading in the browser is not available yet/u)
-  const action = host.querySelector("a.button-primary") as unknown as HTMLAnchorElement
+  assert.match(host.textContent ?? "", /Browser upload is not supported/u)
+  assert.equal(host.querySelectorAll("a, button").length, 1, "one next step")
+  const action = host.querySelector("a.next-link") as unknown as HTMLAnchorElement
   assert.equal(action.getAttribute("href"), "/?start=add")
-  assert.equal(action.textContent, "Add your first content")
+  assert.equal(action.textContent, "Write a file →")
 })
 
 test("the empty Files page of an edition without its own onboarding has no button that comes back to it", async () => {
@@ -174,13 +175,13 @@ test("the empty Files page of an edition without its own onboarding has no butto
 test("on Memory and Knowledge an edition without its own onboarding links to Files", async () => {
   // Memory and Knowledge: the content goes in on the Files page, so link there (not to "/?start=add", which comes back).
   const other = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: true, onboarding: false, here: "other" })
-  assert.equal(other.querySelector("a.button-primary")?.getAttribute("href"), "/files")
+  assert.equal(other.querySelector("a.next-link")?.getAttribute("href"), "/files")
 })
 
 test("where the console uploads, the empty state says so instead", async () => {
   const host = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: true, here: "files" })
   assert.match(host.textContent ?? "", /Upload files here/u)
-  assert.doesNotMatch(host.textContent ?? "", /not available yet/u)
+  assert.doesNotMatch(host.textContent ?? "", /not supported/u)
 })
 
 test("on a page without the upload bar, the empty state says where uploading is, not \"here\"", async () => {
@@ -196,7 +197,7 @@ test("on a page without the upload bar, the empty state says where uploading is,
 
 test("a Member is told whom to ask and gets no button", async () => {
   const host = await mount("zh", empty.GetStartedEmpty as unknown as ComponentType<Props>, { manages: false, uploads: false })
-  assert.match(host.textContent ?? "", /Owner 或 Admin/u)
+  assert.match(host.textContent ?? "", /所有者或管理员/u)
   assert.equal(host.querySelector("a, button"), null)
 })
 

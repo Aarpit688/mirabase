@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import type { ApiKey, Space } from "../api.ts"
 import { lookup, useI18n } from "../i18n.ts"
@@ -6,7 +6,7 @@ import {
   draftProblems, SCOPE_MAX_KEYS, SCOPE_MAX_VALUES, scopeLines, scopeOfDraft,
   type KeyProblem, type MetadataScope, type ScopeDraftRow, type ValueProblem,
 } from "../metadata-scope.ts"
-import { formatDate, formatDateTime, Rich } from "../ui.tsx"
+import { CopyButton, formatDate, Rich, Time } from "../ui.tsx"
 
 /** 表单里的一行。每一格有自己的编号：增删之后“哪一格被碰过”不会错位。 */
 export type ScopeRow = {
@@ -28,6 +28,19 @@ export function scopeDraft(rows: readonly ScopeRow[]): readonly ScopeDraftRow[] 
 
 export function scopeOfRows(rows: readonly ScopeRow[]): MetadataScope {
   return scopeOfDraft(scopeDraft(rows))
+}
+
+/** The mark `named` puts where a translated sentence names something the user typed. */
+export const NAME_MARK = "\u0000"
+
+/**
+ * A translated sentence with a user-typed name in it, for headings that are set in upper case: the name keeps the case
+ * it was typed in (`.as-typed`). `text` is the translation with `NAME_MARK` as the name: `t(key, { name: NAME_MARK })`.
+ */
+export function Named({ text, name }: { readonly text: string; readonly name: string }): ReactNode {
+  const [before = "", ...rest] = text.split(NAME_MARK)
+  if (rest.length === 0) return text
+  return <>{before}<span className="as-typed">{name}</span>{rest.join(name)}</>
 }
 
 /** 一个键一行 `customer: acme, shared`。列表里挤在一格，详情和表单里各占一行。 */
@@ -76,6 +89,7 @@ export function ScopeFields({ rows, onChange, showAll = false }: {
   return (
     <div className="scope">
       <p className="muted small">{t("keys.scopeHint")}</p>
+      <p className="muted small">{t("keys.scopeExample")}</p>
       <div className="scope-head" aria-hidden="true">
         <span>{t("keys.scopeKey")}</span>
         <span>{t("keys.scopeValues")}</span>
@@ -93,8 +107,6 @@ export function ScopeFields({ rows, onChange, showAll = false }: {
                 aria-describedby={keyIssue === undefined ? undefined : `scope-error-${String(row.id)}`}
                 autoFocus={focus === row.id}
                 autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false}
-                // 示例只放在第一行：后面的行里它看着像已经填好的值。
-                placeholder={index === 0 ? "customer" : undefined}
                 value={row.key}
                 onChange={(event) => { update(row.id, (current) => ({ ...current, key: event.target.value })) }}
                 onBlur={() => { touch(row.id) }}
@@ -114,7 +126,6 @@ export function ScopeFields({ rows, onChange, showAll = false }: {
                           aria-describedby={issue === undefined ? undefined : `scope-error-${String(value.id)}`}
                           autoFocus={focus === value.id}
                           autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false}
-                          placeholder={index === 0 && at === 0 ? "acme" : undefined}
                           value={value.text}
                           onChange={(event) => {
                             update(row.id, (current) => ({
@@ -199,7 +210,6 @@ export function KeyDetail({ apiKey, spaces, onClose }: {
   return (
     <section className="key-detail" id={`key-detail-${apiKey.id}`} aria-label={`${t("keys.detail")} ${apiKey.name}`}>
       <dl>
-        <dt>ID</dt><dd><code>{apiKey.id}</code></dd>
         <dt>{t("detail.state")}</dt><dd><span className={`badge badge-${status}`}>{t(`keys.${status}`)}</span></dd>
         <dt>{t("keys.capabilities")}</dt>
         <dd>{apiKey.capabilities.map((capability) => <div key={capability}>{lookup(language, `cap.${capability}`, capability)}</div>)}</dd>
@@ -214,11 +224,14 @@ export function KeyDetail({ apiKey, spaces, onClose }: {
         )}
         <dt>{t("common.created")}</dt><dd>{formatDate(apiKey.created_at, language)}</dd>
         <dt>{t("keys.lastUsed")}</dt>
-        <dd>{apiKey.last_used_at === undefined ? t("keys.neverUsed") : formatDateTime(apiKey.last_used_at, language)}</dd>
-        {apiKey.expires_at !== undefined && <><dt>{t("keys.expiresOn")}</dt><dd>{formatDate(apiKey.expires_at, language)}</dd></>}
+        <dd>{apiKey.last_used_at === undefined ? t("keys.neverUsed") : <Time value={apiKey.last_used_at} seconds />}</dd>
+        {apiKey.expires_at !== undefined && <><dt>{t("keys.expiresOn")}</dt><dd><Time value={apiKey.expires_at} seconds /></dd></>}
+        {apiKey.revoked_at !== undefined && <><dt>{t("keys.revoked")}</dt><dd><Time value={apiKey.revoked_at} seconds /></dd></>}
       </dl>
       {apiKey.metadata_scope !== undefined && <p className="note small"><Rich text={t("keys.scopeLimits")} /></p>}
       <div className="row">
+        {/* The id is never primary text: a copy button labelled with its name. */}
+        <CopyButton value={apiKey.id} label={t("keys.copyId")} />
         <button type="button" className="button button-quiet button-small" onClick={onClose}>{t("detail.close")}</button>
       </div>
     </section>

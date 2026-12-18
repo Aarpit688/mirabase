@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test"
 import type { Page, Space } from "./api.ts"
 import { keptRead, keptWrite } from "./kept.ts"
 import { typeAheadIndex } from "./picker-model.ts"
-import { bindSpaceStore, currentSpaceOf, loadSpaces, resetSpaceStore, setCurrentSpace, spaceState } from "./space-store.ts"
+import { bindSpaceStore, currentSpaceOf, loadSpaces, resetSpaceStore, setCurrentSpace, SPACE_PAGES, spaceState } from "./space-store.ts"
 
 // One list of Spaces for the whole console: read once, shared, and never
 // shown to another account.
@@ -84,4 +84,26 @@ test("picker type-ahead: the next label starting with the letter, wrapping; no m
   assert.equal(typeAheadIndex(labels, 1, "B"), 2)
   assert.equal(typeAheadIndex(labels, 2, "b"), 1)
   assert.equal(typeAheadIndex(labels, 3, "z"), 3)
+})
+
+test("every page is read, 100 at a time, so a picker never misses a Space; past the cap the state says there are more", async () => {
+  bindSpaceStore("t1:p1")
+  const asked: (readonly [string | undefined, number | undefined])[] = []
+  const many = (pages: number): { listSpaces: (cursor?: string, limit?: number) => Promise<Page<Space>> } => ({
+    listSpaces: async (cursor?: string, limit?: number) => {
+      asked.push([cursor, limit])
+      const index = cursor === undefined ? 0 : Number(cursor)
+      return { data: [space(`s${String(index)}`, index === pages - 1)], ...(index + 1 < pages ? { next_cursor: String(index + 1) } : {}) }
+    },
+  })
+  const three = await loadSpaces(many(3))
+  assert.deepEqual(three.map((item) => item.id), ["s0", "s1", "s2"])
+  assert.deepEqual(asked, [[undefined, 100], ["1", 100], ["2", 100]])
+  assert.equal(currentSpaceOf(three, undefined)?.id, "s2", "the default Space on the last page is found")
+  assert.equal(spaceState().more, false)
+  resetSpaceStore()
+  bindSpaceStore("t1:p1")
+  const capped = await loadSpaces(many(SPACE_PAGES + 2))
+  assert.equal(capped.length, SPACE_PAGES)
+  assert.equal(spaceState().more, true)
 })

@@ -42,6 +42,27 @@ export function topicLegendKey(topics: readonly Pick<KnowledgeTopic, "facts">[])
   return topics.every((topic) => topic.facts !== undefined) ? "kn.topics.legendFacts" : "kn.topics.legend"
 }
 
+/**
+ * The keyword of a neutral topic name (`Topic · interviews` → `interviews`; a bare `Topic` → `""`), or `undefined` for
+ * any other name. The engine builds neutral names in English; the page shows them as "Untitled topic: {keyword}".
+ */
+export function neutralKeyword(topic: Pick<KnowledgeTopic, "label" | "label_source">): string | undefined {
+  if (topic.label_source !== "neutral") return undefined
+  const match = /^Topic(?:\s*·\s*(.*))?$/u.exec(topic.label.trim())
+  return match === null ? topic.label : (match[1] ?? "").trim()
+}
+
+/**
+ * Topics as the page draws them. Where no fact is counted (the Space has no facts, or extraction is off) a topic's own
+ * fact count would describe facts the page cannot show, so it is dropped and the topic is drawn by files.
+ */
+export function topicsForPage<T extends Pick<KnowledgeTopic, "facts">>(topics: readonly T[], factsCounted: boolean): readonly T[] {
+  return factsCounted ? topics : topics.map((topic) => {
+    const { facts: _facts, ...rest } = topic
+    return rest as T
+  })
+}
+
 /** A map count by its field name (`facts.count`): "10,000+" when the server listed it in `capped`. */
 export function mapCount(map: Pick<KnowledgeMap, "capped">, field: string, n: number): string {
   return countText(n, map.capped?.includes(field) === true)
@@ -112,6 +133,17 @@ export function selectionOf(selectedBy: string): { readonly reason: string; read
   return match === null ? { reason: selectedBy } : { reason: match[1] ?? selectedBy, n: Number(match[2]) }
 }
 
+/**
+ * Why an item was selected, in words: the one label the context strip and the Inspect list both show. `look` is the
+ * message lookup (`lookup(language, key, fallback)` from `i18n.ts`); a code without a message reads "Other", never the
+ * code. The number of `clause:2` and `need:1` goes into the message's `{n}`.
+ */
+export function selectionLabel(selectedBy: string, look: (key: string, fallback: string) => string): string {
+  const { reason, n } = selectionOf(selectedBy)
+  const label = look(`kn.by.${reason}`, "") || look("kn.by.other", "Other")
+  return label.replaceAll("{n}", n === undefined ? "" : String(n)).replace(/\s{2,}/gu, " ").trim()
+}
+
 /** Where an Inspect item came from: its path, its web address, or its title. */
 export function originOf(item: Pick<ContextItem, "path" | "url" | "title">): string {
   return item.path ?? item.url ?? item.title
@@ -130,14 +162,29 @@ export function spaceState(map: Pick<KnowledgeMap, "sources" | "coverage" | "fac
   return "ready"
 }
 
-/** A tab's count on the map. `duplicate` counts groups of identical documents, not documents. */
-export function attentionCount(map: Pick<KnowledgeMap, "attention">, kind: AttentionKind): number {
-  return kind === "duplicate" ? map.attention.duplicate_groups : map.attention[kind]
+/**
+ * A tab's count on the map. `duplicate` counts groups of identical documents, not documents. `not_extracted` counts the
+ * sources whose extraction was skipped or failed, from the same coverage the Extracted figure comes from: sources only
+ * queued for extraction are normal progress, not something to attend to. The engine still lists those
+ * under `attention.not_extracted`; the page leaves them out of the list.
+ */
+export function attentionCount(map: Pick<KnowledgeMap, "attention" | "coverage">, kind: AttentionKind): number {
+  if (kind === "duplicate") return map.attention.duplicate_groups
+  if (kind === "not_extracted") return map.coverage.failed + map.coverage.skipped
+  return map.attention[kind]
 }
 
-export function attentionTotal(map: Pick<KnowledgeMap, "attention">): number {
-  const { failed, duplicate_groups: duplicate, superseded, not_extracted: notExtracted } = map.attention
-  return failed + duplicate + superseded + notExtracted
+export function attentionTotal(map: Pick<KnowledgeMap, "attention" | "coverage">): number {
+  return attentionCount(map, "failed") + attentionCount(map, "duplicate") + attentionCount(map, "superseded") + attentionCount(map, "not_extracted")
+}
+
+/**
+ * What Extracted leaves out, in parts that add up to `sources − extracted`: awaiting extraction, skipped, failed. Zero
+ * parts are left out.
+ */
+export function extractionGaps(coverage: Coverage): readonly { readonly part: "pending" | "skipped" | "failed"; readonly count: number }[] {
+  return ([["pending", coverage.pending], ["skipped", coverage.skipped], ["failed", coverage.failed]] as const)
+    .filter(([, count]) => count > 0).map(([part, count]) => ({ part, count }))
 }
 
 /** Source kinds with at least one source, most first. */
@@ -154,23 +201,37 @@ export function extractedShare(coverage: Coverage): { readonly extracted: number
 // ---- processing (GET /v2/spaces/{id}/processing, session-readable) ----
 
 /**
- * The thin strip: still processing (queued or started), failed, memory extraction pending. All server counts. A
- * source can be searchable and still wait for extraction, so the numbers are never added up. The page polls while
- * any of them is moving.
+ * The thin strip: processing (queued, parsing or searchable: every source neither ready nor failed, the sum of the
+ * pipeline's first three rows), failed, awaiting fact extraction. All server counts. A source can be searchable and
+ * still await extraction, so the numbers are never added up. The page polls while any of them is moving.
+ *
+ * Each figure is the number of the place its link opens, so one label never carries two numbers on one screen
+ *. With the map, Failed is Needs attention's Failed tab (`attention.failed`) and awaiting
+ * extraction is the Summary line's (`coverage.pending`). Without it, Failed is the processing summary's (the link opens
+ * the failed sources), and awaiting extraction is `undefined`: the Summary's own stat already shows it.
  */
-export function stripCounts(processing: SpaceProcessing): { readonly processing: number; readonly failed: number; readonly extracting: number; readonly busy: boolean } {
-  const busy = processing.counts.queued + processing.counts.processing
-  return { processing: busy, failed: processing.counts.failed, extracting: processing.memory.pending, busy: busy > 0 || processing.counts.searchable > 0 || processing.memory.pending > 0 }
+export function stripCounts(processing: SpaceProcessing, map?: Pick<KnowledgeMap, "attention" | "coverage">): {
+  readonly processing: number; readonly failed: number; readonly extracting: number | undefined; readonly busy: boolean
+} {
+  const { counts } = processing
+  const moving = counts.queued + counts.processing + counts.searchable
+  return {
+    processing: moving,
+    failed: map === undefined ? counts.failed : attentionCount(map, "failed"),
+    extracting: map === undefined ? undefined : map.coverage.pending,
+    busy: moving > 0 || processing.memory.pending > 0,
+  }
 }
 
-export const PIPELINE_ROWS = ["queued", "extracting", "indexing", "enriching", "ready", "failed"] as const
+/** The pipeline's rows: the processing states of the glossary, from the summary's buckets. */
+export const PIPELINE_ROWS = ["queued", "parsing", "searchable", "ready", "failed"] as const
 export type PipelineRow = (typeof PIPELINE_ROWS)[number]
 
 /** Every source in exactly one row, in pipeline order. Rows add up to the Space's total. */
 export function pipelineRows(processing: SpaceProcessing): readonly { readonly row: PipelineRow; readonly count: number }[] {
-  const { stages, counts } = processing
+  const { counts } = processing
   const value: Readonly<Record<PipelineRow, number>> = {
-    queued: stages.queued, extracting: stages.extracting, indexing: stages.indexing, enriching: stages.enriching, ready: counts.ready, failed: counts.failed,
+    queued: counts.queued, parsing: counts.processing, searchable: counts.searchable, ready: counts.ready, failed: counts.failed,
   }
   return PIPELINE_ROWS.map((row) => ({ row, count: value[row] }))
 }

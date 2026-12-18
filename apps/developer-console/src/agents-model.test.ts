@@ -4,10 +4,10 @@ import { test } from "node:test"
 
 import { createAccessApi, isRefused, type AccessKey, type Principal, type SpaceMember } from "./access-api.ts"
 import {
-  addSpaceStep, allowWritesPlan, buildAgents, canAllowWrites, disconnectPlan, keysLimitSpaces, needsWriteKey, newKeyBase, readAgents,
-  readOnlyPlan, reviewPlan, runSteps, type Agent,
+  accessOf, addSpaceStep, agentKeyName, allowWritesPlan, buildAgents, canAllowWrites, disconnectPlan, groupBoxes, keysLimitSpaces,
+  needsWriteKey, newKeyBase, olderConnections, readAgents, readOnlyPlan, reviewPlan, runSteps, sortConnections, type Agent,
 } from "./agents-model.ts"
-import type { Space } from "./api.ts"
+import type { McpConnection, Space } from "./api.ts"
 
 const space = (id: string, name: string): Space => ({ id, name, is_default: id === "col_a", access_role: "owner", created_at: "2026-12-01T00:00:00Z" })
 const SPACES = [space("col_a", "Product"), space("col_b", "Research")]
@@ -279,3 +279,81 @@ test("a tenant admin agent whose keys list Spaces reaches them without a members
   })
   assert.deepEqual(agent!.spaces, [{ id: "col_b", name: "Research" }])
 })
+
+test("a key issued for an agent by \"Copy prompt with key\" is listed although it belongs to a person", () => {
+  const input = {
+    principals: undefined, spaces: SPACES, lastRequests: new Map(), members: new Map(Object.entries(MEMBERS)),
+    keys: [key("key_own", "prn_owner", { name: "my laptop" }), key("key_agent", "prn_owner", { name: agentKeyName("2026-12-17") })],
+    people: new Set(["prn_owner"]),
+  }
+  assert.deepEqual(buildAgents(input).map((agent) => agent.id), ["key:key_agent"])
+  assert.equal(agentKeyName("2026-12-17"), "Agent · 2026-12-17", "the mark does not depend on the language")
+})
+
+test("a Space whose members cannot be read is named, without the error's text", async () => {
+  const { api } = engine({ fail: (item) => item.path.startsWith("/v2/spaces/col_b/members") })
+  const logged: unknown[] = []
+  const original = console.error
+  console.error = (...args: unknown[]) => { logged.push(args) }
+  try {
+    const read = await readAgents(api, SPACES, { isRefused })
+    assert.deepEqual(read.problems, [{ part: "members", spaces: ["Research"] }])
+    assert.equal(logged.length, 1, "the raw error goes to the browser console")
+  } finally {
+    console.error = original
+  }
+})
+
+const mcp = (id: string, extra: Partial<McpConnection> = {}): McpConnection => ({
+  id, client: { name: "Cursor", client_id: `client_${id}`, registration: "dcr", verified: false }, principal_id: "prn_owner",
+  key_id: `key_${id}`, scopes: ["mcp:read", "mcp:write"], toolset: "lean", read_only: false, spaces: "all", status: "active",
+  created_at: "2026-12-01T00:00:00Z", ...extra,
+})
+const OWNER = { principal_id: "prn_owner", role: "owner" as const }
+const ADMIN = { principal_id: "prn_admin", role: "admin" as const }
+const MEMBER = { principal_id: "prn_chen", role: "member" as const }
+
+test("accessOf: one state per MCP connection, with its reason and the switch the viewer may use", () => {
+  assert.deepEqual(accessOf(mcp("a"), true, OWNER), { state: "read_write", others: false, toggle: "read_only" })
+  assert.deepEqual(accessOf(mcp("a", { status: "revoked" }), true, OWNER), { state: "revoked", others: false })
+  // No write scope: read-only whatever the flag says, and no switch, since only signing in again raises the scopes.
+  assert.deepEqual(accessOf(mcp("a", { scopes: ["mcp:read"] }), true, OWNER), { state: "read_only", reason: "not_granted", others: false })
+  assert.deepEqual(accessOf(mcp("a", { scopes: ["mcp:read"], read_only: true }), true, OWNER), { state: "read_only", reason: "not_granted", others: false })
+  assert.equal(accessOf(mcp("a", { scopes: ["mcp:read", "mcp:memory"] }), true, OWNER).state, "read_write", "mcp:memory writes too")
+  // Read-only set by the person themselves.
+  assert.deepEqual(accessOf(mcp("a", { read_only: true, read_only_by: "prn_owner" }), true, OWNER), { state: "read_only", reason: "self", others: false, toggle: "allow_writes" })
+  // Read-only checked before the account switch, as the engine does.
+  assert.equal(accessOf(mcp("a", { read_only: true }), false, OWNER).reason, "self")
+  assert.deepEqual(accessOf(mcp("a"), false, OWNER), { state: "read_only", reason: "account_off", others: false })
+  // A member's own connection locked by an Admin: the member cannot lift it.
+  const locked = mcp("a", { principal_id: "prn_chen", read_only: true, read_only_by: "prn_admin" })
+  assert.deepEqual(accessOf(locked, true, MEMBER), { state: "read_only", reason: "admin", others: false })
+  // The Admin sees the same connection as another person's, and may lift it for all of that person's connections.
+  assert.deepEqual(accessOf(locked, true, ADMIN), { state: "read_only", reason: "admin", others: true, toggle: "allow_writes" })
+  assert.deepEqual(accessOf(mcp("a", { principal_id: "prn_chen" }), true, ADMIN), { state: "read_write", others: true, toggle: "read_only" })
+  // An Admin's own connection locked by the Owner: only the Owner may lift it.
+  assert.equal(accessOf(mcp("a", { principal_id: "prn_admin", read_only: true, read_only_by: "prn_owner" }), true, ADMIN).toggle, undefined)
+})
+
+test("connections sort by last use; the older of two connections of one agent and person is marked", () => {
+  const list = [
+    mcp("old", { created_at: "2026-12-01T00:00:00Z", last_used_at: "2026-12-11T00:00:00Z" }),
+    mcp("never", { created_at: "2026-12-12T00:00:00Z", client: { name: "Zed", client_id: "z", registration: "dcr", verified: false } }),
+    mcp("gone", { status: "revoked", revoked_at: "2026-12-13T00:00:00Z" }),
+    mcp("new", { created_at: "2026-12-10T00:00:00Z", last_used_at: "2026-12-16T00:00:00Z" }),
+    mcp("other", { principal_id: "prn_chen", created_at: "2026-12-14T00:00:00Z", last_used_at: "2026-12-15T00:00:00Z" }),
+  ]
+  assert.deepEqual(sortConnections(list).map((item) => item.id), ["new", "other", "old", "never", "gone"])
+  const older = olderConnections(list)
+  assert.deepEqual([...older.keys()], ["old"], "another person's Cursor and a revoked one are not the same connection")
+  assert.equal(older.get("old")?.id, "new")
+})
+
+test("groupBoxes: same key, one box with a count; at most the limit, the rest counted", () => {
+  const items = ["a", "b", "c", "d", "e"].map((id, index) => ({ id, key: index < 3 ? "x" : id }))
+  const grouped = groupBoxes(items, (item) => item.key, 2)
+  assert.deepEqual(grouped.boxes.map((box) => [box.first.id, box.count]), [["a", 3], ["d", 1]])
+  assert.equal(grouped.hidden, 1)
+  assert.equal(grouped.members.get("c"), "a")
+})
+

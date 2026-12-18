@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { GraphScene, graphCounts, type SceneModel, type SceneNode } from "./graph-scene.ts"
+import { LIFE_STATES } from "./layers/memory-life.ts"
+import { GraphScene, graphCounts, hubFloorOf, NODE_STYLES, nodeStyle, type SceneModel, type SceneNode } from "./graph-scene.ts"
 
 /**
  * Names written on the memory graph. Retest 2026-12-13 (local console, real clicks): after a search on the Memories
@@ -86,8 +87,31 @@ test("graph names: a search with several matches names every match", () => {
   assert.ok(written.some((text) => text.startsWith("Weekly review")), JSON.stringify(written))
 })
 
-test("graph counts: a Space whose only memory was written directly does not read Indexed 0/0", () => {
-  const labels = (sources: number) => graphCounts({ memories: 1, sources, links: 0, indexed: 0 }).map(([label]) => label)
-  assert.deepEqual(labels(0), ["graph.count.memories", "graph.count.sources", "graph.count.links"])
-  assert.deepEqual(graphCounts({ memories: 3, sources: 2, links: 3, indexed: 1 }).at(-1), ["graph.count.indexed", "1/2"])
+test("graph counts: named by scope and taken from the graph itself, with no Indexed share", () => {
+  const graph = {
+    nodes: [{ kind: "memory" }, { kind: "memory" }, { kind: "memory" }, { kind: "file" }, { kind: "file" }],
+    edges: [{}, {}, {}],
+  }
+  assert.deepEqual(graphCounts(graph), [["graph.count.memories", "3"], ["graph.count.sources", "2"], ["graph.count.links", "3"]])
+  assert.deepEqual(graphCounts({ nodes: [{ kind: "memory" }], edges: [] }).map(([label]) => label), ["graph.count.memories", "graph.count.sources", "graph.count.links"])
+})
+
+test("graph styles: one table for canvas and legend; a memory takes its state's style, a file its processing state", () => {
+  const names = NODE_STYLES.map((style) => style.name)
+  for (const state of LIFE_STATES) assert.ok(names.includes(state), state)
+  assert.equal(new Set(names).size, names.length)
+  assert.equal(nodeStyle({ kind: "memory", life: "dormant" }, false), "dormant")
+  assert.equal(nodeStyle({ kind: "memory", status: "candidate" }, false), "candidate")
+  assert.equal(nodeStyle({ kind: "memory", status: "confirmed" }, false), "in_effect")
+  assert.equal(nodeStyle({ kind: "file", state: "failed" }, true), "failed")
+  assert.equal(nodeStyle({ kind: "file", state: "searchable" }, false), "pending")
+  assert.equal(nodeStyle({ kind: "file", state: "indexed" }, true), "hub")
+  assert.equal(nodeStyle({ kind: "file", state: "indexed" }, false), "file")
+})
+
+test("graph hubs: at least 12 citing memories, and only the most cited files", () => {
+  assert.equal(hubFloorOf([3, 2, 1]), 12)
+  assert.equal(hubFloorOf([]), Infinity)
+  const many = Array.from({ length: 200 }, (_unused, index) => index)
+  assert.equal(hubFloorOf(many), 190)
 })

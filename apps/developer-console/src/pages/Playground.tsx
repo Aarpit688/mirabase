@@ -1,38 +1,81 @@
+/**
+ * The Context page's Test requests tab: search, context and answer requests run as the signed-in user (or, under
+ * Options, with an API key), the code that makes the same request, and why each result came back. Codes from the
+ * server (branches, rules, reasons) are shown in words with a generic fallback; ids only on copy buttons named after
+ * the id or under "Technical details".
+ */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { ApiError, managesTeam, type Api, type Session, type Space } from "../api.ts"
+import { managesTeam, type Api, type Session } from "../api.ts"
+import { useI18n } from "../i18n.ts"
+import { formatPlainDate } from "../knowledge-model.ts"
+import { ContextStrip, ruleLabel, sourceLabel, whyLabel, type Pack } from "../layers/ContextStrip.tsx"
+import { Disclosure } from "../layers/Disclosure.tsx"
+import { useLayerText } from "../layers/strings.ts"
+import { NextLink } from "../modules/kit/AppLink.tsx"
 import { holdPlaygroundKey, playgroundKey, readVersionText, runRetrieval, type PlaygroundResult } from "../observe/playground-api.ts"
 import {
-  buildRequest, EMPTY_FORM, hitsOf, MODES, PURPOSES, quoteSpan, readRecent, rememberRecent, routeOf,
+  buildRequest, EMPTY_FORM, forgetRecentExcept, hitsOf, MODES, PURPOSES, quoteSpan, readRecent, recentKey, rememberRecent, routeOf,
   SOURCES, snippets, summaryOf, TIERS, type FormProblem, type Mode, type PlaygroundForm, type RecentQuery,
 } from "../observe/playground-model.ts"
 import { AnswerView } from "../observe/AnswerView.tsx"
 import { Markdown } from "../observe/Markdown.tsx"
 import { useObserveText, type ObserveKey } from "../observe/strings.ts"
 import type { ExplainSummary, HitExplain, ResultHit, RouteReport } from "../observe/types.ts"
-import { useSpaces } from "../space-store.ts"
-import { CodeBlock, CopyButton, ErrorNote, formatDateTime, PageHeader, useErrorText } from "../ui.tsx"
-import { ContextStrip, type Pack } from "../layers/ContextStrip.tsx"
+import { loadSpaces, onSpaceAccountChange, spaceStoreOwner, useSpaces } from "../space-store.ts"
+import { CodeBlock, CopyButton, ErrorNote, Skeleton, Time, useErrorText } from "../ui.tsx"
+import type { InspectRequest } from "./Context.tsx"
+import { useChain } from "./SourceChain.tsx"
 
 const TEST_KEY_DAYS = 7
+/** sessionStorage: the id (never the token) of the test key this tab created last, per account. */
+const TEST_KEY_SLOT = "mirabase-console-context-test-key"
+/** More Spaces than this get a filter above the list. */
+const SPACE_FILTER_FROM = 8
 
-function storage(): Storage | undefined {
+/** A request handed over from Inspect context; `seq` changes on every handover, so the same request can come twice. */
+export type TestHandoff = InspectRequest & { readonly seq: number }
+
+function localStore(): Storage | undefined {
   try {
-    return localStorage
+    return typeof localStorage === "undefined" ? undefined : localStorage
   } catch {
     return undefined
   }
 }
 
-/** 测试台的 Key：贴进来或当场建一把只读、能回答、7 天到期的。只在这个标签页的内存里。 */
+function sessionStore(): Storage | undefined {
+  try {
+    return typeof sessionStorage === "undefined" ? undefined : sessionStorage
+  } catch {
+    return undefined
+  }
+}
+
+// Another account (sign-out, an account switch) never sees this one's recent queries or uses its key.
+onSpaceAccountChange(() => {
+  forgetRecentExcept(localStore(), spaceStoreOwner())
+  holdPlaygroundKey(undefined)
+})
+
+/** Today in the browser's time zone, `YYYY-MM-DD`: the date in a test key's name. */
+function localDay(now = new Date()): string {
+  return `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+}
+
+const QUESTION_FIELD: Readonly<Record<Mode, string>> = { search: "query", context: "task", answer: "question" }
+
+/**
+ * The API key of this tab: pasted, or a 7-day test key with read and answer access created here. The token stays in
+ * this tab's memory; the id of the test key is kept for the tab, so creating another revokes the previous one.
+ */
 function KeyBar({ api, session, onKey }: { readonly api: Api; readonly session: Session; readonly onKey: (key: string | undefined) => void }) {
   const { o } = useObserveText()
-  const errorText = useErrorText()
   const [draft, setDraft] = useState("")
   const [held, setHeld] = useState(playgroundKey())
   const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState("")
-  const [error, setError] = useState("")
+  const [created, setCreated] = useState<string | undefined>(undefined)
+  const [error, setError] = useState<unknown>(undefined)
   const inputId = useId()
   const use = (key: string | undefined) => {
     holdPlaygroundKey(key)
@@ -42,19 +85,33 @@ function KeyBar({ api, session, onKey }: { readonly api: Api; readonly session: 
   }
   const create = async () => {
     setBusy(true)
-    setError("")
+    setError(undefined)
+    const store = sessionStore()
+    const slot = `${TEST_KEY_SLOT}:${spaceStoreOwner()}`
+    let previous: string | undefined
     try {
-      const name = `Playground ${new Date().toISOString().slice(0, 10)}`
+      previous = store?.getItem(slot) ?? undefined
+    } catch {
+      previous = undefined
+    }
+    try {
+      const name = o("pg.keyName", { date: localDay() })
       const issued = await api.createKey({
         actor_id: session.principal_id, name, grant_capabilities: ["knowledge:read", "knowledge:answer"],
         expires_at: new Date(Date.now() + TEST_KEY_DAYS * 86_400_000).toISOString(),
       })
+      try {
+        store?.setItem(slot, issued.id)
+      } catch {
+        // Without storage the next test key cannot revoke this one; it still expires in 7 days.
+      }
+      if (previous !== undefined && previous !== issued.id) api.revokeKey(previous).catch(() => undefined)
       if (issued.token !== undefined) {
         use(issued.token)
-        setNote(o("pg.keyCreated", { name }))
+        setCreated(name)
       }
     } catch (caught) {
-      setError(errorText(caught))
+      setError(caught)
     } finally {
       setBusy(false)
     }
@@ -64,26 +121,32 @@ function KeyBar({ api, session, onKey }: { readonly api: Api; readonly session: 
       <div className="pg-key pg-key-held" role="status">
         <span className="pixel pixel-ok" aria-hidden="true" />
         <span>{o("pg.keyHeld", { prefix: held.slice(0, 12) })}</span>
-        <button type="button" className="button button-small button-quiet" onClick={() => { use(undefined); setNote("") }}>{o("pg.keyClear")}</button>
-        {note !== "" && <p className="muted small pg-key-note">{note}</p>}
+        <button type="button" className="button button-small button-quiet" onClick={() => { use(undefined); setCreated(undefined) }}>{o("pg.keyClear")}</button>
+        {created !== undefined && (
+          <p className="muted small pg-key-note">{o("pg.keyCreated", { name: created })} <NextLink href="/keys">{o("pg.keyManage")}</NextLink></p>
+        )}
       </div>
     )
   }
   return (
-    <section className="panel stack pg-key" aria-labelledby={`${inputId}-label`}>
+    <div className="stack pg-key">
       <p className="small" id={`${inputId}-label`}>{managesTeam(session) ? o("pg.keyNeeded") : o("pg.keyMember")}</p>
-      <form className="row pg-key-form" onSubmit={(event) => { event.preventDefault(); if (draft.trim() !== "") use(draft) }}>
+      <div className="row pg-key-form">
         <label className="field pg-key-field">
           <span>{o("pg.key")}</span>
-          <input id={inputId} type="password" autoComplete="off" spellCheck={false} placeholder={o("pg.keyPlaceholder")} value={draft} onChange={(event) => { setDraft(event.target.value) }} />
+          <input
+            id={inputId} type="password" autoComplete="off" spellCheck={false} placeholder={o("pg.keyPlaceholder")} value={draft}
+            onChange={(event) => { setDraft(event.target.value) }}
+            onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (draft.trim() !== "") use(draft) } }}
+          />
         </label>
-        <button type="submit" className="button button-primary" disabled={draft.trim() === ""}>{o("pg.keyUse")}</button>
+        <button type="button" className="button" disabled={draft.trim() === ""} onClick={() => { use(draft) }}>{o("pg.keyUse")}</button>
         {managesTeam(session) && (
-          <button type="button" className="button button-quiet" disabled={busy} onClick={() => { void create() }}>{busy ? o("pg.keyCreating") : o("pg.keyCreate")}</button>
+          <button type="button" className="button button-quiet" disabled={busy} aria-busy={busy || undefined} onClick={() => { void create() }}>{o("pg.keyCreate")}</button>
         )}
-      </form>
-      <ErrorNote>{error}</ErrorNote>
-    </section>
+      </div>
+      <ErrorNote error={error} />
+    </div>
   )
 }
 
@@ -116,9 +179,15 @@ function TextField({ label, value, onChange, problem, placeholder, type = "text"
   )
 }
 
-function Check({ label, checked, onChange }: { readonly label: string; readonly checked: boolean; readonly onChange: (value: boolean) => void }) {
+function Check({ label, title, checked, onChange }: {
+  readonly label: string
+  /** The full text where the label is cut to one line (a long Space name). */
+  readonly title?: string
+  readonly checked: boolean
+  readonly onChange: (value: boolean) => void
+}) {
   return (
-    <label className="check">
+    <label className="check" title={title}>
       <input type="checkbox" checked={checked} onChange={(event) => { onChange(event.target.checked) }} />
       <span className="small">{label}</span>
     </label>
@@ -142,17 +211,23 @@ function Select<T extends string>({ label, value, options, onChange }: {
   )
 }
 
-function Options({ form, set, problem }: {
+function Options({ form, set, problem, keySection, keyOn }: {
   readonly form: PlaygroundForm
   readonly set: (patch: Partial<PlaygroundForm>) => void
   readonly problem: FormProblem | undefined
+  /** The "Use an API key" option: an advanced choice, so it sits here and not above the form. */
+  readonly keySection: ReactNode
+  readonly keyOn: boolean
 }) {
   const { o } = useObserveText()
+  const { t } = useI18n()
+  const { lookupL } = useLayerText()
   const p = (field: FormProblem["field"]) => problemText(o, problem, field)
   return (
-    <details className="pg-options" open={problem !== undefined && problem.field !== "query"}>
-      <summary>{o("pg.options")}</summary>
+    <details className="pg-options" open={keyOn || (problem !== undefined && problem.field !== "query" && problem.field !== "spaceIds")}>
+      <summary>{o("pg.options")}{keyOn && <span className="muted"> · {o("pg.useKey")}</span>}</summary>
       <div className="pg-options-body">
+        {keySection}
         <div className="pg-grid">
           {form.mode === "search" && (
             <>
@@ -163,10 +238,10 @@ function Options({ form, set, problem }: {
           {form.mode !== "search" && (
             <>
               <Select label={o("pg.tier")} value={form.tier} onChange={(tier) => { set({ tier }) }}
-                options={[["", o("pg.default")], ...TIERS.map((tier) => [tier, tier] as const)]} />
+                options={[["", o("pg.default")], ...TIERS.map((tier) => [tier, t(`kn.tier.${tier}`)] as const)]} />
               <Select label={o("pg.purpose")} value={form.purpose} onChange={(purpose) => { set({ purpose }) }}
-                options={[["", o("pg.default")], ...PURPOSES.map((purpose) => [purpose, purpose] as const)]} />
-              <TextField label={o("pg.budget")} value={form.budgetTokens} inputMode="numeric" placeholder="4000" problem={p("budgetTokens")} onChange={(budgetTokens) => { set({ budgetTokens }) }} />
+                options={[["", o("pg.default")], ...PURPOSES.map((purpose) => [purpose, o(`pg.purpose.${purpose}`)] as const)]} />
+              <TextField label={t("kn.inspect.budget")} value={form.budgetTokens} inputMode="numeric" problem={p("budgetTokens")} onChange={(budgetTokens) => { set({ budgetTokens }) }} />
             </>
           )}
           <TextField label={o("pg.referenceTime")} type="datetime-local" value={form.referenceTime} problem={p("referenceTime")} onChange={(referenceTime) => { set({ referenceTime }) }} />
@@ -177,7 +252,7 @@ function Options({ form, set, problem }: {
             <legend>{o("pg.weights")}</legend>
             <div className="pg-grid pg-weights">
               {SOURCES.map((source) => (
-                <TextField key={source} label={source} value={form.weights[source] ?? ""} inputMode="decimal" placeholder="0–1"
+                <TextField key={source} label={sourceLabel(source, lookupL)} value={form.weights[source] ?? ""} inputMode="decimal" placeholder="0–1"
                   problem={p(`weights.${source}`)} onChange={(value) => { set({ weights: { ...form.weights, [source]: value } }) }} />
               ))}
             </div>
@@ -204,14 +279,15 @@ function Options({ form, set, problem }: {
   )
 }
 
-function Chip({ children, tone }: { readonly children: ReactNode; readonly tone?: "strong" | "muted" | "accent" }) {
-  return <span className={`obs-chip${tone === undefined ? "" : ` obs-chip-${tone}`}`}>{children}</span>
+function Chip({ children, tone, title }: { readonly children: ReactNode; readonly tone?: "strong" | "muted" | "accent"; readonly title?: string }) {
+  return <span className={`obs-chip${tone === undefined ? "" : ` obs-chip-${tone}`}`} title={title}>{children}</span>
 }
 
 function ExplainRows({ explain }: { readonly explain: HitExplain }) {
   const { o, lookupO } = useObserveText()
   const before = explain.fused?.rank
   const after = explain.rerank?.rank
+  const lexical = explain.lexical === undefined ? "" : lookupO(`lexical.${explain.lexical}`, "")
   return (
     <dl className="pg-explain">
       {(before !== undefined || after !== undefined) && (
@@ -219,25 +295,24 @@ function ExplainRows({ explain }: { readonly explain: HitExplain }) {
           <span className="num">{before === undefined ? "—" : `#${String(before)}`}</span>
           <span aria-hidden="true"> → </span>
           <span className="num">{after === undefined ? "—" : `#${String(after)}`}</span>
-          {explain.rerank?.pass !== undefined && <span className="muted"> · {explain.rerank.pass}</span>}
         </dd></>
       )}
       {explain.found_by.length > 0 && (
         <><dt>{o("pg.foundBy")}</dt><dd className="obs-chips">
-          {explain.found_by.map((found) => <Chip key={found.branch}>{lookupO(`branch.${found.branch}`, found.branch)} #{found.rank}</Chip>)}
+          {explain.found_by.map((found) => <Chip key={found.branch} title={found.branch}>{lookupO(`branch.${found.branch}`, o("branch.other"))} #{found.rank}</Chip>)}
         </dd></>
       )}
       {explain.matched_terms !== undefined && (
         <><dt>{o("pg.matched")}</dt><dd className="obs-chips">
           {explain.matched_terms.map((term) => <Chip key={term} tone="accent">{term}</Chip>)}
-          {explain.lexical !== undefined && <span className="muted small">{lookupO(`lexical.${explain.lexical}`, explain.lexical)}</span>}
+          {lexical !== "" && <span className="muted small">{lexical}</span>}
         </dd></>
       )}
-      {explain.admitted_by !== undefined && <><dt>{o("pg.admitted")}</dt><dd>{lookupO(`admit.${explain.admitted_by}`, explain.admitted_by)}</dd></>}
+      {explain.admitted_by !== undefined && <><dt>{o("pg.admitted")}</dt><dd title={explain.admitted_by}>{lookupO(`admit.${explain.admitted_by}`, o("admit.other"))}</dd></>}
       {(explain.boosts !== undefined || explain.computed_table === true) && (
         <><dt>{o("pg.boosts")}</dt><dd className="obs-chips">
-          {(explain.boosts ?? []).map((boost) => <Chip key={boost} tone="strong">{
-            boost === "newest_first" ? o("boost.newest_first", { date: explain.reordered_by_date ?? "" }) : lookupO(`boost.${boost}`, boost)
+          {(explain.boosts ?? []).map((boost) => <Chip key={boost} tone="strong" title={boost}>{
+            boost === "newest_first" ? o("boost.newest_first", { date: explain.reordered_by_date ?? "" }) : lookupO(`boost.${boost}`, o("boost.other"))
           }</Chip>)}
           {explain.computed_table === true && <Chip tone="strong">{o("boost.computed")}</Chip>}
         </dd></>
@@ -246,19 +321,36 @@ function ExplainRows({ explain }: { readonly explain: HitExplain }) {
   )
 }
 
+/** Where a hit came from, in words: its source (Knowledge, Files, Memory) or its type (File, Web page, Conversation). */
+function hitOrigin(hit: ResultHit, lookupL: (key: string, fallback: string) => string, lookupO: (key: string, fallback: string) => string): string | undefined {
+  if (hit.source !== undefined) return sourceLabel(hit.source, lookupL)
+  if (hit.source_type !== undefined) return lookupO(`pg.sourceType.${hit.source_type}`, "") || undefined
+  return undefined
+}
+
 function HitCard({ hit, rank, terms, cited, onOpen, focused }: {
   readonly hit: ResultHit
   readonly rank: number
   readonly terms: readonly string[]
   readonly cited: boolean
-  /** 只在用 Key 时有：文件正文只认 Key。 */
+  /** Only with an API key: a version's full text is read with the key. Without one, the hit opens its sources. */
   readonly onOpen: ((hit: ResultHit) => void) | undefined
   readonly focused: boolean
 }) {
-  const { o, language } = useObserveText()
+  const { o, lookupO, language } = useObserveText()
+  const { lookupL } = useLayerText()
+  const chain = useChain()
   const where = hit.path ?? hit.url ?? hit.title
   const ref = useRef<HTMLElement>(null)
   useEffect(() => { if (focused) ref.current?.scrollIntoView({ block: "nearest" }) }, [focused])
+  const origin = hitOrigin(hit, lookupL, lookupO)
+  const freshness = hit.freshness === undefined ? "" : lookupO(`pg.freshness.${hit.freshness}`, "")
+  const statedFrom = hit.stated_date_from === undefined ? "" : lookupO(`pg.statedFrom.${hit.stated_date_from}`, "")
+  const meta: ReactNode[] = []
+  if (origin !== undefined) meta.push(<span key="origin">{origin}</span>)
+  if (hit.occurred_at !== undefined) meta.push(<span key="occurred">{o("pg.occurred")} <Time value={hit.occurred_at} /></span>)
+  if (hit.stated_date !== undefined) meta.push(<span key="stated">{o("pg.stated")} {formatPlainDate(hit.stated_date, language)}{statedFrom === "" ? "" : ` (${statedFrom})`}</span>)
+  if (hit.modified_at !== undefined) meta.push(<span key="modified">{o("pg.modified")} <Time value={hit.modified_at} /></span>)
   return (
     <article className={`pg-hit${focused ? " pg-hit-focused" : ""}`} id={`hit-${hit.citation_id}`} ref={ref} tabIndex={-1} aria-label={`${hit.citation_id} ${where}`}>
       <header className="pg-hit-head">
@@ -266,27 +358,20 @@ function HitCard({ hit, rank, terms, cited, onOpen, focused }: {
         <code className="pg-cite">{hit.citation_id}</code>
         <span className="pg-where" title={where}>{where}</span>
         {cited && <Chip tone="strong">{o("pg.cited")}</Chip>}
-        {hit.freshness !== undefined && <Chip>{hit.freshness}</Chip>}
+        {freshness !== "" && <Chip>{freshness}</Chip>}
         <span className="pg-score num">
           {hit.explain?.rerank !== undefined ? hit.explain.rerank.score.toFixed(3) : hit.score?.toFixed(3) ?? ""}
         </span>
       </header>
-      <p className="pg-meta small muted">
-        {[hit.source ?? hit.source_type,
-          hit.occurred_at === undefined ? undefined : `${o("pg.occurred")} ${formatDateTime(hit.occurred_at, language)}`,
-          hit.stated_date === undefined ? undefined : `${o("pg.stated")} ${hit.stated_date}${hit.stated_date_from === undefined ? "" : ` (${hit.stated_date_from})`}`,
-          hit.modified_at === undefined ? undefined : `${o("pg.modified")} ${formatDateTime(hit.modified_at, language)}`,
-        ].filter((part) => part !== undefined).join(" · ")}
-      </p>
+      {meta.length > 0 && <p className="pg-meta small muted">{meta.flatMap((part, index) => (index === 0 ? [part] : [<span key={`sep-${String(index)}`} aria-hidden="true"> · </span>, part]))}</p>}
       {hit.text !== undefined && <blockquote className="pg-text" aria-label={o("pg.quote")}><Markdown text={hit.text} terms={[...terms, ...(hit.explain?.matched_terms ?? [])]} className="md-compact" /></blockquote>}
       {hit.memory !== undefined && <p className="small pg-memory"><strong>{o("pg.memory")}</strong> {hit.memory.text}</p>}
       {hit.explain !== undefined && <ExplainRows explain={hit.explain} />}
       <div className="row">
         {onOpen === undefined
-          ? <button type="button" className="button button-small button-quiet" disabled title={o("pg.versionNeedsKey")} aria-describedby={`needs-key-${hit.citation_id}`}>{o("pg.openVersion")}</button>
+          ? <button type="button" className="button button-small button-quiet" onClick={() => { chain.open({ kind: "file", entryId: hit.entry_id, label: where }) }}>{o("pg.showSources")}</button>
           : <button type="button" className="button button-small button-quiet" onClick={() => { onOpen(hit) }}>{o("pg.openVersion")}</button>}
-        <CopyButton value={hit.entry_id} label="entry_id" />
-        {onOpen === undefined && <span className="muted small" id={`needs-key-${hit.citation_id}`}>{o("pg.versionNeedsKey")}</span>}
+        <CopyButton value={hit.entry_id} label={o("pg.copyFileId")} />
       </div>
     </article>
   )
@@ -299,6 +384,7 @@ function Summary({ result, summary, route, mode }: {
   readonly mode: Mode
 }) {
   const { o, lookupO } = useObserveText()
+  const { lookupL } = useLayerText()
   const traceId = (result.body["trace_id"] ?? result.body["pack_id"]) as string | undefined
   const tokens = result.body["tokens_used"] as number | undefined
   const budget = result.body["budget_tokens"] as number | undefined
@@ -306,47 +392,56 @@ function Summary({ result, summary, route, mode }: {
     <section className="panel pg-summary" aria-label={o("pg.results")}>
       <dl className="pg-facts">
         <div><dt>{o("pg.latency")}</dt><dd className="num">{result.ms} ms</dd></div>
-        {traceId !== undefined && <div><dt>{o("pg.trace")}</dt><dd><code>{traceId}</code> <CopyButton value={traceId} /></dd></div>}
-        {result.requestId !== undefined && <div><dt>{o("pg.request")}</dt><dd><code>{result.requestId}</code></dd></div>}
-        {mode === "context" && tokens !== undefined && budget !== undefined && <div><dt>Token</dt><dd className="num">{o("pg.tokens", { used: tokens, budget })}</dd></div>}
+        {mode === "context" && tokens !== undefined && budget !== undefined && <div><dt>{o("pg.tokensLabel")}</dt><dd className="num">{o("pg.tokens", { used: tokens.toLocaleString("en-US"), budget: budget.toLocaleString("en-US") })}</dd></div>}
         {summary !== undefined && (
           <>
             <div><dt>{o("pg.terms")}</dt><dd className="obs-chips">{summary.terms.map((term) => <Chip key={term} tone="accent">{term}</Chip>)}</dd></div>
             <div><dt>{o("pg.candidates")}</dt><dd className="obs-chips">
-              {summary.candidates.map((candidate) => <Chip key={candidate.branch}>{lookupO(`branch.${candidate.branch}`, candidate.branch)} {candidate.count}</Chip>)}
-              <span className="muted small">{o("pg.fused")} {summary.fused_count}</span>
+              {summary.candidates.map((candidate) => <Chip key={candidate.branch} title={candidate.branch}>{lookupO(`branch.${candidate.branch}`, o("branch.other"))} {candidate.count}</Chip>)}
+              <span className="muted small" title={o("pg.fused.title")}>{o("pg.fused")} {summary.fused_count}</span>
             </dd></div>
-            <div><dt>{o("pg.rerankPool")}</dt><dd className="num">{summary.rerank.pool} · {o("pg.belowFloor")} {summary.rerank.below_floor}</dd></div>
+            <div><dt title={o("pg.rerankPool.title")}>{o("pg.rerankPool")}</dt><dd className="num">{summary.rerank.pool} · <span title={o("pg.belowFloor.title")}>{o("pg.belowFloor")} {summary.rerank.below_floor}</span></dd></div>
             {summary.clauses !== undefined && <div><dt>{o("pg.clauses")}</dt><dd>{summary.clauses.join(" / ")}</dd></div>}
           </>
         )}
         {route !== undefined && (
           <>
-            <div><dt>{o("pg.rules")}</dt><dd className="obs-chips">{route.rules_fired.map((rule) => <code key={rule} className="obs-chip">{rule}</code>)}</dd></div>
-            <div><dt>{o("pg.sources")}</dt><dd className="obs-chips">{route.sources.map((source) => <Chip key={source.source}>{source.source} {source.picked}/{source.picked + source.omitted} · {source.why}</Chip>)}</dd></div>
+            <div><dt>{o("pg.rules")}</dt><dd className="obs-chips">{route.rules_fired.map((rule) => <Chip key={rule} title={rule}>{ruleLabel(rule, lookupL)}</Chip>)}</dd></div>
+            <div><dt>{o("pg.sources")}</dt><dd className="obs-chips">{route.sources.map((source) => (
+              <Chip key={source.source} title={`${source.source} · ${source.why}`}>
+                {sourceLabel(source.source, lookupL)} {source.picked}/{source.picked + source.omitted} · {whyLabel(source.why, lookupL)}
+              </Chip>
+            ))}</dd></div>
           </>
         )}
       </dl>
+      {(traceId !== undefined || result.requestId !== undefined) && (
+        <Disclosure label={o("pg.technical")}>
+          <dl className="pg-facts">
+            {traceId !== undefined && <div><dt>{o("pg.trace")}</dt><dd><code>{traceId}</code> <CopyButton value={traceId} /></dd></div>}
+            {result.requestId !== undefined && <div><dt>{o("pg.request")}</dt><dd><code>{result.requestId}</code> <CopyButton value={result.requestId} /></dd></div>}
+          </dl>
+        </Disclosure>
+      )}
       {result.body["partial"] === true && <p className="note note-warning small">{o("pg.partial")}</p>}
       {summary !== undefined && !summary.rerank.applied && mode !== "context" && <p className="muted small">{o("pg.rerankOff")}</p>}
     </section>
   )
 }
 
-/** 打开引文所在的那一版正文，引文标出来。窄屏从底部升起，Esc 关。 */
+/** The version a citation was taken from, with the quote marked. On a narrow screen it rises from the bottom; Esc closes it. */
 function VersionPanel({ apiUrl, apiKey, hit, onClose }: { readonly apiUrl: string; readonly apiKey: string; readonly hit: ResultHit; readonly onClose: () => void }) {
   const { o } = useObserveText()
-  const errorText = useErrorText()
   const [content, setContent] = useState<string | undefined>(undefined)
-  const [error, setError] = useState("")
+  const [error, setError] = useState<unknown>(undefined)
   const panel = useRef<HTMLDivElement>(null)
   const mark = useRef<HTMLElement>(null)
   useEffect(() => {
     const controller = new AbortController()
     readVersionText(apiUrl, apiKey, hit.entry_id, hit.version_id, controller.signal)
-      .then(setContent).catch((caught: unknown) => { if (!controller.signal.aborted) setError(errorText(caught)) })
+      .then(setContent).catch((caught: unknown) => { if (!controller.signal.aborted) setError(caught) })
     return () => { controller.abort() }
-  }, [apiUrl, apiKey, hit.entry_id, hit.version_id, errorText])
+  }, [apiUrl, apiKey, hit.entry_id, hit.version_id])
   useEffect(() => { panel.current?.focus() }, [])
   useEffect(() => { mark.current?.scrollIntoView({ block: "center" }) }, [content])
   const span = content === undefined || hit.text === undefined ? undefined : quoteSpan(content, hit.text)
@@ -357,9 +452,9 @@ function VersionPanel({ apiUrl, apiKey, hit, onClose }: { readonly apiUrl: strin
         <h2 id="pg-version-title">{hit.path ?? hit.title}</h2>
         <button type="button" className="button button-small button-quiet" onClick={onClose}>{o("pg.closeVersion")}</button>
       </header>
-      <p className="muted small"><code>{hit.version_id}</code></p>
-      <ErrorNote>{error}</ErrorNote>
-      {content === undefined && error === "" && <p className="muted" role="status">{o("pg.versionLoading")}</p>}
+      <p className="row"><CopyButton value={hit.version_id} label={o("pg.copyVersionId")} /></p>
+      <ErrorNote error={error} />
+      {content === undefined && error === undefined && <p className="muted" role="status">{o("pg.versionLoading")}</p>}
       {content !== undefined && span === undefined && hit.text !== undefined && <p className="note small">{o("pg.quoteMissing")}</p>}
       {content !== undefined && (
         <pre className="pg-version-text" tabIndex={0}>
@@ -378,25 +473,124 @@ function initialTrace(): string | undefined {
   }
 }
 
-/** `embedded`: shown as a tab of the Context page, which has the page title; no header of its own. */
-export function Playground({ api, session, embedded = false }: { readonly api: Api; readonly session: Session; readonly embedded?: boolean }) {
-  const { o, language } = useObserveText()
-  const errorText = useErrorText()
+type LoadedNote = { readonly from: "trace"; readonly hasQuery: boolean } | { readonly from: "inspect" }
+
+/** The Space choice of a request: all readable Spaces, or the ticked ones (by default the page's current Space). */
+function SpaceScope({ spaces, all, picked, problem, onAll, onPicked, loadError, onRetry }: {
+  readonly spaces: readonly { readonly id: string; readonly name: string }[] | undefined
+  /** The Space list could not be read: said here with Retry, in place of the skeleton. */
+  readonly loadError?: string | undefined
+  readonly onRetry?: (() => void) | undefined
+  readonly all: boolean
+  readonly picked: readonly string[]
+  readonly problem: string | undefined
+  readonly onAll: (all: boolean) => void
+  readonly onPicked: (ids: readonly string[]) => void
+}) {
+  const { o } = useObserveText()
+  const { t } = useI18n()
+  const [filter, setFilter] = useState("")
+  const name = useId()
+  if (spaces === undefined && loadError !== undefined) {
+    return (
+      <fieldset className="field pg-scope">
+        <legend>{o("pg.spaces")}</legend>
+        <p className="small muted pg-scope-error">
+          {loadError}{" "}
+          {onRetry !== undefined && <button type="button" className="button button-small button-quiet" onClick={onRetry}>{t("common.retry")}</button>}
+        </p>
+      </fieldset>
+    )
+  }
+  if (spaces === undefined) {
+    return (
+      <fieldset className="field pg-scope" aria-busy="true">
+        <legend>{o("pg.spaces")}</legend>
+        <Skeleton width={260} height={20} />
+      </fieldset>
+    )
+  }
+  if (spaces.length <= 1) {
+    return (
+      <fieldset className="field pg-scope">
+        <legend>{o("pg.spaces")}</legend>
+        <p className="small" title={spaces[0]?.name}>{spaces[0]?.name ?? "–"}</p>
+      </fieldset>
+    )
+  }
+  const wanted = filter.trim().toLowerCase()
+  const shown = wanted === "" ? spaces : spaces.filter((space) => space.name.toLowerCase().includes(wanted))
+  return (
+    <fieldset className="field pg-scope">
+      <legend>{o("pg.spaces")}</legend>
+      <div className="choice">
+        <label><input type="radio" name={name} checked={all} onChange={() => { onAll(true) }} />{o("pg.spacesAll")}</label>
+        <label><input type="radio" name={name} checked={!all} onChange={() => { onAll(false) }} />{o("pg.spacesSelected")}</label>
+      </div>
+      {!all && (
+        <div className="pg-space-pick">
+          {spaces.length > SPACE_FILTER_FROM && (
+            <input type="search" className="pg-space-filter" value={filter} placeholder={o("pg.spacesFilter")} aria-label={o("pg.spacesFilter")} onChange={(event) => { setFilter(event.target.value) }} />
+          )}
+          <div className="pg-spaces">
+            {shown.map((space) => (
+              <Check key={space.id} label={space.name} title={space.name} checked={picked.includes(space.id)}
+                onChange={(on) => { onPicked(on ? [...picked, space.id] : picked.filter((id) => id !== space.id)) }} />
+            ))}
+          </div>
+        </div>
+      )}
+      {problem !== undefined && <span className="field-error">{problem}</span>}
+    </fieldset>
+  )
+}
+
+export function Playground({ api, session, handoff, spacesErrorShown = false }: {
+  readonly api: Api
+  readonly session: Session
+  readonly handoff?: TestHandoff | undefined
+  /** The page already shows the Space list's error with Retry above the tabs: the scope only names it (ctx-dup-error). */
+  readonly spacesErrorShown?: boolean
+}) {
+  const { o, lookupO } = useObserveText()
   const [form, setForm] = useState<PlaygroundForm>(EMPTY_FORM)
   const [apiKey, setApiKey] = useState(playgroundKey())
-  // 默认用登录会话跑；“使用 API Key”是高级选项，打开时只用那把 Key。
+  // Requests run as the signed-in user by default; "Use an API key" (under Options) runs them with that key only.
   const [useKey, setUseKey] = useState(playgroundKey() !== undefined)
   const runKey = useKey ? apiKey : undefined
-  // The shared Space list (`space-store.ts`): drawn from the kept copy at once, so the Space choices do not appear late.
-  const spaces: readonly Space[] = useSpaces(api).spaces ?? []
+  // The shared Space list and current Space (`space-store.ts`), set by the page header's Space control.
+  const shared = useSpaces(api)
+  const errorText = useErrorText()
+  const spaces = shared.spaces
+  const currentId = shared.current?.id
+  const [allSpaces, setAllSpaces] = useState(false)
+  const [picked, setPicked] = useState<readonly string[]>(() => (currentId === undefined ? [] : [currentId]))
+  // The selection follows the header's Space while it is just that Space.
+  const followed = useRef<string | undefined>(currentId)
+  useEffect(() => {
+    if (currentId === undefined) return
+    // Read the ref before queueing the update: React runs the updater later, after the ref has moved on.
+    const previous = followed.current
+    followed.current = currentId
+    setPicked((now) => (now.length === 0 || (now.length === 1 && now[0] === previous) ? [currentId] : now))
+  }, [currentId])
+  const known = useMemo(() => (spaces === undefined ? undefined : new Set(spaces.map((space) => space.id))), [spaces])
+  const spaceIds = useMemo<readonly string[]>(() => {
+    if (spaces !== undefined && spaces.length === 1) return spaces.map((space) => space.id)
+    if (allSpaces) return []
+    return known === undefined ? picked : picked.filter((id) => known.has(id))
+  }, [allSpaces, picked, known, spaces])
+  const scopeMissing = !allSpaces && spaces !== undefined && spaces.length > 1 && spaceIds.length === 0
   const [problem, setProblem] = useState<FormProblem | undefined>(undefined)
   const [result, setResult] = useState<PlaygroundResult | undefined>(undefined)
   const [resultMode, setResultMode] = useState<Mode>("search")
   const [streamed, setStreamed] = useState("")
   const [running, setRunning] = useState(false)
-  const [error, setError] = useState("")
-  const [traceNote, setTraceNote] = useState<{ readonly id: string; readonly hasQuery: boolean } | undefined>(undefined)
-  const [recent, setRecent] = useState<readonly RecentQuery[]>(() => readRecent(storage()))
+  const [error, setError] = useState<unknown>(undefined)
+  const [loaded, setLoaded] = useState<LoadedNote | undefined>(undefined)
+  const owner = spaceStoreOwner()
+  const [recentTick, setRecentTick] = useState(0)
+  const recent = useMemo<readonly RecentQuery[]>(() => readRecent(localStore(), recentKey(owner), known), [owner, known, recentTick])
   const [open, setOpen] = useState<ResultHit | undefined>(undefined)
   const [focusCite, setFocusCite] = useState<string | undefined>(undefined)
   const [codeTab, setCodeTab] = useState<"curl" | "typescript" | "python">("curl")
@@ -404,22 +598,47 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
   const queryId = useId()
   const set = useCallback((patch: Partial<PlaygroundForm>) => { setForm((current) => ({ ...current, ...patch })) }, [])
 
-  // 从请求日志点“在测试台中打开”进来：按轨迹号读回模式和问题（只有 search 的轨迹存了问题）。读完把地址栏擦掉，
-  // 之后换语言重跑这一段时就什么都不做。
+  // From a request log ("Open in Context"): the trace gives the mode and, for searches only, the question. The address
+  // is cleaned afterwards, so a later render does nothing.
   useEffect(() => {
     const trace = initialTrace()
     if (trace === undefined) return
     history.replaceState(history.state, "", location.pathname === "/playground" ? "/context" : location.pathname)
     api.retrievalTrace(trace).then((found) => {
       setForm((current) => ({ ...current, mode: found.kind, query: found.query ?? current.query }))
-      setTraceNote({ id: trace, hasQuery: found.query !== undefined })
-    }).catch((caught: unknown) => { setError(errorText(caught)) })
-  }, [api, errorText])
+      setLoaded({ from: "trace", hasQuery: found.query !== undefined })
+    }).catch((caught: unknown) => { setError(caught) })
+  }, [api])
 
-  const built = useMemo(() => buildRequest(form), [form])
-  const code = useMemo(() => built.ok ? snippets(api.baseUrl, form.mode, built.body) : undefined, [built, form.mode, api.baseUrl])
+  // From Inspect context ("Test this request"): the same question, tier, budget and Space, as a context request.
+  useEffect(() => {
+    if (handoff === undefined) return
+    setForm((current) => ({
+      ...current, mode: "context", query: handoff.question, tier: handoff.tier,
+      budgetTokens: handoff.budget === undefined ? "" : String(handoff.budget),
+    }))
+    setAllSpaces(false)
+    setPicked([handoff.spaceId])
+    followed.current = handoff.spaceId
+    setProblem(undefined)
+    setLoaded({ from: "inspect" })
+  }, [handoff])
+
+  const effective = useMemo<PlaygroundForm>(() => ({ ...form, spaceIds }), [form, spaceIds])
+  const built = useMemo(() => buildRequest(effective), [effective])
+  const placeholder = o(`pg.queryPlaceholder.${form.mode}` as ObserveKey)
+  // The code panel is always drawn: an incomplete form shows the request with an example question.
+  const code = useMemo(() => {
+    if (built.ok) return snippets(api.baseUrl, form.mode, built.body)
+    const example = buildRequest({ ...effective, query: effective.query.trim() === "" ? placeholder : effective.query })
+    return snippets(api.baseUrl, form.mode, example.ok ? example.body : { [QUESTION_FIELD[form.mode]]: placeholder })
+  }, [built, effective, form.mode, api.baseUrl, placeholder])
 
   const run = useCallback(async () => {
+    if (scopeMissing) {
+      setProblem({ field: "spaceIds", reason: "spaces" })
+      return
+    }
     if (!built.ok) {
       setProblem(built.problem)
       return
@@ -431,7 +650,7 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
     const current = new AbortController()
     controller.current = current
     setRunning(true)
-    setError("")
+    setError(undefined)
     setStreamed("")
     setResult(undefined)
     setOpen(undefined)
@@ -448,24 +667,32 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
         } : {}),
       })
       setResult(outcome)
-      setRecent(rememberRecent(storage(), { mode: form.mode, query: form.query.trim(), spaceIds: form.spaceIds, at: new Date().toISOString() }))
+      rememberRecent(localStore(), { mode: form.mode, query: form.query.trim(), spaceIds, at: new Date().toISOString() }, recentKey(owner))
+      setRecentTick((tick) => tick + 1)
     } catch (caught) {
-      if (!current.signal.aborted) setError(caught instanceof ApiError ? `${errorText(caught)} (${caught.code})` : errorText(caught))
+      if (!current.signal.aborted) setError(caught)
     } finally {
       if (controller.current === current) {
         setRunning(false)
         controller.current = undefined
       }
     }
-  }, [api.baseUrl, api.fetch, built, errorText, form.mode, form.query, form.spaceIds, form.stream, useKey])
+  }, [api.baseUrl, api.fetch, built, form.mode, form.query, form.stream, useKey, scopeMissing, spaceIds, owner])
 
   useEffect(() => () => { controller.current?.abort() }, [])
 
   const onQueryKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
-      void run()
+      if (form.query.trim() !== "") void run()
     }
+  }
+
+  const applyRecent = (item: RecentQuery) => {
+    set({ mode: item.mode, query: item.query })
+    setAllSpaces(item.spaceIds.length === 0)
+    if (item.spaceIds.length > 0) setPicked(item.spaceIds)
+    setLoaded(undefined)
   }
 
   const hits = result === undefined ? [] : hitsOf(resultMode, result.body)
@@ -475,6 +702,7 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
     ? ((result.body["citations"] as readonly ResultHit[] | undefined) ?? []).map((citation) => citation.citation_id) : [])
   const answerText = result === undefined ? streamed : (result.body["answer"] as string | undefined) ?? ""
   const status = result?.body["status"] as string | undefined
+  const abstainReason = String(result?.body["reason"] ?? "")
   const rendered = (result?.body["rendered"] as { text?: string } | undefined)?.text
 
   const cite = (id: string) => {
@@ -482,57 +710,68 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
     document.getElementById(`hit-${id}`)?.focus()
   }
 
+  const keySection = (
+    <section className="pg-advanced" aria-label={o("pg.useKey")}>
+      <label className="check">
+        <input type="checkbox" checked={useKey} aria-describedby="pg-use-key-hint" onChange={(event) => { setUseKey(event.target.checked) }} />
+        <span className="small">{o("pg.useKey")}</span>
+      </label>
+      <p className="muted small" id="pg-use-key-hint">{o("pg.useKeyHint")}</p>
+      {useKey && <KeyBar api={api} session={session} onKey={setApiKey} />}
+    </section>
+  )
+
   return (
     <>
-      {!embedded && <PageHeader title={o("pg.title")} subtitle={o("pg.subtitle")} />}
-      <section className="pg-advanced" aria-label={o("pg.useKey")}>
-        <label className="check">
-          <input type="checkbox" checked={useKey} aria-describedby="pg-use-key-hint" onChange={(event) => { setUseKey(event.target.checked) }} />
-          <span className="small">{o("pg.useKey")}</span>
-        </label>
-        <p className="muted small" id="pg-use-key-hint">{o("pg.useKeyHint")}</p>
-        {useKey && <KeyBar api={api} session={session} onKey={setApiKey} />}
-      </section>
       <div className="pg-layout">
         <form className="panel stack pg-form" aria-labelledby={`${queryId}-label`} onSubmit={(event) => { event.preventDefault(); void run() }}>
           <fieldset className="field">
             <legend>{o("pg.mode")}</legend>
-            <div className="choice" role="radiogroup">
-              {MODES.map((mode) => (
-                <label key={mode}>
-                  <input type="radio" name="pg-mode" value={mode} checked={form.mode === mode} onChange={() => { set({ mode }) }} />
-                  {o(`mode.${mode}` as ObserveKey)}
-                </label>
-              ))}
+            <div className="pg-mode-row">
+              <div className="choice" role="radiogroup">
+                {MODES.map((mode) => (
+                  <label key={mode}>
+                    <input type="radio" name="pg-mode" value={mode} checked={form.mode === mode} onChange={() => { set({ mode }) }} />
+                    {o(`mode.${mode}` as ObserveKey)}
+                  </label>
+                ))}
+              </div>
+              <Disclosure help label={o("pg.mode.help")} className="help-pop help-pop-end">
+                <p>{o("pg.mode.help.search")}</p>
+                <p>{o("pg.mode.help.context")}</p>
+                <p>{o("pg.mode.help.answer")}</p>
+              </Disclosure>
             </div>
           </fieldset>
           <label className="field" htmlFor={queryId}>
             <span id={`${queryId}-label`}>{o(`pg.query.${form.mode}` as ObserveKey)}</span>
             <textarea id={queryId} className="pg-query" rows={3} value={form.query} spellCheck={false}
-              placeholder={o(`pg.queryPlaceholder.${form.mode}` as ObserveKey)}
+              placeholder={placeholder}
               aria-invalid={problem?.field === "query" ? true : undefined}
               aria-describedby={`${queryId}-hint`}
               onKeyDown={onQueryKey} onChange={(event) => { set({ query: event.target.value }) }} />
             <span className="field-hint" id={`${queryId}-hint`}>{problem?.field === "query" ? o("pg.problem.required") : o("pg.shortcut")}</span>
           </label>
-          {spaces.length > 0 && (
-            <fieldset className="field">
-              <legend>{o("pg.spaces")}</legend>
-              <div className="pg-spaces">
-                <Check label={o("pg.spacesAll")} checked={form.spaceIds.length === 0} onChange={(all) => { if (all) set({ spaceIds: [] }) }} />
-                {spaces.map((space) => (
-                  <Check key={space.id} label={space.name} checked={form.spaceIds.includes(space.id)}
-                    onChange={(on) => { set({ spaceIds: on ? [...form.spaceIds, space.id] : form.spaceIds.filter((id) => id !== space.id) }) }} />
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <Options form={form} set={set} problem={problem} />
+          <SpaceScope
+            spaces={spaces} all={allSpaces} picked={picked}
+            loadError={spaces === undefined && shared.error !== undefined ? (spacesErrorShown ? o("pg.spacesUnavailable") : errorText(shared.error)) : undefined}
+            onRetry={spacesErrorShown ? undefined : () => { void loadSpaces(api, { force: true }).catch(() => undefined) }}
+            problem={problem?.field === "spaceIds" ? o("pg.problem.spaces") : undefined}
+            onAll={(all) => { setAllSpaces(all); setProblem(undefined) }}
+            onPicked={(ids) => { setPicked(ids); setProblem(undefined) }}
+          />
+          <Options form={form} set={set} problem={problem} keySection={keySection} keyOn={useKey} />
           <div className="row">
-            <button type="submit" className="button button-primary" disabled={(useKey && apiKey === undefined) || running}>{running ? o("pg.running") : o("pg.run")}</button>
+            <button type="submit" className="button button-primary" disabled={form.query.trim() === "" || (useKey && apiKey === undefined) || running} aria-busy={running || undefined}>
+              {o(`pg.run.${form.mode}` as ObserveKey)}
+            </button>
             {running && <button type="button" className="button button-quiet" onClick={() => { controller.current?.abort(); setRunning(false) }}>{o("pg.stop")}</button>}
           </div>
-          {traceNote !== undefined && <p className="muted small" role="status">{traceNote.hasQuery ? o("pg.fromTrace", { id: traceNote.id }) : o("pg.traceNoQuery")}</p>}
+          {loaded !== undefined && (
+            <p className="muted small" role="status">
+              {loaded.from === "inspect" ? o("pg.fromInspect") : loaded.hasQuery ? o("pg.fromTrace") : o("pg.traceNoQuery")}
+            </p>
+          )}
         </form>
         <aside className="pg-side stack">
           <section className="panel stack">
@@ -541,32 +780,32 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
               <ul className="pg-recent">
                 {recent.map((item) => (
                   <li key={`${item.mode}:${item.query}:${item.at}`}>
-                    <button type="button" className="pg-recent-item" onClick={() => { set({ mode: item.mode, query: item.query, spaceIds: item.spaceIds }) }}>
+                    <button type="button" className="pg-recent-item" onClick={() => { applyRecent(item) }}>
                       <span className="pg-recent-mode">{o(`mode.${item.mode}` as ObserveKey)}</span>
                       <span className="pg-recent-query">{item.query}</span>
-                      <span className="muted small">{formatDateTime(item.at, language)}</span>
+                      <span className="muted small"><Time value={item.at} /></span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
           </section>
-          {code !== undefined && (
-            <section className="stack pg-code" aria-label={o("pg.code")}>
-              <div className="choice" role="radiogroup" aria-label={o("pg.code")}>
-                {(["curl", "typescript", "python"] as const).map((tab) => (
-                  <label key={tab}>
-                    <input type="radio" name="pg-code" value={tab} checked={codeTab === tab} onChange={() => { setCodeTab(tab) }} />
-                    {tab === "curl" ? "curl" : tab === "typescript" ? "TypeScript" : "Python"}
-                  </label>
-                ))}
-              </div>
-              <CodeBlock code={code[codeTab]} label={codeTab === "curl" ? "shell" : codeTab} />
-            </section>
-          )}
+          <section className="stack pg-code" aria-label={o("pg.code")}>
+            <div className="choice" role="radiogroup" aria-label={o("pg.code")}>
+              {(["curl", "typescript", "python"] as const).map((tab) => (
+                <label key={tab}>
+                  <input type="radio" name="pg-code" value={tab} checked={codeTab === tab} onChange={() => { setCodeTab(tab) }} />
+                  {tab === "curl" ? "curl" : tab === "typescript" ? "TypeScript" : "Python"}
+                </label>
+              ))}
+            </div>
+            <CodeBlock code={code[codeTab]} label={codeTab === "curl" ? "shell" : codeTab} />
+            {/* Drawn always, shown only while the form is incomplete, so the panel never changes height. */}
+            <p className="muted small pg-code-note" data-shown={!built.ok || undefined} aria-hidden={built.ok || undefined}>{o("pg.codeNote")}</p>
+          </section>
         </aside>
       </div>
-      <ErrorNote>{error}</ErrorNote>
+      <ErrorNote error={error} />
       {result !== undefined && <Summary result={result} summary={summary} route={route} mode={resultMode} />}
       {result !== undefined && resultMode === "context" && Array.isArray(result.body["items"]) && route !== undefined && (
         <ContextStrip pack={{
@@ -576,7 +815,7 @@ export function Playground({ api, session, embedded = false }: { readonly api: A
       )}
       {resultMode === "answer" && (running || result !== undefined) && (
         status === "abstained"
-          ? <p className="note">{o("pg.abstained", { reason: String(result?.body["reason"] ?? "") })}</p>
+          ? <p className="note">{o("pg.abstained", { reason: lookupO(`pg.abstain.${abstainReason}`, o("pg.abstain.other")) })}</p>
           : answerText !== "" && <AnswerView text={answerText} streaming={result === undefined} citations={new Set(hits.map((hit) => hit.citation_id))} sentences={summary?.sentences} onCite={cite} />
       )}
       {rendered !== undefined && <CodeBlock code={rendered} label={o("pg.rendered")} wrap />}

@@ -245,6 +245,8 @@ function TopicCloud({ topics, selected, onSelect, width }: {
               onPointerEnter={() => { setHovered(id) }} onPointerLeave={() => { setHovered((current) => (current === id ? undefined : current)) }}
               onFocus={() => { setFocused(id) }} onBlur={() => { setFocused((current) => (current === id ? undefined : current)) }}
             >
+              {/* The full name, also where the label on the map is cut; no bare number without its unit. */}
+              <title>{item.topic.label}</title>
               {item.rings.map((d, ring) => <path key={ring} className={ring === 0 ? "kc-band kc-hit" : ring === count - 1 ? "kc-band kc-band-summit" : "kc-band"} d={d} />)}
               <g mask={item.knockout === undefined ? undefined : `url(#${uid}-m-${id})`}>
                 {item.rings.map((d, ring) => <path key={ring} className={ringClass(ring, count)} style={{ ["--kc-i" as string]: ring, ["--kc-n" as string]: count }} d={d} />)}
@@ -307,8 +309,10 @@ export type TopicListOptions = {
  * name a button that selects the topic), or of one topic. `facts` renders the facts of the selected topic; without it,
  * or for a topic without a fact count (an engine that grouped files), there is no fact list.
  */
-export function TopicCloudSection({ topics, more, list, facts }: {
+export function TopicCloudSection({ topics, more, note, list, facts }: {
   readonly topics: readonly KnowledgeTopic[]
+  /** One line said once for every topic (that names are generated), next to the legend. */
+  readonly note?: string | undefined
   /** The line that says the map holds more topics than it lists, when it does. */
   readonly more?: string | undefined
   readonly list: (options: TopicListOptions) => ReactNode
@@ -339,13 +343,14 @@ export function TopicCloudSection({ topics, more, list, facts }: {
     <div className={narrow ? "kc is-narrow" : "kc"} ref={measure}>
       {width !== undefined && !narrow && (
         <div className="kc-bar">
-          <span className="small muted kc-legend">{showMap && legend}</span>
+          <span className="small muted kc-legend">{[showMap ? legend : undefined, note].filter((part) => part !== undefined).join(" · ")}</span>
           <div className="segments" role="radiogroup" aria-label={t("kn.topics.view")}>
             <button type="button" role="radio" aria-checked={view === "map"} onClick={() => { choose("map") }}>{t("kn.topics.view.map")}</button>
             <button type="button" role="radio" aria-checked={view === "list"} onClick={() => { choose("list") }}>{t("kn.topics.view.list")}</button>
           </div>
         </div>
       )}
+      {narrow && note !== undefined && <p className="small muted kc-legend">{note}</p>}
       {width === undefined && <TopicCloudSkeleton />}
       {width !== undefined && showMap && (
         <>

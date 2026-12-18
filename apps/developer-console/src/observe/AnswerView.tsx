@@ -8,7 +8,7 @@ import type { ExplainSummary } from "./types.ts"
  */
 export function AnswerView({ text, streaming, citations, sentences, onCite }: {
   readonly text: string
-  /** 回答还在流式到达。 */
+  /** The answer is still streaming in. */
   readonly streaming: boolean
   readonly citations: ReadonlySet<string>
   readonly sentences: ExplainSummary["sentences"]

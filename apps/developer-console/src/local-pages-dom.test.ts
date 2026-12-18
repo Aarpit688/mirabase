@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { after, before, beforeEach, test } from "node:test"
-import { act, createElement, type ComponentType, type Context, type ReactNode } from "react"
+import { act, createElement, useEffect, type ComponentType, type Context, type ReactNode } from "react"
 import type { Root } from "react-dom/client"
 import { Window } from "happy-dom"
 import { createServer, defaultClientConditions, defaultServerConditions, type ViteDevServer } from "vite"
@@ -51,6 +51,8 @@ const NO_MANAGE_WHOAMI = { ...ROOT_WHOAMI, effective_capabilities: ["knowledge:r
 /** One self-hosted engine: the paths a default one serves, with `routes` (`GET /v2/whoami`) answered first. */
 let routes: Readonly<Record<string, Answer>> = {}
 let requests: string[] = []
+/** How often the page asked its server for `/api/status` (the console's boot). */
+let statusReads = 0
 function engine(method: string, path: string): Response {
   const route = `${method} ${path}`
   const own = routes[route]
@@ -86,7 +88,10 @@ const pageServer: typeof fetch = async (input, init) => {
   const url = new URL(raw, location.origin)
   const method = (init?.method ?? "GET").toUpperCase()
   assert.equal(new Headers(init?.headers).get("X-Mirabase-Dashboard"), "page-token", `${method} ${url.pathname} carries the page's token`)
-  if (url.pathname === "/api/status") return json(200, { connected: true, base_url: ENGINE, key_prefix: "mb_root", cli_version: "0.11.5" })
+  if (url.pathname === "/api/status") {
+    statusReads += 1
+    return json(200, { connected: true, base_url: ENGINE, key_prefix: "mb_root", cli_version: "0.11.5" })
+  }
   assert.ok(url.pathname.startsWith("/api/mirabase/"), `the page only talks to its own server: ${raw}`)
   const path = url.pathname.slice("/api/mirabase".length)
   requests.push(`${method} ${path}`)
@@ -152,6 +157,7 @@ beforeEach(() => {
   sessionStorage.clear()
   routes = {}
   requests = []
+  statusReads = 0
 })
 
 const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms) })
@@ -273,18 +279,22 @@ test("switching request logs with the trace open clears the previous trace error
     await act(async () => { button.click() })
   }
   await click('[data-log="first"]')
-  await click('[role="dialog"] button[aria-expanded="false"]')
-  assert.ok(host.querySelector('[role="dialog"] [role="alert"]'))
+  // The trace button, not the "Technical details" disclosure that also has aria-expanded.
+  const traceButton = [...host.querySelectorAll<HTMLButtonElement>(".logs-detail button[aria-expanded]")].find((button) => button.textContent === "View trace")
+  assert.ok(traceButton, "View trace button")
+  await act(async () => { traceButton.click() })
+  assert.ok(host.querySelector('.logs-detail [role="alert"]'))
   await click('[data-log="second"]')
   assert.ok(requests.includes("GET /v2/retrieval/traces/trc_found"))
-  assert.match(host.querySelector('[role="dialog"]')?.textContent ?? "", /Library hours/u)
-  assert.equal(host.querySelector('[role="dialog"] [role="alert"]'), null)
+  assert.match(host.querySelector('.logs-detail')?.textContent ?? "", /Library hours/u)
+  assert.equal(host.querySelector('.logs-detail [role="alert"]'), null)
 })
 
 test("Usage: limits, usage and 30 days of history from the engine; no plan, no billing section, an unenforced quota reads No limit", async () => {
   const loaded = await load()
   const host = await mountPage(loaded, loaded.Usage, { api: engineApi(loaded), manages: true })
-  await until("the history table", () => host.querySelector("#usage-history") !== null && host.querySelector("table") !== null && !host.querySelector("[hidden]"))
+  // The "?" keeps its text in a hidden region: that is not a part of the page still waiting.
+  await until("the history table", () => host.querySelector("#usage-history") !== null && host.querySelector("table") !== null && !host.querySelector("[hidden]:not(.lx-disclosure-body)"))
   const text = textOf(host)
   // Nothing asked of the account system, and no error for its absence.
   assert.ok(!requests.some((request) => /\/v2\/(?:onboarding|billing)/u.test(request)), requests.join(", "))
@@ -293,15 +303,18 @@ test("Usage: limits, usage and 30 days of history from the engine; no plan, no b
   assert.match(text, /Usage/u)
   assert.match(text, /All Spaces/u)
   // Usage against limits: a quota of 0 is one the engine does not enforce.
-  assert.match(text, /Writes this month3 \/ No limit/u)
-  assert.match(text, /Storage2\.0 KB \/ No limit|Storage2 KB \/ No limit|Storage2\.00 KB \/ No limit/u)
+  assert.match(text, /Writes this month3(?! \/)/u)
+  assert.match(text, /Storage2\.0 KiB(?! \/)/u)
   assert.equal(host.querySelector(".meter-track"), null)
   // Limits in effect.
   const limits = Object.fromEntries([...host.querySelectorAll("dl.limits > div")].map((row) => [row.querySelector("dt")?.textContent, row.querySelector("dd")?.textContent]))
   assert.deepEqual(limits, { "Writes per account, monthly": "No limit", "Read requests per minute": "600" })
   // History, with its export.
   assert.match(text, /Last 30 days/u)
-  assert.match(text, /2026-12-10/u)
+  // Days read as dates (UTC), the ISO day in the tooltip; the table ends with a total row.
+  assert.ok(host.querySelector('td[title="2026-12-10"]'), "the day row")
+  assert.match(text, /Dec 10/u)
+  assert.match(text, /Total/u)
   assert.ok([...host.querySelectorAll("#usage-history, section")].length > 0)
   const exportButton = [...host.querySelectorAll("button")].find((button) => /export|csv/iu.test(button.textContent ?? ""))
   assert.ok(exportButton, "the CSV export is offered")
@@ -319,7 +332,7 @@ test("Usage for a key that does not administer the engine: its own figures and t
   await until("the limits", () => host.querySelector("dl.limits") !== null && !host.querySelector("[hidden]"))
   assert.ok(!requests.includes("GET /v2/usage/history"))
   assert.equal(host.querySelector('[role="alert"]'), null)
-  assert.match(textOf(host), /本月写入3 \/ 不限/u)
+  assert.match(textOf(host), /本月写入3(?! \/)/u)
   assert.doesNotMatch(textOf(host), /全部 Space/u)
 })
 
@@ -350,20 +363,64 @@ test("Knowledge with the layer off: one sentence names the setting and links the
 test("Quickstart: the key flow with the engine's own address, and nothing about sign-in or accounts", async () => {
   const loaded = await load()
   const host = await mountPage(loaded, loaded.Quickstart, { api: engineApi(loaded), session: OWNER })
-  await until("the steps", () => host.querySelectorAll("ol.steps > li").length === 5 && !host.querySelector("div[hidden]"))
+  await until("the steps", () => host.querySelectorAll("ol.steps > li").length === 4 && !host.querySelector("div[hidden]"))
   const text = textOf(host)
-  assert.ok([...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Create key"), "step 1 offers a key")
+  assert.ok([...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Create API key"), "step 1 offers a key")
   assert.match(text, /http:\/\/127\.0\.0\.1:4010/u)
   assert.doesNotMatch(text, /api\.mirabase\.io/u)
   assert.doesNotMatch(text, /sign[ -]?in|signed in|log ?in|account|OAuth/iu)
   // The agent panel is the local one: a key for one agent and one Space.
-  assert.ok(host.querySelector("form.agent-connect"), "the agent form")
+  const form = host.querySelector("form.agent-connect")
+  assert.ok(form, "the agent form")
+  // Step 4's heading already says "Connect an agent": the form has no heading of its own, only a label.
+  assert.equal(form.querySelectorAll("h2, h3").length, 0)
+  assert.equal(form.getAttribute("aria-label"), "Connect an agent")
+  assert.equal(form.getAttribute("aria-labelledby"), null)
+  // An unnamed agent gets the name both editions give agent keys, so Connected agents recognises it.
+  const { AGENT_KEY_NAME_PREFIX } = await server.ssrLoadModule("/src/agents-model.ts") as typeof import("./agents-model.ts")
+  const placeholder = form.querySelector("input")?.getAttribute("placeholder") ?? ""
+  assert.ok(placeholder.startsWith(AGENT_KEY_NAME_PREFIX), placeholder)
+  assert.match(placeholder, /^Agent · \d{4}-\d{2}-\d{2}$/u)
   // Next leads to the developer docs' own pages under /developers. mirabase.io answers every /docs address with a
   // redirect to the docs home, so a /docs/<page> link would lose the page. The second link is the self-hosting page,
   // not the authentication page, which is about console sign-in and accounts.
   const links = [...host.querySelectorAll("section[aria-labelledby='quickstart-next'] a")]
   assert.deepEqual(links.map((link) => link.getAttribute("href")), ["https://mirabase.io/developers/quickstart", "https://mirabase.io/developers/self-hosting", "https://mirabase.io/developers/api"])
-  assert.equal(links[1]?.textContent, "Run and configure the engine")
+  // External docs: the text, "↗" and the words a screen reader says instead of the arrow.
+  assert.equal(links[1]?.textContent, "Run and configure the engine ↗ (opens in a new tab)")
+})
+
+test("Quickstart while it loads: only the placeholder shows; the steps stay out of the layout until everything is read", async () => {
+  const loaded = await load()
+  // The page's own `.stack` rules: a flex display would otherwise override the browser's [hidden] rule.
+  const css = (await import("node:fs")).readFileSync(new URL("./styles.css", import.meta.url), "utf8")
+  const rules = css.split("\n").filter((line) => line.startsWith(".stack ") || line.startsWith(".stack[hidden]"))
+  assert.ok(rules.some((line) => line.startsWith(".stack[hidden]")), "styles.css hides a hidden .stack")
+  const style = document.createElement("style")
+  style.textContent = rules.join("\n")
+  document.head.appendChild(style)
+  let release: () => void = () => undefined
+  const keysRead = new Promise<void>((resolve) => { release = resolve })
+  const api = loaded.createApi(ENGINE, async (input, init) => {
+    const url = new URL(String(input))
+    const method = (init?.method ?? "GET").toUpperCase()
+    if (url.pathname === "/v2/api-keys") await keysRead
+    return engine(method, url.pathname)
+  })
+  try {
+    const host = await mountPage(loaded, loaded.Quickstart, { api, session: OWNER })
+    await until("the placeholder", () => host.querySelector(".page-pending") !== null)
+    const steps = host.querySelector("ol.steps")?.parentElement as HTMLElement | null | undefined
+    assert.ok(steps, "the steps are in the page, held back")
+    assert.equal(steps.hidden, true)
+    assert.equal(window.getComputedStyle(steps as never).display, "none", "the hidden steps take no room under the placeholder")
+    release()
+    await until("the steps", () => host.querySelector(".page-pending") === null && !steps.hidden)
+    assert.equal(window.getComputedStyle(steps as never).display, "flex")
+  } finally {
+    release()
+    style.remove()
+  }
 })
 
 test("the role comes from the key: an administrator's un-narrowed key is the Owner", async () => {
@@ -389,11 +446,19 @@ test("an agent's key, a key limited to Spaces or a metadata scope, and a key wit
       requests = []
       routes = { "GET /v2/whoami": () => json(200, whoami), "GET /v2/api-keys": forbidden, "GET /v2/request-logs": forbidden, "GET /v2/audit/events": forbidden }
       const { host } = await openConsole(path)
-      // The pages an administrator's key has are not listed, and their addresses open the Overview.
+      // The pages an administrator's key has are not listed; their addresses stay and say the page needs an
+      // administrator key (the Overview says so in its own note).
       const labels = navLabels(host)
       for (const hidden of ["Quickstart", "API keys", "Request logs"]) assert.ok(!labels.includes(hidden), `${name}: ${hidden}`)
       for (const kept of ["Overview", "Files", "Knowledge", "Memory", "Context", "Spaces", "Usage", "Processing"]) assert.ok(labels.includes(kept), `${name}: ${kept}`)
-      await until(`${name} ${path}: the Overview's note`, () => /require an administrator key/u.test(textOf(host)))
+      await until(`${name} ${path}: the note`, () => (path === "/" ? /require an administrator key/u : /This page needs an administrator key\./u).test(textOf(host)))
+      if (path === "/keys") {
+        // The blocked page keeps the page's own header: title, purpose line and docs link, above the note.
+        const lead = host.querySelector(".page-header .lead")
+        assert.match(lead?.textContent ?? "", /^Create and revoke API keys for your code and agents\. Read the docs ↗/u, `${name}: purpose line`)
+        const block = host.querySelector(".state-block")
+        assert.ok(block !== null && lead !== null && (lead.compareDocumentPosition(block as unknown as Node) & 4) !== 0, `${name}: purpose line above the note`)
+      }
       assert.equal(host.querySelector("form.agent-connect"), null, `${name} ${path}: no agent form`)
       assert.ok(![...host.querySelectorAll("button")].some((button) => /^(?:New key|Create key|Issue key)$/u.test(button.textContent?.trim() ?? "")), `${name} ${path}: no key button`)
       assert.doesNotMatch(textOf(host), /Owner|Admin\b|Member|team/u)
@@ -410,14 +475,55 @@ test("the Keys page itself offers nothing to a Member, and says which key to sta
   await act(async () => { await pause(50) })
   assert.equal(host.querySelectorAll("button").length, 0)
   assert.equal(host.querySelector("form"), null)
-  assert.equal(textOf(host), "API keysThis key cannot manage API keys. Start mirabase web with an administrator key that has knowledge:manage and is not limited to Spaces or metadata.")
+  assert.equal(textOf(host), "API keysCreate and revoke API keys for your code and agents. Read the docs ↗ (opens in a new tab)This key cannot manage API keys. Start mirabase web with an administrator key that has the Manage Spaces capability and is not limited to Spaces or metadata.")
   assert.ok(!requests.includes("GET /v2/api-keys"))
   const zh = await (async () => {
     act(() => { root?.unmount() })
     document.body.innerHTML = '<div id="root"></div>'
     return mountPage(loaded, loaded.Keys, { api: engineApi(loaded), session: MEMBER }, "zh")
   })()
-  assert.match(textOf(zh), /当前 Key 无权管理 API Key。/u)
+  assert.match(textOf(zh), /当前 Key 无权管理 API Key。请使用具有“管理 Space”能力/u)
+  assert.doesNotMatch(textOf(zh), /knowledge:manage/u)
+})
+
+test("switching the language keeps the signed-in console: no new boot, the shell stays mounted", async () => {
+  const loaded = await load()
+  let mounts = 0
+  const Shell = () => {
+    useEffect(() => { mounts += 1 }, [])
+    return createElement("p", null, "signed in")
+  }
+  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const api = loaded.edition.createApi(() => () => undefined)
+  const tree = (language: Language) => createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), toggle: () => undefined } },
+    createElement(loaded.edition.Console, { api, Shell, onSessionLost: () => () => undefined }))
+  const host = await render(tree("en"))
+  await until("the shell", () => /signed in/u.test(host.textContent ?? ""))
+  const reads = statusReads
+  await act(async () => { root?.render(tree("zh")) })
+  await act(async () => { await pause(50) })
+  assert.equal(statusReads, reads, "no second /api/status")
+  assert.equal(mounts, 1, "the shell was not drawn again")
+})
+
+test("the boot failure joins its two sentences the way each language does: a space in English, none in Chinese", async () => {
+  const loaded = await load()
+  routes = { "GET /v2/whoami": () => json(500, { error: { code: "internal_error", message: "boom" } }) }
+  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const api = loaded.edition.createApi(() => () => undefined)
+  const Shell = () => createElement("p", null, "signed in")
+  for (const language of ["en", "zh"] as const) {
+    if (root !== undefined) act(() => { root?.unmount() })
+    document.body.innerHTML = '<div id="root"></div>'
+    const host = await render(createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), toggle: () => undefined } },
+      createElement(loaded.edition.Console, { api, Shell, onSessionLost: () => () => undefined })))
+    const lead = loaded.i18n.translator(language)("local.other.body", { url: ENGINE })
+    await until(`${language}: the failure`, () => (host.textContent ?? "").includes(lead))
+    const text = host.textContent ?? ""
+    const next = text.slice(text.indexOf(lead) + lead.length)
+    if (language === "zh") assert.match(next, /^\S/u, `zh: ${text}`)
+    else assert.match(next, /^ \S/u, `en: ${text}`)
+  }
 })
 
 test("the local Overview has no checklist and no step ticked by the console's own key; the connect panel stays", async () => {
@@ -426,7 +532,9 @@ test("the local Overview has no checklist and no step ticked by the console's ow
   const { host } = await openConsole("/")
   await until("the connect panel", () => host.querySelector("main form.agent-connect") !== null)
   assert.ok(host.querySelector("main .onboard") === null, `an edition without accounts has no checklist: ${(host.querySelector("main .onboard")?.outerHTML ?? "").slice(0, 300)}`)
-  assert.ok(!/Connect your AI tool/u.test(textOf(host)), "no step 1")
+  assert.equal(host.querySelector("main .onboard-name"), null, "no step 1")
+  // The product sentence, the one the sign-in page says, under the Overview title for everyone, then the page's purpose.
+  assert.match(host.querySelector("main .page-header .lead")?.textContent ?? "", /^Mirabase stores your files and turns them into knowledge and memory for your agents\. View the current Space/u)
   assert.ok(host.querySelector("main .connect-clients") !== null, "the host picker is the front door")
   assert.ok(!/MIRABASE_API_KEY/u.test(textOf(host)), "the root key's variable is not offered to an agent")
 })
@@ -500,7 +608,7 @@ test("the checklist's connect row opens an edition's dialog on its connect step,
     const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
     await until("the checklist", () => host.querySelector(".onboard") !== null)
     assert.equal(host.querySelector("[data-fake-onboarding]"), null)
-    const row = [...host.querySelectorAll(".onboard button")].find((button) => /Connect your AI tool/u.test(button.textContent ?? "")) as unknown as HTMLElement | undefined
+    const row = [...host.querySelectorAll(".onboard button")].find((button) => button.classList.contains("onboard-head") && /Connect an agent/u.test(button.textContent ?? "")) as unknown as HTMLElement | undefined
     assert.ok(row, "the connect row")
     await act(async () => { row.click() })
     const dialog = host.querySelector("[data-fake-onboarding]") as unknown as HTMLElement

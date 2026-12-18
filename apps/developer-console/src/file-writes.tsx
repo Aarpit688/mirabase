@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 
 import { ApiError, type Capability, type Space } from "./api.ts"
 import { useI18n, type MessageKey } from "./i18n.ts"
-import { AppLink } from "./modules/kit/AppLink.tsx"
+import { NextLink } from "./modules/kit/AppLink.tsx"
 import { formatBytes } from "./snippets.ts"
 import {
   NotEditableError, TEXT_EDIT_MAX_BYTES, isConflict, newFileType, openText, saveText, type NotEditable, type OpenedText,
@@ -179,7 +179,7 @@ export function UploadList({ uploads, onOpen }: {
         <h2>{t("upload.title")}</h2>
         <span className="muted small" role="status" aria-live="polite">{t("upload.summary", { done, total: items.length })}</span>
         <span className="upload-head-end">
-          {settled && done > 0 && <AppLink href="/memory" className="next-link">{t("upload.next")} →</AppLink>}
+          {settled && done > 0 && <NextLink href="/memory">{t("upload.next")}</NextLink>}
           {settled && <button type="button" className="button button-small button-quiet" onClick={uploads.clear}>{t("upload.clear")}</button>}
         </span>
       </header>

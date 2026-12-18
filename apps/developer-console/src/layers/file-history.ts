@@ -10,6 +10,21 @@
 import type { Dossier, DossierVersion, ListedVersion } from "../knowledge-api.ts"
 import type { Entry } from "../space-data.ts"
 
+/**
+ * A system folder's name at a depth (1 = top level): any top-level dot folder, and `.mirabase` at any depth (Tasks keeps
+ * its records in `.mirabase/tasks/`, also below a member's root, such as `/team/.mirabase/`).
+ */
+export function isSystemFolderName(name: string, depth: number): boolean {
+  return name === ".mirabase" || (depth === 1 && name.length > 1 && name.startsWith("."))
+}
+
+/** Whether a path is, or lies inside, a system folder (`isSystemFolderName`): system files, not files a person keeps. */
+export function isSystemPath(path: string): boolean {
+  const parts = path.split("/")
+  // The last part of a file path is its name, not a folder; a folder path is checked whole.
+  return parts.some((part, index) => index > 0 && isSystemFolderName(part, index))
+}
+
 /** How a version was written; `bytes_changed` is removed plus added bytes against the previous version (patch only). */
 export type VersionEdit = NonNullable<DossierVersion["edit"]>
 
@@ -74,12 +89,16 @@ export function recordsWriteKind(versions: readonly HistoryVersion[]): boolean {
 
 export type RecentChange = { readonly entry: Entry; readonly at: string; readonly created: boolean }
 
-/** The files written most recently, newest first. `created`: the current version is the first one (written at creation). */
+/**
+ * The files written most recently, newest first. `created`: the current version is the first one (written at creation).
+ * Files in a system folder (`.mirabase/` of Tasks, at any depth; `isSystemPath`) are not changes a person made: left out.
+ */
 export function recentChanges(entries: readonly Entry[], limit: number): readonly RecentChange[] {
   return entries
-    .filter((entry) => entry.file !== null)
+    .filter((entry) => entry.file !== null && !isSystemPath(entry.file.path))
     .map((entry) => {
-      const at = entry.file?.modified_at ?? entry.updated_at
+      // A file's own write time: `updated_at` also moves when processing finishes, which is not a change to the file.
+      const at = entry.file?.modified_at ?? entry.created_at
       return { entry, at, created: at === entry.created_at }
     })
     .sort((a, b) => b.at.localeCompare(a.at))

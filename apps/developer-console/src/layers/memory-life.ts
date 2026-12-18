@@ -20,6 +20,48 @@ export const LIFE_GLYPH: Readonly<Record<LifeState, string>> = {
   in_effect: "●", candidate: "◇", dormant: "◌", replaced: "◐", superseded: "⊘", rejected: "−", forgotten: "×",
 }
 
+/**
+ * The one swatch per state (glyph and colour): the status chip of the table and the detail card, the Profile, the
+ * graph's nodes and legend, and the Lifecycle tab all draw a state with it, so a candidate looks the same everywhere.
+ * In effect is solid, a candidate hollow, an ended state half, crossed or struck.
+ */
+export const LIFE_SWATCH: Readonly<Record<LifeState, { readonly glyph: string; readonly rgb: readonly [number, number, number] }>> = {
+  in_effect: { glyph: LIFE_GLYPH.in_effect, rgb: [0, 128, 107] },
+  candidate: { glyph: LIFE_GLYPH.candidate, rgb: [186, 49, 150] },
+  dormant: { glyph: LIFE_GLYPH.dormant, rgb: [118, 134, 96] },
+  replaced: { glyph: LIFE_GLYPH.replaced, rgb: [98, 103, 127] },
+  superseded: { glyph: LIFE_GLYPH.superseded, rgb: [98, 103, 127] },
+  rejected: { glyph: LIFE_GLYPH.rejected, rgb: [128, 128, 128] },
+  forgotten: { glyph: LIFE_GLYPH.forgotten, rgb: [128, 128, 128] },
+}
+
+/** The CSS colour of a state's swatch. */
+export function lifeColor(state: LifeState): string {
+  const [r, g, b] = LIFE_SWATCH[state].rgb
+  return `rgb(${String(r)}, ${String(g)}, ${String(b)})`
+}
+
+/** States a memory has left for good: no serving band, an end date instead. */
+export const ENDED_STATES: ReadonlySet<LifeState> = new Set<LifeState>(["replaced", "superseded", "rejected", "forgotten"])
+
+/**
+ * When a memory left its state for good, as far as the service records it: `valid_to` for a replaced value, the
+ * forget time for a forgotten one, and the last update for one closed or rejected. `undefined` for a memory in effect.
+ */
+export function endedAt(memory: Pick<Memory, "valid_to" | "forgotten_at" | "updated_at">, state: LifeState): string | undefined {
+  if (!ENDED_STATES.has(state)) return undefined
+  if (state === "replaced") return memory.valid_to
+  if (state === "forgotten") return memory.forgotten_at ?? memory.updated_at
+  return memory.updated_at
+}
+
+/** Where a memory's lane ends: the date it ended (`endedAt`, the date its label names), or now while it is in effect. */
+export function laneEnd(memory: Pick<Memory, "status" | "valid_to" | "dormant" | "forgotten_at" | "updated_at">, now = Date.now()): number {
+  const ended = endedAt(memory, lifeStateOf(memory, now))
+  const at = ended === undefined ? Number.NaN : Date.parse(ended)
+  return Number.isFinite(at) ? Math.min(at, now) : now
+}
+
 /** The one state a memory is shown in. A forgotten or closed memory wins over a mark it may still carry. */
 export function lifeStateOf(memory: Pick<Memory, "status" | "valid_to" | "dormant" | "forgotten_at">, now = Date.now()): LifeState {
   if ((memory.status as string) === "forgotten" || memory.forgotten_at !== undefined) return "forgotten"
@@ -61,8 +103,9 @@ export const DECAY_STYLE: Readonly<Record<DecayBand, { readonly opacity: number;
  * The band of a memory, or `undefined` when the deployment does not report serving for it (no `served`): the view then
  * draws no decay at all rather than a guess.
  */
-export function decayOf(memory: Pick<Memory, "served">, now = Date.now()): DecayBand | undefined {
-  if (memory.served === undefined) return undefined
+export function decayOf(memory: Pick<Memory, "served">, now = Date.now(), state?: LifeState): DecayBand | undefined {
+  // A memory that has ended is not served any more: a serving band beside it would say it still is.
+  if (memory.served === undefined || (state !== undefined && ENDED_STATES.has(state))) return undefined
   const last = memory.served.last_served_at
   if (last === undefined || memory.served.count === 0) return "never"
   const days = (now - Date.parse(last)) / 86_400_000
@@ -118,10 +161,13 @@ export function valueChains(memories: readonly Memory[], now = Date.now()): read
       seen.add(id)
       const memory = byId.get(id)
       const link = next.get(id)
+      const state = memory === undefined ? "in_effect" : lifeStateOf(memory, now)
       const from = memory?.valid_from ?? memory?.created_at
-      const to = memory?.valid_to ?? (link === undefined ? undefined : byId.get(link.id)?.valid_from ?? byId.get(link.id)?.created_at)
+      // An ended value ends on the date its lane and its label use (`endedAt`), so one memory has one end date.
+      const to = (memory === undefined ? undefined : endedAt(memory, state)) ?? memory?.valid_to
+        ?? (link === undefined ? undefined : byId.get(link.id)?.valid_from ?? byId.get(link.id)?.created_at)
       steps.push({
-        id, text: memory?.text ?? text, state: memory === undefined ? "in_effect" : lifeStateOf(memory, now),
+        id, text: memory?.text ?? text, state,
         ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }),
       })
       text = link?.text ?? ""
@@ -174,6 +220,22 @@ export function laneOrder(memories: readonly Memory[], limit: number, now = Date
     .slice(0, limit)
 }
 
+/**
+ * The ticks the axis can label at `width` pixels: neighbours closer than `gap` pixels are skipped, and so is any tick
+ * that close to "Now", whose label sits at the right end.
+ */
+export function axisTicks(extent: Extent, width: number, now: number, gap = 56): readonly number[] {
+  const at = (time: number): number => positionOf(time, extent) * width
+  const kept: number[] = []
+  for (const tick of ticksOf(extent)) {
+    if (Math.abs(at(tick) - at(now)) < gap) continue
+    const last = kept[kept.length - 1]
+    if (last !== undefined && at(tick) - at(last) < gap) continue
+    kept.push(tick)
+  }
+  return kept
+}
+
 /** Axis ticks: the first of each month for spans over 60 days, else every 7 days from the first whole day (UTC). */
 export function ticksOf(extent: Extent): readonly number[] {
   const ticks: number[] = []
@@ -190,4 +252,17 @@ export function ticksOf(extent: Extent): readonly number[] {
   const day = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate() + 1)
   for (let at = day; at < extent.end && ticks.length < 24; at += 7 * 86_400_000) ticks.push(at)
   return ticks
+}
+
+/**
+ * Text a user asked to forget, with credential-like spans masked before it is shown: key and token shapes, long
+ * hexadecimal or base64 runs, and the value after "password", "token", "secret" or "key". The rest stays readable, so
+ * an owner can tell what a request covered without the console re-displaying a secret.
+ */
+export function maskSecrets(text: string): string {
+  return text
+    .replace(/(?<![A-Za-z])(password|passwd|pwd|token|secret|api[ _-]?key|key|密码|口令|令牌|密钥)(\s*[:=：]\s*|\s+is\s+|\s*是\s*)(\S+)/giu, (_match, label: string, sep: string) => `${label}${sep}••••••`)
+    .replace(/\b(?:sk|pk|rk|ghp|gho|xox[abp]|AKIA|mb)[-_A-Za-z0-9]{12,}\b/g, "••••••")
+    .replace(/\b[A-Fa-f0-9]{32,}\b/g, "••••••")
+    .replace(/\b[A-Za-z0-9+/_-]{40,}={0,2}/g, "••••••")
 }

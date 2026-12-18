@@ -1,5 +1,5 @@
 import { edition } from "#edition"
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react"
 
 import type { Session } from "../api.ts"
 import { guideBadge, useGuideStatus } from "../guide-store.ts"
@@ -7,7 +7,7 @@ import { useI18n } from "../i18n.ts"
 import { browserStorage } from "../mcp-toolsets.ts"
 import { useOpenReviews } from "../review-count.ts"
 import { GROUPS, ROUTES, type RoutePath } from "../routes.ts"
-import { SectionIcon } from "../ui.tsx"
+import { docsUrl, SectionIcon, siteUrl, ThemeToggle } from "../ui.tsx"
 import {
   DOCKED_MIN_WIDTH, DRAWER_MIN_WIDTH, isApplePlatform, isNavShortcut, isTypingTarget, navExpanded, navModeFor, nextStop, readCollapsed, rememberCollapsed,
   type NavMode,
@@ -119,14 +119,17 @@ const TAB_STOPS = 'a[href], button:not([disabled]), input:not([disabled]), selec
 export function Sidebar({ shell, routes, route, go, session, onSignOut, navRef }: {
   readonly shell: NavShell
   readonly routes: readonly (typeof ROUTES)[number][]
-  readonly route: RoutePath
+  readonly route: RoutePath | undefined
   readonly go: (path: RoutePath) => void
   readonly session: Session
   readonly onSignOut: () => void
   readonly navRef: RefObject<HTMLElement | null>
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const asideRef = useRef<HTMLElement>(null)
+  // On a phone the account lives behind one "Account" button in the strip (`AccountSheet`).
+  const [sheetOpen, setSheetOpen] = useState(false)
+  useEffect(() => { setSheetOpen(false) }, [route, shell.mode])
   // Open proposals, once they have been read (`review-count.ts`); no number before that.
   const openReviews = useOpenReviews()
   // The first-run guide, until it is done or hidden (`guide-store.ts`).
@@ -170,6 +173,7 @@ export function Sidebar({ shell, routes, route, go, session, onSignOut, navRef }
                 key={item.path}
                 href={item.path}
                 className="sidebar-link"
+                title={t(edition.purposes?.[item.path] ?? item.purpose)}
                 aria-current={route === item.path ? "page" : undefined}
                 onClick={(event) => {
                   // 带修饰键的点击是“在新标签打开”，交还给浏览器。
@@ -191,16 +195,70 @@ export function Sidebar({ shell, routes, route, go, session, onSignOut, navRef }
           </div>
         ))}
       </nav>
-      <div className="account">
-        <p className="sidebar-title"><SectionIcon name="nav.account" />{t("nav.account")}</p>
-        {session.team_name !== undefined && (
-          <p className="account-email" title={session.team_name}>{session.team_name} · {t(`role.${session.role}`)}</p>
+      {shell.mode === "strip"
+        ? <AccountSheet session={session} open={sheetOpen} onToggle={() => { setSheetOpen((now) => !now) }} onSignOut={onSignOut} />
+        : (
+          <div className="account">
+            <p className="sidebar-title"><SectionIcon name="nav.account" />{t("nav.account")}</p>
+            <AccountLines session={session} />
+            <a className="account-link" href={docsUrl(language, "/contact")} target="_blank" rel="noopener noreferrer">
+              {t("nav.support")}<span aria-hidden="true"> ↗</span><span className="visually-hidden">{t("site.newTab")}</span>
+            </a>
+            {edition.signOut && <button type="button" className="account-signout" onClick={onSignOut}>{t("nav.signout")}</button>}
+          </div>
         )}
-        {session.email !== undefined && <p className="account-email" title={session.email}>{session.email}</p>}
-        {edition.accountLabel !== undefined && <p className="account-email" title={edition.accountLabel}>{edition.accountLabel}</p>}
-        {edition.VersionNote !== undefined && <edition.VersionNote />}
-        {edition.signOut && <button type="button" className="sidebar-link" onClick={onSignOut}>{t("nav.signout")}</button>}
-      </div>
     </aside>
+  )
+}
+
+/** Who is signed in: the team and role, the email, or the engine the local console talks to. */
+function AccountLines({ session }: { readonly session: Session }) {
+  const { t } = useI18n()
+  return (
+    <>
+      {session.team_name !== undefined && (
+        <p className="account-email" title={session.team_name}>{session.team_name} · {t(`role.${session.role}`)}</p>
+      )}
+      {session.email !== undefined && <p className="account-email" title={session.email}>{session.email}</p>}
+      {edition.accountLabel !== undefined && <p className="account-email" title={edition.accountLabel}>{edition.accountLabel}</p>}
+      {edition.VersionNote !== undefined && <edition.VersionNote />}
+    </>
+  )
+}
+
+/**
+ * The account on a phone: one "Account" button at the end of the strip, opening a panel under it with who is signed
+ * in, the theme, the ways out (Docs, Website, Contact support) and Sign out, set apart from the page links.
+ */
+function AccountSheet({ session, open, onToggle, onSignOut }: {
+  readonly session: Session
+  readonly open: boolean
+  readonly onToggle: () => void
+  readonly onSignOut: () => void
+}) {
+  const { t, language } = useI18n()
+  const id = useId()
+  const out = (href: string, label: string) => (
+    <a className="account-link" href={href} target="_blank" rel="noopener noreferrer">
+      {label}<span aria-hidden="true"> ↗</span><span className="visually-hidden">{t("site.newTab")}</span>
+    </a>
+  )
+  return (
+    <div className="account account-phone" onKeyDown={(event) => { if (event.key === "Escape" && open) { event.stopPropagation(); onToggle() } }}>
+      <button type="button" className="sidebar-link account-toggle" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+        {t("nav.account")}
+      </button>
+      <div id={id} className="account-sheet" hidden={!open}>
+        <AccountLines session={session} />
+        <div className="account-sheet-row">
+          <span className="muted">{t("nav.themeLabel")}</span>
+          <ThemeToggle />
+        </div>
+        {out(docsUrl(language), t("site.docs"))}
+        {out(siteUrl(language), t("site.website"))}
+        {out(docsUrl(language, "/contact"), t("nav.support"))}
+        {edition.signOut && <button type="button" className="account-signout" onClick={onSignOut}>{t("nav.signout")}</button>}
+      </div>
+    </div>
   )
 }

@@ -76,7 +76,12 @@ export function draftOfScope(scope: MetadataScope): readonly ScopeDraftRow[] {
   return Object.entries(scope).map(([key, value]) => ({ key, values: typeof value === "string" ? [value] : [...value] }))
 }
 
-/** 一个键一句 `customer: acme, shared`，次序照接口给的。 */
+/** One line per key, `customer = acme, shared`, in the order the API gives (the same form as `scopeText`). */
 export function scopeLines(scope: MetadataScope): readonly string[] {
-  return draftOfScope(scope).map((row) => `${row.key}: ${row.values.join(", ")}`)
+  return draftOfScope(scope).map((row) => `${row.key} = ${row.values.join(", ")}`)
+}
+
+/** The scope in one line, as the key list writes it after its label: `customer = acme, shared; tier = gold`. */
+export function scopeText(scope: MetadataScope): string {
+  return draftOfScope(scope).map((row) => `${row.key} = ${row.values.join(", ")}`).join("; ")
 }

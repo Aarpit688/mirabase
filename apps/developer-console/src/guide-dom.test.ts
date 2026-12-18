@@ -59,17 +59,23 @@ async function mount(language: Language, component: ComponentType<Props>, props:
   return host
 }
 
-test("the checklist has three outcome rows, the product sentence and Hide; Try saying only once connected", async () => {
+test("the checklist has three outcome rows, the next step as the one solid button and Hide; Try saying only once connected", async () => {
   const hidden: string[] = []
+  const steps: string[] = []
   const host = await mount("en", Checklist, {
-    guide: { connect: false, add: false, ask: false }, upNext: "connect", doneCount: 0, empty: true, onStep: () => undefined, onHide: () => { hidden.push("x") },
+    guide: { connect: false, add: false, ask: false }, upNext: "connect", doneCount: 0, empty: true, onStep: (step: string) => { steps.push(step) }, onHide: () => { hidden.push("x") },
   })
   assert.equal(host.querySelectorAll("ol li").length, 3)
-  assert.match(host.textContent ?? "", /Connect your AI tool/u)
-  assert.match(host.textContent ?? "", /Add something to remember/u)
-  assert.match(host.textContent ?? "", /Ask and see the source/u)
-  assert.match(host.textContent ?? "", /0 of 3 done/u)
+  assert.match(host.textContent ?? "", /Connect an agent/u)
+  assert.match(host.textContent ?? "", /Write a file/u)
+  assert.match(host.textContent ?? "", /Retrieve context/u)
+  assert.match(host.textContent ?? "", /0 of 3 completed/u)
   assert.equal(host.querySelector(".try-saying"), null)
+  const solid = host.querySelectorAll(".button-primary")
+  assert.equal(solid.length, 1, "one solid button")
+  assert.equal(solid[0]?.textContent, "Connect an agent")
+  await act(async () => { (solid[0] as unknown as HTMLElement).click() })
+  assert.deepEqual(steps, ["connect"])
   const hide = [...host.querySelectorAll("button")].find((button) => /Hide checklist/u.test(button.textContent ?? ""))
   assert.ok(hide)
   await act(async () => { (hide as unknown as HTMLElement).click() })
@@ -81,8 +87,46 @@ test("a connected checklist shows the lines to say, and the done line at 3 of 3"
     guide: { connect: true, add: true, ask: true }, upNext: undefined, doneCount: 3, empty: false, onStep: () => undefined, onHide: () => undefined,
   })
   assert.ok(host.querySelector(".try-saying"))
-  assert.match(host.textContent ?? "", /都好了/u)
+  assert.match(host.textContent ?? "", /所有步骤已完成/u)
   assert.match(host.textContent ?? "", /已完成 3\/3/u)
+})
+
+test("once the Space has data the checklist is one line: progress and the next step as a named link, with Show steps", async () => {
+  const steps: string[] = []
+  const host = await mount("en", Checklist, {
+    guide: { connect: true, add: false, ask: false }, upNext: "add", doneCount: 1, empty: false, collapsible: true,
+    onStep: (step: string) => { steps.push(step) }, onHide: () => undefined,
+  })
+  assert.ok(host.querySelector(".onboard.is-line"))
+  assert.equal(host.querySelector(".button-primary"), null, "no solid button once there is data")
+  assert.equal((host.querySelector("#onboard-steps") as unknown as HTMLElement).hidden, true)
+  assert.equal(host.querySelector(".try-saying"), null, "folded: one line")
+  assert.match(host.querySelector(".onboard-count")?.textContent ?? "", /1 of 3 completed/u)
+  const next = host.querySelector(".onboard-line-action .overview-next") as unknown as HTMLElement
+  assert.match(next.textContent ?? "", /Write a file →/u)
+  await act(async () => { next.click() })
+  assert.deepEqual(steps, ["add"])
+  const toggle = [...host.querySelectorAll("button")].find((button) => button.textContent === "Show steps") as unknown as HTMLElement
+  assert.equal(toggle.getAttribute("aria-expanded"), "false")
+  await act(async () => { toggle.click() })
+  assert.equal((host.querySelector("#onboard-steps") as unknown as HTMLElement).hidden, false)
+  assert.equal(toggle.textContent, "Hide steps")
+  assert.ok(host.querySelector(".try-saying"))
+  assert.match(host.querySelector("li.is-done .onboard-link")?.textContent ?? "", /View the connection in Connected agents/u)
+})
+
+test("a Member's checklist names the two steps they can do as links, with their numbers, and who creates API keys", async () => {
+  const host = await mount("en", Checklist, {
+    guide: undefined, upNext: undefined, doneCount: 0, empty: false, collapsible: true, onStep: undefined, onHide: () => undefined,
+  })
+  assert.equal(host.querySelector(".onboard.is-line"), null, "always open")
+  assert.equal(host.querySelector(".onboard-count"), null, "no progress")
+  const rows = [...host.querySelectorAll("ol li")] as unknown as HTMLElement[]
+  assert.deepEqual(rows.map((row) => row.querySelector(".onboard-number")?.textContent), ["01", "03"])
+  assert.deepEqual(rows.map((row) => row.querySelector(".onboard-name")?.textContent), ["Connect an agent", "Retrieve context"])
+  assert.equal(host.querySelector("ol button"), null, "the rows are not buttons")
+  assert.deepEqual([...host.querySelectorAll(".onboard-link a")].map((link) => link.getAttribute("href")), ["/connections", "/context"])
+  assert.match(host.textContent ?? "", /An Owner or Admin creates API keys\./u)
 })
 
 test("Try saying on an empty library offers fewer lines than a full one", async () => {

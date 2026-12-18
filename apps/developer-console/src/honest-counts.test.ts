@@ -41,7 +41,7 @@ test("计数：数完了是总数，没数完写成“下限+”；加起来时�
 
 test("第 4 步：全部可检索时说“全部 N 个文件已可检索”，并算做完", () => {
   const all = summary({ ready: 298 })
-  assert.equal(sentence(zh, all), "全部 298 个文件已可检索。")
+  assert.equal(sentence(zh, all), "全部 298 个文件已可搜索。")
   assert.equal(sentence(en, all), "All 298 files are searchable.")
   assert.equal(processingComplete(all), true)
   assert.equal(pendingNote(all), undefined)
@@ -50,38 +50,38 @@ test("第 4 步：全部可检索时说“全部 N 个文件已可检索”，�
 test("第 4 步：部分可检索时写明 X / N、其余 Y 个在处理、预计时间，提问只会用到已处理的", () => {
   // 线上那一屏：52 个能搜到，246 个还在处理。
   const partly = summary({ ready: 40, searchable: 12, processing: 46, queued: 200 })
-  assert.equal(sentence(zh, partly, 240), "已有 52 / 298 个文件可检索，其余 246 个在处理，预计还需 4 分钟。现在提问只会用到已处理的文件。")
+  assert.equal(sentence(zh, partly, 240), "已有 52 / 298 个文件可搜索，其余 246 个在处理，预计还需 4 分钟。现在提问只会用到已处理的文件。")
   assert.equal(sentence(en, partly, 240), "52 of 298 files are searchable; the other 246 are still processing, with about 4 min remaining. Questions asked now use only the processed files.")
   // 估不出时间时不编一个。
-  assert.equal(sentence(zh, partly), "已有 52 / 298 个文件可检索，其余 246 个在处理。现在提问只会用到已处理的文件。")
+  assert.equal(sentence(zh, partly), "已有 52 / 298 个文件可搜索，其余 246 个在处理。现在提问只会用到已处理的文件。")
   assert.equal(processingComplete(partly), false)
   assert.equal(processingStatus(partly, undefined).enriching, "12")
 })
 
-test("第 4 步：一个都还检索不到时说“正在处理，还没有可检索的文件”", () => {
+test("第 4 步：一个都还检索不到时说“正在处理，还没有可搜索的文件”", () => {
   const none = summary({ queued: 290, processing: 8 })
-  assert.equal(sentence(zh, none), "正在处理，还没有可检索的文件。")
+  assert.equal(sentence(zh, none), "正在处理，还没有可搜索的文件。")
   assert.equal(sentence(en, none), "Files are still processing. No files are searchable yet.")
   // 估得出时间时另起一句，第一句保持原样。
-  assert.equal(sentence(zh, none, 600), "正在处理，还没有可检索的文件。预计还需 10 分钟。")
+  assert.equal(sentence(zh, none, 600), "正在处理，还没有可搜索的文件。预计还需 10 分钟。")
   assert.equal(sentence(en, none, 600), "Files are still processing. No files are searchable yet. About 10 min remaining.")
   assert.equal(processingComplete(none), false)
 })
 
 test("第 4 步：有失败的另起一行，说“其余”不对时改说“另有”；处理完但有失败的不说“全部”", () => {
   const busy = summary({ ready: 50, processing: 40, failed: 8 })
-  assert.equal(sentence(zh, busy), "已有 50 / 98 个文件可检索，另有 40 个在处理。现在提问只会用到已处理的文件。")
+  assert.equal(sentence(zh, busy), "已有 50 / 98 个文件可搜索，另有 40 个在处理。现在提问只会用到已处理的文件。")
   assert.equal(processingStatus(busy, undefined).failed, "8")
   assert.equal(zh("process.failed", { n: "8" }), "8 个文件处理失败。")
   const settled = summary({ ready: 90, failed: 8 })
-  assert.equal(sentence(zh, settled), "共 98 个文件，其中 90 个可检索。")
+  assert.equal(sentence(zh, settled), "共 98 个文件，其中 90 个可搜索。")
   // 失败的停下了，处理算做完；失败那一行另外说。
   assert.equal(processingComplete(settled), true)
 })
 
 test("第 4 步：还没有文件时不说“全部 0 个”，也不算做完", () => {
   const empty = summary({})
-  assert.equal(sentence(zh, empty), "此 Space 尚无文件。")
+  assert.equal(sentence(zh, empty), "此 Space 暂无文件。")
   assert.equal(processingComplete(empty), false)
 })
 
@@ -96,7 +96,7 @@ test("真实总数：汇总接口给的是总数；控制台自己数、列表�
   const facts = factsOf(partial)
   assert.equal(tallyText(facts.total), "300+")
   assert.equal(tallyText(facts.searchable), "300+")
-  assert.equal(sentence(zh, partial), "已有 300+ 个文件可检索，文件总数尚未统计。")
+  assert.equal(sentence(zh, partial), "已有 300+ 个文件可搜索，文件总数尚未统计。")
   assert.equal(processingComplete(partial), false)
   // 读完了的列表就是总数。
   assert.equal(tallyText(factsOf(fromEntries(entries, undefined, false)).total), "300")

@@ -142,8 +142,9 @@ body {
 
 h1, h2, h3, p, ol, ul, dl, dd { margin: 0; }
 ol, ul { padding: 0; list-style: none; }
-/* 字越大字距越松，所以大标题收一点，正文不动。 */
-h1 { font-size: clamp(2.75rem, 5vw, 4.5rem); line-height: 0.95; font-weight: 500; letter-spacing: -0.06em; }
+/* One page title size for the console (the site's display size is for landing pages): compact, tight tracking. The
+   sign-in screens keep their own `.auth-card h1`. */
+h1 { font: 500 clamp(2rem, 3vw, 2.5rem)/1 var(--font); letter-spacing: -0.045em; }
 h2 { font-size: 1.0625rem; line-height: 1.4; font-weight: 500; letter-spacing: -0.015em; }
 /* 中文落到系统黑体：大字用常规字重，与拉丁字母的粗细相当（官网同一条）。 */
 :lang(zh) h1 { font-weight: 400; letter-spacing: -0.02em; }
@@ -161,6 +162,8 @@ a { color: inherit; }
 .small { font-size: 0.8125rem; line-height: 1.5; }
 .nowrap { white-space: nowrap; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
+/* A flex display overrides the browser's [hidden] rule; keep hidden stacks out of the layout. */
+.stack[hidden] { display: none; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lead { color: var(--muted); font-size: 1.0625rem; line-height: 1.55; letter-spacing: -0.01em; text-wrap: pretty; }
 .inline-code { padding: 1px 5px; background: var(--code-wash); font-size: 0.86em; overflow-wrap: anywhere; }
@@ -186,6 +189,9 @@ a { color: inherit; }
 .button-primary { background: var(--ink); color: var(--bg); }
 .button-quiet { border-color: var(--line-strong); background: transparent; }
 .button-danger { border-color: var(--danger); background: var(--danger); color: var(--danger-ink); }
+/* A destructive action before it is armed: outlined in the danger colour; armed, it becomes the solid `.button-danger`
+   confirm button with an explicit label (`ConfirmButton`). */
+.button-danger-quiet { border-color: var(--danger); background: transparent; color: var(--danger); }
 .button-link {
   min-height: 32px; padding: 0; border: 0;
   color: var(--muted); font: 400 0.875rem/1.4 var(--font); letter-spacing: -0.005em; text-transform: none;
@@ -193,11 +199,15 @@ a { color: inherit; }
 }
 .button-small { min-height: 32px; padding: 0 10px; font-size: 0.71875rem; }
 .button-wide { width: 100%; min-height: 48px; font-size: 0.8125rem; }
-.confirm { display: inline-flex; gap: 4px; }
+.confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+/* What confirming does, one muted line beside the armed buttons (under them on a phone). */
+.confirm-consequence { flex-basis: auto; margin-left: 8px; color: var(--muted); font-size: 0.8125rem; line-height: 1.4; white-space: normal; text-align: left; }
+@media (max-width: 767.98px) { .confirm-consequence { flex-basis: 100%; margin-left: 0; } }
 .button-wide { padding-block: 10px; line-height: 1.35; text-align: center; white-space: normal; }
 @media (hover: hover) and (pointer: fine) {
   .button:not(.button-link, .button-danger):hover:not(:disabled, .is-disabled) { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--accent-ink); }
   .button-danger:hover:not(:disabled) { background: transparent; color: var(--danger); }
+  .button-danger-quiet:hover:not(:disabled) { border-color: var(--danger); background: var(--danger); color: var(--danger-ink); }
   .button-link:hover { color: var(--ink); text-decoration-color: currentcolor; }
 }
 
@@ -229,14 +239,32 @@ input[type="checkbox"]::after {
 }
 input[type="checkbox"]:checked { background: var(--ink); }
 input[type="checkbox"]:checked::after { transform: rotate(-45deg) scale(1); }
+/* Some rows ticked (the header's select-all): a filled box with a bar, not the empty box of "nothing ticked". */
+input[type="checkbox"]:indeterminate { background: var(--ink); }
+input[type="checkbox"]:indeterminate::after { width: 8px; height: 2px; margin-top: 0; border: 0; background: var(--bg); transform: none; }
 input[type="checkbox"]:disabled { opacity: 0.4; cursor: not-allowed; }
-/* 单选：分段开关，选中的一格是墨色实心。里面是原生的单选框（看不见，盖满整格），方向键和读屏照常能用。 */
+/* 单选：分段开关，选中的一格是墨色描边。里面是原生的单选框（看不见，盖满整格），方向键和读屏照常能用。 */
 .choice label { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; background: var(--chip); font: 500 0.75rem/1.2 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; cursor: pointer; }
 .choice input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.choice label:has(input:checked) { background: var(--ink); color: var(--bg); }
+/* The chosen option is outlined, like the sidebar's current page; a solid fill is for the area's primary action only. */
+.choice label:has(input:checked) { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .choice label:has(input:focus-visible) { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .choice label:not(:has(input:checked)):hover { background: var(--chip-hover); } }
 .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+/* A radio in a .check row: the same 16px box and top margin as the checkbox, so labels line up; the chosen one has an ink dot. */
+.check input[type="radio"] {
+  appearance: none; -webkit-appearance: none;
+  display: grid; place-content: center; flex: none;
+  width: 16px; height: 16px; margin: 5px 0 0;
+  border: 1px solid var(--ink); border-radius: 50%; background: var(--surface);
+  cursor: pointer;
+}
+.check input[type="radio"]::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); transform: scale(0); transition: transform 100ms ease-out; }
+.check input[type="radio"]:checked::after { transform: scale(1); }
+.check input[type="radio"]:disabled { opacity: 0.4; cursor: not-allowed; }
+.check input:is([type="checkbox"], [type="radio"]):focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
+/* A row that belongs under the option above it starts at that option's label: the 16px box plus the 10px gap. */
+.nested { margin-left: 26px; }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 24px; }
 .capability { display: block; margin-top: 2px; color: var(--muted); font-size: 0.75rem; line-height: 1.4; }
 /* 出问题的那一格：边框和下面那句话用同一个警示色。 */
@@ -380,11 +408,19 @@ input[aria-invalid="true"]:not([type="checkbox"]) { border-color: var(--danger);
 @media (hover: hover) and (pointer: fine) { .account .sidebar-link:hover { color: var(--ink); } }
 
 .content { min-width: 0; max-width: 880px; padding-block: 32px 64px; outline: none; }
-.page { display: flex; flex-direction: column; gap: 24px; animation: page-in 180ms var(--ease) both; }
+.page { display: flex; flex-direction: column; gap: 24px; min-width: 0; animation: page-in 180ms var(--ease) both; }
+main, .panel { min-width: 0; }
 @keyframes page-in { from { opacity: 0; } }
-.page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding-bottom: 24px; }
-.page-header .lead { max-width: 40em; margin-top: 16px; }
-.page-header > .button { flex: none; }
+/* The page header (`PageHeader`): the title, the Space meta row, one lead line ending in "Read the docs ↗"; the action
+   slot on the right is top-aligned with the title and always drawn (40px), so nothing below moves when an action
+   appears. It spans the page's content column, text and wide pages alike. */
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; padding-bottom: 8px; }
+.page-heading { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.page-header .lead { max-width: 90ch; color: var(--muted); font-size: 1rem; line-height: 1.5; }
+.page-header .lead .text-link { white-space: nowrap; }
+.page-meta-row { display: flex; align-items: center; min-width: 0; min-height: 24px; }
+.page-actions { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; min-height: 40px; }
+.page-actions:empty { min-width: 0; }
 
 /* 面板与表格 */
 /* 一段内容不装进带底色的框（官网没有框）：上面是 `/ 标签` 和一道虚线，内容直接排在纸上。 */
@@ -396,10 +432,19 @@ input[aria-invalid="true"]:not([type="checkbox"]) { border-color: var(--danger);
 .panel-accent { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--ink); }
 /* 区块标题是官网的 `/ LABEL`：等宽大写，下面一道虚线。 */
 .section-title { margin-top: 16px; padding-bottom: 7px; border-bottom: 1px dashed var(--line-strong); font-size: 0.71875rem; font-weight: 500; line-height: 1.4; }
+/* A sub-section inside a section: the same label without the rule. */
+.section-title.is-sub { margin-top: 12px; padding-bottom: 0; border-bottom: 0; }
 .table-wrap { position: relative; overflow-x: auto; border: 0; background: transparent; }
+/* A read-only data table wider than a phone (Usage by day, Tasks, Request logs, Knowledge tables): it scrolls sideways
+   inside its frame, the first column stays put and the right edge fades to show there is more. */
+/* The fade marks a table that scrolls sideways: only while it overflows (`useOverflowMark` sets data-overflow). */
+.table-scroll[data-overflow] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+.table-scroll th:first-child, .table-scroll td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+@media (min-width: 861px) { .table-scroll[data-overflow] { -webkit-mask-image: none; mask-image: none; } }
 table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.55; }
 th { padding: 10px 12px 7px; border-bottom: 1px dashed var(--line-strong); background: transparent; font-size: 0.71875rem; font-weight: 500; line-height: 1.4; text-align: left; white-space: nowrap; }
-td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+/* Dividers are dashed (owner); solid borders stay on boxes only (inputs, buttons, badges, the current-page outline). */
+td { padding: 12px; border-bottom: 1px dashed var(--line-strong); vertical-align: top; }
 tbody tr:last-child td { border-bottom: 0; }
 td .small { white-space: nowrap; }
 /* 表格里的小字默认不折行（日期、计数这类短语折开了难看）；长短不定的那几处单独放开。 */
@@ -561,7 +606,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .auth-pane { display: flex; flex-direction: column; min-width: 0; border-right: 1px dashed var(--line-strong); padding: 0 calc(var(--gutter) + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(var(--gutter) + env(safe-area-inset-left)); }
 .auth-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--header); gap: 12px; }
 .auth-brand { height: var(--header); margin: 0; }
-.auth-art { position: sticky; top: 0; height: 100vh; height: 100dvh; background: var(--chip) url("/signin-art.webp") center bottom / cover no-repeat; transition: filter 160ms var(--ease); }
+.auth-art { position: sticky; top: 0; height: 100vh; height: 100dvh; background: var(--chip) url("/signin-art.webp") right bottom / cover no-repeat; transition: filter 160ms var(--ease); }
 :root[data-theme="dark"] .auth-art { filter: invert(0.935) contrast(1.04); }
 @media (prefers-reduced-motion: reduce) { .auth-art { transition: none; } }
 .auth-footer {
@@ -660,8 +705,6 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
   .layout { display: block; padding-inline: calc(20px + env(safe-area-inset-left)) calc(20px + env(safe-area-inset-right)); }
   .topbar { gap: 12px; padding: 0 calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); }
   .content { max-width: none; padding-block: 24px 48px; }
-  h1 { font-size: 2.75rem; }
-  .page-header { flex-direction: column; align-items: flex-start; }
   /* 窄屏上表格保持自然列宽、在框里横向滚动，不把每格挤成三行。 */
   .table-wrap table { min-width: 680px; }
   .steps > li { grid-template-columns: 36px minmax(0, 1fr); }
@@ -670,7 +713,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 /* 手机上导航是顶上横着滑的一行（768 起是抽屉和侧栏，见 `shell/shell.css`）。 */
 @media (max-width: 767.98px) {
   .sidebar {
-    position: static; flex-direction: row; align-items: center; gap: 16px;
+    position: relative; top: auto; flex-direction: row; align-items: center; gap: 16px;
     height: auto; margin-inline: -20px; padding: 0 20px; overflow: visible;
     border-bottom: 1px dashed var(--line-strong);
   }
@@ -688,7 +731,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
   .sidebar-link { width: auto; min-height: 36px; margin: 6px 2px; padding: 0 10px; white-space: nowrap; }
   .sidebar-link + .sidebar-link { margin-top: 6px; }
   .account { flex: none; margin: 0; padding: 0; border: 0; }
-  .account .sidebar-link { padding-right: 0; }
+  /* The phone's "Account" toggle keeps the strip links' inline padding, so its open outline clears the text. */
+  .account .sidebar-link:not(.account-toggle) { padding-right: 0; }
 }
 /* 手机宽度：字标组合（约 194px）和两个出口放得下；再窄时字标按比例缩一点，出口留着。 */
 @media (max-width: 360px) {
@@ -759,13 +803,14 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .glyph-memory.glyph-candidate { border: 1px solid var(--accent); background: transparent; }
 .glyph-memory.glyph-superseded, .glyph-memory.glyph-rejected { border: 1px solid var(--line-strong); background: transparent; }
 
-/* 分段开关：选中的一格是墨色实心，其余是浅底。 */
+/* 分段开关：选中的一格是墨色描边，其余是浅底。 */
 .segments { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .segments button {
   min-height: 32px; padding: 0 10px; border: 0; border-radius: 0;
   background: var(--chip); color: var(--ink); font: 500 0.71875rem/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; cursor: pointer;
 }
-.segments button[aria-selected="true"], .segments button[aria-checked="true"] { background: var(--ink); color: var(--bg); }
+/* Selected: transparent with an ink outline, like the sidebar's current page. Solid is for primaries. */
+.segments button[aria-selected="true"], .segments button[aria-checked="true"] { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 /* 0.7: at least 5.7:1 on the chip, hovered or selected, in both themes (0.6 was 4.4 on a light chip). */
 .segments-count { margin-left: 8px; opacity: 0.7; }
 @media (hover: hover) and (pointer: fine) { .segments button:not([aria-selected="true"], [aria-checked="true"]):hover { background: var(--chip-hover); } }
@@ -806,8 +851,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 @keyframes detail-in { from { opacity: 0; transform: translateX(12px); } }
 .detail header { display: flex; align-items: center; justify-content: space-between; }
 .detail-kind { color: var(--muted); font-size: 0.75rem; }
-.detail-close { width: 24px; height: 24px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 1rem; line-height: 1; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .detail-close:hover { color: var(--ink); } }
+.detail-close { flex: none; }
 .detail h3 { font-size: 0.9375rem; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 .detail h4 { margin: 4px 0 0; padding-top: 12px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 0.75rem; font-weight: 400; }
 .detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; }
@@ -837,11 +881,9 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .table-pick td.prose { overflow-wrap: anywhere; }
 .table-pick tbody tr { cursor: pointer; }
 .table-pick tbody tr.row-dir { color: var(--muted); cursor: default; }
-.table-pick tbody tr.is-selected { background: var(--ink); color: var(--bg); }
-.table-pick tbody tr.is-selected .muted, .table-pick tbody tr.is-selected .meter3-failed { color: inherit; }
-.table-pick tbody tr.is-selected .meter3-cells i { border-color: var(--bg); }
-.table-pick tbody tr.is-selected .meter3-cells i.is-on { background: var(--bg); }
-.table-pick tbody tr.is-selected .glyph { outline: 1px solid var(--bg); }
+/* The row whose details are open: an ink outline and a bar on the left, the colours unchanged (the pick box keeps its
+   own look, so "open" never reads as "ticked"). Ticked rows (`.is-picked`) keep their tint. */
+.table-pick tbody tr.is-selected { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px var(--ink), inset 2px 0 0 var(--ink); }
 .table-pick tbody tr:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) { .table-pick tbody tr:not(.row-dir, .is-selected):hover { background: var(--wash); } }
 
@@ -918,7 +960,6 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .process-counts dd { font-size: 24px; }
 .process-status { display: flex; flex-direction: column; gap: 4px; font-size: 0.9375rem; line-height: 1.6; }
 .pending-note .button-link { min-height: 0; font-size: inherit; }
-.progress-refresh { align-self: flex-start; }
 
 @media (max-width: 1100px) {
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row; }
@@ -931,27 +972,17 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 }
 @media (prefers-reduced-motion: reduce) { .map-node { transition: none; } }
 /* 选中时底是墨色：实心的墨色方块换成纸色，才看得出它是实心的。 */
-.is-selected .glyph-file.glyph-indexed, .is-selected .glyph-space, .is-selected .glyph-folded { background: var(--bg); outline: 0; }
-.is-selected .glyph-dir, .is-selected .glyph-group, .is-selected .glyph-readable, .is-selected .glyph-searchable { border-color: var(--bg); outline: 0; }
-.is-selected .glyph-searchable::after { background: var(--bg); }
+
 
 /*
   记忆脑图：左边按处理顺序的清单，右边一张 Canvas（画在 graph-scene.ts 里，颜色读这里的变量）。
-  页头是扫描状态和四个计数；分隔线用虚线。画布高度跟着窗口，矮屏不小于 460、高屏不超过 720。
+  页头是三个计数（图中的记忆、被引用的来源、关联）；分隔线用虚线。画布高度跟着窗口，矮屏不小于 460、高屏不超过 720。
 */
 .graph-shell { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; }
 .graph-live {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px;
   padding: 0 0 8px; font-size: 0.75rem; line-height: 1.4;
 }
-.graph-state { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; color: var(--muted); }
-.graph-state-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
-.graph-state.is-scanning { color: var(--ink); }
-.graph-state.is-scanning .graph-state-dot { background: var(--accent); animation: graph-pulse 900ms var(--ease) infinite alternate; }
-@keyframes graph-pulse { from { opacity: 1; } to { opacity: 0.25; } }
-.graph-cursor { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.graph-live { position: relative; }
-.graph-progress { position: absolute; left: 0; bottom: 0; height: 1.5px; background: var(--accent); transition: width 120ms linear, opacity 300ms var(--ease); pointer-events: none; }
 .graph-counts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; }
 .graph-counts div { display: flex; align-items: baseline; gap: 6px; }
 .graph-counts dt { color: var(--muted); }
@@ -979,7 +1010,6 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
   display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: start; gap: 9px; height: 44px; padding: 5px 6px;
   border: 1px solid transparent; cursor: pointer; transition: opacity 200ms var(--ease);
 }
-.graph-row-order { padding-top: 2px; color: var(--muted); font-size: 0.625rem; line-height: 1.5; font-variant-numeric: tabular-nums; opacity: 0.7; }
 .graph-list li.is-selected .dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--accent); }
 @media (hover: hover) and (pointer: fine) { .graph-list li:hover { background: var(--wash); } }
 /* 选中的行和扫描到的行同一种写法：左边一道竖线，整行一层底色。选中是橙色，扫描是墨色的淡底。 */
@@ -999,12 +1029,13 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
   .graph-side, .graph-tools .graph-toggle.graph-toggle-list { display: none; }
   /* `.graph-body` in front: the toolbar's own rule comes later in this file and would otherwise win, leaving it one
      clipped row. Too narrow for one row, the controls go onto a second, right-aligned, rather than folding labels. */
-  .graph-body .graph-tools { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 32px; overflow: visible; }
+  /* One row: zoom and Fit stay; Locate and Clear selection give way, since tapping a node opens its card,
+     whose Close clears the selection. */
+  .graph-body .graph-tools { flex-wrap: nowrap; height: auto; min-height: 32px; overflow: hidden; }
   .graph-tools > * { flex: none; white-space: nowrap; }
-  .graph-tools > .graph-toggle-list + select { border-inline-start: 0; }
+  .graph-tools .graph-locate, .graph-tools .graph-clear { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .graph-state.is-scanning .graph-state-dot { animation: none; }
   .graph-list li { transition: none; }
 }
 /* 图上和清单里的圆点，和画布上同一套颜色。 */
@@ -1044,10 +1075,9 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 /* The two panel toggles at the ends of the toolbar: the list on the left, the Profile on the right. Square, a pixel
    icon in the sidebar's hand; an open panel's toggle is inked in, like a selected segment. */
 .graph-tools .graph-toggle { display: grid; flex: none; place-items: center; width: 32px; min-width: 32px; padding: 0; }
-.graph-tools .graph-toggle[aria-expanded="true"] { background: var(--ink); color: var(--bg); }
-.graph-tools .graph-toggle[aria-expanded="true"]:focus-visible { outline-color: var(--accent-fill); box-shadow: inset 0 0 0 3px var(--bg); }
+/* An open panel's toggle is outlined, like every current state. */
+.graph-tools .graph-toggle[aria-expanded="true"] { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .panel-icon { display: block; width: 14px; height: 14px; }
-.graph-tools > .graph-toggle-list + select { border-inline-start: 1px dashed var(--line); }
 .graph-zoom { display: grid; place-items: center; min-width: 46px; color: var(--muted); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
 .legend-line { width: 16px; height: 0; margin-right: 8px; border-top: 1px solid var(--line-strong); }
 .legend-line-dash { border-top: 1px dashed var(--ink); }
@@ -1071,7 +1101,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 /* 外面不再套上下两道线：上面有页签，下面有“共 N 项”那一行自己的线；再套一层就是三道线叠在一起。 */
 .split-files .split-main > .files-view, .split-knowledge .split-main > .wall, .split-memory .split-main > .memory-graph { border: 0; background: transparent; }
 .table-pick td .micon { color: var(--ink); }
-.table-pick tbody tr.is-selected td .micon { color: var(--bg); }
+
 
 /* 知识库：解析流水线。一份资料一个像素，停在哪一步就在哪一栏。 */
 .wall { display: flex; flex-direction: column; min-width: 0; }
@@ -1087,9 +1117,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .pipeline-cells i { width: 8px; height: 8px; background: var(--ink); }
 .pipeline-failed .pipeline-cells i { background: var(--danger); }
 .pipeline-failed .pipeline-count { color: var(--danger); }
-.pipeline button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.pipeline button[aria-pressed="true"] .pipeline-name, .pipeline button[aria-pressed="true"] .pipeline-count { color: var(--bg); }
-.pipeline button[aria-pressed="true"] .pipeline-cells i { background: var(--bg); }
+.pipeline button[aria-pressed="true"] { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 @media (hover: hover) and (pointer: fine) { .pipeline button:not([aria-pressed="true"]):hover { background: var(--wash); } }
 
 /* 卡片墙：按资料类型分区，一份资料一张卡。 */
@@ -1110,11 +1138,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .kcard-foot .meter3 { color: var(--ink); }
 .kcard-failed { border-color: var(--danger); }
 .kcard-failed .kcard-parsed, .kcard-failed .kcard-foot .meter3 { color: var(--danger); }
-.kcard.is-selected { border-color: var(--ink); background: var(--ink); color: var(--bg); }
-.kcard.is-selected .kcard-where, .kcard.is-selected .kcard-foot, .kcard.is-selected .kcard-foot .meter3, .kcard.is-selected .kcard-parsed { color: var(--bg); }
-.kcard.is-selected .kcard-foot { border-top-color: color-mix(in srgb, var(--bg) 40%, transparent); }
-.kcard.is-selected .meter3-cells i { border-color: var(--bg); }
-.kcard.is-selected .meter3-cells i.is-on { background: var(--bg); }
+.kcard.is-selected { border-color: var(--ink); background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 @media (hover: hover) and (pointer: fine) { .kcard:not(.is-selected):hover { border-color: var(--ink); } }
 
 /* 记忆的脑图：上面一排筛选，下面是图和图例。 */
@@ -1136,8 +1160,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 }
 .chip-toggle .micon { margin-right: 6px; }
 .chip-toggle span { margin-left: 8px; color: var(--muted); font: 400 12px/1 var(--pixel); }
-.chip-toggle[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
-.chip-toggle[aria-pressed="true"] span { color: var(--bg); opacity: 0.7; }
+/* Pressed filter: an ink outline (1px border plus an inset), not a fill. */
+.chip-toggle[aria-pressed="true"] { border-color: var(--ink); background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 @media (hover: hover) and (pointer: fine) { .chip-toggle:not([aria-pressed="true"]):hover { border-color: var(--ink); } }
 .view-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 12px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 0.75rem; }
 .view-foot > span:first-child { color: var(--ink); }
@@ -1153,7 +1177,7 @@ th[aria-sort="ascending"] .th-sort, th[aria-sort="descending"] .th-sort { text-d
 .dir-mark { display: inline-block; width: 18px; margin-right: 8px; color: var(--ink); text-align: center; }
 .table-pick tbody tr.row-dir td { padding-block: 8px; }
 .path-dir { margin-left: 10px; color: var(--muted); font-size: 0.75rem; }
-.table-pick tbody tr.is-selected .path-dir { color: inherit; opacity: 0.7; }
+
 
 /* 知识库：相关的卡描一圈虚线。 */
 .kcard.is-related:not(.is-selected) { border-color: var(--accent); border-style: dashed; }
@@ -1218,7 +1242,12 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* ---- 删除、废纸篓、处理进度（2026-11-17） ---- */
 
 /* 文件库和废纸篓的切换：和概览页一样用下划线。 */
-.view-tabs { margin-bottom: -4px; }
+.view-tabs, .tabs { margin-bottom: -4px; }
+/* Underline tabs switch views within one page; outlined segments choose filters and modes. */
+.tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.tabs button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 500 0.71875rem/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
+.tabs button[aria-selected="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+@media (hover: hover) and (pointer: fine) { .tabs button:not([aria-selected="true"]):hover { color: var(--ink); } }
 .view-tabs button { background: transparent; box-shadow: inset 0 -2px 0 transparent; }
 .view-tabs button[aria-selected="true"] { background: transparent; color: var(--ink); font-weight: 500; box-shadow: inset 0 -2px 0 var(--ink); }
 
@@ -1228,7 +1257,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* Centred by the cell (a flex box, not a line of text), so its hit area on a touch screen is centred on the row. */
 .pick-hit { display: flex; justify-content: center; cursor: pointer; }
 .table-pick tbody tr.is-picked:not(.is-selected) { background: var(--code-wash); }
-.table-pick tbody tr.is-selected .col-pick input { accent-color: var(--bg); }
+
 .pick-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px dashed var(--line-strong); background: transparent; font-size: 0.875rem; }
 
 /* 两步确认：一块虚线框，标题说清楚动作和数量，按钮写明动作。 */
@@ -1248,7 +1277,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .notice .button-quiet { border-color: var(--bg); background: transparent; color: var(--bg); }
 .notice-error { border-color: var(--danger); background: var(--danger); }
-.notice-close { padding: 0 4px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 1rem; line-height: 1; cursor: pointer; }
+.notice-close { padding: 0 4px; color: inherit; }
 
 /* 长操作的进度：一行字，下面一条像素格的条。 */
 .op-progress { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px dashed var(--line-strong); background: transparent; }
@@ -1289,7 +1318,8 @@ th.num .th-sort { flex-direction: row-reverse; }
 .trash-view .table-wrap { border: 0; }
 .trash-view .table-pick tbody tr { cursor: default; }
 .trash-view > .confirm-panel, .trash-view > .op-progress { margin: 0 0 12px; }
-.plain-list { margin: 0; padding-left: 1.1em; }
+/* A list inside a value cell: no bullets or indent, so its lines start where the other values do (granted-list-indent). */
+.plain-list { margin: 0; padding: 0; list-style: none; }
 .plain-list li + li { margin-top: 2px; }
 .trash-perm { flex-basis: 100%; }
 
@@ -1332,7 +1362,8 @@ th.num .th-sort { flex-direction: row-reverse; }
 .kn-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; scroll-margin-top: calc(var(--header) + 16px); }
 .kn-section > .section-title { display: flex; align-items: baseline; margin-top: 0; }
 .kn-section > .section-title::before { white-space: pre; }
-.kn-count { margin-left: 10px; color: var(--muted); font: 400 0.71875rem/1 var(--mono); }
+/* A count beside a section title: the same mark on every page. */
+.kn-count, .section-count { margin-left: 10px; color: var(--muted); font: 400 0.71875rem/1 var(--mono); }
 .kn-alert { color: var(--danger); }
 .kn-break { overflow-wrap: anywhere; }
 
@@ -1373,6 +1404,8 @@ th.num .th-sort { flex-direction: row-reverse; }
 .kn-budget input { width: 96px; min-height: 32px; font-size: 0.8125rem; }
 .kn-inspect-result { display: flex; flex-direction: column; gap: 12px; }
 .kn-inspect-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px dashed var(--line-strong); }
+/* Under the composition strip, whose own bottom rule closes it: one dashed rule between them, not two. */
+.cx + .kn-inspect-groups { border-top: 0; }
 .kn-inspect-group { min-width: 0; padding: 12px 14px 14px; }
 .kn-inspect-group:first-child { padding-left: 0; }
 .kn-inspect-group + .kn-inspect-group { border-left: 1px dashed var(--line-strong); }
@@ -1381,7 +1414,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .kn-inspect-group h3 span { margin-left: 8px; color: var(--ink); }
 .kn-inspect-group ol { display: flex; flex-direction: column; gap: 12px; }
 .kn-hit { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.kn-hit + .kn-hit { padding-top: 12px; border-top: 1px solid var(--line); }
+.kn-hit + .kn-hit { padding-top: 12px; border-top: 1px dashed var(--line-strong); }
 .kn-hit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .kn-hit-head .kn-source { flex: 1 1 120px; min-width: 0; }
 .kn-cite { color: var(--accent); font: 500 0.75rem/1.4 var(--mono); }
@@ -1410,7 +1443,6 @@ th.num .th-sort { flex-direction: row-reverse; }
 .kn-stats .is-alert .kn-stat { color: var(--danger); }
 .kn-stat-extra { font: 400 0.75rem/1.3 var(--font); letter-spacing: 0; }
 .kn-watermark { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--muted); }
-.kn-subtitle { margin-top: 4px; color: var(--muted); font: 500 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
 
 /* The pipeline: one row per step, a bar split into done, failed, pending and skipped. */
 .kn-pipeline td, .kn-pipeline th { padding-block: 6px; }
@@ -1456,6 +1488,11 @@ th.num .th-sort { flex-direction: row-reverse; }
 .kn-column i { color: var(--accent); font-style: normal; font-size: 0.6875rem; }
 .kn-table-action { width: 1%; text-align: right; }
 .kn-table-expand td { background: var(--wash); }
+@media (max-width: 720px) {
+  /* As cards, the name cell takes the card's width (the table layout's 34% column does not apply). */
+  .table-cards .kn-table-name { width: auto; max-width: none; }
+  .table-cards .kn-table-expand td { padding: 12px; }
+}
 .kn-aggregate { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
 .kn-aggregate label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .kn-aggregate select, .kn-aggregate input { width: 100%; min-height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--surface); color: inherit; font: inherit; font-size: 0.8125rem; }
@@ -1465,7 +1502,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 
 /* Needs attention */
 .kn-att-list { display: flex; flex-direction: column; }
-.kn-att { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.kn-att { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-bottom: 1px dashed var(--line-strong); }
 .kn-att-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 320px; min-width: 0; }
 .kn-att-main p { overflow-wrap: anywhere; }
 .kn-att-actions { display: flex; align-items: center; gap: 12px; }
@@ -1507,7 +1544,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .kn-d-chip { display: inline-block; margin: 0 4px 4px 0; font-family: var(--font); }
 .kn-d-steps { display: flex; flex-direction: column; }
 .kn-d-step { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 10px; padding: 6px 0; }
-.kn-d-step + .kn-d-step { border-top: 1px solid var(--line); }
+.kn-d-step + .kn-d-step { border-top: 1px dashed var(--line-strong); }
 .kn-d-step-mark { width: 8px; height: 8px; margin-top: 7px; border: 1px solid var(--ink); }
 .kn-d-step.is-done .kn-d-step-mark { background: var(--ink); }
 .kn-d-step.is-running .kn-d-step-mark, .kn-d-step.is-pending .kn-d-step-mark { border-color: var(--accent); background: repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 4px); }
@@ -1558,7 +1595,6 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* The pipeline has two columns on a phone (the bar is hidden there): it never needs the 680px of a wide table. */
 .table-wrap table.kn-pipeline { min-width: 0; }
 
-.graph-legend-glyph { display: inline-grid; place-items: center; width: 1em; color: var(--ink); font: 600 12px/1 ui-monospace, monospace; }
 
 
 /* ---- The chain console (2026-12-01): files → knowledge → memory → context. ---- */
@@ -1567,7 +1603,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* The Source chain drawer: over the detail card. */
 .chain-drawer { z-index: 40; }
 .chain-drawer-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 24px; margin-bottom: -8px; }
-.chain-drawer-bar .button { margin-right: auto; }
+.chain-drawer-bar .button:first-child { margin-right: auto; }
 .chain-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px dashed var(--line-strong); }
 .chain-steps li { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 8px 10px; }
 .chain-steps li:first-child { padding-left: 0; }
@@ -1577,7 +1613,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .chain-step-value { font-size: 0.8125rem; overflow-wrap: anywhere; }
 .chain-section .chain-layer { display: flex; align-items: baseline; gap: 8px; }
 .chain-memories, .chain-evidence { display: flex; flex-direction: column; }
-.chain-memories li + li, .chain-evidence li + li { border-top: 1px solid var(--line); }
+.chain-memories li + li, .chain-evidence li + li { border-top: 1px dashed var(--line-strong); }
 .chain-memories button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .chain-memories button:hover .chain-memory-text { text-decoration: underline; text-underline-offset: 3px; } }
 .chain-memory-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -1606,7 +1642,6 @@ th.num .th-sort { flex-direction: row-reverse; }
    whole width. Open, it docks beside the graph from 1101px and floats over its right side, like a detail card,
    from 861 to 1100px. At 860px and below it is always listed under the graph, as before, with no toggle. */
 .split-memory:has(> .memory-side:not(.is-collapsed)) { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px 24px; align-items: start; }
-@media (min-width: 1200px) { .split-memory:has(> .detail) > .memory-side { display: none; } }
 .memory-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; font-size: 0.8125rem; }
 .memory-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .memory-side-head .section-title { flex: 1; min-width: 0; }
@@ -1620,7 +1655,6 @@ th.num .th-sort { flex-direction: row-reverse; }
     width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - var(--header) - 32px); padding: 14px 16px 20px;
     overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ink); background: var(--surface);
   }
-  .split-memory:has(> .detail) > .memory-side { display: none; }
 }
 @media (max-width: 860px) {
   .memory-side-close, .graph-tools .graph-toggle-profile { display: none; }
@@ -1656,16 +1690,8 @@ th.num .th-sort { flex-direction: row-reverse; }
 .chain-memories .glyph-memory { flex: none; width: 8px; height: 8px; border: 1px solid color-mix(in srgb, var(--ink) 62%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--ink) 16%, transparent); }
 .chain-memories .glyph-memory.glyph-candidate { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .chain-memories .glyph-memory.glyph-superseded, .chain-memories .glyph-memory.glyph-rejected { border-color: color-mix(in srgb, var(--ink) 32%, transparent); background: var(--surface); }
-/* The layout picker reads like the list's header beside it: mono capitals, a small caret drawn in the text colour. */
-.graph-tools select {
-  flex: none; max-width: 160px; margin-inline-end: auto; padding: 0 26px 0 12px; border: 0; border-inline-end: 1px dashed var(--line); border-radius: 0;
-  appearance: none; -webkit-appearance: none; cursor: pointer; color: var(--ink);
-  background: linear-gradient(45deg, transparent 50%, currentcolor 50%) right 14px center / 5px 5px no-repeat,
-    linear-gradient(135deg, currentcolor 50%, transparent 50%) right 9px center / 5px 5px no-repeat, var(--surface);
-  font: 500 0.6875rem/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase;
-}
-@media (hover: hover) and (pointer: fine) { .graph-tools select:hover { background-color: var(--wash); } }
-.graph-tools select:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+/* The Profile toggle sits at the right end of the graph toolbar. */
+.graph-tools .graph-toggle-profile { margin-inline-start: auto; border-inline-start: 1px dashed var(--line); }
 
 
 /*
@@ -1686,11 +1712,8 @@ th.num .th-sort { flex-direction: row-reverse; }
 .button[aria-busy="true"] svg { animation: busy-turn 800ms steps(8, end) infinite; }
 @keyframes busy-turn { to { transform: rotate(360deg); } }
 
-/* 概览的页头：标题用工作界面的字号（官网的展示字号留给落地页），下面一行等宽小字说明所在的 Space。 */
-/* 窄屏也保持一行：标题在左，工具在右（通用页头在 860px 以下改成上下排）。 */
-.page-header-compact { flex-direction: row; align-items: flex-end; padding-bottom: 8px; }
-.page-header-compact h1 { font-size: clamp(2rem, 3vw, 2.5rem); line-height: 1; letter-spacing: -0.045em; }
-.page-heading { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* The Space meta row under a page title (`SpaceMeta`): mono, `/ SPACE <name or picker>`. */
+
 .page-meta { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; color: var(--muted); font: 500 0.75rem/1.4 var(--mono); letter-spacing: 0.02em; }
 .page-meta-key { flex: none; text-transform: uppercase; }
 .page-meta-key::before { content: "/ "; }
@@ -1759,12 +1782,17 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* 骨架：占住真实内容的位置，纸上深一档的灰，两步明暗；减少动效时不闪。 */
 .skeleton { display: block; max-width: 100%; background: color-mix(in srgb, var(--ink) 9%, transparent); animation: skeleton-step 1200ms steps(2, jump-none) infinite alternate; }
 @keyframes skeleton-step { from { opacity: 1; } to { opacity: 0.7; } }
+/* Placeholder text lines: each bar fills its line box less a little above and below, so stacked lines read as lines
+   and take exactly the height the text will (consent-loading). */
+.skeleton-lines .skeleton { height: 1lh; padding-block: 0.2lh; background-clip: content-box; }
 
 /* 状态块：空、出错、权限受限共用。左边一个方块标记，标题说发生了什么，正文说下一步，右边放动作。 */
 .state-block { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; padding: 16px; border-block: 1px dashed var(--line-strong); }
 .state-block > i { width: 8px; height: 8px; margin-top: 8px; border: 1px solid var(--line-strong); }
 .state-block[data-tone="error"] > i { border-color: var(--danger); background: var(--danger); }
 .state-block[data-tone="limited"] > i { border-color: var(--ink); background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); }
+/* Right under a section title the title's own dashed rule already opens the block: no second rule (usage-double-rule). */
+.panel > h2 + .state-block, .section-title + .state-block { border-top: 0; }
 .state-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .state-title { font-size: 0.9375rem; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
 .state-block[data-tone="error"] .state-title { color: var(--danger); }
@@ -1822,9 +1850,24 @@ th.num .th-sort { flex-direction: row-reverse; }
 .ag-edge line { stroke: var(--line-strong); stroke-width: 1; }
 .ag-edge rect { fill: var(--line-strong); }
 .ag-bus line { stroke: var(--line-strong); stroke-width: 1; }
-.ag-edge.is-read line { stroke-dasharray: 4 3; }
+.ag-edge.is-read line { stroke-dasharray: 1 3; stroke-linecap: round; }
+.ag-edge.is-review line { stroke-dasharray: 8 3 1 3; }
 .ag-edge.is-selected line { stroke: var(--accent); }
 .ag-edge.is-selected rect { fill: var(--accent); }
+.ag-edge path { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.ag-edge.is-read path { stroke-dasharray: 1 3; stroke-linecap: round; }
+.ag-edge.is-review path { stroke-dasharray: 8 3 1 3; }
+.ag-edge.is-selected path { stroke: var(--accent); }
+.ag-edge.is-dim { opacity: 0.25; }
+.ag-trunk path { stroke: var(--line); }
+.ag-space { cursor: pointer; outline: none; }
+.ag-space .ag-box { transition: stroke 140ms ease-out; }
+.ag-space.is-selected .ag-box { stroke: var(--ink); stroke-width: 2; }
+.ag-space.is-related .ag-box, .ag-node.is-related .ag-box { stroke: var(--ink); }
+.ag-space.is-empty .ag-name { fill: var(--muted); font-weight: 400; }
+.ag-space:focus-visible .ag-box { stroke: var(--accent-fill); stroke-width: 2; }
+.ag-space.is-dim, .ag-node.is-dim { opacity: 0.45; }
+@media (hover: hover) and (pointer: fine) { .ag-space:hover .ag-box { stroke: var(--ink); } }
 .ag-node { cursor: pointer; outline: none; }
 .ag-node .ag-box { transition: stroke 140ms ease-out; }
 .ag-node.is-selected .ag-box { stroke: var(--ink); stroke-width: 2; }
@@ -1836,11 +1879,13 @@ th.num .th-sort { flex-direction: row-reverse; }
 .ag-node.is-revoked .ag-name { fill: var(--muted); font-weight: 400; }
 .ag-node.is-revoked.is-selected .ag-box { stroke: var(--ink); stroke-dasharray: none; }
 .ag-rule line { stroke: var(--line-strong); stroke-dasharray: 4 3; }
-.ag-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--line-strong); color: var(--muted); font: 0.6875rem/1.5 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
+.ag-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--muted); font: 0.6875rem/1.5 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
 .ag-legend li { display: inline-flex; align-items: center; }
 .ag-swatch { width: 20px; height: 0; margin-right: 8px; border-top: 1px solid var(--muted); }
-.ag-swatch.is-read { border-top-style: dashed; }
-.ag-hint { margin-top: 12px; }
+.ag-swatch.is-read { border-top-style: dotted; }
+.ag-swatch.is-review { height: 1px; border-top: 0; background: repeating-linear-gradient(90deg, var(--muted) 0 8px, transparent 8px 11px, var(--muted) 11px 12px, transparent 12px 15px); }
+.ag-swatch.is-revoked { width: 12px; height: 8px; border: 1px dashed var(--muted); }
+.ag-hint { margin-top: 8px; }
 .ag-detail { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--ink); background: var(--surface); font-size: 0.8125rem; line-height: 1.6; }
 .ag-detail header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ag-detail h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.9375rem; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
@@ -1869,7 +1914,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .upload-head h2 { font-size: 0.875rem; font-weight: 500; }
 .upload-head-end { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .upload-list ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.upload-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(80px, 160px) minmax(0, 1.2fr) auto; align-items: center; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 0.8125rem; }
+.upload-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(80px, 160px) minmax(0, 1.2fr) auto; align-items: center; gap: 4px 12px; padding: 6px 0; border-top: 1px dashed var(--line-strong); font-size: 0.8125rem; }
 .upload-row:first-child { border-top: 0; }
 .upload-row:not([data-state="sending"]) .upload-state { grid-column: 3 / 5; }
 .upload-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
@@ -1939,3 +1984,413 @@ th.num .th-sort { flex-direction: row-reverse; }
 .review-diff > span[data-line="added"] { background: var(--chip); }
 .review-diff > span[data-line="removed"] { color: var(--danger); background: var(--danger-wash); }
 .review-diff > span[data-line="hunk"] { color: var(--muted); }
+
+/* foundation: page header, top bar and error code on narrow screens */
+.error-code { color: var(--muted); font-size: 0.8125rem; }
+@media (max-width: 767.98px) {
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-header h1 { font-size: 2rem; }
+  .page-actions { justify-content: flex-start; min-height: 0; }
+  .page-actions:empty { display: none; }
+  /* The ways out and the tools keep their size; the wordmark is what gives way, so nothing overlaps. */
+  .topbar-pages, .topbar-actions { flex-shrink: 0; }
+  .topbar-pages { min-width: 0; overflow: hidden; }
+  .brand { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .brand-lockup { max-width: 100%; height: auto; max-height: 18px; }
+}
+@media (max-width: 419.98px) { .topbar-website { display: none !important; } }
+
+/* knowledge: summary links, pipeline total, folder names, row outcomes, facts view tabs */
+a.kn-stat { text-decoration: none; }
+.kn-stat-note { margin: -4px 0 0; }
+.kn-kinds > span:first-child { color: var(--muted); }
+.kn-pipeline-summary { margin: 0; }
+.kn-folder { color: var(--muted); }
+.kn-att-outcome { margin: 0; }
+.kn-open { padding: 0; border: 0; background: transparent; cursor: pointer; }
+.kn-facts-tabs { align-self: flex-start; }
+.kn-map-error { align-items: center; }
+.kn-fact-sources { cursor: help; }
+
+/* agents: Connected agents (pages/Connections.tsx, pages/AgentKeys.tsx) */
+.ag-legend-bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin-top: 4px; }
+.ag-legend-bar .ag-hint { margin-top: 0; }
+.ag-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ag-section > .section-title { margin-top: 0; }
+.ag-writes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px dashed var(--line-strong); }
+.ag-writes-state { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.ag-writes-state strong { font-weight: 500; }
+.ag-writes-hint { flex-basis: 100%; }
+.ag-writes .actions-row { min-width: 0; justify-content: flex-start; }
+.ag-writes .note { flex-basis: 100%; }
+.link-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ag-table td { vertical-align: top; }
+.ag-table .badge { margin-left: 8px; }
+.ag-name-cell { display: inline-block; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ag-revoked { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ag-revoked .table-wrap { align-self: stretch; }
+/* The MCP section's placeholder: the name line sits beside a hidden badge, so a row is as tall as a loaded
+   one; the access cell's second line stands for the read-only reason. */
+.ag-pending-table .cell-title > .skeleton { display: inline-block; vertical-align: middle; }
+.ag-pending-badge { visibility: hidden; }
+/* Each placeholder line is drawn as a bar inside its line box, so two lines read as two lines, not one block. */
+.ag-pending-table .skeleton, .ag-pending-revoked > .skeleton { padding-block: 0.2lh; background-clip: content-box; }
+.ag-pending-graph > .skeleton { height: var(--ag-pending-wide); }
+@media (max-width: 720px) { .ag-pending-graph > .skeleton { height: var(--ag-pending-narrow); } }
+.ag-tech dl { margin-top: 6px; }
+.ag-tech dd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ak-problems { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+@media (max-width: 720px) { .ag-name-cell { max-width: 100%; } .table-cards .ag-table tr.is-selected { padding-inline: 12px; } }
+
+/* context: Context page tabs, Inspect context form and result, composition rows, Tasks table */
+.ctx-tabs-row { display: flex; align-items: center; gap: 12px; }
+.ctx-tabs-row .lx-disclosure-help { position: relative; }
+.ctx-tabs-row .lx-disclosure-help .lx-disclosure-body {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: min(36em, 80vw); margin: 0; padding: 12px 14px;
+  border: 1px solid var(--ink); background: var(--bg);
+}
+.ctx-panel[hidden] { display: none; }
+.ctx-panel { gap: 16px; }
+.ctx-lead { margin: 0; }
+.kn-inspect-form { align-items: end; }
+.kn-question { min-width: 0; }
+.kn-question input { width: 100%; }
+.kn-inspect-groups { grid-template-columns: minmax(0, 1fr); }
+.kn-inspect-group { padding: 12px 0 14px; }
+.kn-inspect-group + .kn-inspect-group { border-left: 0; border-top: 1px dashed var(--line-strong); }
+.kn-hit-text { white-space: normal; }
+.kn-hit-text > * { margin: 0; }
+.kn-inspect-stale { opacity: 0.5; }
+.kn-inspect-for { margin: 0; padding: 6px 10px; border-left: 2px solid var(--line-strong); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kn-inspect-for[data-stale] { border-left-color: var(--ink); color: var(--ink); }
+.kn-inspect-foot .next-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.cx-items li { grid-template-columns: 34px 140px 104px 200px minmax(0, 1fr) 64px; }
+.cx-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-sources li > :last-child { grid-column: 3; }
+.tasks-open { padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left; }
+.tasks-open code { font-size: 0.8125rem; }
+@media (max-width: 720px) {
+  .tasks-size { display: none; }
+  .table-wrap .tasks-table, .table-wrap .tasks-skeleton { min-width: 0; }
+  .tasks-open code { overflow-wrap: anywhere; }
+  .ctx-tabs-row .lx-disclosure-help .lx-disclosure-body { left: auto; right: 0; }
+}
+
+/* memory: the Memory page (state chips, kind filter, Graph/List tabs, list, swatches, Forget requests). */
+.life-mark { display: inline-grid; flex: none; place-items: center; width: 1.1em; font: 600 12px/1 ui-monospace, monospace; }
+.life-chip { gap: 5px; }
+.node-swatch {
+  display: inline-grid; flex: none; place-items: center; width: 14px; height: 14px; margin-right: 6px;
+  color: var(--surface); font: 600 9px/1 ui-monospace, monospace;
+}
+.graph-list li { grid-template-columns: 14px minmax(0, 1fr); }
+.memory-states .segments-count { margin-left: 6px; font-variant-numeric: tabular-nums; }
+.memory-kind-filter { min-height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.8125rem; }
+.memory-view-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin: 0 0 10px; }
+.memory-view-row .memory-view-tabs { margin: 0; }
+.memory-view-row .toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.graph-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.graph-loading > .skeleton { position: absolute; inset: 0; }
+.graph-loading-text { position: relative; margin: 0; font-size: 0.8125rem; }
+.graph-empty .state-block { pointer-events: auto; }
+.graph-tools button:disabled { opacity: 0.45; cursor: default; }
+/* `clip`, not `auto`: the wrap is then no scroll container, so the header row sticks under the top bar as the page scrolls. */
+.memory-table-wrap { max-height: none; overflow-x: clip; }
+.memory-table thead th { position: sticky; top: var(--header); z-index: 1; background: var(--surface); }
+.memory-table .col-memory { width: 45%; min-width: 16rem; }
+/* Sources: one line; the first name is cut with an ellipsis (the full names are in the cell's title) and the "+n" for the
+   other sources always shows. */
+.memory-table .col-sources { width: 10rem; }
+.memory-table td.memory-sources { max-width: 0; overflow: hidden; white-space: nowrap; }
+.memory-table .src-cell { display: flex; min-width: 0; }
+.memory-table .src-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-table .src-more { flex: none; margin-left: 0.4em; color: var(--muted); }
+/* With a memory's card open the column is narrower: Sources is left out and the text column gives up its minimum, so
+   every other column, Updated included, stays whole (as the Files table does with its card open). */
+.split-memory.has-detail .memory-table .memory-sources, .split-memory.has-detail .memory-table .col-sources { display: none; }
+.split-memory.has-detail .memory-table .col-memory { min-width: 0; }
+/* With a card open the state chips keep one line and scroll sideways, so the view row, the search and the table below
+   do not move down under the pointer. */
+@media (min-width: 641px) {
+  .split-memory.has-detail .memory-states {
+    flex-wrap: nowrap; max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: thin;
+  }
+  .split-memory.has-detail .memory-states button { flex: none; }
+}
+.memory-table-pending { display: grid; gap: 8px; padding: 12px 0; }
+.memory-table-pending > .skeleton { height: 18px; }
+.detail-list-note { padding: 4px 0; }
+.detail-hint { margin: 8px 0 0; }
+.profile-lead { margin: 0; }
+.related-list button { align-items: flex-start; }
+.related-body { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 2px; }
+.forgotten-list { margin: 6px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 0.8125rem; }
+.forgotten-list li { padding: 2px 0; overflow-wrap: anywhere; }
+.forgotten-view .view-foot { flex-wrap: wrap; gap: 8px 16px; }
+.forgotten-memories .button-link { min-height: 0; }
+@media (max-width: 640px) {
+  .memory-graph-filters { flex-direction: column; align-items: stretch; min-width: 0; max-width: 100%; }
+  .memory-states { max-width: 100%; }
+  .memory-view-row .toolbar-end { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); width: 100%; margin-left: 0; }
+  .memory-view-row .toolbar-end > * { width: 100%; min-width: 0; max-width: 100%; }
+  /* The state chips wrap onto more lines, as on the Lifecycle tab; only a table may scroll sideways. */
+  .segments.memory-states { flex-wrap: wrap; overflow-x: visible; }
+  .memory-states button { flex: none; }
+  /* Each memory stacks: the text, then kind, state and time on one muted line. */
+  .memory-table thead { display: none; }
+  .memory-table, .memory-table tbody, .memory-table tr, .table-wrap .memory-table { display: block; width: 100%; min-width: 0; }
+  .memory-table tr { padding: 10px 8px; border-bottom: 1px dashed var(--line); }
+  .memory-table td { display: inline; padding: 0; border: 0; }
+  .memory-table td.col-memory { display: block; width: auto; min-width: 0; margin-bottom: 4px; white-space: normal; overflow-wrap: anywhere; }
+  .memory-table-wrap { overflow-x: visible; }
+  .memory-table td.memory-kind::after, .memory-table td.memory-state::after { content: " · "; color: var(--muted); }
+  .memory-table td.memory-sources { display: none; }
+}
+
+/* keys: API keys, Spaces and Space access */
+/* A name the user typed keeps its case inside an upper-case heading. */
+.as-typed { text-transform: none; }
+/* One line under a capability: what it allows. */
+.check-hint { display: block; margin-top: 2px; font-size: 0.75rem; line-height: 1.4; }
+/* The named next steps under a page header. */
+.page-links { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 20px; }
+/* A Space's name opens its files: it reads as the name, with a line that says it is a link. */
+.space-open {
+  color: inherit; font-weight: 500; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px;
+}
+@media (hover: hover) and (pointer: fine) { .space-open:hover { text-decoration-color: currentcolor; } }
+.space-open + .badge, .cell-title strong + .badge { margin-left: 8px; }
+/* The notice is drawn in the ink colour: its next step takes the page background's colour, as its buttons do. */
+.notice .next-link { margin-left: 4px; color: var(--bg); }
+@media (hover: hover) and (pointer: fine) { .notice .next-link:hover { color: var(--bg); text-decoration: underline; } }
+/* The created date is in the key's detail and tooltip: below 1440px its column gives way to Belongs to and the actions. */
+@media (min-width: 720.02px) and (max-width: 1439.98px) { .key-table .col-created { display: none; } }
+
+/* team: Team, Members, Reviews, Usage and Billing */
+/* Team and Members tables: row actions wrap at tablet widths too, so a long Chinese or English label never clips. */
+@media (min-width: 720.02px) and (max-width: 1100px) {
+  .team-table .actions-row, :lang(zh) .team-table .actions-row { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+}
+.team-table td.actions .note { margin-top: 6px; text-align: left; }
+.team-row-note { display: block; }
+/* A faded row (an expired invitation, a member without access) mutes its badges too. */
+.row-faded .badge { color: var(--muted); border-color: var(--line-strong); }
+.team-danger { margin-top: 32px; }
+.team-danger-item { padding: 16px 0; }
+.team-danger-item + .team-danger-item { border-top: 1px dashed var(--line-strong); }
+.team-danger-title { margin: 0 0 4px; font-size: 1rem; font-weight: 500; }
+
+/* Usage: plan and reset date as one stat row; the toolbar and its Export button wrap onto their own line. */
+.usage-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 32px; margin: 0; }
+.usage-facts > div { display: flex; gap: 8px; align-items: baseline; }
+.usage-facts dt { color: var(--muted); font-size: 0.75rem; }
+.usage-facts dd { margin: 0; }
+.usage-toolbar { flex-wrap: wrap; row-gap: 8px; }
+.usage-history tfoot td { font-weight: 500; border-top: 1px solid var(--line-strong); }
+/* While a new range or grouping is read, the previous chart and table stay, dimmed. */
+[aria-busy="true"].token-body, [aria-busy="true"].usage-history { opacity: 0.55; transition: opacity 120ms ease; }
+
+/* Billing: the current plan's card is outlined (the current state is never a filled button). */
+.billing-pack.is-current { box-shadow: inset 0 0 0 1px var(--ink); }
+.billing-pack-slot { display: flex; align-items: center; min-height: 36px; margin-top: 6px; }
+.billing-pack-slot .button { margin-top: 0; }
+.billing-stats .stat-note { margin: 6px 0 0; color: var(--muted); font: 400 0.75rem/1.4 var(--font); letter-spacing: 0; }
+
+/* Reviews: the opened proposal's row is outlined. */
+.reviews-table tbody tr.is-selected { box-shadow: inset 0 0 0 1px var(--ink), inset 2px 0 0 var(--ink); }
+#review-detail:focus { outline: none; }
+/* Below 1440px the actions of a key or a Space stack in their cell, so the table fits beside the sidebar without scrolling. */
+@media (min-width: 720.02px) and (max-width: 1439.98px) {
+  .key-table td.actions, .space-table td.actions { white-space: normal; }
+  .key-table .actions-row, .space-table .actions-row { flex-direction: column; align-items: stretch; min-width: 0; }
+  .key-table .actions-row .confirm { flex-direction: column; align-items: stretch; }
+}
+/* The Default badge stays beside the Space's name. */
+.space-table td.cell-title { min-width: 12rem; }
+@media (max-width: 720px) { .space-table td.cell-title { min-width: 0; } }
+
+/* overview: setup dialog, Quickstart and the processing line. */
+/* The setup dialog keeps one height and one place between steps (the tallest step is about 600px); a taller step
+   scrolls inside its main column. */
+.wizard[open] { min-height: min(600px, calc(100dvh - 32px)); height: min(680px, calc(100dvh - 32px)); margin-top: max(16px, calc((100dvh - 680px) / 2)); margin-bottom: auto; }
+.wizard-main > footer { justify-content: space-between; }
+.wizard-main > header .button-link { min-height: 0; }
+/* The processing summary as one line: only the failed segment in the error tone. */
+.processing-summary { font-variant-numeric: tabular-nums; }
+.processing-summary .is-failed { color: var(--danger); }
+/* Beside "Ready 99/104" on the Overview: only the failed count is in the error tone. */
+.overview-index-failed { color: var(--danger); font-size: 0.8125rem; }
+/* Quickstart: the Space the commands use, above step 1; each step's name with its Done mark; commands inside a step. */
+.quickstart-space { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 16px; }
+.quickstart-space-id { color: var(--muted); font: 400 0.75rem/1.5 var(--mono); padding: 0; background: transparent; }
+.quickstart-step-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.quickstart-command { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.quickstart-command > p { font-size: 0.875rem; line-height: 1.65; }
+.step > .next-link { align-self: flex-start; font-size: 0.875rem; white-space: normal; }
+/* The connect panel's button row keeps its room while the sign-in probe answers. */
+.agent-connect-actions { min-height: 32px; }
+
+/* files: the Files page, its table, the processing section, the Trash and the file card. */
+.files-write-note { margin: 0; }
+.files-toolbar { flex-wrap: wrap; }
+.files-table td.col-name { padding-left: calc(12px + min(var(--depth, 0), 6) * 18px); }
+/* A name stays on one line, cut with an ellipsis; the full path is the row's title. */
+.files-table .file-cell { display: inline-flex; align-items: center; gap: 0; max-width: 100%; min-width: 0; vertical-align: middle; }
+.files-table .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-table .dir-toggle { min-width: 0; max-width: 100%; }
+.files-table td.col-name { max-width: 0; width: 100%; }
+.files-table .dir-note { margin-left: 10px; white-space: nowrap; }
+.files-table .row-action, .trash-table .row-action {
+  margin-left: 12px; padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.75rem;
+  text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; white-space: nowrap;
+}
+.files-table .row-action:disabled, .trash-table .row-action:disabled { cursor: default; opacity: 0.5; }
+@media (hover: hover) and (pointer: fine) { .files-table .row-action:hover:not(:disabled), .trash-table .row-action:hover:not(:disabled) { color: var(--ink); } }
+.table-pick tbody tr.row-dir:not(:hover) .row-action { opacity: 0.7; }
+/* While something is ticked, the header row carries the selection actions, at the height of the column titles. */
+.files-table th.pick-head { padding-block: 0; text-transform: none; letter-spacing: normal; font-weight: 400; }
+.files-table .pick-bar { padding: 4px 0; border: 0; }
+.files-table .pick-count { color: var(--ink); }
+.files-table .pick-confirm td { padding: 12px; }
+/* While the card is open, the table keeps the name, size and status. */
+.split.has-detail .files-table .col-kind, .split.has-detail .files-table .col-time { display: none; }
+
+/* The processing section: title, "?" and Refresh in one row; the line and the bar always drawn. */
+.progress-head { display: flex; align-items: center; gap: 8px; border-bottom: 1px dashed var(--line-strong); }
+.progress-head .section-title { flex: none; margin: 0; padding-bottom: 0; border: 0; }
+.progress-head .lx-disclosure-help { position: relative; }
+.progress-head .lx-disclosure-help .lx-disclosure-body {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 5; width: min(320px, 80vw); padding: 10px 12px;
+  border: 1px dashed var(--line-strong); background: var(--bg); font-size: 0.8125rem; line-height: 1.5;
+}
+.progress-head .lx-disclosure-help .lx-disclosure-body p { margin: 0; }
+.progress-head .lx-disclosure-help .lx-disclosure-body p + p { margin-top: 4px; }
+.progress-head .button-icon { min-height: 32px; height: 32px; border: 0; }
+.progress-line { min-height: 1.5em; align-items: center; }
+/* One line of text (not a flex row), so the spaces around " · " and after the lead stay. */
+.progress > .progress-line { display: block; }
+.progress-seg { white-space: nowrap; }
+.progress-sep { color: var(--muted); white-space: pre; }
+.progress-seg .progress-swatch { display: inline-block; margin: 0 6px 0 0; vertical-align: 0; }
+.progress-seg-queued .progress-swatch { border: 1px solid var(--line-strong); background: transparent; }
+.progress-seg-parsing .progress-swatch { background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px); border: 1px solid var(--ink); }
+.progress-seg-searchable .progress-swatch { background: var(--accent); }
+.progress-seg-ready .progress-swatch { background: var(--ink); }
+.progress-seg-failed .progress-swatch { background: var(--danger); }
+.progress-track { height: 10px; }
+.progress-track:empty { border-top: 1px dashed var(--line); height: 10px; }
+.progress-note { margin: 0; }
+
+/* The file card: the read command under its named link; related lists cut at five. */
+.detail-read { display: flex; flex-direction: column; gap: 8px; }
+.detail-read-toggle { align-self: flex-start; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.detail-more { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.75rem; cursor: pointer; }
+
+/* The Trash: actions always drawn, the summary on the left. */
+.trash-toolbar { flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.trash-summary { min-width: 12ch; }
+.trash-table td.trash-name { max-width: 0; width: 100%; }
+.trash-table .file-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-conflict { display: block; color: var(--danger); }
+.trash-table .col-action { width: 1%; text-align: right; white-space: nowrap; }
+.trash-view .view-foot { flex-wrap: wrap; gap: 8px 16px; }
+
+/* The Sources drawer: a part this deployment does not have says so in one muted line. */
+.chain-unavailable { margin: 0; }
+.kn-error-code { margin: 2px 0 0; }
+
+@media (max-width: 720px) {
+  /* On a phone the selection actions stay visible above the cards (the column titles are hidden). */
+  .files-table.table-cards thead:has(.pick-head-row) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: block; }
+  .files-table.table-cards thead:has(.pick-head-row) tr { display: flex; padding: 0 0 8px; }
+  .files-table.table-cards thead:has(.pick-head-row) th { display: block; padding: 0; border: 0; }
+  /* A file is one compact card: tick box, name and status on the first line, size under the name; indentation capped at two levels. */
+  .files-table.table-cards tbody { gap: 0; }
+  .files-table.table-cards tr { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 10px 0; }
+  .files-table.table-cards td[data-label]::before { content: none; }
+  .files-table.table-cards td.col-pick { grid-column: 1; grid-row: 1 / span 2; width: auto; }
+  .files-table.table-cards td.col-name { grid-column: 2; grid-row: 1; max-width: none; width: auto; padding-left: calc(min(var(--depth, 0), 2) * 12px); }
+  .files-table.table-cards td.cell-badge { grid-column: 3; grid-row: 1; }
+  .files-table.table-cards td.col-size { grid-column: 2; grid-row: 2; padding-left: calc(min(var(--depth, 0), 2) * 12px + 26px); color: var(--muted); font-size: 0.75rem; }
+  .files-table.table-cards .row-dir td.col-size, .files-table.table-cards .row-dir td.col-kind, .files-table.table-cards .row-dir td.col-time { display: none; }
+  .files-table.table-cards .pick-confirm tr { display: block; padding: 0 0 10px; }
+  .files-table.table-cards .pick-confirm td { padding: 0; }
+  .trash-table.table-cards td.trash-name { max-width: none; width: auto; }
+  .trash-table.table-cards tr { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; }
+  .trash-table.table-cards td { grid-column: 2; }
+  .trash-table.table-cards td.col-pick { grid-column: 1; grid-row: 1 / span 4; width: auto; }
+  .trash-table.table-cards td.trash-name { grid-row: 1; }
+  .trash-table.table-cards td.col-action { grid-column: 3; grid-row: 1; }
+  .trash-table.table-cards td.col-time, .trash-table.table-cards td.col-who { display: block; }
+
+  .progress-line { font-size: 0.8125rem; }
+  /* Recent changes: a two-column grid of at most four, not a row that scrolls off the screen. */
+  .rc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .rc-list li { flex: none; }
+  .rc-list li:nth-child(n + 5) { display: none; }
+  .rc-list li + li { border-left: 0; }
+  .rc-list li:nth-child(even) { border-left: 1px dashed var(--line); }
+  .rc-list li:nth-child(n + 3) { border-top: 1px dashed var(--line); }
+  /* The Files filters wrap onto more lines instead of scrolling off the right edge. */
+  .files-toolbar .chips { flex-wrap: wrap; width: auto; margin-inline: 0; padding-inline: 0; overflow: visible; }
+}
+
+/* Help pop-ups, section heads, reserved rows and the Danger zone on phones */
+/* A "?" beside a control or a column header: its text opens over the content, not into the row. */
+.help-pop { position: relative; }
+.help-pop .lx-disclosure-body {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: min(32em, 80vw); margin: 0; padding: 12px 14px;
+  border: 1px solid var(--ink); background: var(--bg); text-align: left; text-transform: none; letter-spacing: normal; white-space: normal;
+  font: 400 0.8125rem/1.5 var(--font);
+}
+.help-pop-end .lx-disclosure-body { left: auto; right: 0; }
+.help-pop .lx-disclosure-body p { margin: 0; }
+.help-pop .lx-disclosure-body p + p { margin-top: 4px; }
+.th-help { display: inline-flex; align-items: center; gap: 6px; }
+/* A section's header row: its title, a "?" and its one action (Export) at the right end. */
+/* The row is drawn as a section title: the dashed rule runs under the whole row, the h2 keeps the
+   "/ LABEL" look of .section-title without its own rule. */
+.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 7px; border-bottom: 1px dashed var(--line-strong); }
+.section-head > h2 { margin: 0; }
+.section-head > h2.section-title { margin: 0; padding: 0; border: 0; }
+.panel > .section-head { margin-bottom: 4px; }
+.section-head-end { margin-left: auto; }
+/* On wide screens the key table fits its column, so the Access "?" can open over the rows below. */
+@media (min-width: 720.02px) { .key-table.table-wrap { overflow: visible; } }
+/* The Files kind chips are always a row of their own, held while the list is read and when no kind is listed. */
+.files-toolbar > .chips { flex-basis: 100%; min-height: 32px; }
+/* Knowledge while the Space and its first reads arrive: the strip and the Summary stats as placeholders. */
+.kn-pending > div { display: grid; gap: 16px; }
+.kn-pending-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 767.98px) {
+  .kn-pending-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Danger zone: the button goes under its description instead of squeezing it into a narrow column. */
+  .team-danger-item { flex-direction: column; align-items: flex-start; }
+}
+
+/* keys: fixed columns. The key table's columns have set widths on wide screens, so showing revoked and expired keys
+   (or arming an action) adds rows without moving the columns. The content column is at most 880px wide, so the
+   Created column is kept at zero width at every desktop width (the date is in the key's detail); it is not removed,
+   so the full-width note and detail rows (colSpan 7) do not add a column of their own. Actions stack in one column. */
+@media (min-width: 720.02px) {
+  .key-table table { table-layout: fixed; }
+  .key-table .col-name { width: 19%; }
+  .key-table .col-owner { width: 11%; }
+  .key-table .col-status { width: 14%; }
+  .key-table .col-used { width: 12%; }
+  .key-table .col-actions { width: 12.5rem; }
+  .key-table .col-created {
+    display: table-cell; width: 0; padding-inline: 0; overflow: hidden; visibility: hidden; font-size: 0; line-height: 0; white-space: nowrap;
+  }
+  .key-table td { overflow-wrap: anywhere; }
+  .key-table td.col-used, .key-table td.cell-badge, .key-table td.actions { white-space: normal; }
+  .key-table .cell-title code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+  .key-table .actions-row { flex-direction: column; align-items: stretch; min-width: 0; }
+  .key-table .actions-row .confirm { flex-direction: column; align-items: stretch; }
+}
+
+/* zh: Chinese has no letter case; keep the glossary casing of Key, Agent, Space and token. The mono
+   labels, buttons, table headers and section titles uppercase their text, which would draw "API Key" as "API KEY"
+   next to an h1 that says "API Key". !important because many of those rules are more specific than :lang(zh) * or
+   come from a stylesheet loaded after this one (shell.css). */
+:lang(zh) *, :lang(zh) *::before, :lang(zh) *::after { text-transform: none !important; }

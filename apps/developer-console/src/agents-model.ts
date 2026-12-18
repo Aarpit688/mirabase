@@ -16,7 +16,7 @@
  * Where principals cannot be read (a Mirabase Cloud console session), every key stands for one agent: its Spaces are
  * the key's own list, and the only action is to revoke it.
  */
-import type { ApiKey, Capability, Space } from "./api.ts"
+import type { ApiKey, Capability, McpConnection, Session, Space } from "./api.ts"
 import type { MetadataScope } from "./metadata-scope.ts"
 import type { AccessApi, AccessKey, LastRequest, MemberRole, Principal, SpaceMember, WriteMode } from "./access-api.ts"
 
@@ -25,6 +25,23 @@ import type { AccessApi, AccessKey, LastRequest, MemberRole, Principal, SpaceMem
  * are drawn in the other diagram and left out here.
  */
 const STATIC_KEY_PREFIX = "mb_live_"
+/**
+ * The start of the name of a key issued for an agent by "Copy prompt with key" (`pages/AgentConnect.tsx`). Mirabase
+ * Cloud issues that key for the signed-in person's own principal (a console session cannot create an Agent principal),
+ * so the name is what marks it as an agent's key. It is the same in every language ("Agent" is not translated), so the
+ * mark does not depend on the language the key was issued in. A server-side Agent principal for these keys replaces it.
+ */
+export const AGENT_KEY_NAME_PREFIX = "Agent · "
+
+/** The name of a key issued for an agent on `day` (`YYYY-MM-DD`). */
+export function agentKeyName(day: string): string {
+  return `${AGENT_KEY_NAME_PREFIX}${day}`
+}
+
+/** Whether a key was issued for an agent by "Copy prompt with key". */
+export function isAgentKeyName(name: string): boolean {
+  return name.startsWith(AGENT_KEY_NAME_PREFIX)
+}
 /** The role tag of a principal that reaches every Space of the account without a membership. */
 const TENANT_ADMIN_ROLE = "tenant_admin"
 /**
@@ -109,7 +126,8 @@ export type AgentsInput = {
   readonly issuedBy?: string
   /**
    * Principals that are people, not agents: their keys are left out where principals cannot be read (the Owner's own
-   * keys from the Keys page, a team member's personal keys). Read from `GET /v2/team/members` and the session.
+   * keys from the Keys page, a team member's personal keys), except keys issued for an agent (`isAgentKeyName`).
+   * Read from `GET /v2/team/members` and the session.
    */
   readonly people?: ReadonlySet<string>
 }
@@ -233,7 +251,8 @@ function agentOfKey(key: AccessKey, input: AgentsInput): Agent {
 /** Joins what was read into the agents to draw: active ones first, each group newest first. */
 export function buildAgents(input: AgentsInput): readonly Agent[] {
   const agents = input.principals === undefined
-    ? input.keys.filter((key) => key.prefix.startsWith(STATIC_KEY_PREFIX) && input.people?.has(key.principal_id) !== true
+    ? input.keys.filter((key) => key.prefix.startsWith(STATIC_KEY_PREFIX)
+      && (input.people?.has(key.principal_id) !== true || isAgentKeyName(key.name))
       && (input.issuedBy === undefined || key.created_by === input.issuedBy))
       .map((key) => agentOfKey(key, input))
     : input.principals.filter((principal) => principal.kind === "agent").flatMap((principal) => agentOfPrincipal(principal, input) ?? [])
@@ -242,11 +261,19 @@ export function buildAgents(input: AgentsInput): readonly Agent[] {
 
 // ---- Reading ----
 
+/**
+ * A part that could not be read. Only what the page can say in its own words is kept: for memberships, the names of
+ * the Spaces whose members could not be read. The error itself goes to the browser console.
+ */
+export type AgentsProblem =
+  | { readonly part: "principals" | "clients" }
+  | { readonly part: "members"; readonly spaces: readonly string[] }
+
 export type AgentsRead = AgentsInput & {
   /** Spaces beyond the scan limit whose members were not read. */
   readonly spacesSkipped: number
-  /** Parts that could not be read, each with the reason, so the page can say what is missing. */
-  readonly problems: readonly { readonly part: "principals" | "members" | "clients"; readonly detail: string }[]
+  /** Parts that could not be read, so the page can say what is missing. */
+  readonly problems: readonly AgentsProblem[]
 }
 
 export type AgentsSource = Pick<AccessApi, "principals" | "keys" | "members" | "lastRequest">
@@ -260,15 +287,18 @@ export async function readAgents(
   source: AgentsSource, spaces: readonly Space[],
   options: { readonly issuedBy?: string; readonly people?: ReadonlySet<string>; readonly isRefused: (error: unknown) => boolean },
 ): Promise<AgentsRead> {
-  const problems: { part: "principals" | "members" | "clients"; detail: string }[] = []
-  const detail = (error: unknown) => (error instanceof Error ? error.message : String(error))
+  const problems: AgentsProblem[] = []
+  const report = (error: unknown) => { if (typeof console !== "undefined") console.error("[mirabase console] connected agents:", error) }
   const keys = (await source.keys()).items
   let principals: readonly Principal[] | undefined
   try {
     principals = (await source.principals()).items
   } catch (error) {
     // A refusal is the expected answer for a console session; anything else is worth saying.
-    if (!options.isRefused(error)) problems.push({ part: "principals", detail: detail(error) })
+    if (!options.isRefused(error)) {
+      report(error)
+      problems.push({ part: "principals" })
+    }
   }
   const scanned = spaces.slice(0, SPACE_SCAN_LIMIT)
   const members = new Map<string, readonly SpaceMember[]>()
@@ -277,10 +307,11 @@ export async function readAgents(
     try {
       members.set(space.id, (await source.members(space.id)).items)
     } catch (error) {
-      failed.push(`${space.name}: ${detail(error)}`)
+      report(error)
+      failed.push(space.name)
     }
   }))
-  if (failed.length > 0) problems.push({ part: "members", detail: failed.join("; ") })
+  if (failed.length > 0) problems.push({ part: "members", spaces: scanned.filter((space) => failed.includes(space.name)).map((space) => space.name) })
 
   const used = keys.filter((key) => key.prefix.startsWith(STATIC_KEY_PREFIX) && key.last_used_at !== undefined)
     .toSorted((a, b) => (b.last_used_at ?? "").localeCompare(a.last_used_at ?? "")).slice(0, CLIENT_LOOKUP_LIMIT)
@@ -294,7 +325,7 @@ export async function readAgents(
       clientsRefused = true
     }
   }))
-  if (clientsRefused && lastRequests.size === 0 && used.length > 0) problems.push({ part: "clients", detail: "" })
+  if (clientsRefused && lastRequests.size === 0 && used.length > 0) problems.push({ part: "clients" })
   return {
     principals, keys, spaces, members, lastRequests, problems,
     spacesSkipped: Math.max(0, spaces.length - scanned.length),
@@ -435,7 +466,8 @@ export function disconnectPlan(agent: Agent): readonly AgentStep[] {
   ]
 }
 
-export type StepFailure = { readonly step: AgentStep; readonly detail: string }
+/** A step that failed: the error itself (for the page's own sentence) and its raw message (for logs and tests). */
+export type StepFailure = { readonly step: AgentStep; readonly error: unknown; readonly detail: string }
 export type AgentActions = Pick<AccessApi, "setPrincipalCapabilities" | "setMember" | "removeMember" | "revokeKey">
 
 async function runStep(api: AgentActions, step: AgentStep): Promise<void> {
@@ -459,9 +491,121 @@ export async function runSteps(
     try {
       await runStep(api, step)
     } catch (error) {
-      failures.push({ step, detail: error instanceof Error ? error.message : String(error) })
+      failures.push({ step, error, detail: error instanceof Error ? error.message : String(error) })
       if (options.stopOnFailure === true) break
     }
   }
   return failures
+}
+
+// ---- MCP sign-in connections ----
+
+/** Why an active MCP connection cannot write. */
+export type ReadOnlyReason =
+  /** Its scopes hold neither `mcp:write` nor `mcp:memory`: only a new sign-in can raise them. */
+  | "not_granted"
+  /** Set to read-only in the console by the person whose connection it is (or by nobody on record). */
+  | "self"
+  /** Set to read-only by an Owner or Admin: a member policy over every MCP connection of that person. */
+  | "admin"
+  /** MCP writes are off for the whole account. */
+  | "account_off"
+
+/**
+ * What one MCP connection may do, and what the viewer may change about it. One answer for the diagram, the table and
+ * the detail card, so the three never disagree.
+ */
+export type ConnectionAccess = {
+  readonly state: "revoked" | "read_only" | "read_write"
+  readonly reason?: ReadOnlyReason
+  /** The switch the viewer may use: make it read-only, or allow writes again. Absent when neither applies. */
+  readonly toggle?: "read_only" | "allow_writes"
+  /** The connection is another person's: the engine applies the switch to every MCP connection of that person. */
+  readonly others: boolean
+}
+
+const WRITE_SCOPES: readonly string[] = ["mcp:write", "mcp:memory"]
+
+/**
+ * The access of an MCP connection, checked in the engine's order: revoked; no write scope granted (the ceiling, raised
+ * only by signing in again); read-only (the connection's own flag or a member policy set by an Owner or Admin); MCP
+ * writes off for the account; otherwise read and write.
+ *
+ * Not covered: a person whose own capabilities exclude writes approves a write scope. The engine intersects the two on
+ * every request but does not report the result; until it does, such a connection reads as "Read and write".
+ */
+export function accessOf(
+  connection: McpConnection, writesEnabled: boolean, session: Pick<Session, "principal_id" | "role">,
+): ConnectionAccess {
+  const others = connection.principal_id !== session.principal_id
+  if (connection.status !== "active") return { state: "revoked", others }
+  if (!connection.scopes.some((scope) => WRITE_SCOPES.includes(scope))) return { state: "read_only", reason: "not_granted", others }
+  const manages = session.role !== "member"
+  if (connection.read_only) {
+    const setBy = connection.read_only_by
+    const byAdmin = setBy !== undefined && setBy !== connection.principal_id
+    // The engine refuses to lift a lock that someone else set on your own connections, unless you are the Owner.
+    const lockedForViewer = !others && setBy !== undefined && setBy !== session.principal_id && session.role !== "owner"
+    const mayToggle = others ? manages : !lockedForViewer
+    return { state: "read_only", reason: byAdmin ? "admin" : "self", others, ...(mayToggle ? { toggle: "allow_writes" as const } : {}) }
+  }
+  if (!writesEnabled) return { state: "read_only", reason: "account_off", others }
+  return { state: "read_write", others, ...(others && !manages ? {} : { toggle: "read_only" as const }) }
+}
+
+/** Active connections first by last use (newest first; never used last, newest connection first), then revoked ones. */
+export function sortConnections(connections: readonly McpConnection[]): readonly McpConnection[] {
+  return connections.toSorted((a, b) => {
+    if (a.status !== b.status) return a.status === "active" ? -1 : 1
+    if (a.status !== "active") return (b.revoked_at ?? "").localeCompare(a.revoked_at ?? "") || b.created_at.localeCompare(a.created_at)
+    return (b.last_used_at ?? "").localeCompare(a.last_used_at ?? "") || b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id)
+  })
+}
+
+/**
+ * Active connections that the same agent made again: same client name, same person. Each older connection maps to the
+ * newest one (the client registered itself again on a new install or sign-in, and the old grant stayed).
+ */
+export function olderConnections(connections: readonly McpConnection[]): ReadonlyMap<string, McpConnection> {
+  const groups = new Map<string, McpConnection[]>()
+  for (const connection of connections) {
+    if (connection.status !== "active") continue
+    const key = `${connection.client.name}\u0000${connection.principal_id}`
+    groups.set(key, [...(groups.get(key) ?? []), connection])
+  }
+  const older = new Map<string, McpConnection>()
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    const [newest, ...rest] = group.toSorted((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+    for (const connection of rest) older.set(connection.id, newest!)
+  }
+  return older
+}
+
+/** At most this many boxes in the diagram of MCP connections; the table lists every connection. */
+export const GRAPH_BOX_LIMIT = 12
+
+/**
+ * Boxes for the diagram: connections that would draw the same box (same agent name, person, access and Spaces) become
+ * one box named "Cursor ×3", identified by its first connection. `members` maps every connection id to its box's id,
+ * so a connection selected in the table outlines its box. `boxes` holds at most `limit` boxes; `hidden` says how many
+ * were left out.
+ */
+export function groupBoxes<T extends { readonly id: string }>(
+  items: readonly T[], keyOf: (item: T) => string, limit = GRAPH_BOX_LIMIT,
+): { readonly boxes: readonly { readonly first: T; readonly count: number }[]; readonly members: ReadonlyMap<string, string>; readonly hidden: number } {
+  const order: string[] = []
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    if (!groups.has(key)) order.push(key)
+    groups.set(key, [...(groups.get(key) ?? []), item])
+  }
+  const members = new Map<string, string>()
+  const all = order.map((key) => {
+    const group = groups.get(key)!
+    for (const item of group) members.set(item.id, group[0]!.id)
+    return { first: group[0]!, count: group.length }
+  })
+  return { boxes: all.slice(0, limit), members, hidden: Math.max(0, all.length - limit) }
 }

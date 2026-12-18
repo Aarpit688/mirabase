@@ -1,31 +1,64 @@
-import { useMemo, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 
 import { CAPABILITIES, type Api, type ApiKey, type Capability, type IssuedKey, type NewKey, type Space } from "../api.ts"
 import { lookup, useI18n } from "../i18n.ts"
 import { draftIsValid, type MetadataScope } from "../metadata-scope.ts"
-import { CodeBlock, ErrorNote, RevealPanel, useErrorText } from "../ui.tsx"
-import { emptyScopeRow, scopeDraft, ScopeFields, scopeOfRows, ScopeSummary, type ScopeRow } from "./KeyScope.tsx"
+import { NextLink } from "../modules/kit/AppLink.tsx"
+import { CodeBlock, ErrorNote, formatTimestamp, RevealPanel, useErrorText } from "../ui.tsx"
+import { emptyScopeRow, NAME_MARK, Named, scopeDraft, ScopeFields, scopeOfRows, ScopeSummary, type ScopeRow } from "./KeyScope.tsx"
 
 /**
- * 新 Key 默认带全部能力。原先只给读取搜索和写入，
- * 结果拿控制台的 Key 去试记忆、回答、整理的人一律 403，而且看不出是 Key 被收窄了。要收窄的人自己取消勾选。
+ * The Quickstart's and the setup dialog's key: every capability, so that a first key can try every part of the API
+ * without a 403 that does not say the key was narrowed.
  */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = CAPABILITIES
 
-/** 明文只在这里出现一次，组件卸载就没了：不进状态管理，不进存储。 */
-export function TokenReveal({ issued, awaitingApproval, children }: {
+/**
+ * What the New API key form ticks: everything except Manage Spaces, which deletes Spaces and changes their members. A
+ * key pasted into an app or an agent should not do that unless someone ticks it.
+ */
+export const FORM_CAPABILITIES: readonly Capability[] = CAPABILITIES.filter((capability) => capability !== "knowledge:manage")
+
+/** The day a moment falls on in the browser's time zone, as a date input holds it (`2027-01-31`). */
+export function localDay(value: string): string {
+  const date = new Date(value)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** The last second of a chosen day (`2027-01-31`) in the browser's time zone, as an ISO moment. */
+export function endOfLocalDay(day: string): string {
+  return new Date(`${day}T23:59:59`).toISOString()
+}
+
+/**
+ * The secret appears here once and is gone when the component unmounts: it is kept in no state store and no storage.
+ * `nextStep`: after the key, the line that puts it to use (an environment variable and the named link to the first
+ * call on Quickstart).
+ */
+export function TokenReveal({ issued, awaitingApproval, title, nextStep = false, children }: {
   readonly issued: IssuedKey
   readonly awaitingApproval: boolean
-  readonly children?: React.ReactNode
+  /** The panel's title; "Copy this key now" unless the caller names the key (a rotation). */
+  readonly title?: ReactNode
+  readonly nextStep?: boolean
+  readonly children?: ReactNode
 }) {
   const { t } = useI18n()
   return (
-    <RevealPanel title={t("keys.tokenTitle")}>
+    <RevealPanel title={title ?? t("keys.tokenTitle")}>
       {issued.token === undefined
         ? <p className="muted">{t("keys.tokenMissing")}</p>
         : <>
           <p className="muted">{t("keys.tokenBody")}</p>
           <CodeBlock code={issued.token} label={t("code.key")} wrap />
+          {nextStep && (
+            <>
+              <p className="muted">{t("keys.nextStep")}</p>
+              <CodeBlock code={`export MIRABASE_API_KEY=${issued.token}`} label={t("keys.envLabel")} wrap />
+              <p><NextLink href="/quickstart">{t("keys.firstCall")}</NextLink></p>
+            </>
+          )}
         </>}
       {awaitingApproval && <p className="note note-warning">{t("approval.pending")}</p>}
       {children}
@@ -34,9 +67,9 @@ export function TokenReveal({ issued, awaitingApproval, children }: {
 }
 
 /**
- * 表单填的东西变成请求体。没勾的限定不出现在请求里：`allowed_space_ids`、`metadata_scope` 缺席才是“不限”。
- * 到期日算到那一天的最后一秒（UTC）。`expiryCap` 是原 Key 的到期时间：收窄出来的 Key 不能比它活得久，
- * 不填或填得更晚都按它算。
+ * The form as a request body. A limit that is not ticked is left out: an absent `allowed_space_ids` or `metadata_scope`
+ * means "no limit". The expiry date ends at its last second in the browser's time zone (`endOfLocalDay`). `expiryCap`
+ * is the original key's expiry: a restricted key cannot outlive it, so an empty or later date is taken as that date.
  */
 export function newKeyInput(form: {
   readonly principalId: string
@@ -47,7 +80,7 @@ export function newKeyInput(form: {
   readonly expiry: string
   readonly expiryCap?: string | undefined
 }): NewKey {
-  const chosen = form.expiry === "" ? undefined : new Date(`${form.expiry}T23:59:59Z`).toISOString()
+  const chosen = form.expiry === "" ? undefined : endOfLocalDay(form.expiry)
   const cap = form.expiryCap === undefined ? undefined : new Date(form.expiryCap).toISOString()
   const expiresAt = cap !== undefined && (chosen === undefined || chosen > cap) ? cap : chosen
   return {
@@ -58,6 +91,20 @@ export function newKeyInput(form: {
     ...(form.scope === undefined ? {} : { metadata_scope: form.scope }),
     ...(expiresAt === undefined ? {} : { expires_at: expiresAt }),
   }
+}
+
+/** Whether a key issued from `base` with these settings has less access than `base`; an unchanged copy does not. */
+export function narrowsKey(base: ApiKey, form: {
+  readonly capabilities: readonly Capability[]
+  readonly spaceIds: readonly string[] | undefined
+  readonly addsScope: boolean
+  readonly expiresAt: string | undefined
+}): boolean {
+  if (base.capabilities.some((capability) => !form.capabilities.includes(capability))) return true
+  if (form.spaceIds !== undefined && (base.allowed_space_ids === undefined || base.allowed_space_ids.some((id) => !form.spaceIds?.includes(id)))) return true
+  if (form.addsScope) return true
+  if (form.expiresAt === undefined) return false
+  return base.expires_at === undefined || new Date(form.expiresAt).getTime() < new Date(base.expires_at).getTime()
 }
 
 export function KeyForm({ api, principalId, spaces, base, heading, grantable, onCreated, onCancel }: {
@@ -75,13 +122,15 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
 }) {
   const { t, language } = useI18n()
   const errorText = useErrorText()
+  /** Issuing a restricted key from `base` (the Keys page), not a key whose heading the caller words (Connected agents). */
+  const restricting = base !== undefined && heading === undefined
   const offered = base?.capabilities ?? grantable ?? CAPABILITIES
   const offeredSpaces = useMemo(
     () => (base?.allowed_space_ids === undefined ? spaces : spaces.filter((space) => base.allowed_space_ids?.includes(space.id))),
     [base, spaces],
   )
-  const [name, setName] = useState(base?.name ?? "")
-  const [capabilities, setCapabilities] = useState<readonly Capability[]>(base?.capabilities ?? grantable ?? DEFAULT_CAPABILITIES)
+  const [name, setName] = useState(base === undefined ? "" : restricting ? t("keys.narrowName", { name: base.name }) : base.name)
+  const [capabilities, setCapabilities] = useState<readonly Capability[]>(base?.capabilities ?? grantable ?? FORM_CAPABILITIES)
   const [limited, setLimited] = useState(base?.allowed_space_ids !== undefined)
   // 只预选列表里看得到的 Space：看不到的（已删除、控制台读不到）既不能显示也取消不了，发出去还会被引擎拒掉；去掉它只会更窄。
   const [chosen, setChosen] = useState<readonly string[]>(
@@ -91,9 +140,18 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
   const lockedScope = base?.metadata_scope
   const [scoped, setScoped] = useState(lockedScope !== undefined)
   const [scopeRows, setScopeRows] = useState<readonly ScopeRow[]>(() => [emptyScopeRow()])
-  const [expiry, setExpiry] = useState(base?.expires_at?.slice(0, 10) ?? "")
+  const [expiry, setExpiry] = useState(base?.expires_at === undefined ? "" : localDay(base.expires_at))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const title = useRef<HTMLHeadingElement>(null)
+  // A restricted key is asked for from a row further down: bring the form into view and start at its title. A new key
+  // starts in the name field (`autoFocus`).
+  const startsAtTitle = useRef(base !== undefined)
+  useEffect(() => {
+    if (!startsAtTitle.current) return
+    title.current?.focus({ preventScroll: true })
+    title.current?.scrollIntoView?.({ block: "nearest" })
+  }, [])
 
   const toggle = <T,>(list: readonly T[], value: T): readonly T[] =>
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
@@ -106,11 +164,20 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
   const capabilityMissing = capabilities.length === 0
   const spaceMissing = limited && chosen.length === 0
   const scopeInvalid = editsScope && !draftIsValid(scopeDraft(scopeRows))
+  const input = (): NewKey => newKeyInput({
+    principalId, name, capabilities, expiry, expiryCap: base?.expires_at,
+    spaceIds: limited ? chosen : undefined,
+    scope: lockedScope ?? (scoped && !scopeInvalid ? scopeOfRows(scopeRows) : undefined),
+  })
+  const expiresAt = expiry === "" ? undefined : input().expires_at
+  const unchanged = restricting && base !== undefined && !narrowsKey(base, {
+    capabilities, spaceIds: limited ? chosen : undefined, addsScope: editsScope, expiresAt: expiry === "" ? undefined : endOfLocalDay(expiry),
+  })
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setChecked(true)
-    if (nameMissing || capabilityMissing || spaceMissing || scopeInvalid) {
+    if (nameMissing || capabilityMissing || spaceMissing || scopeInvalid || unchanged) {
       // 焦点落到第一处要改的地方。范围里的提示这时才渲染出来，所以等这一轮画完再找。
       requestAnimationFrame(() => {
         form.current?.querySelector<HTMLElement>('[aria-invalid="true"], fieldset[data-invalid="true"] input')?.focus()
@@ -119,13 +186,8 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
     }
     setBusy(true)
     setError("")
-    const input = newKeyInput({
-      principalId, name, capabilities, expiry, expiryCap: base?.expires_at,
-      spaceIds: limited ? chosen : undefined,
-      scope: lockedScope ?? (scoped ? scopeOfRows(scopeRows) : undefined),
-    })
     try {
-      onCreated(await api.createKey(input))
+      onCreated(await api.createKey(input()))
     } catch (caught) {
       setError(errorText(caught))
       setBusy(false)
@@ -134,7 +196,9 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
 
   return (
     <form className="panel stack" ref={form} noValidate onSubmit={(event) => { void submit(event) }}>
-      <h2>{heading?.title ?? (base === undefined ? t("keys.formTitle") : t("keys.narrowTitle", { name: base.name }))}</h2>
+      <h2 ref={title} tabIndex={-1}>
+        {heading?.title ?? (base === undefined ? t("keys.formTitle") : <Named text={t("keys.narrowTitle", { name: NAME_MARK })} name={base.name} />)}
+      </h2>
       {(heading !== undefined || base !== undefined) && <p className="muted">{heading?.hint ?? t("keys.narrowHint")}</p>}
       <label className="field">
         <span>{t("common.name")}</span>
@@ -149,7 +213,8 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
         <legend>{t("keys.capabilities")}</legend>
         <div className="check-grid">
           {offered.map((capability) => (
-            <label className="check" key={capability}>
+            // The API name of the capability is for developers: in the tooltip, not on the page.
+            <label className="check" key={capability} title={capability}>
               <input
                 type="checkbox"
                 checked={capabilities.includes(capability)}
@@ -157,7 +222,7 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
               />
               <span>
                 {lookup(language, `cap.${capability}`, capability)}
-                <code className="capability">{capability}</code>
+                <span className="muted small check-hint">{lookup(language, `cap.${capability}.hint`, "")}</span>
               </span>
             </label>
           ))}
@@ -218,11 +283,17 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
         <span>{t("keys.expiry")}</span>
         <input
           type="date"
+          lang={language === "zh" ? "zh-CN" : "en-US"}
           value={expiry}
-          max={base?.expires_at?.slice(0, 10)}
+          max={base?.expires_at === undefined ? undefined : localDay(base.expires_at)}
+          aria-describedby={expiresAt === undefined ? undefined : "key-expiry-moment"}
           onChange={(event) => { setExpiry(event.target.value) }}
         />
+        {expiresAt !== undefined && (
+          <span className="muted small" id="key-expiry-moment">{t("keys.expiresAt", { datetime: formatTimestamp(expiresAt, language) })}</span>
+        )}
       </label>
+      {checked && unchanged && <p className="field-error" role="alert">{t("keys.narrowUnchanged")}</p>}
       <ErrorNote>{error}</ErrorNote>
       <div className="row">
         <button type="submit" className="button button-primary" disabled={busy}>{t("keys.create")}</button>

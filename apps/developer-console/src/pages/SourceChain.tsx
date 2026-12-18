@@ -28,7 +28,7 @@ import { navigateTo } from "../nav.ts"
 import { recordHref } from "../overview-model.ts"
 import { isReplacedMemory, type Memory } from "../space-data.ts"
 import { ErrorNote, formatDateTime, useErrorText } from "../ui.tsx"
-import { Meta, Processing, Related, Time, Usage, Versions } from "./KnowledgeDossier.tsx"
+import { IndexSteps, Meta, Processing, Related, Time, Usage, Versions } from "./KnowledgeDossier.tsx"
 import { relationLabel } from "./MemoryPanels.tsx"
 
 /** What the drawer is opened on. A fact and a memory are the same object seen from two pages. */
@@ -116,10 +116,16 @@ function Section({ layer, count, children }: { readonly layer: ChainLayer; reado
   const { t } = useI18n()
   return (
     <section className="kn-d-section chain-section" aria-label={t(LAYER_LABEL[layer])}>
-      <h4 className="chain-layer">{t(LAYER_LABEL[layer])}{count !== undefined && <span className="kn-count">{count}</span>}</h4>
+      <h4 className="chain-layer">{t(LAYER_LABEL[layer])}{count !== undefined && <> <span className="kn-count">{count}</span></>}</h4>
       {children}
     </section>
   )
+}
+
+/** A part of the chain this deployment or this session cannot read: one muted line, not a silent gap. */
+function Unavailable() {
+  const { t } = useI18n()
+  return <p className="small muted chain-unavailable">{t("chain.unavailable")}</p>
 }
 
 function MemoryRows({ memories, onOpen }: { readonly memories: readonly Memory[]; readonly onOpen: (subject: ChainSubject) => void }) {
@@ -174,30 +180,25 @@ export function FileChainView({ label, data, onOpen }: { readonly label: string;
           ...(memoryCount === undefined ? {} : { memory: t("chain.n.memories", { n: memoryCount }) }),
         }}
       />
-      {dossier !== undefined && (
-        <Section layer="files">
-          <Versions storedBy={dossier.stored_by} />
-        </Section>
-      )}
-      {dossier !== undefined && (
-        <Section layer="knowledge">
-          <Processing processing={dossier.processing} />
-        </Section>
-      )}
-      {memories !== undefined && (
-        <Section layer="memory" count={memoryCount}>
-          {memories.items.length === 0 ? <p className="small muted">{t("chain.noMemories")}</p> : <MemoryRows memories={memories.items} onOpen={onOpen} />}
-        </Section>
-      )}
-      {dossier !== undefined && (
-        <Section layer="context">
-          <Usage usage={dossier.usage} />
-        </Section>
-      )}
+      <Section layer="files">
+        {dossier === undefined ? <Unavailable /> : <Versions storedBy={dossier.stored_by} />}
+      </Section>
+      <Section layer="knowledge">
+        {dossier === undefined ? <Unavailable /> : <Processing processing={dossier.processing} steps={false} />}
+      </Section>
+      <Section layer="memory" count={memoryCount}>
+        {memories === undefined
+          ? <Unavailable />
+          : memories.items.length === 0 ? <p className="small muted">{t("chain.noMemories")}</p> : <MemoryRows memories={memories.items} onOpen={onOpen} />}
+      </Section>
+      <Section layer="context">
+        {dossier === undefined ? <Unavailable /> : <Usage usage={dossier.usage} />}
+      </Section>
       {dossier !== undefined && (
         <details className="chain-more">
           <summary>{t("chain.details")}</summary>
           <Meta meta={dossier.metadata} />
+          <IndexSteps processing={dossier.processing} errors={false} />
           <Time time={dossier.time} />
           <Related relations={dossier.relations} truncated={dossier.relations_truncated === true} onOpen={openFile} />
         </details>
@@ -247,24 +248,28 @@ export function MemoryChainView({ subject, data, onOpen }: {
           {evidence.length > 0
             ? (
               <ol className="chain-evidence">
-                {evidence.map((item) => (
+                {evidence.map((item) => {
+                  const name = item.path ?? subject.sourceLabels?.[item.entry_id] ?? t("chain.unnamed")
+                  return (
                   <li key={item.evidence_id}>
                     <p className="kn-d-line">
-                      <button type="button" className="kn-source" title={item.path ?? item.entry_id} onClick={() => { onOpen({ kind: "file", entryId: item.entry_id, label: item.path ?? item.entry_id }) }}>
-                        {item.path ?? item.entry_id}
+                      <button type="button" className="kn-source" title={name} onClick={() => { onOpen({ kind: "file", entryId: item.entry_id, label: name }) }}>
+                        {name}
                       </button>
                       {item.stale && <span className="kn-tag kn-tag-quiet">{t("kn.evidence.stale")}</span>}
                     </p>
-                    <p className="small muted kn-d-meta"><span>{t("chain.version")} <code>{item.version_id}</code></span></p>
+                    {/* Which version the quote is from, in words; the version id is only in the tooltip. */}
+                    <p className="small muted kn-d-meta"><span title={item.version_id}>{t(item.stale ? "chain.version.earlier" : "chain.version.current")}</span></p>
                     {item.quote !== undefined && <blockquote className="kn-quote">{item.quote}</blockquote>}
                   </li>
-                ))}
+                  )
+                })}
               </ol>
             )
             : (
               <ul className="chain-evidence">
                 {sourceIds.map((entryId) => {
-                  const name = subject.sourceLabels?.[entryId] ?? entryId
+                  const name = subject.sourceLabels?.[entryId] ?? t("chain.unnamed")
                   return (
                     <li key={entryId}>
                       <button type="button" className="kn-source" title={name} onClick={() => { onOpen({ kind: "file", entryId, label: name }) }}>{name}</button>
@@ -296,6 +301,7 @@ export function MemoryChainView({ subject, data, onOpen }: {
           {evidence.length === 0 && detail.quote !== undefined && <blockquote className="kn-quote">{detail.quote}</blockquote>}
         </Section>
       )}
+      {related === undefined && <Section layer="memory"><Unavailable /></Section>}
       {related !== undefined && (
         <Section layer="memory" count={`${n(related.data.length)}${related.has_more ? "+" : ""}`}>
           {related.data.length === 0
@@ -314,6 +320,7 @@ export function MemoryChainView({ subject, data, onOpen }: {
             )}
         </Section>
       )}
+      {source === undefined && sourceIds.length > 0 && <Section layer="context"><Unavailable /></Section>}
       {source !== undefined && (
         <Section layer="context">
           <p className="small muted kn-break">{t("chain.usageOf", { name: source.metadata.path ?? source.metadata.title })}</p>
@@ -420,7 +427,8 @@ export function ChainHost({ api, resetKey, children }: { readonly api: Api; read
   // What had focus when the drawer opened: Esc and × give focus back to it.
   const opener = useRef<HTMLElement | null>(null)
   const open = useCallback((next: ChainSubject) => {
-    if (opener.current === null && document.activeElement instanceof HTMLElement) opener.current = document.activeElement
+    // The latest control outside the drawer that opened it, so focus goes back to the link the drawer now answers.
+    if (document.activeElement instanceof HTMLElement && !(panel.current?.contains(document.activeElement) ?? false)) opener.current = document.activeElement
     setTrail([next])
   }, [])
   const close = useCallback(() => {
@@ -442,10 +450,11 @@ export function ChainHost({ api, resetKey, children }: { readonly api: Api; read
   useEffect(() => {
     if (!shown) return
     // Esc closes the topmost layer only. Heard first (capture), so the card under the drawer never sees it; one that
-    // comes from a palette, picker or dialog opened over the drawer belongs to that layer and is left alone.
+    // comes from a palette, picker or dialog opened over the drawer belongs to that layer and is left alone. The detail card
+    // (a dialog when it floats, below the drawer) is not such a layer.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
-      if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="listbox"], [role="combobox"]') !== null) return
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]:not(.detail), [role="listbox"], [role="combobox"]') !== null) return
       event.preventDefault()
       event.stopImmediatePropagation()
       dismiss()
@@ -466,9 +475,9 @@ export function ChainHost({ api, resetKey, children }: { readonly api: Api; read
       {subject !== undefined && (
         <aside ref={panel} className="kn-drawer chain-drawer" aria-label={t("chain.title")}>
           <div className="chain-drawer-bar">
-            {trail.length > 1 && <button type="button" className="button button-small button-quiet" onClick={() => { setTrail((current) => current.slice(0, -1)) }}>{t("chain.back")}</button>}
+            <button type="button" className="button button-small button-quiet" disabled={trail.length <= 1} onClick={() => { setTrail((current) => current.slice(0, -1)) }}>{t("chain.back")}</button>
             {subject.kind === "file" && <OpenInFiles entryId={subject.entryId} />}
-            <button type="button" className="detail-close" onClick={dismiss} aria-label={t("detail.close")}>×</button>
+            <button type="button" className="button button-small button-quiet" onClick={dismiss}>{t("common.close")}</button>
           </div>
           <Body client={client} features={features} subject={subject} onOpen={follow} />
         </aside>

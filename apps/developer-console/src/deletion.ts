@@ -155,7 +155,7 @@ export async function runDelete(api: DeletionApi, spaceId: string, plan: DeleteP
         const settled = await settleJob(api, result.job_id, { ...options, base: done, total })
         if (settled.batch !== undefined) batches.push(settled.batch)
         if (settled.job.status !== "succeeded") {
-          throw new ApiError(0, settled.job.error?.code ?? "job_failed", settled.job.error?.message ?? "the delete job did not finish")
+          throw new ApiError(500, settled.job.error?.code ?? "job_failed", settled.job.error?.message ?? "the delete job did not finish")
         }
       } else if (result.delete_batch_id !== undefined) {
         batches.push(result.delete_batch_id)
@@ -177,7 +177,7 @@ export async function runUndo(api: DeletionApi, spaceId: string, undo: UndoToken
     if ("job_id" in result) {
       const settled = await settleJob(api, result.job_id, options)
       if (settled.job.status !== "succeeded") {
-        throw new ApiError(0, settled.job.error?.code ?? "job_failed", settled.job.error?.message ?? "the restore job did not finish")
+        throw new ApiError(500, settled.job.error?.code ?? "job_failed", settled.job.error?.message ?? "the restore job did not finish")
       }
     }
   }

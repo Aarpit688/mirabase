@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { ApiError, MEMORY_COUNT_PAGES, type Api, type ApiKey, type ListKind, type OnboardingState, type Page, type Space } from "./api.ts"
 import { lookup, useI18n, type Language, type MessageKey } from "./i18n.ts"
-import { FileActions, type Notice } from "./actions.tsx"
+import { DataActionsContext, FileActions, useEntryProcessing, type Notice } from "./actions.tsx"
 import { MemoryActions } from "./memory-actions.tsx"
+import { failureReasonText, FILE_STATE_LABEL, fileStateOf, stageOf, type Stage } from "./processing.ts"
 import { formatBytes } from "./snippets.ts"
 import { ModalityIcon, parsedSummary } from "./pages/DataView.tsx"
 import {
-  appendUnique, EMPTY_SNAPSHOT, isLiveMemory, isProcessing, mergeEntries, isReplacedMemory, modalityOf, relatedEntries, sourceIds, statsOf,
-  type AuditEvent, type Entry, type KnowledgeState, type Memory, type MemoryStatus, type Snapshot, type Stats, type TreeItem,
+  appendUnique, duplicateGroups, EMPTY_SNAPSHOT, isLiveMemory, mergeEntries, modalityOf, sourceIds, statsOf,
+  type AuditEvent, type Entry, type KnowledgeState, type Memory, type Snapshot, type Stats, type TreeItem,
 } from "./space-data.ts"
 import { tallyOf, type Tally } from "./tally.ts"
-import { formatDateTime, StateBlock, useErrorText } from "./ui.tsx"
+import { CodeBlock, DocsLink, errorCodeOf, StateBlock, Time, useErrorText } from "./ui.tsx"
+import { lifeColor, lifeCounts, lifeStateOf, LIFE_SWATCH, type LifeState } from "./layers/memory-life.ts"
 import { keptRead, keptWrite } from "./kept.ts"
 import { currentSpaceOf, loadSpaces, onSpaceAccountChange, setCurrentSpace, spaceState, spaceStoreOwner, useSpaces } from "./space-store.ts"
 
@@ -37,6 +39,8 @@ export type Board = {
   readonly extrasUnread: boolean
   readonly loading: boolean
   readonly error: string
+  /** The API's error code when `error` is the generic sentence for a code the console has no text for (`errorCodeOf`). */
+  readonly errorCode: string | undefined
   /** 服务端还不让登录会话读数据面：三种视图都是空的，要说清楚原因，而不是显示“没有文件”。 */
   readonly denied: boolean
   readonly reload: () => void
@@ -50,6 +54,11 @@ export type Board = {
   readonly refreshMemories: () => void
   /** 生效中的记忆和待确认的有几条：记忆列表没读完时只是下限。 */
   readonly memoryTally: Tally
+  /**
+   * The Memory page's own "In effect" and "Candidate" figures (`lifeStateOf`): the Overview chain shows these, so its
+   * numbers are the ones the page it links to shows. A lower bound while the list is not read to the end.
+   */
+  readonly inEffectTally: Tally
   readonly candidateTally: Tally
 }
 
@@ -70,7 +79,7 @@ async function adminOnly<T>(load: Promise<Page<T>>): Promise<Page<T> | undefined
   }
 }
 
-type MemoryCount = { readonly live: number; readonly candidates: number; readonly exact: boolean }
+type MemoryCount = { readonly live: number; readonly inEffect: number; readonly candidates: number; readonly exact: boolean }
 
 /**
  * What the board last read, kept for the tab. Overview, Files and Memory all
@@ -102,6 +111,7 @@ export function useBoard(api: Api): Board {
   const [extrasUnread, setExtrasUnread] = useState(false)
   const [loading, setLoading] = useState(() => kept === undefined)
   const [error, setError] = useState("")
+  const [errorCode, setErrorCode] = useState<string | undefined>(undefined)
   const [denied, setDenied] = useState(false)
   /** 记忆没读完时另外数出来的条数（`exact`：数到了末尾）。 */
   const [memoryCount, setMemoryCount] = useState<MemoryCount | undefined>(() => kept?.memoryCount)
@@ -112,8 +122,9 @@ export function useBoard(api: Api): Board {
     if (cursor === undefined) return
     api.more("memories", spaceId, cursor, MEMORY_COUNT_PAGES).then((counted) => {
       if (mine !== generation.current) return
-      const live = [...loaded, ...counted.items].filter(isLiveMemory)
-      setMemoryCount({ live: live.length, candidates: live.filter((memory) => memory.status === "candidate").length, exact: counted.next === undefined })
+      const all = [...loaded, ...counted.items]
+      const states = lifeCounts(all)
+      setMemoryCount({ live: all.filter(isLiveMemory).length, inEffect: states.in_effect, candidates: states.candidate, exact: counted.next === undefined })
     }, () => undefined)
   }, [api])
 
@@ -130,6 +141,7 @@ export function useBoard(api: Api): Board {
     }
     setLoading(keptBefore === undefined)
     setError("")
+    setErrorCode(undefined)
     // The Space's own lists are read beside the list of Spaces, keys and events, not after them: one round trip less on
     // every open and every switch. Used only when the list confirms that Space; otherwise it is read again below.
     const early = target === undefined ? undefined : { id: target, read: api.snapshot(target) }
@@ -167,7 +179,10 @@ export function useBoard(api: Api): Board {
         setDenied(true)
       }
     } catch (caught) {
-      if (mine === generation.current) setError(errorText(caught))
+      if (mine === generation.current) {
+        setError(errorText(caught))
+        setErrorCode(errorCodeOf(caught))
+      }
     } finally {
       if (mine === generation.current) setLoading(false)
     }
@@ -233,6 +248,7 @@ export function useBoard(api: Api): Board {
   }, [api, spaceId, countMemories])
 
   const stats = useMemo(() => statsOf(snapshot), [snapshot])
+  const states = useMemo(() => lifeCounts(snapshot.memories), [snapshot])
   const memoriesComplete = snapshot.more.memories === undefined
   return {
     api,
@@ -259,6 +275,7 @@ export function useBoard(api: Api): Board {
     extrasUnread,
     loading,
     error,
+    errorCode,
     denied,
     reload: () => { void load(spaceId, { force: true }) },
     mergeEntries: merge,
@@ -267,7 +284,8 @@ export function useBoard(api: Api): Board {
     refreshMemories,
     // 读完了就数已加载的；没读完就用另外数出来的（数到末尾是总数，数不完是下限）。
     memoryTally: memoriesComplete || memoryCount === undefined ? tallyOf(stats.memories, memoriesComplete) : tallyOf(memoryCount.live, memoryCount.exact),
-    candidateTally: memoriesComplete || memoryCount === undefined ? tallyOf(stats.candidates, memoriesComplete) : tallyOf(memoryCount.candidates, memoryCount.exact),
+    inEffectTally: memoriesComplete || memoryCount === undefined ? tallyOf(states.in_effect, memoriesComplete) : tallyOf(memoryCount.inEffect, memoryCount.exact),
+    candidateTally: memoriesComplete || memoryCount === undefined ? tallyOf(states.candidate, memoriesComplete) : tallyOf(memoryCount.candidates, memoryCount.exact),
   }
 }
 
@@ -310,31 +328,127 @@ const STATE_STEPS: Readonly<Record<KnowledgeState, number>> = { readable: 1, sea
 export const STATE_LABEL: Readonly<Record<KnowledgeState, MessageKey>> = {
   readable: "state.readable", searchable: "state.searchable", indexed: "state.indexed", failed: "state.failed",
 }
-export const STATUS_LABEL: Readonly<Record<MemoryStatus, MessageKey>> = {
-  confirmed: "status.confirmed", candidate: "status.candidate", superseded: "status.superseded", rejected: "status.rejected",
+/** The name of each memory state, from `lifeStateOf`: the one vocabulary of the Memory page. */
+export const LIFE_LABEL: Readonly<Record<LifeState, MessageKey>> = {
+  in_effect: "status.in_effect", candidate: "status.candidate", dormant: "status.dormant", replaced: "status.replaced",
+  superseded: "status.superseded", rejected: "status.rejected", forgotten: "status.forgotten",
+}
+/** One short definition per state: the chips' titles and the Lifecycle help. */
+export const LIFE_HINT: Readonly<Record<LifeState, MessageKey>> = {
+  in_effect: "status.in_effect.hint", candidate: "status.candidate.hint", dormant: "status.dormant.hint", replaced: "status.replaced.hint",
+  superseded: "status.superseded.hint", rejected: "status.rejected.hint", forgotten: "status.forgotten.hint",
 }
 
-/** 解析走到哪一步：三格像素，能读、能按字面搜、能按语义搜。失败是三格红框。 */
-export function StateMeter({ state }: { readonly state: KnowledgeState }) {
+/**
+ * How far processing got, as three pixel cells (parsing, searchable, ready; failed is three red outlines) and the
+ * state's one name (`FILE_STATE_LABEL`). With the processing record's `stage`, queued is told from parsing,
+ * and a searchable file whose memories are still being extracted says so ("Searchable · extracting memories").
+ */
+export function StateMeter({ state, stage }: { readonly state: KnowledgeState; readonly stage?: Stage | undefined }) {
   const { t } = useI18n()
+  const shown = stage === undefined ? fileStateOf({ entry: state }) : fileStateOf({ stage })
+  const cells = shown === "queued" ? 0 : shown === "parsing" ? 1 : shown === "searchable" ? 2 : shown === "ready" ? 3 : STATE_STEPS[state]
   return (
-    <span className={`meter3${state === "failed" ? " meter3-failed" : ""}`}>
+    <span className={`meter3${shown === "failed" ? " meter3-failed" : ""}`}>
       <span className="meter3-cells" aria-hidden="true">
-        {[1, 2, 3].map((step) => <i key={step} className={step <= STATE_STEPS[state] ? "is-on" : undefined} />)}
+        {[1, 2, 3].map((step) => <i key={step} className={step <= cells ? "is-on" : undefined} />)}
       </span>
-      {t(STATE_LABEL[state])}
+      {stage === "memories" ? t("proc.sub.memories") : t(FILE_STATE_LABEL[shown])}
     </span>
   )
 }
 
-export function StatusChip({ status }: { readonly status: MemoryStatus }) {
-  const { t } = useI18n()
-  return <span className="chip"><span className={`glyph glyph-memory glyph-${status}`} aria-hidden="true" />{t(STATUS_LABEL[status])}</span>
+/** A memory state's swatch: its glyph in its colour (`LIFE_SWATCH`), the same mark the graph and the Lifecycle draw. */
+export function LifeMark({ state }: { readonly state: LifeState }) {
+  return <span className="life-mark" data-state={state} style={{ color: lifeColor(state) }} aria-hidden="true">{LIFE_SWATCH[state].glyph}</span>
 }
 
-/** 失败原因：常见的几种按界面语言写，其余照接口原文（英文）。码一并给出，查文档、写代码时用得上。 */
-export function failureText(error: { readonly code: string; readonly message: string }, language: Language): string {
-  return `${lookup(language, `failure.${error.code}`, error.message)}（${error.code}）`
+/** A memory's state as a chip: swatch and name, with the state's one-line definition as its title. */
+export function StatusChip({ state }: { readonly state: LifeState }) {
+  const { t } = useI18n()
+  return <span className="chip life-chip" title={t(LIFE_HINT[state])}><LifeMark state={state} />{t(LIFE_LABEL[state])}</span>
+}
+
+/** Entries read by id for a memory's sources outside the loaded list, kept for the tab: `deleted` is a 404. */
+const lookedUp = new Map<string, Entry | "deleted" | "failed">()
+/** The reads under way, shared: a component mounted while one runs waits for it instead of skipping the id. */
+const lookingUp = new Map<string, Promise<void>>()
+
+function lookUpEntry(api: Api, id: string): Promise<void> {
+  const running = lookingUp.get(id)
+  if (running !== undefined) return running
+  const read = api.entry(id).then(
+    (entry) => { lookedUp.set(id, entry) },
+    (caught: unknown) => { lookedUp.set(id, caught instanceof ApiError && caught.status === 404 ? "deleted" : "failed") },
+  ).finally(() => { lookingUp.delete(id) })
+  lookingUp.set(id, read)
+  return read
+}
+
+/**
+ * Reads, once each, the Entries a memory cites that the board has not loaded. Every mount subscribes to the
+ * read under way, so unmounting and mounting again (StrictMode, or a card closed and reopened) still draws the result;
+ * a read that failed is tried again on the next mount.
+ */
+function useEntryLookups(api: Api, ids: readonly string[]): ReadonlyMap<string, Entry | "deleted" | "failed"> {
+  const [, setRound] = useState(0)
+  const key = ids.join("|")
+  useEffect(() => {
+    let live = true
+    for (const id of ids.slice(0, 20)) {
+      const known = lookedUp.get(id)
+      if (known !== undefined && known !== "failed") continue
+      void lookUpEntry(api, id).then(() => { if (live) setRound((round) => round + 1) })
+    }
+    return () => { live = false }
+    // `key` stands for `ids`, whose array is new on every render.
+  }, [api, key])
+  return lookedUp
+}
+
+/**
+ * A memory's sources: every id it cites, loaded or not. One outside the loaded list is read by id; until then, or when
+ * the read fails, its row says "Source not loaded", and "Source deleted" when it is gone.
+ */
+export function MemorySources({ api, ids, entries, onSelect }: {
+  readonly api: Api
+  readonly ids: readonly string[]
+  readonly entries: readonly Entry[]
+  readonly onSelect: (selection: Selection) => void
+}) {
+  const { t } = useI18n()
+  const known = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
+  const looked = useEntryLookups(api, ids.filter((id) => !known.has(id)))
+  if (ids.length === 0) return <p className="small muted">{t("memory.source.none")}</p>
+  return (
+    <ul className="detail-list">
+      {ids.map((id) => {
+        const found = known.get(id) ?? looked.get(id)
+        if (found === undefined || typeof found === "string") {
+          return <li key={id} className="detail-list-note muted small"><span className="glyph glyph-file" aria-hidden="true" />{t(found === "deleted" ? "memory.source.deleted" : "memory.source.notLoaded")}</li>
+        }
+        return (
+          <li key={id}>
+            <button type="button" onClick={() => { onSelect({ kind: "file", id, entry: found }) }}>
+              <span className={`glyph glyph-file glyph-${found.knowledge.state}`} aria-hidden="true" /><PathText path={entryName(found)} />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/**
+ * The memories next to one in its value chain: the older one it replaces (`supersedes`, or an old value whose
+ * `replaced_by` points at it) and the one that took over from it (`replaced_by`, or a memory whose `supersedes` names
+ * it: how a memory closed by consolidation finds its successor).
+ */
+export function memoryNeighbours(memories: readonly Memory[], memory: Memory): { readonly older: Memory | undefined; readonly successor: { readonly id: string; readonly text: string } | undefined } {
+  const older = (memory.supersedes === undefined ? undefined : memories.find((item) => item.id === memory.supersedes))
+    ?? memories.find((item) => item.replaced_by?.id === memory.id)
+  const successor = memory.replaced_by ?? memories.find((item) => item.supersedes === memory.id)
+  return { older, successor: successor === undefined ? undefined : { id: successor.id, text: successor.text } }
 }
 
 /** 记忆的种类按界面语言写；认不得的种类原样给。 */
@@ -343,12 +457,12 @@ export function kindLabel(kind: string, language: Language): string {
 }
 
 /** 详情里的 ID：点一下复制，按钮上说一声“已复制”。写代码时要的就是它。 */
-function CopyId({ id }: { readonly id: string }) {
+function CopyId({ id, label }: { readonly id: string; readonly label?: string }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   return (
     <button
-      type="button" className="id-copy" aria-label={t("detail.copyId")}
+      type="button" className="id-copy" aria-label={label ?? t("detail.copyId")}
       onClick={() => { void navigator.clipboard?.writeText(id).then(() => { setCopied(true); setTimeout(() => { setCopied(false) }, 1200) }) }}
     >
       <code>{id}</code>{copied && <span>{t("detail.copied")}</span>}
@@ -383,16 +497,173 @@ function useFloatingCard(): boolean {
   return floating
 }
 
+type CardHeading = { readonly ref: RefObject<HTMLHeadingElement | null>; readonly id: string }
+type CardProps = { readonly role?: "dialog"; readonly "aria-modal"?: false; readonly "aria-labelledby"?: string }
+
+/** How many related files a card lists before "Show all". */
+const RELATED_SHOWN = 5
+
+/**
+ * The command that reads a file's bytes with an API key. A console session cannot read file content (content reads
+ * need an API key), so the card offers the call instead of a preview.
+ */
+export function fileReadCommand(apiUrl: string, spaceId: string, path: string): string {
+  const url = `${apiUrl}/v2/spaces/${encodeURIComponent(spaceId)}/files?path=${encodeURIComponent(path)}`
+  return `curl '${url.replaceAll("'", `'\\''`)}' \\\n  -H "Authorization: Bearer $MIRABASE_API_KEY"`
+}
+
+/**
+ * The files related to one, in two disjoint lists: the same bytes (one sha256 in the tree), and the files a memory in
+ * effect cites together with it.
+ */
+export function relatedFiles(snapshot: Pick<Snapshot, "tree" | "memories">, entryId: string): { readonly same: readonly string[]; readonly shared: readonly string[] } {
+  const same = new Set<string>()
+  for (const group of duplicateGroups(snapshot.tree)) {
+    if (group.includes(entryId)) for (const id of group) if (id !== entryId) same.add(id)
+  }
+  const shared = new Set<string>()
+  for (const memory of snapshot.memories) {
+    if (!isLiveMemory(memory)) continue
+    const ids = sourceIds(memory)
+    if (ids.includes(entryId)) for (const id of ids) if (id !== entryId && !same.has(id)) shared.add(id)
+  }
+  return { same: [...same], shared: [...shared] }
+}
+
+/** One list of related files in a card: the first few, then "Show all". */
+function RelatedList({ title, ids, entries, onSelect }: {
+  readonly title: (count: number) => string
+  readonly ids: readonly string[]
+  readonly entries: readonly Entry[]
+  readonly onSelect: (selection: Selection) => void
+}) {
+  const { t } = useI18n()
+  const [all, setAll] = useState(false)
+  const known = ids.flatMap((id) => entries.filter((entry) => entry.id === id))
+  if (known.length === 0) return null
+  const shown = all ? known : known.slice(0, RELATED_SHOWN)
+  return (
+    <>
+      <h4>{title(known.length)}</h4>
+      <ul className="detail-list">
+        {shown.map((twin) => (
+          <li key={twin.id}>
+            <button type="button" title={entryName(twin)} onClick={() => { onSelect({ kind: "file", id: twin.id, entry: twin }) }}>
+              <span className={`glyph glyph-file glyph-${twin.knowledge.state}`} aria-hidden="true" /><PathText path={entryName(twin)} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!all && known.length > RELATED_SHOWN && (
+        <button type="button" className="text-link detail-more" onClick={() => { setAll(true) }}>{t("detail.showAll")}</button>
+      )}
+    </>
+  )
+}
+
+/** "Read this file through the API →": opens the copyable read command under it. */
+function ReadThroughApi({ apiUrl, spaceId, path }: { readonly apiUrl: string; readonly spaceId: string; readonly path: string }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="detail-read">
+      <button type="button" className="text-link next-link detail-read-toggle" aria-expanded={open} onClick={() => { setOpen((current) => !current) }}>
+        {t("files.readApi")}<span aria-hidden="true"> →</span>
+      </button>
+      {open && <CodeBlock code={fileReadCommand(apiUrl, spaceId, path)} label={t("files.readApiCode")} wrap />}
+    </div>
+  )
+}
+
+/**
+ * A file's card: kind, name; Path, Status (once, with the sub-stage the processing record adds), Size, what parsing
+ * produced, Modified (the same date as the table's column), and the file ID last; a failure says why in one red note;
+ * then its sources, actions, the memories extracted from it and the files related to it.
+ */
+function FileDetail({ board, selection, onSelect, close, heading, card, action, confirm, footer }: {
+  readonly board: Board
+  readonly selection: Selection
+  readonly onSelect: (selection: Selection | undefined) => void
+  readonly close: ReactNode
+  /** The card's title: `Detail` moves focus to it when the card opens, and names the floating dialog by it. */
+  readonly heading: CardHeading
+  readonly card: CardProps
+  readonly action?: ReactNode
+  readonly confirm?: ReactNode
+  readonly footer?: ReactNode
+}) {
+  const { t, language } = useI18n()
+  const actions = useContext(DataActionsContext)
+  const { snapshot } = board
+  const entry = snapshot.entries.find((item) => item.id === selection.id) ?? selection.entry
+  const { processing, reset } = useEntryProcessing(actions?.api, entry)
+  const related = useMemo(() => relatedFiles(snapshot, selection.id), [snapshot, selection.id])
+  if (entry === undefined) return null
+  const cited = snapshot.memories.filter((memory) => sourceIds(memory).includes(entry.id))
+  const modality = modalityOf(entry)
+  const parsed = parsedSummary(entry.knowledge.parsed, modality, t)
+  const stage = stageOf(entry.knowledge.state, processing)
+  const failed = stage === "failed"
+  // The latest version failed while an earlier one is still indexed: search keeps using that one.
+  const olderServed = processing?.status === "failed" && (processing.knowledge_state === "searchable" || processing.knowledge_state === "indexed")
+  const code = processing?.error?.code ?? entry.knowledge.error?.code
+  const zero: MessageKey = failed ? "detail.memoriesFailed" : stage === "ready" ? "detail.noMemories" : "detail.memoriesPending"
+  return (
+    <aside className="detail" aria-label={t("detail.file")} {...card}>
+      <header><p className="detail-kind"><ModalityIcon modality={modality} />{t(`kind.${modality}`)}</p>{close}</header>
+      <h3 ref={heading.ref} id={heading.id} tabIndex={-1}>{entry.title}</h3>
+      <dl>
+        {entry.file !== null && <><dt>{t("detail.path")}</dt><dd><code>{entry.file.path}</code></dd></>}
+        {entry.url !== undefined && <><dt>{t("files.url")}</dt><dd><code>{entry.url}</code></dd></>}
+        <dt>{t("detail.state")}</dt><dd><StateMeter state={entry.knowledge.state} stage={stage} /></dd>
+        {entry.file !== null && <><dt>{t("detail.size")}</dt><dd>{formatBytes(entry.file.size)}</dd></>}
+        {parsed !== "" && <><dt>{t("detail.parsed")}</dt><dd>{parsed}</dd></>}
+        <dt>{t("detail.modified")}</dt><dd><Time value={entry.file?.modified_at ?? entry.updated_at} /></dd>
+        <dt>{t(entry.file === null ? "detail.sourceId" : "files.id")}</dt>
+        <dd><CopyId id={entry.id} label={t(entry.file === null ? "detail.copySourceId" : "files.copyId")} /></dd>
+      </dl>
+      {failed && (
+        <p className="note note-error small">
+          {t(olderServed ? "detail.olderServed" : "detail.failed")}<br />{failureReasonText(code, language)}
+        </p>
+      )}
+      {action}
+      <FileActions entry={entry} processing={processing} onReprocessing={reset} />
+      {confirm}
+      {entry.file !== null && <ReadThroughApi apiUrl={board.api.baseUrl} spaceId={entry.space_id} path={entry.file.path} />}
+      <h4>{t("detail.memories", { count: cited.length })}</h4>
+      {cited.length === 0
+        ? <p className="small muted">{t(zero)}</p>
+        : (
+          <ul className="detail-list">
+            {cited.map((memory) => (
+              <li key={memory.id}>
+                <button type="button" onClick={() => { onSelect({ kind: "memory", id: memory.id, memory }) }}>
+                  <LifeMark state={lifeStateOf(memory)} />{memory.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      <RelatedList title={(count) => t("detail.sameContent", { count })} ids={related.same} entries={snapshot.entries} onSelect={onSelect} />
+      <RelatedList title={(count) => t("detail.sharesMemories", { count })} ids={related.shared} entries={snapshot.entries} onSelect={onSelect} />
+      {footer}
+    </aside>
+  )
+}
+
 /**
  * 选中一个文件或一条记忆时浮在右边的一张卡：它是什么、处在什么状态、连着谁。连着的东西都能点过去。
  * 没选东西时不占地方：列表、卡片墙和脑图都用满整个宽度。Esc 关掉。
  */
-export function Detail({ board, selection, onSelect, action, footer, notify }: {
+export function Detail({ board, selection, onSelect, action, confirm, footer, notify }: {
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection | undefined) => void
   /** Shown under the facts of the card: the Source chain button. */
   readonly action?: ReactNode
+  /** A file card's confirmation (Move to trash), directly under the card's buttons that opened it. */
+  readonly confirm?: ReactNode
   /** Shown at the end of the card: related memories. */
   readonly footer?: ReactNode
   /** Where the result of a memory action is announced (with its undo). Without it the card offers no memory actions. */
@@ -404,7 +675,12 @@ export function Detail({ board, selection, onSelect, action, footer, notify }: {
   // Esc closes one layer: a palette, picker or drawer above the card answers it first and marks it handled.
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) onSelect(undefined) }
+    // Only the top layer closes: the Sources drawer over the card takes Escape first (`ChainHost`), and a key another
+    // layer already handled (a confirmation panel) leaves the card open.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(".chain-drawer") !== null) return
+      onSelect(undefined)
+    }
     window.addEventListener("keydown", onKey)
     return () => { window.removeEventListener("keydown", onKey) }
   }, [open, onSelect])
@@ -435,114 +711,61 @@ export function Detail({ board, selection, onSelect, action, footer, notify }: {
     }
   }, [open])
   const floating = useFloatingCard()
-  const cardProps = floating ? { role: "dialog", "aria-modal": false, "aria-labelledby": titleId } as const : {}
+  const cardProps: CardProps = floating ? { role: "dialog", "aria-modal": false, "aria-labelledby": titleId } : {}
   if (selection === undefined) return null
 
-  const close = <button type="button" className="detail-close" onClick={() => { onSelect(undefined) }} aria-label={t("detail.close")}>×</button>
-  if (selection.kind === "file") {
-    const entry = snapshot.entries.find((item) => item.id === selection.id) ?? selection.entry
-    if (entry === undefined) return null
-    const cited = snapshot.memories.filter((memory) => sourceIds(memory).includes(entry.id))
-    const twins = [...(relatedEntries(snapshot).get(entry.id) ?? [])]
-    const modality = modalityOf(entry)
-    const parsed = parsedSummary(entry.knowledge.parsed, modality, t)
-    return (
-      <aside className="detail" aria-label={t("detail.file")} {...cardProps}>
-        <header><p className="detail-kind"><ModalityIcon modality={modality} />{t(`modality.${modality}`)}</p>{close}</header>
-        <h3 ref={title} id={titleId} tabIndex={-1}>{entry.title}</h3>
-        <dl>
-          <dt>ID</dt><dd><CopyId id={entry.id} /></dd>
-          {entry.file !== null && <><dt>{t("detail.path")}</dt><dd><code>{entry.file.path}</code></dd></>}
-          {entry.url !== undefined && <><dt>URL</dt><dd><code>{entry.url}</code></dd></>}
-          {parsed !== "" && <><dt>{t("detail.parsed")}</dt><dd>{parsed}</dd></>}
-          <dt>{t("detail.state")}</dt><dd><StateMeter state={entry.knowledge.state} /></dd>
-          {entry.file !== null && <><dt>{t("detail.size")}</dt><dd>{formatBytes(entry.file.size)} · {entry.file.media_type}</dd></>}
-          <dt>{t("detail.updated")}</dt><dd>{formatDateTime(entry.updated_at, language)}</dd>
-        </dl>
-        {action}
-        <FileActions entry={entry} />
-        {isProcessing(entry.knowledge.state) && <p className="note small">{t("detail.processing")}</p>}
-        {entry.knowledge.state === "failed" && (
-          <p className="note note-error small">
-            {t("detail.failed")}
-            {entry.knowledge.error !== undefined && <><br />{failureText(entry.knowledge.error, language)}</>}
-          </p>
-        )}
-        <h4>{t("detail.memories", { count: cited.length })}</h4>
-        <ul className="detail-list">
-          {cited.map((memory) => (
-            <li key={memory.id}>
-              <button type="button" onClick={() => { onSelect({ kind: "memory", id: memory.id }) }}>
-                <span className={`glyph glyph-memory glyph-${memory.status}`} aria-hidden="true" />{memory.text}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {twins.length > 0 && (
-          <>
-            <h4>{t("detail.related", { count: twins.length })}</h4>
-            <ul className="detail-list">
-              {twins.map((id) => {
-                const twin = snapshot.entries.find((item) => item.id === id)
-                return twin === undefined ? null : (
-                  <li key={id}><button type="button" onClick={() => { onSelect({ kind: "file", id }) }}><span className="glyph glyph-file glyph-indexed" aria-hidden="true" />{entryName(twin)}</button></li>
-                )
-              })}
-            </ul>
-          </>
-        )}
-        {footer}
-      </aside>
-    )
-  }
+  // Close is a text button (only Refresh is icon-only); Escape still closes the card.
+  const close = <button type="button" className="button button-small button-quiet detail-close" onClick={() => { onSelect(undefined) }}>{t("common.close")}</button>
+  if (selection.kind === "file") return <FileDetail board={board} selection={selection} onSelect={onSelect} close={close} heading={{ ref: title, id: titleId }} card={cardProps} action={action} confirm={confirm} footer={footer} />
 
   const memory = snapshot.memories.find((item) => item.id === selection.id) ?? selection.memory
   if (memory === undefined) return null
-  const sources = sourceIds(memory).map((id) => snapshot.entries.find((entry) => entry.id === id)).filter((entry): entry is Entry => entry !== undefined)
-  // 它取代了谁：旧写法记在自己身上（supersedes），时间线上的取代记在旧值身上（replaced_by 指向它）。
-  const older = (memory.supersedes === undefined ? undefined : snapshot.memories.find((item) => item.id === memory.supersedes))
-    ?? snapshot.memories.find((item) => item.replaced_by?.id === memory.id)
+  const state = lifeStateOf(memory)
+  const { older, successor } = memoryNeighbours(snapshot.memories, memory)
+  const successorState = successor === undefined ? undefined : snapshot.memories.find((item) => item.id === successor.id)
+  // A memory that has ended points at what took over: the newer value, or the memory it was merged into.
+  const ended = state === "replaced" || state === "superseded"
   return (
     <aside className="detail" aria-label={t("detail.memory")} {...cardProps}>
       <header><p className="detail-kind">{t("detail.memory")}</p>{close}</header>
       <h3 ref={title} id={titleId} tabIndex={-1}>{memory.text}</h3>
       <dl>
-        <dt>ID</dt><dd><CopyId id={memory.id} /></dd>
         <dt>{t("detail.kind")}</dt><dd>{kindLabel(memory.kind, language)}</dd>
-        <dt>{t("detail.state")}</dt><dd><StatusChip status={isReplacedMemory(memory) ? "superseded" : memory.status} /></dd>
-        {memory.valid_from !== undefined && <><dt>{t("detail.validFrom")}</dt><dd>{formatDateTime(memory.valid_from, language)}</dd></>}
-        {memory.valid_to !== undefined && <><dt>{t("detail.validTo")}</dt><dd>{formatDateTime(memory.valid_to, language)}</dd></>}
-        <dt>{t("detail.updated")}</dt><dd>{formatDateTime(memory.updated_at, language)}</dd>
+        <dt>{t("detail.state")}</dt><dd><StatusChip state={state} /></dd>
+        {state === "dormant" && memory.dormant !== undefined && <><dt>{t("memory.dormant.reason")}</dt><dd>{t(`memory.dormant.${memory.dormant.reason}`)}</dd></>}
+        {memory.valid_from !== undefined && <><dt>{t("memory.validFrom")}</dt><dd><Time value={memory.valid_from} /></dd></>}
+        {memory.valid_to !== undefined && <><dt>{t("memory.validTo")}</dt><dd><Time value={memory.valid_to} /></dd></>}
+        <dt>{t("detail.updated")}</dt><dd><Time value={memory.updated_at} /></dd>
+        <dt>{t("memory.id")}</dt><dd><CopyId id={memory.id} label={t("memory.copyId")} /></dd>
       </dl>
+      {state === "candidate" && (
+        <p className="small muted detail-hint">{t("memory.candidate.hint")} <DocsLink path="/memory">{t("memory.candidate.docs")}</DocsLink></p>
+      )}
       {notify !== undefined && <MemoryActions api={board.api} space={board.space} memory={memory} onChanged={board.refreshMemories} onSelect={onSelect} notify={notify} />}
       {action}
-      {memory.replaced_by !== undefined && (
+      {(successor !== undefined || ended) && (
         <>
-          <h4>{t("detail.current")}</h4>
+          <h4>{t(state === "superseded" ? "memory.mergedInto" : "detail.current")}</h4>
           <ul className="detail-list">
-            <li>
-              <button type="button" onClick={() => { if (memory.replaced_by !== undefined) onSelect({ kind: "memory", id: memory.replaced_by.id }) }}>
-                <span className="glyph glyph-memory glyph-confirmed" aria-hidden="true" />{memory.replaced_by.text}
-              </button>
-            </li>
+            {successor === undefined
+              ? <li className="detail-list-note muted small">{t("memory.successor.notLoaded")}</li>
+              : (
+                <li>
+                  <button type="button" onClick={() => { onSelect({ kind: "memory", id: successor.id }) }}>
+                    <LifeMark state={successorState === undefined ? "in_effect" : lifeStateOf(successorState)} />{successor.text}
+                  </button>
+                </li>
+              )}
           </ul>
         </>
       )}
-      <h4>{t("detail.sources", { count: sources.length })}</h4>
-      <ul className="detail-list">
-        {sources.map((entry) => (
-          <li key={entry.id}>
-            <button type="button" onClick={() => { onSelect({ kind: "file", id: entry.id }) }}>
-              <span className={`glyph glyph-file glyph-${entry.knowledge.state}`} aria-hidden="true" /><PathText path={entryName(entry)} />
-            </button>
-          </li>
-        ))}
-      </ul>
+      <h4>{t("detail.sources", { count: sourceIds(memory).length })}</h4>
+      <MemorySources api={board.api} ids={sourceIds(memory)} entries={snapshot.entries} onSelect={onSelect} />
       {older !== undefined && (
         <>
           <h4>{t("detail.replaces")}</h4>
           <ul className="detail-list">
-            <li><button type="button" onClick={() => { onSelect({ kind: "memory", id: older.id }) }}><span className="glyph glyph-memory glyph-superseded" aria-hidden="true" />{older.text}</button></li>
+            <li><button type="button" onClick={() => { onSelect({ kind: "memory", id: older.id }) }}><LifeMark state={lifeStateOf(older)} />{older.text}</button></li>
           </ul>
         </>
       )}

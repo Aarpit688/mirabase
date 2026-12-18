@@ -32,6 +32,9 @@ const PITCH = NODE_H + ROW_GAP
 const CENTER_H = 64
 const CENTER_W_WIDE = 168
 const CENTER_W_NARROW = 104
+/** The account box grows to fit its name up to these widths, as long as the agents keep their minimum width. */
+const CENTER_W_WIDE_MAX = 240
+const CENTER_W_NARROW_MAX = 136
 const MIN_NODE_W = 180
 const MAX_NODE_W = 240
 const EDGE_BAND = 64
@@ -48,10 +51,16 @@ export function twoColumns(width: number): boolean {
   return width >= 2 * MIN_NODE_W + CENTER_W_WIDE + 2 * EDGE_BAND
 }
 
-export function layoutAgents(width: number, active: readonly string[], revoked: readonly string[]): AgentsLayout {
+/**
+ * `centerFit`: the width the account's name needs. The account box grows towards it (never below its usual width,
+ * never so far that the agents' boxes get narrower than their minimum).
+ */
+export function layoutAgents(width: number, active: readonly string[], revoked: readonly string[], centerFit = 0): AgentsLayout {
   const w = Math.max(280, Math.floor(width))
   const wide = twoColumns(w)
-  const centerW = wide ? CENTER_W_WIDE : CENTER_W_NARROW
+  const centerW = wide
+    ? Math.max(CENTER_W_WIDE, Math.min(Math.ceil(centerFit), CENTER_W_WIDE_MAX, w - 2 * MIN_NODE_W - 2 * EDGE_BAND))
+    : Math.max(CENTER_W_NARROW, Math.min(Math.ceil(centerFit), CENTER_W_NARROW_MAX, w - MIN_NODE_W - EDGE_BAND_NARROW))
   const nodeW = wide
     ? Math.min(MAX_NODE_W, Math.floor((w - centerW - 2 * EDGE_BAND) / 2))
     : w - centerW - EDGE_BAND_NARROW
@@ -108,6 +117,171 @@ export function layoutAgents(width: number, active: readonly string[], revoked: 
     ? { x: center.x + center.w + band / 2, y1: Math.min(centerMid, ...mids), y2: Math.max(centerMid, ...mids), from: center.x + center.w, y: centerMid }
     : undefined
   return { width: w, height, center, agents, edges, ...(bus === undefined ? {} : { bus }), ...(revokedRule === undefined ? {} : { revokedRule }) }
+}
+
+/** A Space of the account, in the order the account lists them. */
+export type SpaceRef = { readonly id: string; readonly name: string }
+/** A Space box; `more` counts the Spaces folded into the last box when there are too many to draw. */
+export type PlacedSpace = Box & { readonly id: string; readonly more?: number }
+/** A line from a Space to an agent that can reach it, keyed by both. */
+export type SpaceLink = Edge & { readonly space: string; readonly agent: string }
+export type SpaceMapLayout = {
+  readonly width: number
+  readonly height: number
+  /** The account box; absent when the drawing is narrow, where the account is the caption above the Spaces. */
+  readonly account?: Box
+  /** The baseline of the account caption in a narrow drawing. */
+  readonly captionY?: number
+  readonly spaces: readonly PlacedSpace[]
+  readonly agents: readonly PlacedAgent[]
+  /** Account to Space, one per Space box (wide drawings only). */
+  readonly trunks: readonly Edge[]
+  readonly links: readonly SpaceLink[]
+  readonly revokedRule?: { readonly y: number; readonly labelY: number }
+}
+
+/** Space boxes drawn at most; beyond it the last box stands for the rest. */
+export const MAX_SPACE_NODES = 8
+/** The id of the box that stands for the folded Spaces. */
+export const MORE_SPACES = "\u0000more"
+const ACCOUNT_W_MIN = 140
+const ACCOUNT_W_MAX = 200
+const SPACE_W = 180
+const TRUNK_BAND = 48
+const LINK_BAND_MIN = 96
+const LINK_BAND_MAX = 200
+const LINK_BAND_NARROW = 40
+const CAPTION_H = 28
+const PORT_INSET = 8
+
+/** Three columns (account, Spaces, agents) need this much room; below it the account becomes a caption. */
+export function spaceMapWide(width: number): boolean {
+  return width >= ACCOUNT_W_MIN + TRUNK_BAND + SPACE_W + LINK_BAND_MIN + MIN_NODE_W
+}
+
+/** Points spread evenly down one side of a box, one per line, in the order given. */
+function ports(box: Box, count: number): number[] {
+  const room = box.h - 2 * PORT_INSET
+  return Array.from({ length: count }, (_unused, index) => Math.round(box.y + PORT_INSET + (room * (index + 1)) / (count + 1)))
+}
+
+/**
+ * The Space map: the account, its Spaces, and the agents, each agent joined to every Space it can reach ("all" reaches
+ * every Space). Columns run left to right: account, Spaces, agents; in a narrow drawing the account is a caption above
+ * the Spaces. Agents are ordered by the average position of their Spaces, so lines cross as little as they can. Every
+ * line stays in the band between two columns, so no line passes over a box. More than `MAX_SPACE_NODES` Spaces fold
+ * into a last box that stands for the rest (Spaces with agents are kept first). Revoked agents sit below a rule, as in
+ * `layoutAgents`.
+ */
+export function layoutSpaceMap(
+  width: number,
+  spaces: readonly string[],
+  active: readonly { readonly id: string; readonly spaces: "all" | readonly string[] }[],
+  revoked: readonly string[],
+  accountFit = 0,
+  accountH = CENTER_H,
+): SpaceMapLayout {
+  const w = Math.max(280, Math.floor(width))
+  const wide = spaceMapWide(w)
+  const used = new Set<string>()
+  for (const agent of active) {
+    if (agent.spaces === "all") spaces.forEach((id) => used.add(id))
+    else agent.spaces.forEach((id) => used.add(id))
+  }
+  // Keep the Spaces that have agents first when some must fold, otherwise the account's own order.
+  const known = new Set(spaces)
+  const ordered = spaces.length > MAX_SPACE_NODES ? [...spaces.filter((id) => used.has(id)), ...spaces.filter((id) => !used.has(id))] : [...spaces]
+  const shown = ordered.length > MAX_SPACE_NODES ? ordered.slice(0, MAX_SPACE_NODES - 1) : ordered
+  const folded = ordered.length - shown.length
+  const nodeIds = folded > 0 ? [...shown, MORE_SPACES] : shown
+  const nodeOf = new Map<string, string>(ordered.map((id) => [id, shown.includes(id) ? id : MORE_SPACES]))
+  const targets = (agent: { readonly spaces: "all" | readonly string[] }) =>
+    [...new Set((agent.spaces === "all" ? spaces : agent.spaces.filter((id) => known.has(id))).map((id) => nodeOf.get(id) ?? MORE_SPACES))]
+  const rank = new Map(nodeIds.map((id, index) => [id, index]))
+  const centre = (agent: { readonly spaces: "all" | readonly string[] }) => {
+    const hits = targets(agent).map((id) => rank.get(id) ?? 0)
+    return hits.length === 0 ? Number.POSITIVE_INFINITY : hits.reduce((sum, value) => sum + value, 0) / hits.length
+  }
+  const agentsInOrder = active.map((agent, index) => ({ agent, index, at: centre(agent) }))
+    .sort((a, b) => a.at - b.at || a.index - b.index).map(({ agent }) => agent)
+
+  // The account box grows to fit its name, never so far that the agents fall below their minimum width.
+  const accountW = wide
+    ? Math.max(ACCOUNT_W_MIN, Math.min(Math.ceil(accountFit), ACCOUNT_W_MAX, w - TRUNK_BAND - SPACE_W - LINK_BAND_MIN - MIN_NODE_W))
+    : 0
+  const spaceW = wide ? SPACE_W : Math.max(112, Math.floor((w - LINK_BAND_NARROW) * 0.42))
+  const agentW = wide
+    ? Math.min(MAX_NODE_W, w - accountW - TRUNK_BAND - spaceW - LINK_BAND_MIN)
+    : w - spaceW - LINK_BAND_NARROW
+  const linkBand = wide ? Math.min(LINK_BAND_MAX, w - accountW - TRUNK_BAND - spaceW - agentW) : LINK_BAND_NARROW
+  const groupW = wide ? accountW + TRUNK_BAND + spaceW + linkBand + agentW : w
+  const left = Math.round((w - groupW) / 2)
+  const top = PAD + (wide ? 0 : CAPTION_H)
+  const columnH = (count: number) => Math.max(0, count * PITCH - ROW_GAP)
+  const graphH = Math.max(wide ? accountH : 0, columnH(nodeIds.length), columnH(agentsInOrder.length), NODE_H)
+
+  const spaceX = left + accountW + (wide ? TRUNK_BAND : 0)
+  const agentX = spaceX + spaceW + linkBand
+  const spaceTop = top + Math.round((graphH - columnH(nodeIds.length)) / 2)
+  const agentTop = top + Math.round((graphH - columnH(agentsInOrder.length)) / 2)
+  const placedSpaces: PlacedSpace[] = nodeIds.map((id, row) => ({
+    id, x: spaceX, y: spaceTop + row * PITCH, w: spaceW, h: NODE_H, ...(id === MORE_SPACES ? { more: folded } : {}),
+  }))
+  const placedAgents: PlacedAgent[] = agentsInOrder.map((agent, row) => ({ id: agent.id, side: "right", x: agentX, y: agentTop + row * PITCH, w: agentW, h: NODE_H }))
+  const spaceBox = new Map(placedSpaces.map((box) => [box.id, box]))
+  const agentBox = new Map(placedAgents.map((box) => [box.id, box]))
+
+  // Each line leaves its Space at a port ordered by the agent's row and enters its agent at a port ordered by the
+  // Space's row, so lines that share a box fan out instead of meeting at one point.
+  const pairs = agentsInOrder.flatMap((agent) => targets(agent).map((space) => ({ space, agent: agent.id })))
+  const out = new Map<string, number>()
+  for (const id of nodeIds) {
+    const mine = pairs.filter((pair) => pair.space === id).sort((a, b) => (agentBox.get(a.agent)?.y ?? 0) - (agentBox.get(b.agent)?.y ?? 0))
+    const box = spaceBox.get(id)
+    if (box === undefined) continue
+    ports(box, mine.length).forEach((y, index) => out.set(`${id}\u0000${mine[index]?.agent ?? ""}`, y))
+  }
+  const into = new Map<string, number>()
+  for (const agent of agentsInOrder) {
+    const mine = pairs.filter((pair) => pair.agent === agent.id).sort((a, b) => (spaceBox.get(a.space)?.y ?? 0) - (spaceBox.get(b.space)?.y ?? 0))
+    const box = agentBox.get(agent.id)
+    if (box === undefined) continue
+    ports(box, mine.length).forEach((y, index) => into.set(`${mine[index]?.space ?? ""}\u0000${agent.id}`, y))
+  }
+  const links: SpaceLink[] = pairs.map(({ space, agent }) => {
+    const key = `${space}\u0000${agent}`
+    return { id: key, space, agent, x1: spaceX + spaceW, y1: out.get(key) ?? 0, x2: agentX, y2: into.get(key) ?? 0 }
+  })
+
+  let account: Box | undefined
+  const trunks: Edge[] = []
+  if (wide) {
+    account = { x: left, y: top + Math.round((graphH - accountH) / 2), w: accountW, h: accountH }
+    const from = ports(account, placedSpaces.length)
+    placedSpaces.forEach((box, index) => {
+      trunks.push({ id: box.id, x1: left + accountW, y1: from[index] ?? 0, x2: spaceX, y2: box.y + NODE_H / 2 })
+    })
+  }
+
+  let height = top + graphH + PAD
+  let revokedRule: SpaceMapLayout["revokedRule"]
+  const placed: PlacedAgent[] = [...placedAgents]
+  if (revoked.length > 0) {
+    const ruleY = top + graphH + REVOKED_GAP
+    revokedRule = { y: ruleY, labelY: ruleY + 16 }
+    const cellW = Math.min(MAX_NODE_W, w)
+    const perRow = Math.max(1, Math.floor((w + COLUMN_GAP) / (cellW + COLUMN_GAP)))
+    const first = ruleY + REVOKED_LABEL
+    revoked.forEach((id, index) => {
+      placed.push({ id, side: "revoked", x: (index % perRow) * (cellW + COLUMN_GAP), y: first + Math.floor(index / perRow) * PITCH, w: cellW, h: NODE_H })
+    })
+    height = first + Math.ceil(revoked.length / perRow) * PITCH - ROW_GAP + PAD
+  }
+  return {
+    width: w, height, spaces: placedSpaces, agents: placed, trunks, links,
+    ...(account === undefined ? { captionY: PAD + 16 } : { account }),
+    ...(revokedRule === undefined ? {} : { revokedRule }),
+  }
 }
 
 const WIDE_CHAR = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/u

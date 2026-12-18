@@ -7,9 +7,10 @@
 import { useEffect, useMemo, useState } from "react"
 
 import type { Api } from "../api.ts"
+import { lookup } from "../i18n.ts"
 import { isUnavailable, knowledgeApi } from "../knowledge-api.ts"
 import type { Entry } from "../space-data.ts"
-import { ErrorNote, formatDateTime, useErrorText } from "../ui.tsx"
+import { ErrorNote, Skeleton, Time, useErrorText } from "../ui.tsx"
 import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges, recordsWriteKind, type FileHistoryData } from "./file-history.ts"
 import { useLayerText } from "./strings.ts"
 import "./layers.css"
@@ -50,7 +51,7 @@ export function FileHistory({ api, entryId, onOpenVersion }: {
   /** Opens one version in the preview; without it the versions only show how they were written. */
   readonly onOpenVersion?: (versionId: string) => void
 }) {
-  const { l, language } = useLayerText()
+  const { l, lookupL, language } = useLayerText()
   const history = useFileHistory(api, entryId)
   const [opened, setOpened] = useState<string | undefined>(undefined)
   if (history === undefined) return <p className="small muted" role="status">{l("fh.loading")}</p>
@@ -63,7 +64,9 @@ export function FileHistory({ api, entryId, onOpenVersion }: {
       <h4 id={`fh-${entryId}`} className="fh-title">{l("fh.title")}<span className="num">{history.olderNotListed ? `${String(history.total)}+` : history.total}</span></h4>
       <ol className="fh-steps">
         {steps.map((step) => {
-          const who = [step.by, step.client].filter((part) => part !== undefined).join(" · ")
+          // A client code ("sdk-python") in words ("Python SDK"); a client's own name stays as it is.
+          const client = step.client === undefined ? undefined : step.version.client_name ?? lookup(language, `kn.client.${step.client}`, step.client)
+          const who = [step.by, client].filter((part) => part !== undefined).join(" · ")
           const more = step.write !== undefined || who !== "" || step.version.edit?.edits !== undefined
           const open = opened === step.version.version_id
           const detailId = `fh-${step.version.version_id.replace(/[^a-zA-Z0-9_-]/gu, "_")}`
@@ -75,8 +78,8 @@ export function FileHistory({ api, entryId, onOpenVersion }: {
                   type="button" className="fh-head" aria-expanded={more ? open : undefined} aria-controls={more ? detailId : undefined} disabled={!more}
                   onClick={() => { setOpened((current) => (current === step.version.version_id ? undefined : step.version.version_id)) }}
                 >
-                  <span className="fh-op">{l(`fh.op.${step.version.operation}` as "fh.op.create")}</span>
-                  <time className="small muted" dateTime={step.version.written_at}>{formatDateTime(step.version.written_at, language)}</time>
+                  <span className="fh-op">{lookupL(`fh.op.${step.version.operation}`, step.version.operation)}</span>
+                  <span className="small muted"><Time value={step.version.written_at} /></span>
                   {step.changed !== undefined && (
                     <span className="fh-change">
                       <span className="fh-change-bar" aria-hidden="true"><span style={{ width: `${Math.max(1.5, step.changed * 100).toFixed(1)}%` }} /></span>
@@ -112,21 +115,50 @@ export function FileHistory({ api, entryId, onOpenVersion }: {
   )
 }
 
-/** The Space's latest writes, newest first. Selecting one opens it in the detail card. */
-export function RecentChanges({ entries, onOpen }: { readonly entries: readonly Entry[]; readonly onOpen: (entry: Entry) => void }) {
-  const { l, language } = useLayerText()
-  const changes = useMemo(() => recentChanges(entries, 6), [entries])
+/** How many recent changes the block lists (and holds as placeholders while the Space's list is read). */
+const RECENT = 6
+
+/**
+ * The Space's latest writes, newest first. Selecting one opens it in the detail card. While the list is read
+ * (`loading`) the block holds its place with placeholder cards, so the table below does not move when it arrives.
+ */
+export function RecentChanges({ entries, onOpen, loading = false }: {
+  readonly entries: readonly Entry[]
+  readonly onOpen: (entry: Entry) => void
+  readonly loading?: boolean
+}) {
+  const { l } = useLayerText()
+  const changes = useMemo(() => recentChanges(entries, RECENT), [entries])
+  if (loading) {
+    return (
+      <section className="rc" aria-labelledby="rc-title" aria-busy="true">
+        <h2 id="rc-title" className="section-title">{l("rc.title")}</h2>
+        <ol className="rc-list" aria-hidden="true">
+          {Array.from({ length: RECENT }, (_unused, index) => (
+            <li key={index}>
+              <span className="rc-item">
+                {/* The heights of the kind, name and time lines, so the card keeps its size when they arrive. */}
+                <Skeleton width={56} height={12} />
+                <Skeleton width={`${String(50 + ((index * 17) % 40))}%`} height={21} />
+                <Skeleton width={72} height={19} />
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )
+  }
   if (changes.length === 0) return null
   return (
     <section className="rc" aria-labelledby="rc-title">
-      <h2 id="rc-title" className="rc-title">{l("rc.title")}</h2>
+      <h2 id="rc-title" className="section-title">{l("rc.title")}</h2>
       <ol className="rc-list">
         {changes.map((change) => (
           <li key={change.entry.id}>
             <button type="button" className="rc-item" onClick={() => { onOpen(change.entry) }}>
               <span className="rc-kind">{l(change.created ? "rc.created" : "rc.updated")}</span>
               <span className="rc-name">{change.entry.file?.path.split("/").pop() ?? change.entry.title}</span>
-              <time className="small muted" dateTime={change.at}>{formatDateTime(change.at, language)}</time>
+              <span className="small muted"><Time value={change.at} /></span>
             </button>
           </li>
         ))}

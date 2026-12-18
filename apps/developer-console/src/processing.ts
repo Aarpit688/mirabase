@@ -14,6 +14,7 @@
 import type { EntryProcessing } from "./api.ts"
 import type { Translate } from "./i18n.ts"
 import type { Entry, KnowledgeState } from "./space-data.ts"
+import { lookup, translator, type Language, type MessageKey } from "./i18n.ts"
 import { tallyOf, tallyText, type Tally } from "./tally.ts"
 
 /** Space 进度条上的五格。 */
@@ -204,8 +205,14 @@ export function stageOf(state: KnowledgeState, processing?: EntryProcessing): St
   return processing?.memory?.state === "pending" ? "memories" : "ready"
 }
 
-/** 失败了能不能重试：版本失败是 `reprocess` 管的；被丢弃的版本（`discarded`）不能。 */
-export function canReprocess(processing: EntryProcessing | undefined, state: KnowledgeState): boolean {
+/**
+ * 失败了能不能重试：版本失败是 `reprocess` 管的；被丢弃的版本（`discarded`）不能。
+ * With a failure code alone (`canReprocess(code)`): whether a second try can help (`canReprocessCode`).
+ */
+export function canReprocess(code: string): boolean
+export function canReprocess(processing: EntryProcessing | undefined, state: KnowledgeState): boolean
+export function canReprocess(processing: EntryProcessing | string | undefined, state?: KnowledgeState): boolean {
+  if (typeof processing === "string") return canReprocessCode(processing)
   if (processing !== undefined) return processing.status === "failed"
   return state === "failed"
 }
@@ -318,4 +325,86 @@ export function waitText(t: Translate, seconds: number | undefined): string {
   if (hours > 0) return minutes > 0 ? t("processing.hoursMinutes", { h: hours, m: minutes }) : t("processing.hours", { h: hours })
   if (minutes > 0) return rest > 0 ? t("processing.minutesSeconds", { m: minutes, s: rest }) : t("processing.minutes", { m: minutes })
   return t("processing.seconds", { n: rest })
+}
+
+// ---- One vocabulary for processing states (files and sources) ----
+
+/**
+ * The state of a file as the console names it, everywhere: the Files row, the filter chips, the file card, the
+ * progress legend, Overview, the setup dialog, Quickstart and Knowledge. `parsing` is also the merged cell when queued
+ * and parsing cannot be told apart; `searchable` covers memories still being extracted (the file card adds that as a
+ * sub-stage).
+ */
+export const FILE_STATES = ["queued", "parsing", "searchable", "ready", "failed"] as const
+export type FileState = (typeof FILE_STATES)[number]
+
+export const FILE_STATE_LABEL: Readonly<Record<FileState, "proc.queued" | "proc.parsing" | "proc.searchable" | "proc.ready" | "proc.failed">> = {
+  queued: "proc.queued",
+  parsing: "proc.parsing",
+  searchable: "proc.searchable",
+  ready: "proc.ready",
+  failed: "proc.failed",
+}
+
+/** The state of one file, from its processing stage, a summary bucket or its entry's knowledge state. */
+export function fileStateOf(from: { readonly stage: Stage } | { readonly bucket: Bucket } | { readonly entry: KnowledgeState }): FileState {
+  if ("stage" in from) {
+    const stage = from.stage
+    return stage === "queued" ? "queued" : stage === "extracting" ? "parsing" : stage === "searchable" || stage === "memories" ? "searchable" : stage
+  }
+  if ("bucket" in from) return from.bucket === "processing" ? "parsing" : from.bucket
+  const entry = from.entry
+  return entry === "readable" ? "parsing" : entry === "indexed" ? "ready" : entry
+}
+
+/**
+ * The summary line everywhere a total is stated: disjoint counts in a fixed order (Ready · Searchable · Parsing ·
+ * Queued · Failed), zero segments left out. "104 files: 99 ready · 2 searchable · 2 parsing · 1 failed"; all done:
+ * "104 files ready". Each segment carries its state so the caller can draw Failed in the error tone. `noun: "sources"`
+ * on the Knowledge page.
+ */
+export function processingSummaryText(counts: Counts, language: Language, options: { readonly noun?: "files" | "sources" } = {}): {
+  readonly lead: string
+  readonly segments: readonly { readonly state: FileState; readonly text: string }[]
+  readonly text: string
+} {
+  const t = translator(language)
+  const sources = options.noun === "sources"
+  const all = total(counts)
+  const n = (value: number) => value.toLocaleString("en-US")
+  if (all === 0) {
+    const text = t(sources ? "proc.summary.emptySources" : "proc.summary.empty")
+    return { lead: text, segments: [], text }
+  }
+  if (inFlight(counts) === 0 && counts.failed === 0) {
+    const text = t(sources ? "proc.summary.doneSources" : "proc.summary.done", { total: n(all) })
+    return { lead: text, segments: [], text }
+  }
+  const parts: readonly (readonly [FileState, number])[] = [
+    ["ready", counts.ready], ["searchable", counts.searchable], ["parsing", counts.processing], ["queued", counts.queued], ["failed", counts.failed],
+  ]
+  const segments = parts.filter(([, value]) => value > 0).map(([state, value]) => ({ state, text: t(`proc.seg.${state}` as MessageKey, { n: n(value) }) }))
+  const lead = t(sources ? "proc.summary.leadSources" : "proc.summary.lead", { total: n(all) })
+  return { lead, segments, text: `${lead}${segments.map((segment) => segment.text).join(" · ")}` }
+}
+
+/** Failure codes a second try can fix (a timeout, a page that did not load, a model that was not set up yet). */
+const RETRYABLE_FAILURES: ReadonlySet<string> = new Set(["extraction_timeout", "url_fetch_failed", "not_configured"])
+/** Failure codes the same bytes will fail again on: the file itself has to change. */
+const FINAL_FAILURES: ReadonlySet<string> = new Set(["document_too_large", "upload_type_mismatch", "unsupported_input", "no_chunks", "url_no_readable_content"])
+
+/** Whether reprocessing can help a failure with this code: yes for transient, unknown and internal codes. */
+export function canReprocessCode(code: string | undefined): boolean {
+  if (code === undefined) return true
+  if (RETRYABLE_FAILURES.has(code)) return true
+  return !FINAL_FAILURES.has(code)
+}
+
+/**
+ * The sentence for a failure code, or "Processing failed." for one the console does not know. Never appends the code
+ * (the Sources drawer may show it once as "Error code: …").
+ */
+export function failureReasonText(code: string | undefined, language: Language): string {
+  const generic = lookup(language, "failure.generic", "Processing failed.")
+  return code === undefined ? generic : lookup(language, `failure.${code}`, generic)
 }

@@ -53,6 +53,8 @@ export type OnboardingProps = {
   readonly onboarding: OnboardingData
   readonly progress: Progress
   readonly processing: ProcessingState
+  /** Which of the four layers (Files, Knowledge, Memory, Context) hold something, for the dialog's layer picture. */
+  readonly lit: readonly boolean[]
   readonly step: OnboardingStep
   readonly onStep: (step: OnboardingStep) => void
   readonly onClose: () => void
@@ -66,6 +68,8 @@ export type AgentConnectProps = {
   readonly allowKey: boolean
   /** Called after a key was issued, so a list of keys beside the form can be read again. */
   readonly onIssued?: () => void
+  /** `false`: the panel sits under a heading that already says "Connect an agent" (Quickstart's step 4). */
+  readonly heading?: boolean
 }
 
 /**
@@ -92,6 +96,13 @@ export type Edition = {
    * where Mirabase Cloud has Team (accounts).
    */
   readonly navLabels?: Partial<Record<RoutePath, MessageKey>>
+  /** Purpose lines this edition words differently (the local Members and Connected agents), see `routes.ts`. */
+  readonly purposes?: Partial<Record<RoutePath, MessageKey>>
+  /**
+   * What a page this session may not open says, when the reason is not a team role: the local edition's pages need an
+   * administrator key. Unset: "available to team Owners and Admins".
+   */
+  readonly limited?: { readonly title: MessageKey; readonly body: MessageKey }
   /** Which of the edition's pages this session sees; called by the shell on every render (a hook). */
   readonly usePageFilter: (api: Api, session: Session) => PageFilter
   /** The pages only this edition has (`App.tsx` draws the shared ones). Draws nothing for a route that is a shared page. */

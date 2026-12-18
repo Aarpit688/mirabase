@@ -118,7 +118,7 @@ export function indexTone(status: IndexStatus): "ok" | "active" | "error" | "pen
 // ---- recent activity ----
 
 /** The page an audit event is about, as precisely as the event says: a record when it names one, else its page. */
-export function eventHref(event: Pick<AuditEvent, "action" | "resource_kind" | "resource_id">): string | undefined {
+export function eventHref(event: Pick<AuditEvent, "action" | "resource_kind" | "resource_id"> & { readonly key_id?: string | undefined }): string | undefined {
   const id = event.resource_id
   const kind = event.resource_kind
   if (kind === "memory" && id !== undefined && id !== "") return recordHref({ kind: "memory", id })
@@ -126,16 +126,44 @@ export function eventHref(event: Pick<AuditEvent, "action" | "resource_kind" | "
   if (kind === "memory" || event.action.startsWith("memory.")) return "/memory"
   if (kind === "entry" || kind === "tree" || kind === "version" || event.action.startsWith("entry.") || event.action.startsWith("tree.")) return "/files"
   if (kind === "api_key") return "/keys"
-  if (event.action.startsWith("retrieval.")) return "/logs"
+  // A retrieval opens Request logs filtered to its endpoint (and its key, when it names one): the rows with details.
+  if (event.action.startsWith("retrieval.")) return logsHref(event.action, event.key_id)
   if (kind === "space") return "/spaces"
   if (kind === "team" || event.action.startsWith("team.")) return "/team"
   return undefined
 }
 
+/** The retrieval endpoints Request logs filters by their short name (`?route=retrieval.context`). */
+const LOG_ROUTES: ReadonlySet<string> = new Set(["retrieval.search", "retrieval.context", "retrieval.answer"])
+
+/** Request logs of the last 7 days filtered to one retrieval endpoint and, when known, one key. */
+function logsHref(action: string, keyId: string | undefined): string {
+  const query = new URLSearchParams()
+  if (keyId !== undefined && keyId !== "") query.set("key", keyId)
+  query.set("range", "7d")
+  if (LOG_ROUTES.has(action)) query.set("route", action)
+  return `/logs?${query.toString()}`
+}
+
 export type FeedItem =
-  | { readonly kind: "event"; readonly key: string; readonly at: string; readonly event: AuditEvent; readonly href: string | undefined }
+  /** `count`: consecutive identical requests (same action, key and outcome) folded into this one row. */
+  | { readonly kind: "event"; readonly key: string; readonly at: string; readonly event: AuditEvent; readonly href: string | undefined; readonly count: number }
   | { readonly kind: "failed"; readonly key: string; readonly at: string; readonly entry: Entry; readonly href: string }
   | { readonly kind: "memory"; readonly key: string; readonly at: string; readonly memory: Memory; readonly href: string }
+
+/**
+ * Consecutive identical requests (same action, key and outcome, newest first) become one row with a count, so a burst
+ * of reads does not push everything else out of the list. The row keeps the newest event.
+ */
+export function foldRepeats(events: readonly AuditEvent[]): readonly { readonly event: AuditEvent; readonly count: number }[] {
+  const rows: { event: AuditEvent; count: number }[] = []
+  for (const event of events) {
+    const last = rows.at(-1)
+    if (last !== undefined && last.event.action === event.action && last.event.key_id === event.key_id && last.event.outcome === event.outcome) last.count += 1
+    else rows.push({ event, count: 1 })
+  }
+  return rows
+}
 
 /** New memories and failed sources shown at most, so a busy Space does not push the requests out of the list. */
 export const FEED_RECORDS = 3
@@ -145,12 +173,13 @@ export const FEED_RECORDS = 3
  * newest first. Each item links to its record (or its page).
  */
 export function activityFeed(events: readonly AuditEvent[], entries: readonly Entry[], memories: readonly Memory[], limit: number): readonly FeedItem[] {
+  const folded = foldRepeats([...events].sort((a, b) => b.created_at.localeCompare(a.created_at)))
   const newest = <T>(items: readonly T[], at: (item: T) => string): readonly T[] =>
     [...items].sort((a, b) => at(b).localeCompare(at(a))).slice(0, FEED_RECORDS)
   const failed = newest(entries.filter((entry) => entry.knowledge.state === "failed"), (entry) => entry.updated_at)
   const fresh = newest(memories.filter((memory) => memory.status === "confirmed" || memory.status === "candidate"), (memory) => memory.created_at)
   const items: FeedItem[] = [
-    ...events.map((event): FeedItem => ({ kind: "event", key: `e:${event.id}`, at: event.created_at, event, href: eventHref(event) })),
+    ...folded.map(({ event, count }): FeedItem => ({ kind: "event", key: `e:${event.id}`, at: event.created_at, event, href: eventHref(event), count })),
     ...failed.map((entry): FeedItem => ({ kind: "failed", key: `f:${entry.id}`, at: entry.updated_at, entry, href: recordHref({ kind: "file", id: entry.id }) })),
     ...fresh.map((memory): FeedItem => ({ kind: "memory", key: `m:${memory.id}`, at: memory.created_at, memory, href: recordHref({ kind: "memory", id: memory.id }) })),
   ]

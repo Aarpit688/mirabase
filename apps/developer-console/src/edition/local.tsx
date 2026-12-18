@@ -18,7 +18,7 @@ import { LocalAgentConnect } from "../pages/LocalAgentConnect.tsx"
 import { LocalAgentHosts } from "../pages/LocalAgentHosts.tsx"
 import { Members } from "../pages/Members.tsx"
 import { Processing } from "../pages/Processing.tsx"
-import { BootShell, PageHeader, StateBlock, Topbar } from "../ui.tsx"
+import { BootShell, errorText, PageHeader, StateBlock, Topbar, usePageTitle } from "../ui.tsx"
 import { localFetch, localPage, localRequest, localRole, type LocalStatus } from "./local-transport.ts"
 import type { ConsoleProps, Edition, EditionPageProps, PageFilter } from "./types.ts"
 
@@ -39,19 +39,21 @@ const ADMIN_ONLY: ReadonlySet<string> = new Set(["/quickstart", "/keys", "/team"
 type Problem = "noKey" | "badKey" | "unreachable" | "other"
 type Boot =
   | { readonly state: "loading" }
-  | { readonly state: "failed"; readonly problem: Problem; readonly detail: string }
+  | { readonly state: "failed"; readonly problem: Problem; readonly error?: unknown }
   | { readonly state: "ready"; readonly session: Session }
 
 function Console({ api, Shell, onSessionLost }: ConsoleProps) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const [boot, setBoot] = useState<Boot>({ state: "loading" })
 
+  // `start` depends on the API only: switching the language must not boot the console again. The failure is
+  // kept as it was caught and put in words when it is drawn.
   const start = useCallback(async () => {
     setBoot({ state: "loading" })
     try {
       const status = await localRequest<LocalStatus>(localPage, "/api/status")
       if (!status.connected) {
-        setBoot({ state: "failed", problem: "noKey", detail: "" })
+        setBoot({ state: "failed", problem: "noKey" })
         return
       }
       const who = await api.whoami()
@@ -65,11 +67,12 @@ function Console({ api, Shell, onSessionLost }: ConsoleProps) {
     } catch (error) {
       const status = error instanceof ApiError ? error.status : -1
       const problem: Problem = status === 401 || status === 403 ? "badKey" : status === 0 || status === 502 ? "unreachable" : "other"
-      setBoot({ state: "failed", problem, detail: error instanceof Error ? error.message : "" })
+      setBoot({ state: "failed", problem, error })
     }
   }, [api])
 
   useEffect(() => { void start() }, [start])
+  usePageTitle(boot.state === "ready" ? null : boot.state === "failed" ? t(`local.${boot.problem}.title`) : undefined)
   // The engine refused the key mid-session (revoked, or the engine was replaced): read the state again.
   useEffect(() => onSessionLost(() => { void start() }), [onSessionLost, start])
 
@@ -83,7 +86,8 @@ function Console({ api, Shell, onSessionLost }: ConsoleProps) {
             tone="error" title={t(`local.${boot.problem}.title`)}
             action={<button type="button" className="button button-primary" onClick={() => { void start() }}>{t("common.retry")}</button>}
           >
-            {t(`local.${boot.problem}.body`, { url: localPage.apiUrl })}{boot.problem === "other" && boot.detail !== "" ? ` ${boot.detail}` : ""}
+            {/* Never the server's own English text: one translated sentence (`errorText`). */}
+            {t(`local.${boot.problem}.body`, { url: localPage.apiUrl })}{boot.problem === "other" && boot.error !== undefined ? `${language === "zh" ? "" : " "}${errorText(boot.error, language)}` : ""}
           </StateBlock>
         </main>
       </div>
@@ -107,7 +111,7 @@ function LocalConnections({ api, session }: Pick<EditionPageProps, "api" | "sess
   const [issuedAt, setIssuedAt] = useState(0)
   return (
     <>
-      <PageHeader title={t("connections.title")} subtitle={t("agentKeys.pageSubtitle")} />
+      <PageHeader route="/connections" subtitle={t("page.connections.purposeLocal")} />
       <AgentKeys key={issuedAt} api={api} session={session} account={localPage.apiUrl.replace(/^https?:\/\//u, "")} manages aside={<LocalAgentHosts />} />
       <LocalAgentConnect api={api} session={session} allowKey onIssued={() => { setIssuedAt(Date.now()) }} />
     </>
@@ -161,6 +165,8 @@ export const edition: Edition = {
   Console,
   usePageFilter,
   navLabels: { "/team": "nav.members" },
+  purposes: { "/team": "page.members.purpose", "/connections": "page.connections.purposeLocal" },
+  limited: { title: "route.limited.keyTitle", body: "route.limited.keyBody" },
   Page,
   Onboarding: undefined,
   AgentConnect: LocalAgentConnect,

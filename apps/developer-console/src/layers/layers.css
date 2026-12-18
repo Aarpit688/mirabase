@@ -17,7 +17,6 @@
   border: 1px solid transparent; border-radius: 50%; font: 500 0.75rem/1 var(--mono); color: var(--ink);
 }
 .ml-glyph[data-ring] { border-color: var(--ink); }
-.ml-glyph-forgotten, .ml-glyph-rejected, .ml-glyph-superseded { color: var(--muted); }
 
 .ml-states { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .ml-state {
@@ -27,7 +26,8 @@
 }
 .ml-state .ml-glyph { margin-right: 0; }
 .ml-state .num { color: var(--muted); }
-.ml-state[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+/* The chosen state is outlined in ink: the selected state is never a fill or an accent bar. */
+.ml-state[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .ml-state:disabled { opacity: 0.45; cursor: default; }
 @media (hover: hover) { .ml-state:hover:not(:disabled) { border-color: var(--accent-fill); } }
 
@@ -47,6 +47,8 @@
 .ml-lane-text { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
 .ml-lane-state { grid-column: 2; color: var(--muted); font: 400 0.625rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
 .ml-lane[data-state="forgotten"] .ml-lane-text, .ml-lane[data-state="rejected"] .ml-lane-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+/* "Text hidden" in place of a forgotten memory is a note, not struck text. */
+.ml-lane .ml-lane-text.is-hidden { text-decoration: none; }
 .ml-lane[data-open] { background: var(--wash); }
 .ml-lane[data-open] .ml-lane-head { box-shadow: inset 2px 0 0 var(--accent); padding-left: 6px; }
 @media (hover: hover) { .ml-lane-head:hover .ml-lane-text { color: var(--accent); } }
@@ -58,10 +60,8 @@
 .ml-line-candidate { height: 0; border-top: 2px dashed var(--ink); background: none; }
 .ml-line-dormant { height: 0; border-top: 2px dotted var(--ink); background: none; }
 .ml-line-closed { background: var(--line-strong); }
-.ml-line-history { top: 15px; height: 0; border-top: 1px dashed var(--line-strong); background: none; }
 .ml-mark { position: absolute; top: 15px; transform: translate(-50%, -50%); font: 500 0.75rem/1 var(--mono); color: var(--ink); background: var(--bg); }
 .ml-mark-start { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
-.ml-mark-forgotten { font-size: 0.9375rem; }
 .ml-mark-served { top: 25px; font-size: 0.5625rem; color: var(--muted); background: transparent; }
 .ml-end { position: absolute; top: 15px; transform: translate(-50%, -50%); }
 .ml-end .ml-glyph { margin: 0; background: var(--bg); }
@@ -86,14 +86,9 @@
 .ml-proposals li[data-status="rejected"], .ml-proposals li[data-status="withdrawn"], .ml-proposals li[data-status="stale"] { color: var(--muted); }
 .ml-proposal-plan { display: grid; gap: 2px; flex-basis: 100%; }
 .ml-proposal-close s { text-decoration-color: var(--line-strong); }
+/* An open proposal is a status, not an action: an ink outline, never a solid fill. */
+.ml-proposals .kn-tag-current { border: 1px solid var(--ink); background: transparent; color: var(--ink); }
 
-.ml-ledger { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
-.ml-ledger > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
-.ml-ledger-main { min-width: 0; }
-.ml-ledger-text { display: flex; align-items: center; margin: 0 0 4px; }
-.ml-ledger-main p { margin: 2px 0; }
-.ml-ledger-main .kn-tag { margin-right: 4px; }
-.ml-ledger-memories { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.8125rem; }
 
 .ml-chains { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 .ml-chain { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
@@ -105,7 +100,9 @@
 
 /* ---- context composition ---- */
 .cx { display: grid; gap: 10px; margin: 12px 0 16px; padding: 14px 0; border-top: 1px dashed var(--line-strong); border-bottom: 1px dashed var(--line-strong); }
-.cx-title { display: flex; justify-content: space-between; gap: 12px; margin: 0; font: 500 0.71875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
+/* The composition heading is a sub-section title (`section-title is-sub`); its token count sits at the right end. */
+.section-title.cx-title { display: flex; align-items: baseline; gap: 12px; margin-top: 0; }
+.cx-title .cx-title-tokens { margin-left: auto; text-transform: none; }
 .cx-subtitle { margin: 0 0 6px; font: 500 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
 .cx-bar { display: flex; height: 26px; border: 1px solid var(--line-strong); overflow: hidden; }
 .cx-seg { display: grid; place-items: center; min-width: 2px; flex-grow: 0; flex-shrink: 0; border-right: 1px solid var(--bg); background: var(--tone-1); color: var(--bg); }
@@ -184,7 +181,9 @@
 .fh-legend .fh-node { margin: 0; }
 
 .rc { margin: 4px 0 12px; }
-.rc-title { margin: 0 0 6px; font: 500 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
+/* The section title draws the rule above the list. */
+.rc .section-title { margin-top: 0; }
+.rc .section-title + .rc-list { border-top: 0; }
 .rc-list { display: flex; gap: 0; margin: 0; padding: 0; list-style: none; border-top: 1px dashed var(--line-strong); border-bottom: 1px dashed var(--line-strong); overflow-x: auto; scrollbar-width: thin; }
 .rc-list li { flex: 1 0 160px; min-width: 0; }
 .rc-list li + li { border-left: 1px dashed var(--line); }
@@ -194,6 +193,8 @@
 @media (hover: hover) { .rc-item:hover .rc-name { color: var(--accent); } }
 
 /* ---- knowledge relations ---- */
+.lx-title-row.kr-head { justify-content: space-between; align-items: center; margin-top: 0; }
+.kr-head p { margin: 0; }
 .kr-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 10px 0; }
 .kr-key { display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 1px dashed var(--line-strong); }
 .kr-key-rel { border-top: 1.5px solid var(--ink); }
@@ -250,7 +251,8 @@
   .cx-items .cx-name { order: 6; flex-basis: 100%; padding-left: 38px; }
   .cx-items li::after { content: ""; flex-basis: 100%; order: 3; }
   .cx-items .kn-tag { margin-left: 38px; }
-  .kr-graph, .kr-hint { display: none; }
+  /* The legend explains the graph: it goes with it. */
+  .kr-graph, .kr-hint, .kr-legend { display: none; }
   .rc-list { flex-direction: column; overflow: visible; }
   /* 竖排时 160px 的 flex-basis 变成了高度，每格下面空出一大块（站点检查 P1）。 */
   .rc-list li { flex: 0 0 auto; }
@@ -268,7 +270,7 @@
 }
 @media (hover: hover) and (pointer: fine) { .lx-disclosure-button:hover { background: var(--chip-hover); } }
 .lx-disclosure-button:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
-.lx-disclosure-button[aria-expanded="true"] { background: var(--ink); color: var(--bg); }
+.lx-disclosure-button[aria-expanded="true"] { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .lx-disclosure-mark { display: inline-block; width: 1ch; }
 .lx-disclosure-body { margin-top: 10px; }
 .lx-disclosure-help { display: inline-block; vertical-align: middle; }
@@ -296,3 +298,12 @@
 .ke-facts { gap: 8px; padding: 0 0 12px 12px; }
 .ke-facts p { margin: 0; overflow-wrap: anywhere; }
 .ke-facts blockquote { margin: 4px 0; padding-left: 8px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+
+/* Memory lifecycle: state definitions, lead lines, "Show more" under the lanes. */
+.ml-defs { display: grid; gap: 4px; margin: 0 0 8px; }
+.ml-defs div { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 8px; }
+.ml-defs dt { display: inline-flex; align-items: center; }
+.ml-defs dd { margin: 0; }
+.ml-lead { margin: 0 0 10px; }
+.ml-lanes-more { align-items: center; gap: 12px; margin-top: 10px; }
+.ml button.next-link { margin-top: 6px; padding: 0; border: 0; background: none; cursor: pointer; }

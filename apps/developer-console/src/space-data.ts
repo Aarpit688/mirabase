@@ -4,6 +4,7 @@
  * 这里只有类型和纯函数：读回来的数据怎么拼成脑图、怎么算引导进度。请求在 `api.ts`，脑图的排版在 `graph-layout.ts`，画图在 `graph.tsx`。
  * 文件和 Entry 是同一个东西的两种到达方式（按路径、按 id），所以三种看法画的是同一批对象。
  */
+import { lifeStateOf, type LifeState } from "./layers/memory-life.ts"
 
 export type TreeItem = {
   readonly path: string
@@ -251,6 +252,8 @@ export type GraphNode = {
   readonly memoryId?: string
   readonly state?: KnowledgeState
   readonly status?: MemoryStatus
+  /** A memory's state as the page names it (`lifeStateOf`): the node is drawn with that state's swatch. */
+  readonly life?: LifeState
   /** 记忆的类型（`fact`、`decision`…），资料没有。 */
   readonly memoryKind?: string
   /** 它进来的时间：记忆是提炼出来的时间，资料是写入的时间。脑图按这个顺序“扫”出来。 */
@@ -280,7 +283,7 @@ export function buildMemoryGraph(snapshot: Snapshot, shown: (memory: Memory) => 
   for (const memory of memories) {
     const first = sourceIds(memory).map((id) => entryById.get(id)).find((entry) => entry !== undefined)
     nodes.set(`memory:${memory.id}`, {
-      id: `memory:${memory.id}`, kind: "memory", label: memory.text, memoryId: memory.id, status: memory.status,
+      id: `memory:${memory.id}`, kind: "memory", label: memory.text, memoryId: memory.id, status: memory.status, life: lifeStateOf(memory),
       memoryKind: memory.kind, at: memory.created_at, ...(first === undefined ? {} : { source: fileName(first) }),
     })
     for (const id of sourceIds(memory)) {

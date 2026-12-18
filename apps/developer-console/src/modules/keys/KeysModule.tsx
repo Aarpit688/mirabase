@@ -1,8 +1,8 @@
 import type { ApiKey } from "../../api.ts"
 import { useI18n } from "../../i18n.ts"
 import { tallyOf, tallyText } from "../../tally.ts"
-import { formatDateTime, Skeleton } from "../../ui.tsx"
-import { AppLink } from "../kit/AppLink.tsx"
+import { Skeleton, Time } from "../../ui.tsx"
+import { AppLink, NextLink } from "../kit/AppLink.tsx"
 import { LOADING, ModuleFrame, READY } from "../kit/ModuleFrame.tsx"
 
 /** The most keys the module lists. */
@@ -22,15 +22,15 @@ const SKELETON = (
 
 /**
  * The API keys in use: how many, and the ones used last with when. Only for a team Owner or Admin (the key list is
- * theirs); an account without a key gets the one step that makes one. `keys` is the first page of the list: with more
+ * theirs); an account without a key gets a named link to the keys page (the checklist holds the solid button). `keys` is the first page of the list: with more
  * pages after it (`complete` false) the count is a floor, `20+`, and the module never says there is no key.
  */
 export function KeysModule({ keys, loading, complete = true }: { readonly keys: readonly ApiKey[]; readonly loading: boolean; readonly complete?: boolean }) {
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const status = loading && keys.length === 0
     ? LOADING
     : keys.length === 0 && complete
-      ? { kind: "empty" as const, title: t("keys.empty"), body: t("module.keys.empty"), action: <AppLink href="/keys" className="button button-quiet">{t("keys.create")}</AppLink> }
+      ? { kind: "empty" as const, title: t("empty.keys.title"), body: t("module.keys.empty"), action: <NextLink href="/keys">{t("module.keys.manage")}</NextLink> }
       : READY
   return (
     <ModuleFrame
@@ -48,7 +48,7 @@ export function KeysModule({ keys, loading, complete = true }: { readonly keys: 
             <span className="module-row-meta">
               {key.last_used_at === undefined
                 ? t("keys.neverUsed")
-                : <>{t("keys.lastUsed")} <time dateTime={key.last_used_at}>{formatDateTime(key.last_used_at, language)}</time></>}
+                : <>{t("keys.lastUsed")} <Time value={key.last_used_at} /></>}
             </span>
           </li>
         ))}

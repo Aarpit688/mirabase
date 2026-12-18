@@ -1,31 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { edition } from "#edition"
-import { isAwaitingApproval, managesTeam, type Api, type IssuedKey, type Session, type Space } from "../api.ts"
+import { isAgentKeyName } from "../agents-model.ts"
+import { isAwaitingApproval, managesTeam, type Api, type ApiKey, type IssuedKey, type Session } from "../api.ts"
+import { useOnboarding } from "../board.tsx"
 import { useMcpSignIn } from "../features.ts"
 import { useI18n, type Language } from "../i18n.ts"
-import { pendingNote } from "../processing.ts"
+import { existingQuickstartKey, progressOf, quickstartKey, STEP_LABEL, type OnboardingStep } from "../onboarding.ts"
+import { pendingNote, total } from "../processing.ts"
 import { useProcessing, type ProcessingSource } from "../progress.tsx"
+import { SpacePicker } from "../picker.tsx"
 import { quickstartSteps } from "../snippets.ts"
-import { useSpaces } from "../space-store.ts"
-import { CodeBlock, docsUrl, ErrorNote, PageHeader, PagePending, Rich, useErrorText } from "../ui.tsx"
-import { DEFAULT_CAPABILITIES, TokenReveal } from "./KeyPanels.tsx"
+import { setCurrentSpace, useSpaces } from "../space-store.ts"
+import { CodeBlock, CopyButton, docsUrl, ErrorNote, PageHeader, PagePending, formatDateTime, StatusLabel, useErrorText } from "../ui.tsx"
+import { useContextRequests } from "../modules/chain/chain-data.ts"
+import { ProcessingSummaryLine, useAgentConnected } from "../modules/checklist/Checklist.tsx"
+import { NextLink } from "../modules/kit/AppLink.tsx"
+import { TokenReveal } from "./KeyPanels.tsx"
 
 const NO_ENTRIES: ProcessingSource["snapshot"] = { entries: [], more: {} }
 const IGNORE = (): void => undefined
-
-/**
- * 检索那一步下面的一行：这个 Space 还有文件在处理时，说清楚检索结果暂时不完整。数来自处理进度，和概览、引导是同一份。
- */
-function ProcessingNote({ api, space, onChecked }: { readonly api: Api; readonly space: Space; readonly onChecked: () => void }) {
-  const { t } = useI18n()
-  const source = useMemo((): ProcessingSource => ({ space, snapshot: NO_ENTRIES, mergeEntries: IGNORE }), [space])
-  const processing = useProcessing(api, source)
-  useEffect(() => { if (processing.checked) onChecked() }, [processing.checked, onChecked])
-  const note = processing.checked ? pendingNote(processing.summary) : undefined
-  if (note === undefined) return null
-  return <p className="note small" role="status">{t(note.key, { n: note.n })}</p>
-}
 
 /**
  * Where "Next" leads, in both editions: the developer docs' own pages. Their quickstart covers hosted and self-hosted
@@ -40,34 +34,93 @@ function nextLinks(language: Language): { readonly guide: string; readonly secon
   return { guide: docsUrl(language, "/quickstart"), second, reference: docsUrl(language, "/api") }
 }
 
+/** The keys this person can list (an Owner or Admin): to find an earlier Quickstart key. `undefined` until read. */
+function useKeys(api: Api, enabled: boolean, tick: number): readonly ApiKey[] | undefined {
+  const [keys, setKeys] = useState<readonly ApiKey[] | undefined>(enabled ? undefined : [])
+  useEffect(() => {
+    if (!enabled) return undefined
+    let stopped = false
+    api.listKeys().then((page) => { if (!stopped) setKeys(page.data) }, () => { if (!stopped) setKeys([]) })
+    return () => { stopped = true }
+  }, [api, enabled, tick])
+  return keys
+}
+
+/** One numbered step: its name (the checklist's), a Done mark once its milestone or state says so, then the body. */
+function Step({ step, done, children }: { readonly step: OnboardingStep; readonly done: boolean; readonly children: ReactNode }) {
+  const { t } = useI18n()
+  return (
+    <li>
+      <div className="step">
+        <h2 className="quickstart-step-title">
+          <span>{t(STEP_LABEL[step])}</span>
+          {done && <StatusLabel tone="ok">{t("quickstart.stepDone")}</StatusLabel>}
+        </h2>
+        {children}
+      </div>
+    </li>
+  )
+}
+
+/** A command inside a step: a short label, an optional line, the code. */
+function Command({ label, body, code, shell }: { readonly label: string; readonly body?: string; readonly code: string; readonly shell: string }) {
+  return (
+    <div className="quickstart-command">
+      <h3 className="mono-label">{label}</h3>
+      {body !== undefined && <p>{body}</p>}
+      <CodeBlock code={code} label={shell} />
+    </div>
+  )
+}
+
+/**
+ * Quickstart: the four steps of the checklist with the commands that do them: Create an API key, Write a
+ * file (set the key, write, read it back), Retrieve context (search), Connect an agent. The Space the commands use is
+ * chosen above step 1. Each step shows Done once its milestone or what the account holds says so. The page has one
+ * solid button, step 1's, until that step is done.
+ */
 export function Quickstart({ api, session }: { readonly api: Api; readonly session: Session }) {
   const { t, language } = useI18n()
   const next = nextLinks(language)
   const errorText = useErrorText()
-  // 和侧栏、概览同一份 Space 列表：读过的浏览器第一帧就有，没读过的等它读完。
+  const manages = managesTeam(session)
+  // The same Space list as the sidebar and the Overview: a browser that read it draws at once.
   const shared = useSpaces(api)
   const spacesKnown = shared.spaces !== undefined || shared.error !== undefined
   const signIn = useMcpSignIn(api)
   const [issued, setIssued] = useState<IssuedKey | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const space = shared.spaces?.find((item) => item.is_default) ?? shared.spaces?.[0]
-  // 连接面板、步骤和检索那一步的处理提示一起出现，“下一步”的链接不再被挤下去。
-  const [noteChecked, setNoteChecked] = useState(false)
-  const onNoteChecked = useCallback(() => { setNoteChecked(true) }, [])
+  const [tick, setTick] = useState(0)
+  const space = shared.current
+  const keys = useKeys(api, manages, tick)
+  const onboarding = useOnboarding(api, manages && edition.Onboarding !== undefined)
+  const source = useMemo((): ProcessingSource => ({ space, snapshot: NO_ENTRIES, mergeEntries: IGNORE }), [space])
+  const processing = useProcessing(api, source)
+  const liveKeys = keys === undefined ? 0 : keys.filter((key) => key.revoked_at === undefined).length
+  // The same rule as the Overview checklist: a milestone, or what the account visibly holds.
+  const requests = useContextRequests(api, manages, tick)
+  const agentConnected = useAgentConnected(api, manages && edition.hasRoute("/connections"), tick)
+  const progress = progressOf({
+    state: onboarding.state, liveKeys, files: total(processing.summary.counts),
+    contextRequests: requests.state === "ready" ? requests.total.n : 0,
+    agentConnected: agentConnected === true || (keys ?? []).some((key) => key.revoked_at === undefined && isAgentKeyName(key.name)),
+  })
+  const earlier = keys === undefined ? undefined : existingQuickstartKey(keys)
+
+  // The steps, the processing note and the connect panel appear together, so nothing below moves when one arrives.
   const revealed = useRef(false)
-  if (spacesKnown && signIn !== undefined && (space === undefined || noteChecked)) revealed.current = true
+  if (spacesKnown && signIn !== undefined && (space === undefined || processing.checked) && keys !== undefined
+    && requests.state !== "loading" && agentConnected !== undefined) revealed.current = true
   const shown = revealed.current
 
   const create = async () => {
     setBusy(true)
     setError("")
     try {
-      setIssued(await api.createKey({
-        actor_id: session.principal_id,
-        name: t("quickstart.keyName"),
-        grant_capabilities: DEFAULT_CAPABILITIES,
-      }))
+      setIssued(await api.createKey(quickstartKey(session.principal_id)))
+      setTick((n) => n + 1)
+      onboarding.reload()
     } catch (caught) {
       setError(errorText(caught))
     } finally {
@@ -78,74 +131,79 @@ export function Quickstart({ api, session }: { readonly api: Api; readonly sessi
   const steps = space === undefined
     ? undefined
     : quickstartSteps({ apiUrl: api.baseUrl, spaceId: space.id, ...(issued?.token === undefined ? {} : { token: issued.token }) })
+  const pending = processing.checked ? pendingNote(processing.summary) : undefined
+  const files = total(processing.summary.counts)
 
   const shell = t("code.shell")
+  // External docs: text, "↗" and the words a screen reader says instead of the arrow.
+  const external = <><span aria-hidden="true"> ↗</span><span className="visually-hidden">{t("site.newTab")}</span></>
   return (
     <>
-      <PageHeader title={t("quickstart.title")} subtitle={t("quickstart.subtitle")} />
+      <PageHeader route="/quickstart" />
       {!shown && <PagePending rows={4} />}
-      <div hidden={!shown}>
-        {/* The edition's panel: a prompt to copy on Mirabase Cloud, a key for one agent and one Space locally. */}
-        <edition.AgentConnect api={api} session={session} allowKey={edition.name === "hosted" || managesTeam(session)} />
-        {space !== undefined && <p className="note"><Rich text={t("quickstart.space", { name: space.name, id: space.id })} /></p>}
+      <div className="stack" hidden={!shown}>
+        {space !== undefined && shared.spaces !== undefined && (
+          <div className="quickstart-space">
+            <span className="mono-label">{t("quickstart.space")}</span>
+            {shared.spaces.length > 1
+              ? <SpacePicker spaces={shared.spaces} current={space} onChange={setCurrentSpace} align="start" />
+              : <span>{space.name}</span>}
+            {/* The id is in every command below; here only as a labelled copy button, never as primary text. */}
+            <CopyButton value={space.id} label={t("quickstart.copySpaceId")} />
+          </div>
+        )}
         <ol className="steps">
-          <li>
-            <div className="step">
-              <h2>{t("quickstart.step1")}</h2>
-              <p>{t("quickstart.step1.body")}</p>
-              {issued === undefined
-                ? (
-                  <button type="button" className="button button-primary" disabled={busy} onClick={() => { void create() }}>
-                    {t("quickstart.create")}
+          <Step step="key" done={progress.key || issued !== undefined}>
+            <p>{t("quickstart.step1.body")}</p>
+            {issued === undefined
+              ? (
+                <>
+                  {earlier !== undefined && (
+                    <p className="note small">{t("quickstart.existing", { date: formatDateTime(earlier.created_at, language) })}</p>
+                  )}
+                  <button
+                    type="button" className={earlier === undefined && !progress.key ? "button button-primary" : "button button-quiet"}
+                    disabled={busy || !manages} onClick={() => { void create() }}
+                  >
+                    {t(earlier === undefined ? "quickstart.create" : "quickstart.createAnother")}
                   </button>
-                )
-                : <TokenReveal issued={issued} awaitingApproval={isAwaitingApproval(session)} />}
-              <ErrorNote>{error}</ErrorNote>
-            </div>
-          </li>
+                </>
+              )
+              : <TokenReveal issued={issued} awaitingApproval={isAwaitingApproval(session)} />}
+            <ErrorNote>{error}</ErrorNote>
+          </Step>
           {steps === undefined
             ? shared.spaces !== undefined && <li><div className="step"><p className="muted">{t("quickstart.noSpace")}</p></div></li>
             : (
               <>
-                <li>
-                  <div className="step">
-                    <h2>{t("quickstart.step2")}</h2>
-                    <p>{t("quickstart.step2.body")}</p>
-                    <CodeBlock code={steps.setup} label={shell} />
-                  </div>
-                </li>
-                <li>
-                  <div className="step">
-                    <h2>{t("quickstart.step3")}</h2>
-                    <p><Rich text={t("quickstart.step3.body")} /></p>
-                    <CodeBlock code={steps.write} label={shell} />
-                  </div>
-                </li>
-                <li>
-                  <div className="step">
-                    <h2>{t("quickstart.step4")}</h2>
-                    <p>{t("quickstart.step4.body")}</p>
-                    <CodeBlock code={steps.read} label={shell} />
-                  </div>
-                </li>
-                <li>
-                  <div className="step">
-                    <h2>{t("quickstart.step5")}</h2>
-                    <p>{t("quickstart.step5.body")}</p>
-                    {space !== undefined && <ProcessingNote api={api} space={space} onChecked={onNoteChecked} />}
-                    <CodeBlock code={steps.search} label={shell} />
-                  </div>
-                </li>
+                <Step step="write" done={progress.write}>
+                  <Command label={t("quickstart.setKey")} body={t("quickstart.step2.body")} code={steps.setup} shell={shell} />
+                  <Command label={t("quickstart.writeFile")} body={t("quickstart.step3.body")} code={steps.write} shell={shell} />
+                  <Command label={t("quickstart.readBack")} body={t("quickstart.step4.body")} code={steps.read} shell={shell} />
+                  {files > 0 && <p className="small"><ProcessingSummaryLine counts={processing.summary.counts} /></p>}
+                  <NextLink href="/files">{t("onboard.link.write")}</NextLink>
+                </Step>
+                <Step step="context" done={progress.context}>
+                  <p>{t("quickstart.step5.body")}</p>
+                  {pending !== undefined && <p className="note small" role="status">{t("quickstart.pending")}</p>}
+                  <CodeBlock code={steps.context} label={shell} />
+                  {edition.hasRoute("/context") && <NextLink href="/context">{t("onboard.link.context")}</NextLink>}
+                </Step>
               </>
             )}
+          <Step step="agent" done={progress.agent}>
+            {/* The edition's panel: a prompt to copy on Mirabase Cloud, a key for one agent and one Space locally. */}
+            <edition.AgentConnect api={api} session={session} allowKey={edition.name === "hosted" || manages} heading={false} />
+            {edition.hasRoute("/connections") && <NextLink href="/connections">{t("onboard.link.agent")}</NextLink>}
+          </Step>
         </ol>
         <ErrorNote>{shared.spaces === undefined && shared.error !== undefined ? errorText(shared.error) : ""}</ErrorNote>
         <section className="stack" aria-labelledby="quickstart-next">
           <h2 id="quickstart-next" className="section-title">{t("quickstart.next")}</h2>
           <ul className="links">
-            <li><a href={next.guide} target="_blank" rel="noreferrer">{t("quickstart.next.guide")}</a></li>
-            <li><a href={next.second.href} target="_blank" rel="noreferrer">{t(next.second.label)}</a></li>
-            <li><a href={next.reference} target="_blank" rel="noreferrer">{t("quickstart.next.reference")}</a></li>
+            <li><a href={next.guide} target="_blank" rel="noopener noreferrer">{t("quickstart.next.guide")}{external}</a></li>
+            <li><a href={next.second.href} target="_blank" rel="noopener noreferrer">{t(next.second.label)}{external}</a></li>
+            <li><a href={next.reference} target="_blank" rel="noopener noreferrer">{t("quickstart.next.reference")}{external}</a></li>
           </ul>
         </section>
       </div>

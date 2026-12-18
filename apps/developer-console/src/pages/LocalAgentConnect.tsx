@@ -1,11 +1,12 @@
 import { useId, useState, type FormEvent } from "react"
 
 import { agentPrompt } from "../agent-prompt.ts"
+import { agentKeyName } from "../agents-model.ts"
 import { AGENT_ROLES, localPage, localRequest, type AgentKeyRequest, type AgentRole, type IssuedAgentKey } from "../edition/local-transport.ts"
 import type { AgentConnectProps } from "../edition/types.ts"
 import { useI18n } from "../i18n.ts"
 import { useSpaces } from "../space-store.ts"
-import { CodeBlock, ErrorNote, RevealPanel } from "../ui.tsx"
+import { CodeBlock, ErrorNote, RevealPanel, useErrorText } from "../ui.tsx"
 
 /** A key lists at most this many Spaces (the engine's limit on `allowed_space_ids`). */
 const MAX_KEY_SPACES = 100
@@ -19,9 +20,13 @@ const MAX_KEY_SPACES = 100
  * prompt that hands it to the agent. A Cloud account connects agents by sign-in instead (`pages/AgentConnect.tsx`).
  * Nothing is drawn when the key `mirabase web` holds cannot issue keys (`allowKey` false: `localRole`).
  */
-export function LocalAgentConnect({ api, allowKey, onIssued }: AgentConnectProps) {
+export function LocalAgentConnect({ api, allowKey, onIssued, heading = true }: AgentConnectProps) {
   const { t, language } = useI18n()
+  const errorText = useErrorText()
   const id = useId()
+  // An unnamed agent is named by the one rule both editions use ("Agent · 2026-12-17"), so Connected agents
+  // recognises its key.
+  const defaultName = agentKeyName(new Date().toISOString().slice(0, 10))
   const { spaces, current } = useSpaces(api)
   const [name, setName] = useState("")
   const [everySpace, setEverySpace] = useState(false)
@@ -42,12 +47,12 @@ export function LocalAgentConnect({ api, allowKey, onIssued }: AgentConnectProps
     setBusy(true)
     setError("")
     try {
-      const keyName = name.trim() === "" ? `agent-${new Date().toISOString().slice(0, 10)}` : name.trim()
+      const keyName = name.trim() === "" ? defaultName : name.trim()
       const body: AgentKeyRequest = { name: keyName, space_ids: chosen, role }
       setIssued(await localRequest<IssuedAgentKey>(localPage, "/api/agent-keys", body))
       onIssued?.()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      setError(errorText(caught))
     } finally {
       setBusy(false)
     }
@@ -68,12 +73,16 @@ export function LocalAgentConnect({ api, allowKey, onIssued }: AgentConnectProps
     )
   }
   return (
-    <form className="panel stack agent-connect" aria-labelledby={`${id}-title`} onSubmit={(event) => { void submit(event) }}>
-      <h2 id={`${id}-title`} className="section-title">{t("local.agent.title")}</h2>
+    // Under Quickstart's step heading (`heading` false) the form has no heading of its own.
+    <form
+      className="panel stack agent-connect" onSubmit={(event) => { void submit(event) }}
+      {...(heading ? { "aria-labelledby": `${id}-title` } : { "aria-label": t("local.agent.title") })}
+    >
+      {heading && <h2 id={`${id}-title`} className="section-title">{t("local.agent.title")}</h2>}
       <p className="muted">{t("local.agent.body")}</p>
       <label className="field">
         <span>{t("local.agent.name")}</span>
-        <input maxLength={256} value={name} placeholder="coding-agent" onChange={(event) => { setName(event.target.value) }} />
+        <input maxLength={256} value={name} placeholder={defaultName} onChange={(event) => { setName(event.target.value) }} />
       </label>
       <fieldset className="field">
         <legend>{t("local.agent.spaces")}</legend>

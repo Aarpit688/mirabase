@@ -5,7 +5,7 @@ import { useI18n } from "../../i18n.ts"
 import { CodeBlock, repoDocUrl } from "../../ui.tsx"
 
 /**
- * "Where do you use AI?": a tile per host and, for the chosen one, the address to copy, how it signs in, what it needs,
+ * "Select an agent": a tile per host and, for the chosen one, the address to copy, how it signs in, what it needs,
  * numbered steps, a command or a one-click link. Both editions draw it from `connect-clients.ts`. A wrapper that wants to know the
  * chosen tool (to remember a connection started from the console) passes `onChoose`; one with an address of its own (a
  * chosen toolset) passes `url`, and one that prints its own command for some tools names them in `hideCommandFor`.

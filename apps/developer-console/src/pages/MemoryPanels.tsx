@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react"
 
 import type { Api } from "../api.ts"
-import { kindLabel } from "../board.tsx"
+import { kindLabel, StatusChip } from "../board.tsx"
 import { useFeatures } from "../features.ts"
 import { lookup, useI18n, type MessageKey } from "../i18n.ts"
 import {
@@ -60,19 +60,19 @@ export function ProfileView({ profile, onOpen, collapsed = false, onClose }: {
     <aside id="memory-profile" className={collapsed ? "memory-side is-collapsed" : "memory-side"} aria-labelledby="profile-title">
       <div className="memory-side-head">
         <h2 id="profile-title" className="section-title">{t("profile.title")}</h2>
-        {onClose !== undefined && <button type="button" className="detail-close memory-side-close" aria-label={t("profile.hide")} title={t("profile.hide")} onClick={onClose}>×</button>}
+        {onClose !== undefined && <button type="button" className="button button-small button-quiet memory-side-close" title={t("profile.hide")} onClick={onClose}>{t("common.close")}</button>}
       </div>
+      <p className="small muted profile-lead">{t("profile.lead")}</p>
       {sections.length === 0 && <p className="small muted">{t("profile.empty")}</p>}
       {sections.map((section) => (
         <div key={section.name} className="profile-section">
-          <h3 className="kn-subtitle">{lookup(language, SECTION_LABEL[section.name] ?? "", section.title)}</h3>
+          <h3 className="section-title is-sub">{lookup(language, SECTION_LABEL[section.name] ?? "", section.title)}</h3>
           <ul className="detail-list profile-items">
             {section.items.map((item) => (
               <li key={item.id}>
                 <button type="button" onClick={() => { onOpen?.(item.id, item.text) }}>
-                  <span className={`glyph glyph-memory glyph-${item.status}`} aria-hidden="true" />
                   <span className="profile-text">{item.text}</span>
-                  {item.status === "candidate" && <span className="kn-tag kn-tag-quiet">{t("status.candidate")}</span>}
+                  {item.status === "candidate" && <StatusChip state="candidate" />}
                   {item.stale === true && <span className="kn-tag kn-tag-quiet">{t("profile.stale")}</span>}
                 </button>
               </li>
@@ -92,7 +92,7 @@ export function ProfilePanel({ api, spaceId, onOpen }: { readonly api: Api; read
   const enabled = features === undefined || spaceId === undefined ? undefined : features.has(MEMORY_PROFILE_FEATURE)
   const read = useOptional<Profile>(enabled, spaceId ?? "", () => client.profile(spaceId ?? ""))
   const { panels } = useMemoryPanels()
-  // The toggle in the graph's toolbar is there only while there is a Profile to show.
+  // The toggle in the graph's toolbar is enabled only while there is a Profile to show.
   const available = read.state === "ready"
   useEffect(() => {
     setProfileAvailable(available)
@@ -111,7 +111,7 @@ export function ProfilePanel({ api, spaceId, onOpen }: { readonly api: Api; read
 const RELATION_LABEL: Readonly<Record<string, MessageKey>> = {
   "updates:out": "chain.rel.replaces", "updates:in": "chain.rel.replacedBy",
   "merged_from:out": "chain.rel.mergedFrom", "merged_from:in": "chain.rel.mergedInto",
-  "supports:out": "chain.rel.sameQuote", "supports:in": "chain.rel.sameQuote",
+  "supports:out": "related.rel.sameSentence", "supports:in": "related.rel.sameSentence",
   "extends:out": "chain.rel.extends", "extends:in": "chain.rel.extendedBy",
   "derives:out": "chain.rel.derives", "derives:in": "chain.rel.derivedFrom",
   "contradicts:out": "chain.rel.contradicts", "contradicts:in": "chain.rel.contradicts",
@@ -122,21 +122,30 @@ export function relationLabel(item: Pick<RelatedMemory, "relation" | "direction"
 }
 
 /** Related memories as read. Rendered on its own in the tests. */
-export function RelatedView({ related, onSelect }: { readonly related: RelatedMemories; readonly onSelect: (memoryId: string) => void }) {
+export function RelatedView({ related, onSelect, exclude = [] }: {
+  readonly related: RelatedMemories
+  readonly onSelect: (memoryId: string) => void
+  /** Memories the card already lists (under Replaces and Current value): not repeated here. */
+  readonly exclude?: readonly string[]
+}) {
   const { t, language } = useI18n()
+  const items = related.data.filter((item) => !exclude.includes(item.memory.id))
   return (
     <>
-      <h4>{t("related.title", { count: `${related.data.length.toLocaleString("en-US")}${related.has_more ? "+" : ""}` })}</h4>
-      {related.data.length === 0
+      <h4>{t("related.title", { count: `${items.length.toLocaleString("en-US")}${related.has_more ? "+" : ""}` })}</h4>
+      {items.length === 0
         ? <p className="small muted">{t("chain.noRelated")}</p>
         : (
           <ul className="detail-list related-list">
-            {related.data.map((item) => (
+            {items.map((item) => (
               <li key={`${item.relation}-${item.direction}-${item.memory.id}`}>
                 <button type="button" onClick={() => { onSelect(item.memory.id) }}>
                   <span className="kn-tag">{relationLabel(item, language)}</span>
-                  <span className="related-text">{item.memory.text}</span>
-                  <span className="small muted">{kindLabel(item.memory.kind, language)}</span>
+                  {/* The text gets the full width; the kind goes on a muted line under it. */}
+                  <span className="related-body">
+                    <span className="related-text">{item.memory.text}</span>
+                    <span className="related-kind small muted">{kindLabel(item.memory.kind, language)}</span>
+                  </span>
                 </button>
               </li>
             ))}
@@ -147,12 +156,17 @@ export function RelatedView({ related, onSelect }: { readonly related: RelatedMe
 }
 
 /** Related memories in the detail card of one memory. */
-export function RelatedMemoriesPanel({ api, memoryId, onSelect }: { readonly api: Api; readonly memoryId: string; readonly onSelect: (memoryId: string) => void }) {
+export function RelatedMemoriesPanel({ api, memoryId, onSelect, exclude }: {
+  readonly api: Api
+  readonly memoryId: string
+  readonly onSelect: (memoryId: string) => void
+  readonly exclude?: readonly string[]
+}) {
   const features = useFeatures(api)
   const client = useMemo(() => knowledgeApi(api), [api])
   const enabled = features === undefined ? undefined : features.has(MEMORY_LINKING_FEATURE)
   const read = useOptional<RelatedMemories>(enabled, memoryId, () => client.related(memoryId))
   if (read.state === "failed") return <ErrorNote>{read.error}</ErrorNote>
   if (read.state !== "ready") return null
-  return <RelatedView related={read.value} onSelect={onSelect} />
+  return <RelatedView related={read.value} onSelect={onSelect} {...(exclude === undefined ? {} : { exclude })} />
 }

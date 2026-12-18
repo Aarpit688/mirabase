@@ -46,7 +46,8 @@ test("an audit event links to its record when it names one, else to its page", (
   assert.equal(eventHref(event("memory.update", "memory")), "/memory")
   assert.equal(eventHref(event("tree.read", "tree")), "/files")
   assert.equal(eventHref(event("api_key.issue", "api_key", "key_1")), "/keys")
-  assert.equal(eventHref(event("retrieval.context", "context")), "/logs")
+  assert.equal(eventHref(event("retrieval.context", "context")), "/logs?range=7d&route=retrieval.context")
+  assert.equal(eventHref({ ...event("retrieval.answer", "context"), key_id: "key_1" }), "/logs?key=key_1&range=7d&route=retrieval.answer")
   assert.equal(eventHref(event("billing.adjust", "billing")), undefined)
 })
 

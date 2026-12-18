@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { edition } from "#edition"
 import type { Api, UsageFigure } from "../../api.ts"
-import { useI18n } from "../../i18n.ts"
+import { lookup, useI18n } from "../../i18n.ts"
 import { useErrorText } from "../../ui.tsx"
 import { AppLink } from "../kit/AppLink.tsx"
 import { LOADING, ModuleFrame, READY, type ModuleStatus } from "../kit/ModuleFrame.tsx"
@@ -22,7 +22,7 @@ type Read =
  * leaves the rest of the Overview as it is; `tick` re-reads with the Overview's Refresh.
  */
 export function UsageModule({ api, tick }: { readonly api: Api; readonly tick: number }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useErrorText()
   const [read, setRead] = useState<Read>({ state: "loading" })
   const [again, setAgain] = useState(0)
@@ -43,14 +43,15 @@ export function UsageModule({ api, tick }: { readonly api: Api; readonly tick: n
       ? { kind: "error", title: t("module.usage.error"), message: read.error, retry }
       : read.totals === undefined
         ? { kind: "empty", tone: "limited", title: t("module.usage.limited.title"), body: t("module.usage.limited.body") }
-        : read.totals.length === 0 ? { kind: "empty", title: t("usage.empty") } : READY
+        : read.totals.length === 0 ? { kind: "empty", title: t("empty.usage.title"), body: t("empty.usage.body") } : READY
   return (
     <ModuleFrame
       id="usage" title={t("nav.usage")} className="usage-module" status={status}
+      meta={<span className="module-meta">{t("module.usage.month")}</span>}
       action={edition.hasRoute("/usage") ? <AppLink href="/usage" className="module-link">{t("module.details")}</AppLink> : undefined}
     >
       <div className="module-meters">
-        {read.state === "ready" && read.totals?.slice(0, USAGE_ROWS).map((figure) => <Meter key={figure.metric} figure={figure} />)}
+        {read.state === "ready" && read.totals?.slice(0, USAGE_ROWS).map((figure) => <Meter key={figure.metric} figure={figure} label={lookup(language, `module.usage.${figure.metric}`, lookup(language, `metric.${figure.metric}`, figure.metric))} />)}
       </div>
     </ModuleFrame>
   )

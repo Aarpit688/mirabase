@@ -26,7 +26,7 @@
 .obs-chip-accent { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 code.obs-chip { max-width: 100%; border-color: transparent; background: var(--code-wash); white-space: normal; overflow-wrap: anywhere; }
 
-/* 测试台 */
+/* Test requests (Context page) */
 .pg-key-held { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); font-size: 0.875rem; }
 .pg-key-note { flex-basis: 100%; }
 .pg-key-form { align-items: flex-end; }
@@ -39,7 +39,16 @@ code.obs-chip { max-width: 100%; border-color: transparent; background: var(--co
 }
 .pg-query:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; border-color: var(--ink); }
 .pg-query[aria-invalid="true"] { border-color: var(--danger); }
-.pg-spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
+.pg-spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; max-height: 200px; overflow-y: auto; }
+/* A Space name is one line, cut with an ellipsis; the full name is the label's title. */
+.pg-spaces .check { min-width: 0; }
+.pg-spaces .check span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The Mode radios and their "?" on one line. */
+.pg-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pg-space-pick { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.pg-space-filter { max-width: 280px; min-height: 32px; font-size: 0.8125rem; }
+.pg-scope > p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-code-note:not([data-shown]) { visibility: hidden; }
 .pg-options { border-top: 1px dashed var(--line-strong); padding-top: 12px; }
 .pg-options > summary { cursor: pointer; font-size: 0.875rem; font-weight: 500; list-style: none; }
 .pg-options > summary::-webkit-details-marker { display: none; }
@@ -160,38 +169,63 @@ ol.md-list { list-style: decimal; }
 @keyframes pg-rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .pg-version { animation: none; } }
 
-/* 请求日志 */
-.logs-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 16px; align-items: end; }
-.logs-clear { justify-self: start; min-height: 40px; }
-.logs-body { min-width: 0; }
+/* Request logs */
+.logs-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; align-items: start; }
+.logs-filter { min-width: 0; }
+.logs-filter .picker { display: flex; }
+.logs-filter .picker-anchor { flex: 1; }
+.logs-filter .picker-trigger { justify-content: space-between; width: 100%; max-width: none; min-height: 40px; }
+/* The note under a filter (retention, the error code hint) has its line reserved, so nothing moves when it appears. */
+.logs-note { display: block; min-height: 1.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logs-filter input[aria-invalid="true"] { border-color: var(--danger); }
+.logs-code-filter { grid-column: span 2; }
+.logs-code-filter input { max-width: 360px; }
+.logs-filter .logs-note.field-error { margin: 0; line-height: 1.5; }
+.logs-clear-slot .button { align-self: flex-start; min-height: 40px; }
+.logs-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; margin-top: 8px; }
+.logs-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .logs-table table { min-width: 0; }
 .logs-table td { padding: 8px 12px; vertical-align: middle; }
-.logs-table tbody tr { cursor: pointer; }
-.logs-table tbody tr.is-selected { background: var(--sunken); box-shadow: inset 2px 0 0 var(--ink); }
-@media (hover: hover) and (pointer: fine) { .logs-table tbody tr:not(.is-selected):hover { background: var(--wash); } }
-.logs-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.logs-table tbody tr:not(.logs-skeleton) { cursor: pointer; }
+/* The open row: an outline drawn on its cells, so the sticky first cell does not hide it. */
+.logs-table tbody tr.is-selected td { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink); }
+.logs-table tbody tr.is-selected td:first-child { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink), inset 2px 0 0 var(--ink); }
+.logs-table tbody tr.is-selected td:last-child { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink), inset -1px 0 0 var(--ink); }
+@media (hover: hover) and (pointer: fine) { .logs-table tbody tr:not(.is-selected):not(.logs-skeleton):hover { background: var(--wash); } }
+/* A reload keeps the rows, dimmed, until the new page arrives. */
+.logs-table[data-reloading] tbody { opacity: 0.55; transition: opacity 120ms ease-out; }
+.logs-time { text-align: left; font-variant-numeric: tabular-nums; }
+.logs-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .logs-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.logs-route { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .logs-route code { font-size: 0.8125rem; white-space: nowrap; }
-.logs-key { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.num-col { text-align: right; }
+.logs-key { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num-col, .logs-latency { text-align: right; font-variant-numeric: tabular-nums; }
 .logs-code { white-space: nowrap; }
-/* 详情：停靠在右侧，不挤表格；窄屏从底部升起。 */
+.logs-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+/* Details: a column beside the list in the page's flow (sticky while the list scrolls), never over it. */
 .logs-detail {
-  position: fixed; top: calc(var(--header) + 16px); right: 16px; z-index: 40;
-  display: flex; flex-direction: column; gap: 12px; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - var(--header) - 32px);
-  padding: 16px; overflow-y: auto; border: 1px solid var(--ink); background: var(--bg);
-  outline: none; animation: pg-rise 160ms var(--ease) both;
+  position: sticky; top: calc(var(--header) + 16px); display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  max-height: calc(100dvh - var(--header) - 32px); padding: 16px; overflow-y: auto; border: 1px solid var(--ink); background: var(--bg); outline: none;
 }
-@media (prefers-reduced-motion: reduce) { .logs-detail { animation: none; } }
 .logs-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.logs-dl { display: flex; flex-direction: column; font-size: 0.8125rem; line-height: 1.6; }
+.logs-detail-head h2 { margin: 0; font-size: 1rem; }
+.logs-dl { display: flex; flex-direction: column; margin: 0; font-size: 0.8125rem; line-height: 1.6; }
 .logs-dl-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 12px; padding: 6px 0; }
 .logs-dl-row + .logs-dl-row { border-top: 1px dashed var(--line-strong); }
 .logs-dl dt { color: var(--muted); }
-.logs-dl dd { min-width: 0; overflow-wrap: anywhere; }
+.logs-dl dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .logs-dl code { font-size: 0.75rem; }
 .logs-trace { padding-top: 12px; border-top: 1px dashed var(--line-strong); }
-.logs-trace .logs-dl { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 6px 12px; }
+@media (min-width: 1180px) {
+  .logs-body[data-detail] { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
+  /* Beside the open detail the table is narrower: the Client column goes (the detail names the client), so the last
+     column is no longer cut off mid-word. */
+  .logs-body[data-detail] .logs-table th:nth-child(6), .logs-body[data-detail] .logs-table td:nth-child(6) { display: none; }
+}
+@media (max-width: 1179px) {
+  .logs-detail { position: static; max-height: none; }
+}
 
 @media (max-width: 1100px) {
   .pg-layout { grid-template-columns: minmax(0, 1fr); }
@@ -204,25 +238,10 @@ ol.md-list { list-style: decimal; }
   .pg-explain { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .pg-explain dd + dt { margin-top: 6px; }
   .pg-version { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 75dvh; padding-bottom: calc(16px + env(safe-area-inset-bottom)); border-width: 1px 0 0; }
-  /* 日志：一条一张卡，时间和状态在第一行，路由一行，其余一行。 */
   .logs-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .logs-table { overflow: visible; border: 0; background: none; }
-  .logs-table table { display: block; min-width: 0; }
-  .logs-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .logs-table tbody { display: flex; flex-direction: column; gap: 8px; }
-  .logs-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px; border: 1px solid var(--line); background: var(--surface); }
-  .logs-table td { display: block; min-width: 0; padding: 0; border: 0; }
-  .logs-table td:nth-child(1) { grid-column: 1; }
-  .logs-table td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; }
-  .logs-table td:nth-child(3) { grid-column: 1 / -1; }
-  .logs-table td:nth-child(4) { grid-column: 2; grid-row: 3; text-align: right; }
-  .logs-table td:nth-child(5) { grid-column: 1; grid-row: 3; }
-  .logs-table td:nth-child(6) { grid-column: 1 / -1; color: var(--muted); }
-  .logs-key { max-width: none; }
-  .logs-route code { white-space: normal; overflow-wrap: anywhere; }
-  .logs-detail { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 75dvh; padding-bottom: calc(16px + env(safe-area-inset-bottom)); border-width: 1px 0 0; }
+  .logs-foot { flex-wrap: wrap; }
 }
 
 /* “使用 API Key”：高级选项，一行勾选，打开时下面才出现 Key 的输入。 */
-.pg-advanced { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border: 1px dashed var(--line-strong); }
+.pg-advanced { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); }
 .pg-advanced .pg-key { margin-top: 6px; }

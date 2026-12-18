@@ -31,6 +31,8 @@ let capabilities: string[]
 let revoked: Set<string>
 /** Fields of the agent's key that a test changes: its capabilities, Spaces, metadata scope, expiry. */
 let keyFields: Record<string, unknown>
+/** The principals route refuses, as Mirabase Cloud's does for a console session. */
+let principalsRefused = false
 
 /** The engine and the serving process in one: every request the page makes arrives here. */
 const realFetch = globalThis.fetch
@@ -54,6 +56,8 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise
     ] })
   }
   if (path === "/v2/principals") {
+    // Mirabase Cloud: a console session does not read principals.
+    if (principalsRefused) return new Response(JSON.stringify({ error: { code: "forbidden", message: "refused" } }), { status: 403, headers: { "content-type": "application/json" } })
     return Response.json({ data: [{ id: "prn_a", kind: "agent", roles: [], capabilities, created_at: "2026-12-02T00:00:00Z" }] })
   }
   if (path === "/v2/principals/prn_a" && method === "PATCH") {
@@ -118,6 +122,7 @@ beforeEach(() => {
   revoked = new Set()
   keyFields = {}
   capabilities = ["knowledge:read", "knowledge:write"]
+  principalsRefused = false
   members = {
     col_a: [{ principal_id: "prn_a", role: "editor", write_mode: "proposal" }],
     col_b: [{ principal_id: "prn_a", role: "editor", write_mode: "proposal" }],
@@ -161,7 +166,7 @@ test("the local edition lists /connections and draws it without one request to t
   assert.equal(writes().length, 0, "drawing the page changes nothing")
   const label = agentNode(host)?.getAttribute("aria-label") ?? ""
   assert.match(label, /coder/u)
-  assert.match(label, /Write with review/u)
+  assert.match(label, /Writes need review/u)
   assert.match(label, /2 Spaces/u)
   const hosts = host.querySelector(".ak-hosts")
   assert.match(hosts?.textContent ?? "", /Configured on this computer/u)
@@ -177,8 +182,11 @@ test("selecting the agent shows both Spaces with role and write mode, its key an
   assert.match(detail, /Claude Code/u)
   assert.match(detail, /Product · Editor · Writes need review/u)
   assert.match(detail, /Research · Editor · Writes need review/u)
-  assert.match(detail, /coder\s*mb_live_abcd…/u)
-  assert.match(detail, /Limited to 2 Spaces/u)
+  assert.match(detail, /Keys\s*coder · Limited to 2 Spaces/u)
+  assert.doesNotMatch(detail, /mb_live_/u, "no key prefix code")
+  assert.match(detail, /Capabilities\s*Read and search, Write files/u, "capabilities by name, not code")
+  assert.ok(host.querySelector('.ag-detail a[href="/logs?key=key_1&range=7d"]'), "View requests links to the agent's key")
+  assert.match(host.querySelector(".ag-detail .ag-tech")?.textContent ?? "", /Agent ID\s*prn_a/u)
 })
 
 test("make read-only asks for confirmation, then sends the capability change and one viewer membership per Space", async () => {
@@ -192,19 +200,19 @@ test("make read-only asks for confirmation, then sends the capability change and
     { method: "PUT", path: "/v2/spaces/col_a/members/prn_a", body: { role: "viewer" } },
     { method: "PUT", path: "/v2/spaces/col_b/members/prn_a", body: { role: "viewer" } },
   ])
-  assert.match(agentNode(host)?.getAttribute("aria-label") ?? "", /Read only/u)
+  assert.match(agentNode(host)?.getAttribute("aria-label") ?? "", /Read-only/u)
   assert.ok(button(host, "Allow writes"), "the reverse is offered: the console's key holds knowledge:write")
 })
 
 test("disconnect revokes the key and removes the memberships; the one that failed is named and the rest is done", async () => {
   const host = await mount()
   await click(agentNode(host))
-  await arm(button(host, "Disconnect"))
-  await click(button(host, "Confirm disconnection"))
+  await arm(button(host, "Revoke access"))
+  await click(button(host, "Confirm revoke"))
   assert.deepEqual(writes(), ["DELETE /v2/api-keys/key_1", "DELETE /v2/spaces/col_a/members/prn_a", "DELETE /v2/spaces/col_b/members/prn_a"])
   const alert = host.querySelector('[role="alert"]')?.textContent ?? ""
   assert.match(alert, /Some changes were not applied/u)
-  assert.match(alert, /Remove from Research: The Space is busy\./u)
+  assert.match(alert, /Remove from Research: This Space is busy/u)
   assert.equal(host.querySelector('.ag-node[role="button"] ')?.getAttribute("aria-label")?.includes("Revoked"), true)
 })
 
@@ -239,12 +247,12 @@ test("allow writes for an agent connected read-only changes the agent, then open
   const host = await mount()
   await click(agentNode(host))
   await arm(button(host, "Allow writes"))
-  await click(button(host, "Confirm writes"))
+  await click(button(host, "Confirm allow writes"))
   assert.deepEqual(writes(), [
     "PUT /v2/spaces/col_a/members/prn_a", "PUT /v2/spaces/col_b/members/prn_a", "PATCH /v2/principals/prn_a",
   ])
   assert.deepEqual(capabilities, ["knowledge:read", "knowledge:write"])
-  assert.match(agentNode(host)?.getAttribute("aria-label") ?? "", /Read only/u, "the key was issued read-only, so the agent still cannot write")
+  assert.match(agentNode(host)?.getAttribute("aria-label") ?? "", /Read-only/u, "the key was issued read-only, so the agent still cannot write")
   const form = host.querySelector(".ag-detail form")
   assert.match(form?.querySelector("h2")?.textContent ?? "", /Issue a key with write access for “coder”/u)
   const checked = [...(form?.querySelectorAll('input[type="checkbox"]') ?? [])]
@@ -325,4 +333,22 @@ test("the key with write access for a key limited to no Space says so and sends 
   await submitForm(form)
   assert.equal(createBody(), undefined)
   assert.match(form.textContent ?? "", /Select at least one Space/u)
+})
+
+test("a section that lists keys says so from its first frame: the line and the link do not change when the read lands", async () => {
+  principalsRefused = true
+  const { AgentKeys } = await server.ssrLoadModule("/src/pages/AgentKeys.tsx") as { AgentKeys: ComponentType<Props> }
+  const host = document.getElementById("root") as unknown as HTMLElement
+  root = createRoot(host)
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const props = { api: edition.createApi(() => undefined), session: { principal_id: "prn_owner" }, account: "Acme", manages: true, legend: false, keyMode: true }
+  act(() => {
+    root?.render(createElement(context.Provider, { value: { language: "en", t: i18n.translator("en"), toggle: () => undefined } }, createElement(AgentKeys, props)))
+  })
+  const line = () => host.querySelector("#agent-keys-title + p")?.textContent ?? ""
+  const first = line()
+  assert.match(first, /Manage in API keys/u)
+  await settle()
+  assert.ok(host.querySelector(".ag-section .ag-node, .ag-section svg") !== null || !/aria-busy="true"/u.test(host.innerHTML), "the read landed")
+  assert.equal(line(), first)
 })

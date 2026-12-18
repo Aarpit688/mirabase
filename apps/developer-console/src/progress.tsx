@@ -10,11 +10,12 @@ import { ApiError, type Api, type EntryProcessing } from "./api.ts"
 import { useI18n, type MessageKey } from "./i18n.ts"
 import {
   addSample, AWAIT_FIRST_MS, BUCKETS, PROGRESS_PAGES, countsEqual, estimateEta, etaParts, factsOf, fromEntries, fromSpaceSummary, inFlight, nextDelay, POLL_START_MS, PROBE_LIMIT,
-  processingStatus, statusLine, total, type Bucket, type ProcessingSummary, type Sample,
+  processingStatus, processingSummaryText, total, type ProcessingSummary, type Sample,
 } from "./processing.ts"
+import { Disclosure } from "./layers/Disclosure.tsx"
 import { keptRead, keptWrite } from "./kept.ts"
 import type { Entry } from "./space-data.ts"
-import { tallyOf, tallyText, type Tally } from "./tally.ts"
+import { tallyText, type Tally } from "./tally.ts"
 
 export type ProcessingState = {
   readonly summary: ProcessingSummary
@@ -221,9 +222,6 @@ export function useProcessing(api: Api, source: ProcessingSource, options: { rea
   return { summary: shownSummary, etaSeconds: switching ? undefined : eta, checked: checked || keptShown || keptNow !== undefined, refreshing, kick, refresh }
 }
 
-const BUCKET_LABEL: Readonly<Record<Bucket, MessageKey>> = {
-  queued: "progress.queued", processing: "progress.processing", searchable: "progress.searchable", ready: "progress.ready", failed: "progress.failed",
-}
 
 /** 五格按份数占宽度的那一条。排队和处理分不清时不画“排队”那一格（已经并进“处理中”）。 */
 function Bar({ summary }: { readonly summary: ProcessingSummary }) {
@@ -239,7 +237,8 @@ function Bar({ summary }: { readonly summary: ProcessingSummary }) {
 
 /**
  * 引导第 4 步的主体：六个数（文件、可检索、处理中、排队中、失败、记忆），一条进度条，一句随状态变的话
- * （`processingStatus`），估得出时带预计时间；有失败的另起一行，链到只列失败文件的文件库。手动刷新也在这里。
+ * （`processingStatus`），估得出时带预计时间；有失败的另起一行，链到只列失败文件的文件库。还在处理时自己轮询、不给刷新按钮；
+ * 轮询停了才有“刷新状态”。
  *
  * 那句话在一个 `aria-live` 区里：数变了读屏软件会念新的那句，不用盯着看。
  */
@@ -254,6 +253,7 @@ export function ProcessPanel({ state, memories, failedHref, onOpenFailed }: {
   const { summary, etaSeconds } = state
   const facts = factsOf(summary)
   const status = processingStatus(summary, etaSeconds)
+  const polling = summary.counts.queued + summary.counts.processing + summary.counts.searchable > 0
   // 预计时间两种接法：接在句中（“其余 246 个在处理，预计还需 4 分钟。”），或者另起一句（第一句不能改）。
   // 不到一分钟另有说法：“预计还需不到 1 分钟”“about less than a minute”都不通。
   const parts = status.eta === undefined ? undefined : etaParts(status.eta)
@@ -294,60 +294,70 @@ export function ProcessPanel({ state, memories, failedHref, onOpenFailed }: {
           <a href={failedHref} onClick={(event) => { event.preventDefault(); onOpenFailed(failedHref) }}>{t("process.viewFailed")}</a>
         </p>
       )}
-      <button type="button" className="button button-small button-quiet wizard-action" disabled={state.refreshing} aria-busy={state.refreshing} onClick={state.refresh}>
-        {t("process.refresh")}
-      </button>
+      {/* While files are processing the panel polls by itself, so it offers no Refresh; once polling has stopped it does. */}
+      {!polling && (
+        <button type="button" className="button button-small button-quiet wizard-action" disabled={state.refreshing} aria-busy={state.refreshing} onClick={state.refresh}>
+          {t("process.refreshStatus")}
+        </button>
+      )}
     </div>
   )
 }
 
 /**
- * 进度条：五格按份数占宽度，下面一行写每格几份。排队和抽取分不清时合成一格“处理中”。
- * 什么都没有时不显示；全部做完时只留一句状态。
+ * The Files page's processing section, drawn from the first frame at one height: a title with a "?" for what the states
+ * mean, one status line and the bar (its Refresh is in the page header). Until the first read it says it is
+ * reading; then the disjoint counts (`processingSummaryText`), Failed in the error tone, the time left when
+ * known, and a muted note when the counts include links and conversations (the table lists files only). With no Space
+ * to read (`unavailable`: the page shows why) the line is "–".
  */
-export function ProgressStrip({ state, onRefresh }: { readonly state: ProcessingState; readonly onRefresh?: (() => void) | undefined }) {
-  const { t } = useI18n()
+export function ProgressStrip({ state, nonFile, unavailable = false }: {
+  readonly state: ProcessingState
+  /** Links and conversations the counts include (the Files table lists files only); undefined until they are counted. */
+  readonly nonFile?: Tally | undefined
+  readonly unavailable?: boolean
+}) {
+  const { t, language } = useI18n()
   const { summary, etaSeconds } = state
   const all = total(summary.counts)
-  if (all === 0) return null
-  const line = statusLine(summary)
-  const buckets = BUCKETS.filter((bucket) => !(summary.merged && bucket === "queued"))
-  // Only background steps left (every row reads Indexed): one line, no bar with "Queued 0 · Ready 0" beside it. Polling
-  // goes on, so the line turns into "All processed" when they finish.
-  const background = line.key === "progress.line.background"
-  const busy = inFlight(summary.counts) > 0 && !background
-  // From the Space summary the searchable bucket is indexed entries with background steps running, not text-only ones.
-  const label = (bucket: Bucket): MessageKey => summary.merged && bucket === "processing" ? "progress.pending"
-    : summary.source === "space" && bucket === "searchable" ? "progress.enriching" : BUCKET_LABEL[bucket]
+  const text = processingSummaryText(summary.counts, language)
+  const busy = inFlight(summary.counts) > 0
   const eta = busy && etaSeconds !== undefined ? etaParts(etaSeconds) : undefined
+  const ready = !unavailable && state.checked && nonFile !== undefined
   return (
-    <section className={busy ? "progress" : "progress progress-idle"} aria-label={t("progress.title")}>
+    <section className={busy ? "progress" : "progress progress-idle"} aria-labelledby="progress-title">
+      <div className="progress-head">
+        <h2 id="progress-title" className="section-title">{t("progress.title")}</h2>
+        <Disclosure label={t("progress.help")} help className="progress-help">
+          <p>{t("progress.help.waiting")}</p>
+          <p>{t("progress.help.searchable")}</p>
+          <p>{t("progress.help.ready")}</p>
+        </Disclosure>
+      </div>
       <p className="progress-line" role="status" aria-live="polite">
-        {t(line.key, line.values)}
-        {(line.key === "progress.line.done" || background) && summary.counts.failed > 0 && <span className="progress-failed">{t("progress.line.failed", { n: summary.counts.failed })}</span>}
-        {eta !== undefined && <span className="muted">{eta.key === "progress.eta.lessMinute" ? t("progress.etaSoon") : t("progress.eta", { time: t(eta.key, eta.values) })}</span>}
-        {summary.partial === true && <span className="muted">{t("progress.partial", { n: all })}</span>}
+        {unavailable
+          ? <span className="muted">–</span>
+          : !state.checked
+          ? <span className="muted">{t("progress.reading")}</span>
+          : (
+            <>
+              {text.lead}
+              {text.segments.map((segment, index) => (
+                <span key={segment.state} className={`progress-seg progress-seg-${segment.state}${segment.state === "failed" ? " progress-failed" : ""}`}>
+                  {index > 0 && <span className="progress-sep"> · </span>}
+                  <span className="progress-swatch" aria-hidden="true" />{segment.text}
+                </span>
+              ))}
+              {eta !== undefined && <span className="muted">{eta.key === "progress.eta.lessMinute" ? t("progress.etaSoon") : t("progress.eta", { time: t(eta.key, eta.values) })}</span>}
+              {summary.partial === true && <span className="muted">{t("progress.partial", { n: all })}</span>}
+            </>
+          )}
       </p>
-      {(busy || background) && onRefresh !== undefined && (
-        <button type="button" className="button button-small button-quiet progress-refresh" disabled={state.refreshing} aria-busy={state.refreshing} onClick={onRefresh}>
-          {t("process.refresh")}
-        </button>
-      )}
-      {busy && (
-        <>
-          <Bar summary={summary} />
-          <ul className="progress-legend">
-            {buckets.map((bucket) => (
-              <li key={bucket} className={`progress-${bucket}`}>
-                <span className="progress-swatch" aria-hidden="true" />
-                {t(label(bucket))}
-                <span className="progress-count">{tallyText(tallyOf(summary.counts[bucket], summary.partial !== true))}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="muted small">{t(summary.source === "space" ? "progress.hint.space" : "progress.hint")}</p>
-        </>
-      )}
+      <div className="progress-track">{!unavailable && state.checked && all > 0 && <Bar summary={summary} />}</div>
+      {/* Until both the status and the count of links and conversations are read, the note's line is held, so the strip
+          keeps its height and the note appears once, with its final count. */}
+      {ready && nonFile.n > 0 && <p className="muted small progress-note">{t("proc.includes", { n: tallyText(nonFile) })}</p>}
+      {!ready && <p className="muted small progress-note" aria-hidden="true">{"\u00a0"}</p>}
     </section>
   )
 }

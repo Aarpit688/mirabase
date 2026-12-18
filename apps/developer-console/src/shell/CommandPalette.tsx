@@ -1,18 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { readTheme, toggleTheme } from "../color-scheme.ts"
+import { edition } from "#edition"
 import { guideStatus, setGuideHidden } from "../guide-store.ts"
-import { LANGUAGE_SWITCH_SHOWN, useI18n } from "../i18n.ts"
+import { LANGUAGE_SWITCH_SHOWN, translator, useI18n } from "../i18n.ts"
 import { browserStorage } from "../mcp-toolsets.ts"
 import type { ROUTES, RoutePath } from "../routes.ts"
-import { docsUrl } from "../ui.tsx"
+import { docsUrl, siteUrl } from "../ui.tsx"
+import { showSetupChecklist } from "../modules/checklist/Checklist.tsx"
 import { filterPaletteItems, type PaletteItem } from "./palette.ts"
 
 export function CommandPalette({ open, onClose, routes, current, go, apple, canToggleSidebar, onToggleSidebar }: {
   readonly open: boolean
   readonly onClose: () => void
   readonly routes: readonly (typeof ROUTES)[number][]
-  readonly current: RoutePath
+  readonly current: RoutePath | undefined
   readonly go: (path: RoutePath) => void
   readonly apple: boolean
   readonly canToggleSidebar: boolean
@@ -39,18 +41,27 @@ export function CommandPalette({ open, onClose, routes, current, go, apple, canT
   }, [open])
 
   const items = useMemo<readonly PaletteItem[]>(() => {
-    const pages: PaletteItem[] = routes.map((item) => ({
+    // Rows match the label in this language and in English, and synonyms (`routes.ts`); never message keys or paths.
+    const english = translator("en")
+    const pages: PaletteItem[] = routes.map((item) => {
+      const label = edition.navLabels?.[item.path] ?? item.label
+      return {
       id: `route:${item.path}`,
       group: t(item.group),
-      label: t(item.label),
-      meta: item.path === current ? t("cmd.current") : item.path,
-      keywords: `${item.path} ${item.label}`,
+      label: t(label),
+      meta: t(edition.purposes?.[item.path] ?? item.purpose),
+      keywords: `${english(label)} ${item.keywords}`,
       current: item.path === current,
       run: () => {
         onClose()
         if (item.path !== current) go(item.path)
       },
-    }))
+    }
+    })
+    const open = (url: string) => () => {
+      onClose()
+      window.open(url, "_blank", "noopener,noreferrer")
+    }
 
     const actionsGroup = t("cmd.actions")
     const isDark = readTheme() === "dark"
@@ -76,28 +87,24 @@ export function CommandPalette({ open, onClose, routes, current, go, apple, canT
           onClose()
         },
       }] : []),
-      ...(guideStatus() !== undefined ? [{
-        id: "action:guide",
+      { id: "action:docs", group: actionsGroup, label: t("cmd.openDocs"), meta: "↗", keywords: "docs documentation api reference help 文档 帮助", run: open(docsUrl(language)) },
+      { id: "action:glossary", group: actionsGroup, label: t("cmd.glossary"), meta: "↗", keywords: "glossary terms definitions words 术语 定义", run: open(docsUrl(language, "/glossary")) },
+      { id: "action:support", group: actionsGroup, label: t("cmd.support"), meta: "↗", keywords: "support contact help email 支持 联系 帮助", run: open(docsUrl(language, "/contact")) },
+      { id: "action:website", group: actionsGroup, label: t("site.website"), meta: "↗", keywords: "website home mirabase.io 官网", run: open(siteUrl(language)) },
+      // Brings back the Overview's get-started checklist after "Hide checklist": in an edition that draws one, or once the
+      // Overview has published a guide for this person. Both ways of hiding it are undone.
+      ...(edition.Onboarding !== undefined || guideStatus() !== undefined ? [{
+        id: "action:checklist",
         group: actionsGroup,
-        label: t("cmd.showGuide"),
-        keywords: "get started checklist guide onboarding setup 开始使用 清单 引导",
+        label: t("onboard.showChecklist"),
+        keywords: "setup checklist get started guide onboarding 上手 开始使用 清单 引导",
         run: () => {
           setGuideHidden(browserStorage(), false)
+          showSetupChecklist()
           onClose()
-          go("/")
+          if (current !== "/") go("/")
         },
       }] : []),
-      {
-        id: "action:docs",
-        group: actionsGroup,
-        label: t("cmd.openDocs"),
-        meta: "↗",
-        keywords: "docs documentation api reference 文档",
-        run: () => {
-          onClose()
-          window.open(docsUrl(language), "_blank", "noopener,noreferrer")
-        },
-      },
       ...(LANGUAGE_SWITCH_SHOWN ? [{
         id: "action:language",
         group: actionsGroup,
@@ -180,8 +187,11 @@ export function CommandPalette({ open, onClose, routes, current, go, apple, canT
                   onClick={item.run}
                 >
                   <span className="cmd-group">/ {item.group}</span>
-                  <span className="cmd-label">{item.label}</span>
-                  {item.meta !== undefined && <span className="cmd-meta">{item.meta}</span>}
+                  <span className="cmd-text">
+                    <span className="cmd-label">{item.label}</span>
+                    {item.meta !== undefined && <span className="cmd-meta">{item.meta}</span>}
+                  </span>
+                  {item.current === true && <span className="cmd-current">{t("cmd.current")}</span>}
                 </button>
               </li>
             ))

@@ -152,13 +152,17 @@ function FactList({ records, graph, selected, onSelect }: {
   )
 }
 
-export function KnowledgeRelations({ client, spaceId, linking, facts }: {
+export function KnowledgeRelations({ client, spaceId, linking, facts, embedded = false, total }: {
   readonly client: KnowledgeApi
   readonly spaceId: string
   /** The deployment has `memory_linking`: relations between facts are read. */
   readonly linking: boolean
   /** Facts to show instead of the Space's top facts by sources (a topic's facts, later). */
   readonly facts?: readonly FactItem[]
+  /** Drawn as a view of the Facts section (its Graph tab): no section and title of its own. */
+  readonly embedded?: boolean
+  /** The Space's fact count as the page writes it, so the view says how many of them it draws. */
+  readonly total?: string | undefined
 }) {
   const { l } = useLayerText()
   const errorText = useErrorText()
@@ -189,15 +193,16 @@ export function KnowledgeRelations({ client, spaceId, linking, facts }: {
   }, [client, spaceId, linking, facts, errorText])
   const graph = useMemo(() => relationGraph(records ?? []), [records])
   const counts = relationCounts(graph)
-  return (
-    <section className="kn-section kr" aria-labelledby="kr-title">
-      <div className="lx-title-row">
-        <h2 id="kr-title" className="section-title">{l("kr.title")}{records !== undefined && records.length > 0 && <span className="kn-count">{records.length}</span>}</h2>
-        <Disclosure help label={l("kr.help")}>
-          <p>{l("kr.note")}</p>
-          <p>{l("kr.select")}</p>
-        </Disclosure>
-      </div>
+  const help = (
+    <Disclosure help label={l("kr.help")}>
+      <p>{l("kr.note")}</p>
+      <p>{l("kr.select")}</p>
+    </Disclosure>
+  )
+  // The count says how many of the Space's facts the view draws; related facts outside the list are drawn too.
+  const shown = records !== undefined && records.length > 0 && total !== undefined ? l("kr.count", { n: records.length, total }) : undefined
+  const body = (
+    <>
       <ErrorNote>{error}</ErrorNote>
       {records === undefined && error === "" && <p className="small muted" role="status">{l("kr.loading")}</p>}
       {records !== undefined && records.length === 0 && <p className="small muted">{l("kr.empty")}</p>}
@@ -214,6 +219,26 @@ export function KnowledgeRelations({ client, spaceId, linking, facts }: {
           </div>
         </>
       )}
+    </>
+  )
+  if (embedded) {
+    return (
+      <div className="kr kr-embedded">
+        <div className="lx-title-row kr-head">
+          <p className="small muted">{shown ?? ""}</p>
+          {help}
+        </div>
+        {body}
+      </div>
+    )
+  }
+  return (
+    <section className="kn-section kr" aria-labelledby="kr-title">
+      <div className="lx-title-row">
+        <h2 id="kr-title" className="section-title">{l("kr.title")}{records !== undefined && records.length > 0 && <span className="kn-count">{total === undefined ? records.length : `${String(records.length)} / ${total}`}</span>}</h2>
+        {help}
+      </div>
+      {body}
     </section>
   )
 }

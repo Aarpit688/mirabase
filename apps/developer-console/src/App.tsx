@@ -5,7 +5,7 @@ import { isAwaitingApproval, managesTeam } from "./api.ts"
 import type { ShellProps } from "./edition/types.ts"
 import { initialLanguage, LanguageContext, rememberLanguage, translator, useI18n, type Language } from "./i18n.ts"
 import { navigateTo, revealCurrent, watchHistory } from "./nav.ts"
-import { routeOf, routeShown, ROUTES, WIDE, type RoutePath } from "./routes.ts"
+import { knownRoute, routeEntry, routeShown, ROUTES, WIDE, type RoutePath } from "./routes.ts"
 import { prefetchFeatures, prefetchMcpSignIn, useFeatures } from "./features.ts"
 import { useOpenReviewsLoader } from "./review-count.ts"
 import { bindSpaceStore, loadSpaces, spaceStoreOwner } from "./space-store.ts"
@@ -21,7 +21,8 @@ import { ChainHost } from "./pages/SourceChain.tsx"
 import { Spaces } from "./pages/Spaces.tsx"
 import { Tasks } from "./pages/Tasks.tsx"
 import { Usage } from "./pages/Usage.tsx"
-import { Topbar } from "./ui.tsx"
+import { PageHeader, Rich, StateBlock, Topbar, usePageTitle } from "./ui.tsx"
+import { NextLink } from "./modules/kit/AppLink.tsx"
 import { CommandPalette } from "./shell/CommandPalette.tsx"
 import { NAV_TOGGLE_ID, Sidebar, SIDEBAR_ID, useNavShell } from "./shell/Sidebar.tsx"
 
@@ -45,12 +46,13 @@ const api = edition.createApi(() => { sessionLost() })
 void prefetchFeatures(api)
 void prefetchMcpSignIn(api)
 
-function currentRoute(): RoutePath {
-  return routeOf(location.pathname)
+/** The page the address opens; `undefined` for an address the console has no page for. */
+function currentRoute(): RoutePath | undefined {
+  return knownRoute(location.pathname)
 }
 
-function useRoute(): readonly [RoutePath, (path: RoutePath) => void] {
-  const [route, setRoute] = useState<RoutePath>(currentRoute)
+function useRoute(): readonly [RoutePath | undefined, (path: RoutePath) => void] {
+  const [route, setRoute] = useState<RoutePath | undefined>(currentRoute)
   useEffect(() => {
     // Registered first, so the browser's Back and Forward are asked before the route (or any page) hears of them.
     const stop = watchHistory()
@@ -63,6 +65,53 @@ function useRoute(): readonly [RoutePath, (path: RoutePath) => void] {
     if (navigateTo(path)) scrollTo(0, 0)
   }, [])
   return [route, go]
+}
+
+/** Why an address shows no page: no such page, a page this role cannot open, or one this deployment does not have. */
+export type Blocked = {
+  readonly kind: "notFound" | "limited" | "unavailable"
+  readonly title: "route.notFound.title" | "route.limited.title" | "route.billing.title" | "route.reviews.title" | "route.unavailable.title"
+}
+
+/** What to show for an address the session cannot open; `undefined` when it opens a page. */
+export function blockedState(current: RoutePath | undefined, allowed: boolean, features: ReadonlySet<string> | undefined, hasRoute: (path: string) => boolean = edition.hasRoute): Blocked | undefined {
+  if (current === undefined) return { kind: "notFound", title: "route.notFound.title" }
+  if (allowed) return undefined
+  if (current === "/reviews" && !hasRoute(current)) return { kind: "unavailable", title: "route.reviews.title" }
+  if (!hasRoute(current) || !routeShown(current, features)) {
+    return { kind: "unavailable", title: current === "/billing" ? "route.billing.title" : "route.unavailable.title" }
+  }
+  return { kind: "limited", title: "route.limited.title" }
+}
+
+/** The page for an address the session cannot open (`blockedState`). */
+export function BlockedPage({ state, label, route, team }: {
+  readonly state: Blocked
+  readonly label?: string | undefined
+  /** The known page the session may not open: its header keeps the page's purpose line and docs link. */
+  readonly route?: RoutePath | undefined
+  readonly team?: string | undefined
+}) {
+  const { t } = useI18n()
+  const notFound = state.kind === "notFound"
+  const own = state.kind === "limited" ? edition.limited : undefined
+  const body = own !== undefined ? <Rich text={t(own.body)} />
+    : state.kind === "limited" ? (team === undefined || team === "" ? t("route.limited.bodyTeam") : t("route.limited.body", { team })) : undefined
+  return (
+    <>
+      {!notFound && route !== undefined
+        ? <PageHeader route={route} title={label} />
+        : (
+          <header className="page-header">
+            <div className="page-heading"><h1>{notFound || label === undefined ? t("route.notFound.title") : label}</h1></div>
+            <div className="page-actions" />
+          </header>
+        )}
+      <StateBlock tone={notFound ? "empty" : "limited"} title={t(notFound ? "route.notFound.body" : own?.title ?? state.title)} action={<NextLink href="/">{t("route.goOverview")}</NextLink>}>
+        {body}
+      </StateBlock>
+    </>
+  )
 }
 
 function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
@@ -84,7 +133,14 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   // The sidebar's count of open proposals: read once the Spaces are known, only where Reviews is listed.
   useOpenReviewsLoader(api, visible("/reviews"))
   const waiting = current === "/tasks" && features === undefined
-  const route = visible(current) || (edition.hasRoute(current) && (waiting || (pageFilter(current, "open") && routeShown(current, features)))) ? current : "/"
+  // A known page this session may not open, and an address with no page, are shown as such on their own address: the
+  // address stays, the sidebar marks nothing, and the page says why (never Overview in its place).
+  const allowed = current !== undefined
+    && (visible(current) || (edition.hasRoute(current) && (waiting || (pageFilter(current, "open") && routeShown(current, features)))))
+  const route: RoutePath | undefined = allowed ? current : undefined
+  const blocked = blockedState(current, allowed, features)
+  const label = route === undefined ? undefined : t(edition.navLabels?.[route] ?? routeEntry(route).label)
+  usePageTitle(blocked === undefined ? label : blocked.kind === "notFound" ? t("route.notFound.title") : t(current === undefined ? "route.notFound.title" : edition.navLabels?.[current] ?? routeEntry(current).label))
   const nav = useRef<HTMLElement>(null)
   // 页面里的链接（请求日志里的“在测试台中打开”）带查询串，走这一条：地址栏换掉，再让路由按 popstate 同步。
   const navigate = useCallback((path: string) => {
@@ -92,8 +148,9 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   }, [])
   // 窄屏上导航只露出前几项：进来时、换页后，把当前页那一项滑到看得见的地方。
   useLayoutEffect(() => { if (nav.current !== null) revealCurrent(nav.current) }, [route, language])
+  const pageKey = route ?? `blocked:${location.pathname}`
   // 侧栏：手机上是一行，iPad 竖放是抽屉，更宽时是左边一栏、可以收起（`shell/sidebar.ts`）。
-  const shell = useNavShell(route)
+  const shell = useNavShell(pageKey)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const closePalette = useCallback(() => { setPaletteOpen(false) }, [])
   const openPalette = useCallback(() => { setPaletteOpen(true) }, [])
@@ -118,10 +175,10 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
       <div className="layout" data-nav={shell.mode} data-drawer={shell.drawer} data-collapsed={shell.mode === "docked" && shell.collapsed ? "true" : undefined}>
         <Sidebar shell={shell} routes={routes} route={route} go={go} session={session} onSignOut={onSignOut} navRef={nav} />
         {shell.mode === "drawer" && shell.open && <div className="nav-scrim" aria-hidden="true" onClick={shell.dismiss} />}
-        <main className={WIDE.has(route) ? "content content-wide" : "content"} id="main" tabIndex={-1} inert={shell.mode === "drawer" && shell.open}>
+        <main className={route !== undefined && WIDE.has(route) ? "content content-wide" : "content"} id="main" tabIndex={-1} inert={shell.mode === "drawer" && shell.open}>
           {/* 换页时整块淡入一次；key 让它跟着路由重新进场。来源链抽屉在页里打开，换页时关上。 */}
-          <ChainHost api={api} resetKey={route}>
-          <div className="page" key={route}>
+          <ChainHost api={api} resetKey={pageKey}>
+          <div className="page" key={pageKey}>
             {isAwaitingApproval(session) && <p className="note note-warning" role="status">{t("approval.pending")}</p>}
             {route === "/" && <Overview api={api} session={session} demo={edition.demo} features={features} />}
             {(route === "/files" || route === "/memory") && <DataView api={api} session={session} lens={route === "/files" ? "files" : "memory"} />}
@@ -135,7 +192,8 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
             {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
             {/* Tasks waits for the feature list (`routeShown`): the page appears once the list says so, never before. */}
             {route === "/tasks" && routeShown(route, features) && <Tasks api={api} />}
-            <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={onSignOut} onSession={onSession} onClosed={onClosed} />
+            {route !== undefined && <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={onSignOut} onSession={onSession} onClosed={onClosed} />}
+            {blocked !== undefined && <BlockedPage state={blocked} label={current === undefined ? undefined : t(edition.navLabels?.[current] ?? routeEntry(current).label)} route={current} team={session.team_name} />}
           </div>
           </ChainHost>
         </main>
@@ -156,9 +214,9 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
 
 export function App() {
   const [language, setLanguage] = useState<Language>(initialLanguage)
+  // The tab's title is set per screen (`usePageTitle`): the page, sign-in, terms, consent.
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en"
-    document.title = `${translator(language)("brand.product")} ${translator(language)("brand.console")}`
   }, [language])
   const value = useMemo(() => ({
     language,

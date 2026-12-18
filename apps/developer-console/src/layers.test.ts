@@ -1,10 +1,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { estimateTokens, kindOf, LAYER_OF_KIND, layerTotals, packShares, ruleParts, type Pack } from "./layers/context-layers.ts"
+import { estimateTokens, KIND_MARK, kindOf, kindOfSource, LAYER_OF_KIND, layerTotals, packShares, ruleParts, type Pack } from "./layers/context-layers.ts"
 import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges, recordsWriteKind } from "./layers/file-history.ts"
 import { RELATION_ROW, relationCounts, relationGraph, relationRow } from "./layers/knowledge-relations.ts"
-import { DECAY_STYLE, decayOf, extentOf, hasServing, laneOrder, lifeCounts, lifeEvents, lifeStateOf, positionOf, ticksOf, valueChains } from "./layers/memory-life.ts"
+import {
+  axisTicks, DECAY_STYLE, decayOf, endedAt, extentOf, hasServing, laneOrder, LIFE_GLYPH, LIFE_STATES, LIFE_SWATCH, lifeColor, lifeCounts, lifeEvents,
+  laneEnd, lifeStateOf, maskSecrets, positionOf, ticksOf, valueChains,
+} from "./layers/memory-life.ts"
 import { LAYER_STRINGS } from "./layers/strings.ts"
 import type { Entry, Memory } from "./space-data.ts"
 
@@ -48,6 +51,45 @@ test("decay maps the last serving to five bands, and to nothing when the deploym
   assert.equal(new Set(Object.values(DECAY_STYLE).map((style) => style.ring)).size, 4)
 })
 
+test("each state has one swatch, glyph and colour, the same the graph, the list and the lifecycle draw", () => {
+  for (const state of LIFE_STATES) {
+    assert.equal(LIFE_SWATCH[state].glyph, LIFE_GLYPH[state])
+    assert.match(lifeColor(state), /^rgb\(\d+, \d+, \d+\)$/u)
+  }
+  assert.notEqual(lifeColor("candidate"), lifeColor("in_effect"))
+  assert.notEqual(LIFE_SWATCH.dormant.glyph, LIFE_SWATCH.in_effect.glyph)
+})
+
+test("an ended memory has an end date and no serving band; an active one has a band and no end", () => {
+  const served = { count: 3, last_served_at: daysAgo(2) }
+  assert.equal(decayOf(memory("a", { served }), NOW, "in_effect"), "week")
+  for (const state of ["replaced", "superseded", "rejected", "forgotten"] as const) assert.equal(decayOf(memory("a", { served }), NOW, state), undefined)
+  assert.equal(endedAt(memory("a", { valid_to: daysAgo(3) }), "replaced"), daysAgo(3))
+  assert.equal(endedAt(memory("a", { forgotten_at: daysAgo(1) }), "forgotten"), daysAgo(1))
+  assert.equal(endedAt(memory("a", { updated_at: daysAgo(4) }), "superseded"), daysAgo(4))
+  assert.equal(endedAt(memory("a"), "in_effect"), undefined)
+  assert.equal(endedAt(memory("a"), "dormant"), undefined)
+})
+
+test("axis ticks keep a minimum gap at the measured width and stay clear of Now", () => {
+  const extent = { start: NOW - 400 * 86_400_000, end: NOW + 10 * 86_400_000 }
+  const at = (tick: number, width: number): number => positionOf(tick, extent) * width
+  for (const width of [240, 480, 960]) {
+    const ticks = axisTicks(extent, width, NOW)
+    assert.ok(ticks.length > 0)
+    for (let index = 1; index < ticks.length; index += 1) assert.ok(at(ticks[index]!, width) - at(ticks[index - 1]!, width) >= 56)
+    assert.ok(ticks.every((tick) => Math.abs(at(tick, width) - at(NOW, width)) >= 56))
+  }
+  assert.ok(axisTicks(extent, 240, NOW).length < axisTicks(extent, 960, NOW).length)
+})
+
+test("forgotten text is shown with credential-like spans masked", () => {
+  assert.equal(maskSecrets("My password: hunter2 for the VPN"), "My password: •••••• for the VPN")
+  assert.equal(maskSecrets("我的密码是 abc123"), "我的密码是 ••••••")
+  assert.equal(maskSecrets("use sk-live_0123456789abcdefXYZ now"), "use •••••• now")
+  assert.equal(maskSecrets("Forget that I moved to Berlin"), "Forget that I moved to Berlin")
+})
+
 test("value chains run oldest to newest from replaced_by and supersedes, without cycles", () => {
   const old = memory("old", { valid_from: daysAgo(20), valid_to: daysAgo(10), replaced_by: { id: "mid", text: "mid" } })
   const mid = memory("mid", { valid_from: daysAgo(10), supersedes: "old" })
@@ -63,6 +105,20 @@ test("value chains run oldest to newest from replaced_by and supersedes, without
   const loop = valueChains([memory("p", { supersedes: "q" }), memory("q", { supersedes: "p" })], NOW)
   assert.equal(loop.length, 0)
   assert.deepEqual(valueChains([memory("lonely")], NOW), [])
+  // A closed value ends on the date its lane label names, not on its successor's start.
+  const closed = memory("closed", { status: "superseded", valid_from: daysAgo(20), updated_at: daysAgo(7) })
+  const after = memory("after", { valid_from: daysAgo(3), supersedes: "closed" })
+  assert.equal(valueChains([after, closed], NOW)[0]?.steps[0]?.to, daysAgo(7))
+})
+
+test("a lane ends where its memory ended, and runs to now only while the memory is in effect", () => {
+  assert.equal(laneEnd(memory("live"), NOW), NOW)
+  assert.equal(laneEnd(memory("closed", { status: "superseded", updated_at: daysAgo(7) }), NOW), Date.parse(daysAgo(7)))
+  assert.equal(laneEnd(memory("rejected", { status: "rejected", updated_at: daysAgo(5) }), NOW), Date.parse(daysAgo(5)))
+  assert.equal(laneEnd(memory("replaced", { valid_to: daysAgo(4) }), NOW), Date.parse(daysAgo(4)))
+  assert.equal(laneEnd(memory("forgotten", { forgotten_at: daysAgo(1) }), NOW), Date.parse(daysAgo(1)))
+  // A replacement still ahead does not end the lane.
+  assert.equal(laneEnd(memory("later", { valid_to: new Date(NOW + 86_400_000).toISOString() }), NOW), NOW)
 })
 
 test("lanes put memories with a life event first and share one clamped time axis", () => {
@@ -99,6 +155,14 @@ test("each item is attributed to one layer by selected_by first, then source", (
   assert.equal(LAYER_OF_KIND.fact, "knowledge")
   assert.equal(LAYER_OF_KIND.profile, "memory")
   assert.equal(LAYER_OF_KIND.table, "files")
+})
+
+test("a trace's knowledge source is drawn as knowledge facts, not files", () => {
+  assert.equal(kindOfSource("knowledge"), "fact")
+  assert.equal(KIND_MARK[kindOfSource("knowledge")], KIND_MARK.fact)
+  assert.equal(kindOfSource("files"), "file")
+  assert.equal(kindOfSource("memory"), "memory")
+  assert.equal(kindOfSource("agent_profile"), "profile")
 })
 
 test("token shares split each source's exact total by length and never exceed what the pack used", () => {
@@ -201,6 +265,12 @@ test("recent changes list files newest first and tell an added file from a chang
     entry("c", "2026-11-09T00:00:00Z", undefined, false),
   ], 5)
   assert.deepEqual(changes.map((change) => [change.entry.id, change.created]), [["b", true], ["a", false]])
+  // A task record under .mirabase/ is a system file: it never heads the list, however recent.
+  const system: Entry = { ...entry("t", "2026-11-10T00:00:00Z", undefined), file: { path: "/.mirabase/tasks/t.md", size: 1, media_type: "text/markdown" } }
+  assert.deepEqual(recentChanges([system, entry("b", "2026-11-04T00:00:00Z", undefined)], 5).map((change) => change.entry.id), ["b"])
+  // Also below a member's root.
+  const nested: Entry = { ...entry("n", "2026-11-11T00:00:00Z", undefined), file: { path: "/team/.mirabase/tasks/2026-11/task_5e6f7a8b9c0d1e2f3a4b5c6d.md", size: 1, media_type: "text/markdown" } }
+  assert.deepEqual(recentChanges([nested, entry("b", "2026-11-04T00:00:00Z", undefined)], 5).map((change) => change.entry.id), ["b"])
 })
 
 // ---- knowledge relations ----

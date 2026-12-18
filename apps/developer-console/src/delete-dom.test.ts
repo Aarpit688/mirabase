@@ -176,11 +176,17 @@ test("文件库：勾选一个文件移到废纸篓，确认面板说清数量�
   const host = await mount("zh", pages.DataView, { api, lens: "files" })
   await until("files table", () => host.querySelector('input[aria-label="选择 a.md"]') !== null)
 
+  const columns = host.querySelectorAll("thead th").length
   await click(checkbox(host, "选择 a.md"))
-  assert.match(text(host), /已选 1 项/u)
+  // The selection actions take the header row's place: the list does not move down.
+  assert.match(host.querySelector("thead .pick-bar")?.textContent ?? "", /已选 1 个文件/u)
+  assert.equal(host.querySelectorAll("thead tr").length, 1)
+  assert.ok(host.querySelectorAll("thead th").length < columns)
   await click(button(host, "移到废纸篓", ".pick-bar"))
   const panel = host.querySelector(".confirm-panel")
   assert.ok(panel)
+  assert.ok(panel.closest("tbody.pick-confirm"), "the confirmation sits right under the header row")
+  assert.equal(button(host, "移到废纸篓", ".pick-bar").getAttribute("aria-disabled"), "true", "the bar's button waits while the confirmation is open")
   assert.match(panel.textContent ?? "", /将 1 个文件移到废纸篓/u)
   assert.match(panel.textContent ?? "", /记忆/u)
   assert.equal(focused()?.textContent, "移到废纸篓")
@@ -203,6 +209,10 @@ test("文件库：勾选目录就是删它下面的全部，数量按子树算�
   const host = await mount("en", pages.DataView, { api, lens: "files" })
   await until("files table", () => host.querySelector('input[aria-label="Select folder notes and everything in it"]') !== null)
   await click(checkbox(host, "Select folder notes and everything in it"))
+  // The files in a ticked folder are ticked with it and cannot be unticked alone; the bar counts files.
+  assert.equal(checkbox(host, "Select a.md").checked, true)
+  assert.equal(checkbox(host, "Select a.md").disabled, true)
+  assert.match(host.querySelector(".pick-bar")?.textContent ?? "", /1 folder, 2 files selected/u)
   await click(checkbox(host, "Select a.md"))
   await click(button(host, "Move to trash", ".pick-bar"))
   assert.match(host.querySelector(".confirm-panel")?.textContent ?? "", /Move 2 files to the trash/u)
@@ -243,7 +253,11 @@ test("废纸篓：列出原路径、删除者和大小；勾选后恢复，逐�
   await until("trash rows", () => host.querySelectorAll("tbody tr").length === 3)
   assert.match(text(host), /\/old\/one\.md/u)
   assert.match(text(host), /你/u)
-  assert.match(text(host), /2\.0 KB|2 KB/u)
+  assert.match(text(host), /2\.0 KiB/u)
+  // Restore and Delete permanently are drawn from the start, disabled until a row is ticked.
+  assert.equal(button(host, "恢复").disabled, true)
+  assert.equal(button(host, "永久删除").disabled, true)
+  assert.ok(host.querySelector('button[aria-label="恢复 /old/two.md"]'), "every row has its own Restore")
 
   await click(checkbox(host, "选择 /old/one.md"))
   await click(button(host, "恢复"))
@@ -289,7 +303,7 @@ test("永久删除：确认面板写明数量、连同记忆、无法撤销，�
   await until("emptied", () => notices.length === 2)
   assert.equal(calls.at(-1)?.path, `/v2/spaces/${SPACE.id}/trash/purge`)
   assert.equal(notices[1], "已清空废纸篓，永久删除 3 项。")
-  await until("empty state", () => /废纸篓为空/u.test(text(host)))
+  await until("empty state", () => /没有已删除的文件/u.test(text(host)))
 })
 
 // ---- 按角色收起动作 ----
@@ -304,7 +318,7 @@ test("没有 manage：恢复能用，永久删除和清空废纸篓禁用并写�
   await click(checkbox(host, "选择 /three.md"))
   assert.equal(button(host, "永久删除").disabled, true)
   assert.equal(button(host, "恢复").disabled, false)
-  assert.match(text(host), /永久删除需要 knowledge:manage 能力/u)
+  assert.match(text(host), /你的角色无权永久删除文件。/u)
 })
 
 test("只读会话（没有 knowledge:write）：文件库里移到废纸篓禁用并写明原因；详情里的删除也一样", async () => {
@@ -312,7 +326,7 @@ test("只读会话（没有 knowledge:write）：文件库里移到废纸篓禁�
   const host = await mount("zh", pages.DataView, { api, lens: "files" })
   await until("files table", () => host.querySelector('input[aria-label="选择 c.md"]') !== null)
   await click(checkbox(host, "选择 c.md"))
-  await until("reason", () => /需要 knowledge:write 能力/u.test(host.querySelector(".pick-bar")?.textContent ?? ""))
+  await until("reason", () => /你的角色无权在此 Space 中添加或修改文件。/u.test(host.querySelector(".pick-bar")?.textContent ?? ""))
   const remove = button(host, "移到废纸篓", ".pick-bar")
   assert.equal(remove.disabled, true)
   assert.equal(remove.getAttribute("aria-describedby"), "pick-perm")
@@ -360,55 +374,70 @@ test("删 Space：默认 Space 的按钮禁用并写明原因；要原样输入�
   assert.equal(focused()?.id, "main", "那一行没了，焦点交给正文")
 })
 
+test("Space details: Save with nothing changed sends no request and closes the form", async () => {
+  const { api, calls } = fakeBackend({ spaces: [DEFAULT_SPACE, SPACE] })
+  const host = await mount("en", pages.Spaces, { api })
+  await until("spaces", () => buttons(host, "Edit details").length === 2)
+  await click(buttons(host, "Edit details")[1] as HTMLButtonElement)
+  const form = host.querySelector("form")
+  assert.ok(form, "the details form")
+  await click(button(host, "Save Space"))
+  await until("the form closed", () => host.querySelector("form") === null)
+  assert.deepEqual(calls, [], "the engine refuses an empty update; none is sent")
+})
+
 // ---- 处理进度 ----
 
-test("进度条：状态行说处理中几个、一共几个、已可检索几个，分出可检索和已就绪；全部做完只留一句", async () => {
-  const state = (entries: readonly { id: string; knowledge: { state: string } }[], etaSeconds?: number) => ({
-    summary: pages.fromEntries(entries as never), etaSeconds, kick: () => undefined,
+test("处理进度：从第一帧画出标题和说明（刷新在页头）；读到之前说正在读取；读到后按互不重叠的状态计数，失败用错误色", async () => {
+  const state = (entries: readonly { id: string; knowledge: { state: string } }[], options: { etaSeconds?: number; checked?: boolean } = {}) => ({
+    summary: pages.fromEntries(entries as never), etaSeconds: options.etaSeconds, checked: options.checked ?? true, refreshing: false, kick: () => undefined, refresh: () => undefined,
   })
   const busy = [
     { id: "1", knowledge: { state: "readable" } }, { id: "2", knowledge: { state: "readable" } }, { id: "3", knowledge: { state: "searchable" } },
     { id: "4", knowledge: { state: "indexed" } }, { id: "5", knowledge: { state: "failed" } },
   ]
-  let host = await mount("zh", pages.ProgressStrip, { state: state(busy, 150) })
-  assert.match(text(host), /正在处理 3 \/ 5 个来源，已可检索 2/u)
-  assert.match(text(host), /预计还需 3 分钟/u)
-  assert.match(text(host), /排队或提取中2/u)
-  assert.match(text(host), /可检索1/u)
-  assert.match(text(host), /已就绪1/u)
+  // Not read yet: the section, its help and the bar's place are all there; Refresh is in the page header
+  //, not in the section.
+  let host = await mount("zh", pages.ProgressStrip, { state: state(busy, { checked: false }), nonFile: { n: 2, exact: true } })
+  assert.equal(host.querySelector(".section-title")?.textContent, "处理进度")
+  assert.ok(host.querySelector('.lx-disclosure-help button[aria-label="处理状态说明"]'))
+  assert.equal(host.querySelector('button[aria-label="刷新处理状态"]'), null)
+  assert.ok(host.querySelector(".progress-track"))
+  assert.match(host.querySelector(".progress-line")?.textContent ?? "", /正在读取处理状态…/u)
+  assert.equal(host.querySelectorAll(".progress-note").length, 1, "the note's line is held while the status is read")
+  assert.doesNotMatch(text(host), /含 2 个链接和对话/u)
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  // Read, but the list is still loading (no count of links and conversations yet): the line stays held, no number.
+  host = await mount("zh", pages.ProgressStrip, { state: state(busy) })
+  assert.equal(host.querySelectorAll(".progress-note").length, 1)
+  assert.doesNotMatch(text(host), /链接和对话/u)
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  // No Space could be read: "–", not "reading" forever.
+  host = await mount("zh", pages.ProgressStrip, { state: state(busy, { checked: false }), unavailable: true })
+  assert.equal(host.querySelector(".progress-line")?.textContent, "–")
+  assert.equal(host.querySelector(".progress-bar"), null)
+  act(() => { root?.unmount() })
+  root = undefined
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  host = await mount("zh", pages.ProgressStrip, { state: state(busy, { etaSeconds: 150 }), nonFile: { n: 2, exact: true } })
+  const line = host.querySelector(".progress-line")?.textContent ?? ""
+  // Disjoint counts that add up to the total, in the one vocabulary.
+  assert.match(line, /^共 5 个文件：/u)
+  assert.match(line, /已就绪 1/u)
+  assert.match(line, /可搜索 1/u)
+  assert.match(line, /失败 1/u)
+  assert.match(line, /预计还需 3 分钟/u)
+  assert.equal(host.querySelector(".progress-failed")?.textContent?.includes("失败 1"), true)
   assert.equal(host.querySelector(".progress-line")?.getAttribute("role"), "status")
+  assert.ok(host.querySelector(".progress-bar"))
+  assert.match(text(host), /含 2 个链接和对话。/u)
   act(() => { root?.unmount() })
   root = undefined
   document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  host = await mount("en", pages.ProgressStrip, { state: state([busy[3], busy[4]] as never) })
-  assert.match(text(host), /All 2 sources processed · 1 ready · 1 failed/u)
-  assert.equal(host.querySelector(".progress-bar"), null)
-})
-
-test("进度条：Space 汇总只剩后台步骤时，一句话说已索引，不画“排队 0 · 已就绪 0”的进度条；有排队时那一格叫“已索引，后台处理中”", async () => {
-  const space = (counts: Record<string, number>) => ({
-    summary: { counts: { queued: 0, processing: 0, searchable: 0, ready: 0, failed: 0, ...counts }, merged: false, source: "space" },
-    etaSeconds: undefined, kick: () => undefined, refreshing: false,
-  })
-  let host = await mount("en", pages.ProgressStrip, { state: space({ searchable: 2 }), onRefresh: () => undefined })
-  assert.match(text(host), /2 of 2 sources indexed · background processing still running for 2/u)
-  assert.doesNotMatch(text(host), /Processing 2 of 2/u)
-  assert.doesNotMatch(text(host), /failed/u)
-  assert.equal(host.querySelector(".progress-bar"), null)
-  assert.doesNotMatch(text(host), /Ready0/u)
-  assert.ok(host.querySelector(".progress-refresh") !== null, "the refresh button stays")
-  act(() => { root?.unmount() })
-  root = undefined
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  // A failed source stays visible: the bar and its "Failed 1" legend are hidden in this state, so the line says it.
-  host = await mount("en", pages.ProgressStrip, { state: space({ searchable: 2, failed: 1 }) })
-  assert.match(text(host), /2 of 3 sources indexed · background processing still running for 2 · 1 failed/u)
-  assert.ok(host.querySelector(".progress-failed") !== null)
-  act(() => { root?.unmount() })
-  root = undefined
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  host = await mount("en", pages.ProgressStrip, { state: space({ queued: 1, searchable: 2, ready: 1 }) })
-  assert.match(text(host), /Processing 3 of 4 sources · 3 searchable/u)
-  assert.match(text(host), /Indexed, finishing2/u)
-  assert.match(text(host), /Ready1/u)
+  host = await mount("en", pages.ProgressStrip, { state: state([busy[3]] as never), nonFile: { n: 0, exact: true } })
+  assert.match(host.querySelector(".progress-line")?.textContent ?? "", /^1 file ready$/u)
 })

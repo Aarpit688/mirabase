@@ -59,13 +59,19 @@ export type OverviewContext = {
     readonly doneCount: number
     /** This person hid the checklist (or finished it on an earlier visit). */
     readonly hidden: boolean
+    /** The processing line under "Write a file", once the Space holds files. */
+    readonly addStatus: ReactNode
     readonly onHide: () => void
     /** An answer was asked for here: the server's milestones are read again. */
     readonly onAsked: () => void
   }
   readonly cells: readonly ChainCell[]
   readonly feed: readonly FeedItem[]
-  /** Opens the step that writes the first file; `undefined` for a Member, who has no setup steps. */
+  /** Key names by key id, for recent activity. */
+  readonly keyNames: ReadonlyMap<string, string>
+  /** An API key exists, so a file can be written with it. */
+  readonly keyReady: boolean
+  /** Opens the setup step that writes the first file; `undefined` for a Member and in an edition without a setup dialog. */
   readonly addSource: (() => void) | undefined
   readonly openStep: (step: GuideStep) => void
   /** Goes up by one on Refresh: modules that read on their own read again. */
@@ -102,6 +108,9 @@ export type OverviewModuleId = keyof typeof OVERVIEW_PLACEMENT
 /** The board was read and has a Space: the modules that show what is in it can draw. */
 const hasSpace = (context: OverviewContext): boolean => !context.failed && !context.noSpace
 
+/** A Member where the edition has accounts (its own onboarding): no milestones, but the steps they can do themselves. */
+const memberGuide = (context: OverviewContext): boolean => !context.manages && edition.Onboarding !== undefined
+
 /** Before the first reveal: one quiet placeholder where the Space's blocks will go, so nothing arrives piece by piece. */
 function OverviewPending() {
   return (
@@ -118,9 +127,10 @@ function OverviewPending() {
 export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleDef<OverviewContext, ReactNode>>>> = {
   // Where there is no guide (a Member, an edition without accounts) the connect panel is the front door while the Space is
   // empty, and the host picker is drawn where this edition has no flow of its own. Afterwards it lives in Quickstart, and
-  // comes back here for a connect intent (`?start=<tool>`), such as adding a second tool.
+  // comes back here for a connect intent (`?start=<tool>`), such as adding a second tool. A Member always gets the
+  // sign-in prompt (drawn only where MCP sign-in is on).
   agent: {
-    shown: (c) => c.accountShown && hasSpace(c) && !c.guided && (c.empty || c.connectInitial !== undefined),
+    shown: (c) => c.accountShown && hasSpace(c) && !c.guided && (!c.manages || c.empty || c.connectInitial !== undefined),
     render: (c) => (
       <>
         {edition.Onboarding === undefined && c.manages && <ConnectClients apiUrl={edition.apiUrl} mode={connectModeOf(edition.apiUrl)} initial={c.connectInitial} />}
@@ -130,16 +140,22 @@ export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleD
   },
   "empty-space": {
     shown: (c) => c.shown && c.empty,
-    render: (c) => <EmptySpaceModule onAdd={c.addSource} manages={c.manages} />,
-  },
-  checklist: {
-    shown: (c) => c.accountShown && c.guided && !c.guide.hidden && !c.failed && !c.noSpace,
     render: (c) => (
-      <ChecklistModule
-        guide={c.guide.progress} upNext={c.guide.upNext} doneCount={c.guide.doneCount} empty={c.empty}
-        onStep={c.openStep} onHide={c.guide.onHide}
-      />
+      <EmptySpaceModule manages={c.manages} keyReady={c.keyReady} onWrite={c.addSource} />
     ),
+  },
+  // The guide for an Owner or Admin; a Member's checklist (the steps they can do themselves, as named links) wherever
+  // the edition has accounts. Once the Space has data it folds to one line.
+  checklist: {
+    shown: (c) => c.accountShown && (c.guided || memberGuide(c)) && !c.guide.hidden && !c.failed && !c.noSpace,
+    render: (c) => c.guided
+      ? (
+        <ChecklistModule
+          guide={c.guide.progress} upNext={c.guide.upNext} doneCount={c.guide.doneCount} empty={c.empty} collapsible={c.hasData}
+          addStatus={c.guide.addStatus} onStep={c.openStep} onHide={c.guide.onHide}
+        />
+      )
+      : <ChecklistModule guide={undefined} upNext={undefined} doneCount={0} empty={c.empty} onStep={undefined} onHide={c.guide.onHide} />,
   },
   // Step 1 of the guide, under the checklist: the host picker, and the connect panel as the way for a tool that cannot sign in.
   connect: {
@@ -151,7 +167,7 @@ export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleD
       </>
     ),
   },
-  // Ask your Space: once there is something in it to ask about.
+  // Ask the Space: once there is something in it to ask about.
   ask: {
     shown: (c) => c.shown && c.hasData && c.board.space !== undefined && !c.demo,
     render: (c) => c.board.space === undefined ? null : <AskBox api={c.api} spaceId={c.board.space.id} onAsked={c.guide.onAsked} />,
@@ -164,7 +180,7 @@ export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleD
   // holds its room in its own loading state, so the rail beside it does not move across the page and back.
   activity: {
     shown: (c) => c.accountShown && c.manages && hasSpace(c),
-    render: (c) => <ActivityModule loading={c.loading || !c.shown} feed={c.feed} withAction={c.hasData} />,
+    render: (c) => <ActivityModule loading={c.loading || !c.shown} feed={c.feed} withAction={c.hasData} keyNames={c.keyNames} />,
   },
   // As before, not while the Space on the page is read again; it does stay while another Space loads (`!c.shown`).
   access: { shown: (c) => c.accountShown && !c.manages && !c.failed && (!c.loading || !c.shown), render: () => <AccessModule /> },

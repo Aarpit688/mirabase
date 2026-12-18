@@ -8,6 +8,8 @@
  * length. The view says so ("≈").
  */
 
+import { COMPUTED_TABLE_PREFIX } from "../knowledge-model.ts"
+
 export const ITEM_KINDS = ["file", "fact", "table", "memory", "profile", "change", "skill"] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
@@ -39,15 +41,23 @@ export type PackRoute = {
 
 export type Pack = { readonly items: readonly PackItem[]; readonly tokens_used: number; readonly budget_tokens: number; readonly route: PackRoute }
 
-/** Which kind an item is. `selected_by` decides first (a knowledge fact or a computed table is a passage's replacement). */
-export function kindOf(item: Pick<PackItem, "source" | "selected_by">): ItemKind {
+/**
+ * Which kind an item is. `selected_by` decides first (a knowledge fact or a computed table is a passage's replacement);
+ * a computed table total is also known by its first words. The strip and the Inspect list both group by this.
+ */
+export function kindOf(item: Pick<PackItem, "source" | "selected_by"> & { readonly text?: string }): ItemKind {
   if (item.selected_by === "knowledge") return "fact"
-  if (item.selected_by === "whole_table" || item.selected_by === "computed_table") return "table"
+  if (item.selected_by === "whole_table" || item.selected_by === "computed_table" || item.text?.startsWith(COMPUTED_TABLE_PREFIX) === true) return "table"
   if (item.source === "memory") return "memory"
   if (item.source === "agent_profile") return "profile"
   if (item.source === "changes") return "change"
   if (item.source === "skills") return "skill"
   return "file"
+}
+
+/** The kind of a whole source in a trace (no items): the "knowledge" source holds knowledge facts, not files. */
+export function kindOfSource(source: string): ItemKind {
+  return kindOf({ source, selected_by: source === "knowledge" ? "knowledge" : "" })
 }
 
 /** Rough tokens of a text: CJK characters count one each, the rest one per four characters. Only for splitting a source's exact total. */

@@ -88,7 +88,7 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
     hint: { en: "Web and desktop app", zh: "网页版和桌面版" },
     auth: { cloud: "oauth", "self-hosted": "key" },
     requirements: [
-      { en: "The free plan allows one custom connector. On Team or Enterprise an Owner adds it in the organisation settings.", zh: "免费版只能添加一个自定义连接器；Team 或 Enterprise 版由 Owner 在组织设置中添加。" },
+      { en: "The free plan allows one custom connector. On Team or Enterprise an Owner adds it in the organization settings.", zh: "免费版只能添加一个自定义连接器；Team 或 Enterprise 版由 Owner 在组织设置中添加。" },
       { en: "Claude connects from Anthropic's servers, so a self-hosted engine must be on a public https address.", zh: "Claude 从 Anthropic 的服务器发起连接，自托管的引擎必须有公网 https 地址。" },
     ],
     returnsTo: ["claude.ai"],
@@ -96,8 +96,8 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
     steps: (url, mode) => mode === "cloud"
       ? [
         { en: "Open Claude's connector settings and add a custom connector.", zh: "打开 Claude 的连接器设置，添加自定义连接器。" },
-        { en: `Name it Mirabase and paste ${url}. Leave the advanced settings empty: you don't need a key.`, zh: `名称填 Mirabase，粘贴 ${url}。高级设置留空，不需要 Key。` },
-        { en: "Connect it, then approve on the Mirabase page that opens; tick Save, or Claude can search but can't remember anything.", zh: "点连接，在打开的 Mirabase 页面上批准；勾上“保存”，否则 Claude 只能检索，记不住内容。" },
+        { en: `Name it Mirabase and paste ${url}. Leave the advanced settings empty: no API key is needed.`, zh: `名称填 Mirabase，粘贴 ${url}。高级设置留空，不需要 Key。` },
+        { en: "Connect it, then approve on the Mirabase page that opens; select Save, or Claude can search but cannot save anything.", zh: "点连接，在打开的 Mirabase 页面上批准；勾上“保存”，否则 Claude 只能检索，记不住内容。" },
       ]
       : [
         { en: `Add a custom connector with ${url} (your engine's public https address plus /mcp/lean).`, zh: `添加自定义连接器，地址填 ${url}（你的引擎公网 https 地址加 /mcp/lean）。` },
@@ -212,7 +212,7 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
   },
   {
     id: "api",
-    name: { en: "I'm building an app: use the API", zh: "我在开发应用：用 API" },
+    name: { en: "Your own app: use the API", zh: "自有应用：使用 API" },
     hint: { en: "REST API and SDKs", zh: "REST API 和 SDK" },
     auth: { cloud: "key", "self-hosted": "key" },
     requirements: [{ en: "An API key that can read and write.", zh: "一把能读写的 API Key。" }],

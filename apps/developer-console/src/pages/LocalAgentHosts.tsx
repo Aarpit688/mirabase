@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 
 import { localPage, localRequest, type LocalAgentHost } from "../edition/local-transport.ts"
 import { useI18n } from "../i18n.ts"
-import { CodeBlock } from "../ui.tsx"
+import { CodeBlock, PagePending } from "../ui.tsx"
 
 /**
  * "Configured on this computer" (local edition only): the agent applications `mirabase web` knows how to configure, and
@@ -23,6 +23,8 @@ export function LocalAgentHosts() {
     <aside className="ak-hosts" aria-labelledby="ak-hosts-title">
       <h3 id="ak-hosts-title" className="section-title">{t("agentKeys.hosts.title")}</h3>
       {failed && <p className="small muted">{t("agentKeys.hosts.failed")}</p>}
+      {/* Two placeholder rows under the heading until /api/agents answers, so the list does not push in. */}
+      {!failed && hosts === undefined && <PagePending rows={2} />}
       {hosts !== undefined && (
         <ul>
           {hosts.map((host) => {

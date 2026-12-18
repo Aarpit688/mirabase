@@ -75,10 +75,10 @@ test("an account that connected through OAuth and never made a key completes con
   assert.notEqual(nextStep(legacy), "key")
 })
 
-test("the six-step checklist still works for an edition that draws it", () => {
-  assert.equal(STEPS.length, 6)
+test("the four-step checklist still works for an edition that draws it", () => {
+  assert.deepEqual([...STEPS], ["key", "write", "context", "agent"])
   const progress = progressOf({ state: state(["key_created", "first_request"]), liveKeys: 1 })
-  assert.deepEqual(progress, { key: true, call: true, write: false, process: false, ask: false, agent: false })
+  assert.deepEqual(progress, { key: true, write: false, context: false, agent: false })
   assert.equal(nextStep(progress), "write")
   assert.equal(progressOf({ state: undefined, liveKeys: 1 }).key, true)
 })

@@ -1,6 +1,6 @@
 import type { Api } from "./api.ts"
 import { useI18n } from "./i18n.ts"
-import { AppLink } from "./modules/kit/AppLink.tsx"
+import { NextLink } from "./modules/kit/AppLink.tsx"
 import { loadSpaces, type useSpaces } from "./space-store.ts"
 import { StateBlock, useErrorText } from "./ui.tsx"
 
@@ -22,7 +22,7 @@ export function SpaceNotice({ api, shared }: { readonly api: Pick<Api, "listSpac
   }
   if (shared.spaces.length > 0) return null
   return (
-    <StateBlock title={t("quickstart.noSpace")} action={<AppLink href="/spaces" className="button button-quiet">{t("overview.noSpace.action")}</AppLink>}>
+    <StateBlock title={t("quickstart.noSpace")} action={<NextLink href="/spaces">{t("ctx.noSpaces.create")}</NextLink>}>
       {t("overview.noSpace.body")}
     </StateBlock>
   )

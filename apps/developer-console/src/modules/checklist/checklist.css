@@ -1,4 +1,6 @@
-/* The get-started checklist: the header says how far along and what is next (one named link); three steps in a row, each with its number and state, its name and one line of what it does. */
+/* The get-started checklist: the header says how far along and what is next; three steps in a row (a Member's two),
+   each with its number and state, its name and one line of what it does, then the step's status line or its named link
+   into the console. */
 .onboard { display: flex; flex-direction: column; gap: 0; }
 /* Progress beside the title: on the right when the steps are open, after the title when the checklist is one line. */
 .onboard-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
@@ -6,50 +8,61 @@
 .onboard.is-line .onboard-meta { flex: 1 1 auto; }
 .onboard .module-title { white-space: nowrap; }
 .onboard-count { color: var(--muted); font: 500 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
-.onboard-body { display: flex; align-items: stretch; gap: 16px; border-bottom: 1px dashed var(--line-strong); }
-.onboard ol { display: grid; flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; }
+.onboard-body { display: flex; flex-direction: column; gap: 0; border-bottom: 1px dashed var(--line-strong); }
+.onboard ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; }
+.onboard ol[data-steps="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.onboard li { display: flex; flex-direction: column; min-width: 0; }
 .onboard li + li { border-left: 1px dashed var(--line-strong); }
-.onboard li button {
+.onboard-head {
   display: flex; flex-direction: column; justify-content: center; gap: 4px;
-  width: 100%; height: 100%; min-height: 64px; padding: 12px 16px;
-  border: 0; border-radius: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.8125rem; line-height: 1.5; text-align: left; cursor: pointer;
-  transition: background-color 140ms ease-out;
+  width: 100%; min-height: 64px; padding: 12px 16px;
+  border: 0; border-radius: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.8125rem; line-height: 1.5; text-align: left;
 }
-.onboard li button:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -2px; }
-.onboard li button:active { background: var(--sunken); }
-.onboard-step { display: flex; align-items: center; gap: 8px; min-width: 0; }
+button.onboard-head { cursor: pointer; transition: background-color 140ms ease-out; }
+button.onboard-head:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -2px; }
+button.onboard-head:active { background: var(--sunken); }
+.onboard-step { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 20px; }
 .onboard-number { color: var(--muted); font: 400 12px/1 var(--pixel); }
 .onboard-name { color: var(--ink); font-weight: 500; }
 .onboard-body-line { font-weight: 400; }
-.onboard-sentence { margin: 0 0 12px; }
-.onboard li.is-done button, .onboard li.is-active button { color: var(--ink); }
-.onboard li.is-next button { color: var(--ink); font-weight: 500; }
+.onboard li.is-done .onboard-head { color: var(--ink); }
+.onboard li.is-next .onboard-head { color: var(--ink); font-weight: 500; }
+/* The step's status line (processing under "Write a file") and its named link into the console. */
+.onboard-status, .onboard-link { display: block; padding: 0 16px 12px; font-size: 0.75rem; line-height: 1.5; min-width: 0; }
+.onboard-status { color: var(--muted); }
+/* A step's link wraps inside its cell instead of running past it. */
+.onboard-link .next-link { white-space: normal; }
+.onboard-toggle, .onboard-hide { min-height: 0; }
+.onboard-note { margin: 0; padding: 8px 16px 12px; border-top: 1px dashed var(--line-strong); }
 .onboard.is-loading .onboard-body { flex-direction: row; min-height: 65px; align-items: center; }
 .onboard.is-loading .onboard-body .skeleton { flex: 1; height: 40px; }
-@media (hover: hover) and (pointer: fine) { .onboard li button:hover { background: var(--sunken); } }
+@media (hover: hover) and (pointer: fine) { button.onboard-head:hover { background: var(--sunken); } }
 
-/* The checklist as one line: title (a disclosure), six pips, the count, the next step. */
+/* The checklist as one line: title, three pips, the count, the next step, then Show steps and Hide checklist. */
 .onboard.is-line .module-head { padding-block: 4px 8px; }
-.onboard-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
-.onboard-toggle::after { content: "+"; color: var(--muted); }
-.onboard-toggle[aria-expanded="true"]::after { content: "−"; }
-.onboard-toggle:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
+.onboard-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+.onboard-toggle, .onboard-hide { padding: 0; font-size: 0.8125rem; white-space: nowrap; }
 .onboard-pips { display: inline-flex; gap: 2px; }
 .onboard-pips i { width: 8px; height: 8px; border: 1px solid var(--line-strong); }
 .onboard-pips i.is-on { border-color: var(--ink); background: var(--ink); }
 .onboard-line-action { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
 .onboard-next-key { color: var(--muted); font: 500 0.71875rem/16px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
 .onboard:not(.is-line) .onboard-pips { display: none; }
-/* With the steps open the count is on the right and the next step follows it. `:where` keeps this at one class, so the
-   narrow layout below (the link on its own row) still wins. */
+/* With the steps open the count is on the right and the actions follow it. `:where` keeps this at one class, so the
+   narrow layout below (the actions on their own row) still wins. */
 :where(.onboard:not(.is-line)) .module-action { margin-left: 8px; }
 .onboard-body[hidden] { display: none; }
 
-/* One step to a row on a narrow checklist. */
+/* One step to a row on a phone: number, name and state on one line (the state on the right), what it does below. */
 @container module (max-width: 639.98px) {
-  .onboard ol { grid-template-columns: minmax(0, 1fr); }
+  .onboard ol, .onboard ol[data-steps] { grid-template-columns: minmax(0, 1fr); }
   .onboard li:nth-child(n + 2) { border-top: 1px dashed var(--line-strong); border-left: 0; }
-  .onboard li button { min-height: 48px; padding: 8px 16px; }
+  .onboard-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-height: 48px; padding: 8px 16px; }
+  .onboard-step { display: contents; }
+  .onboard-name { order: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .onboard-step .status-label { order: 2; }
+  .onboard-body-line { order: 3; grid-column: 1 / -1; }
+  .onboard.is-loading .onboard-body { min-height: 197px; }
   .onboard .module-action { flex-basis: 100%; order: 5; margin-left: 0; }
 }
 
@@ -68,7 +81,7 @@
 .ask-sources { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ask-passage { margin: 0; padding: 8px 12px; border-left: 2px solid var(--line-strong); }
 
-/* "Where do you use AI?": a tile per host, then the chosen host's card. */
+/* "Select an agent": a tile per host, then the chosen host's card. */
 .connect-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
 .connect-tile { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px dashed var(--line-strong); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .connect-tile[aria-pressed="true"] { border-style: solid; border-color: var(--ink); }

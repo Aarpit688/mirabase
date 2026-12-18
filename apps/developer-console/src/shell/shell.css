@@ -8,11 +8,13 @@
 .nav-toggle {
   display: none; flex: none; align-items: center; justify-content: center;
   width: 44px; height: 44px; margin-left: -15px; padding: 0;
-  border: 0; border-radius: 0; background: none; color: var(--ink); cursor: pointer;
+  border: 0; border-radius: 0; background: none; color: var(--muted); cursor: pointer;
   touch-action: manipulation; transition: color 120ms var(--ease), background-color 120ms var(--ease);
 }
 .nav-toggle .panel-icon { display: block; width: 14px; height: 14px; }
-.nav-toggle[aria-expanded="true"] { color: var(--accent); }
+/* Muted ink like the bar's other tools, so it does not read as part of the wordmark; the accent only on hover and
+   focus. */
+.nav-toggle[aria-expanded="true"] { color: var(--muted); }
 .nav-toggle:active { background: var(--chip); }
 .nav-toggle:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -6px; }
 .nav-toggle.is-placeholder { color: var(--line-strong); cursor: default; }
@@ -65,18 +67,23 @@
 }
 
 /* Quick-jump command palette (⌘K / Ctrl+K): square borders, dashed rules, mono labels. */
+/* The palette button: a filled grey chip like Docs and Website (an outline marks the current page, not a control),
+   labelled "Jump ⌘K". A phone has no ⌘K: hidden below 768px and on touch screens; the palette is not needed there. */
 .topbar-cmd {
-  display: inline-flex; flex: none; align-items: center; justify-content: center;
-  min-height: 28px; padding: 0 9px;
-  border: 1px solid var(--line-strong); border-radius: 0; background: var(--chip);
-  color: var(--ink); font: 500 0.71875rem/1 var(--mono); letter-spacing: 0.03em;
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
+  min-height: 26px; padding: 0 8px;
+  border: 0; border-radius: 0; background: var(--chip);
+  color: var(--ink); font: 500 0.71875rem/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase;
   cursor: pointer; touch-action: manipulation;
-  transition: border-color 120ms var(--ease), background-color 120ms var(--ease), color 120ms var(--ease);
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }
+.topbar-cmd kbd { color: var(--muted); font: inherit; letter-spacing: 0.02em; }
 @media (hover: hover) and (pointer: fine) {
-  .topbar-cmd:hover { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--accent-ink); }
+  .topbar-cmd:hover { background: var(--accent-fill); color: var(--accent-ink); }
+  .topbar-cmd:hover kbd { color: inherit; }
 }
 .topbar-cmd:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
+@media (max-width: 767.98px), (pointer: coarse) { .topbar-cmd { display: none; } }
 
 .cmd-backdrop {
   position: fixed; z-index: 80; inset: 0;
@@ -117,20 +124,44 @@
   background: transparent; color: var(--ink); text-align: left; cursor: pointer;
   font: 400 0.875rem/1.4 var(--font);
 }
-.cmd-item[data-active="true"] { background: var(--accent-fill); color: var(--accent-ink); }
+/* The active row: an ink outline and a bar on the left on a faint tint, not a solid fill. */
+.cmd-item[data-active="true"] { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), inset 3px 0 0 var(--ink); }
 .cmd-group {
   flex: none; width: 76px; color: var(--muted);
   font: 500 0.6875rem/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase;
 }
-.cmd-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmd-meta {
-  flex: none; color: var(--muted);
-  font: 400 0.71875rem/1 var(--mono); letter-spacing: 0.02em;
-}
-.cmd-item[data-active="true"] .cmd-group,
-.cmd-item[data-active="true"] .cmd-meta { color: var(--accent-ink); opacity: 0.85; }
+.cmd-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.cmd-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The page's purpose line under its name; an action's "↗". */
+.cmd-meta { min-width: 0; overflow: hidden; color: var(--muted); font-size: 0.75rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-current { flex: none; color: var(--muted); font: 400 0.6875rem/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
 .cmd-empty { padding: 24px 16px; color: var(--muted); font-size: 0.875rem; text-align: center; }
 .cmd-foot {
   padding: 8px 14px; border-top: 1px dashed var(--line-strong);
   color: var(--muted); font: 400 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em;
 }
+
+/* The account block of the sidebar: "Contact support" and a muted, sentence-case "Sign out", set apart from
+   the page links. */
+.account-link, .account-signout {
+  display: flex; align-items: center; width: 100%; min-height: 32px; padding: 4px 8px;
+  border: 0; background: none; color: var(--muted); font: 400 0.8125rem/1.4 var(--font); text-align: left;
+  text-decoration: none; cursor: pointer;
+}
+.account-signout { margin-top: 8px; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) { .account-link:hover, .account-signout:hover { color: var(--ink); } }
+@media (pointer: coarse) { .account-link, .account-signout { min-height: 44px; } }
+
+/* The phone's account sheet: one "Account" button at the end of the strip opens a panel under it. */
+.account-phone { position: static; }
+.account-toggle[aria-expanded="true"] { outline: 1px solid var(--ink); outline-offset: -1px; }
+.account-sheet {
+  position: absolute; z-index: 30; top: 100%; right: 0; left: 0;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 12px 20px 16px; border-bottom: 1px dashed var(--line-strong); background: var(--bg);
+}
+.account-sheet[hidden] { display: none; }
+.account-sheet .account-email { display: block; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; }
+.account-sheet .account-link, .account-sheet .account-signout { padding-inline: 0; }
+.account-sheet-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 0.8125rem; }
+.account-sheet-row .topbar-theme { margin-inline: 0 -12px; }

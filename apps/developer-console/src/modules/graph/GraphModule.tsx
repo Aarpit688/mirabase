@@ -29,7 +29,7 @@ export function GraphModule({ board }: { readonly board: Board }) {
         <div className="split-main">
           <div className="memory-graph">
             <GraphView
-              graph={graph} selected={selectedNode} compact viewKey="overview"
+              graph={graph} loading={board.loading} selected={selectedNode} compact viewKey="overview" scanKey={`overview:${board.space?.id ?? ""}`}
               onClear={() => { select(undefined) }}
               onSelect={(node) => {
                 if (node.entryId !== undefined) select({ kind: "file", id: node.entryId })

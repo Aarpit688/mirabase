@@ -1,14 +1,14 @@
 /**
  * 删除和处理进度在界面上共用的几样东西：这个人能做什么、两步确认的面板、结果播报区、详情里的文件操作。
  */
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Api, Capability, EntryProcessing, WriteStatus } from "./api.ts"
 import type { Permissions } from "./deletion.ts"
 import { useI18n, type MessageKey } from "./i18n.ts"
-import { canReprocess, stageOf, type Stage } from "./processing.ts"
+import { canReprocess } from "./processing.ts"
 import type { Entry } from "./space-data.ts"
-import { CONFIRM_GUARD_MS, formatDateTime, useErrorText } from "./ui.tsx"
+import { CONFIRM_GUARD_MS, useErrorText } from "./ui.tsx"
 
 /** 会话的有效能力，进页面读一次。读不到（旧部署、网络）时是 `undefined`：界面不拦，交给服务端判。 */
 export function useCapabilities(api: Api): readonly Capability[] | undefined {
@@ -100,6 +100,8 @@ export type Notice = {
   readonly text: string
   readonly tone?: "info" | "error"
   readonly undo?: () => Promise<void>
+  /** A named next step after the text, e.g. `<NextLink href="/files">Open files</NextLink>`. */
+  readonly next?: ReactNode
 }
 
 /**
@@ -140,10 +142,12 @@ export function NoticeBar({ notice, onClose }: { readonly notice: Notice | undef
       {notice !== undefined && (
         <div ref={bar} className={notice.tone === "error" || state === "failed" ? "notice notice-error" : "notice"}>
           <span>{text}</span>
+          {notice.next !== undefined && state === "idle" && notice.next}
           {notice.undo !== undefined && state === "idle" && (
             <button ref={undo} type="button" className="button button-small button-quiet" onClick={() => { void runUndo() }}>{t("notice.undo")}</button>
           )}
-          <button type="button" className="notice-close" aria-label={t("detail.close")} onClick={onClose}>×</button>
+          {/* Close is a text button: only Refresh may be an icon. */}
+          <button type="button" className="button-link notice-close" onClick={onClose}>{t("common.close")}</button>
         </div>
       )}
     </div>
@@ -185,57 +189,75 @@ export type DataActions = {
 
 export const DataActionsContext = createContext<DataActions | undefined>(undefined)
 
-const STAGE_NOTE: Readonly<Record<"queued" | "memories" | "ready", MessageKey>> = {
-  queued: "stage.queued.note", memories: "stage.memories.note", ready: "stage.ready.note",
-}
-
-const STAGE_LABEL: Readonly<Record<Stage, MessageKey>> = {
-  queued: "stage.queued", extracting: "stage.extracting", searchable: "stage.searchable",
-  memories: "stage.memories", ready: "stage.ready", failed: "stage.failed",
-}
-
 const ENRICHMENT_STEPS = ["relations", "classification", "summary", "memory"] as const
 
-/** 最新一版的处理状态（设计 01）：状态、第几次处理；索引之后有步骤没做完时列出来。 */
+/**
+ * What the latest version's processing record adds to the card's Status row (design 01): which attempt this is, and
+ * the background steps that did not finish. Nothing when there is nothing to add: the state itself is in the Status row.
+ */
 function WriteStatusLine({ status }: { readonly status: WriteStatus }) {
   const { t } = useI18n()
   const unfinished = ENRICHMENT_STEPS.filter((step) => {
     const value = status.enrichments?.[step]
     return value === "failed" || value === "parked" || value === "skipped"
   })
+  const degraded = status.degraded && unfinished.length > 0
+  if (status.attempt <= 1 && !degraded) return null
   return (
     <p className="muted small write-status" data-state={status.state}>
-      <span>{t("writeStatus.label")}: {t(`writeStatus.${status.state}`)}</span>
-      {status.attempt > 1 && <span> · {t("writeStatus.attempt", { n: status.attempt })}</span>}
-      {status.degraded && unfinished.length > 0 && (
-        <span> · {t("writeStatus.degraded", { steps: unfinished.map((step) => t(`writeStatus.step.${step}`)).join(", ") })}</span>
-      )}
+      {status.attempt > 1 && <span>{t("writeStatus.attempt", { n: status.attempt })}</span>}
+      {status.attempt > 1 && degraded && <span> · </span>}
+      {degraded && <span>{t("writeStatus.degraded", { steps: unfinished.map((step) => t(`writeStatus.step.${step}`)).join(", ") })}</span>}
     </p>
   )
 }
 
 /**
- * 详情里一个文件的处理阶段（带时间）、失败时的重新处理、移到废纸篓。阶段先按列表里的状态说，再问一次处理状态
- * 细分（排队还是抽取、记忆有没有提炼完）；问不到就停在列表那一层。
+ * The processing record of one file's latest version, read when its card opens (`api.processing`), to tell queued
+ * from parsing and to see whether memories are still being extracted. `undefined` until read, where it cannot be read,
+ * and where there is no API to read it with (a card without file actions). `reset` forgets it after a reprocess.
  */
-export function FileActions({ entry }: { readonly entry: Entry }) {
-  const { t, language } = useI18n()
+export function useEntryProcessing(api: Api | undefined, entry: Entry | undefined): { readonly processing: EntryProcessing | undefined; readonly reset: () => void } {
+  const [processing, setProcessing] = useState<EntryProcessing | undefined>(undefined)
+  const [round, setRound] = useState(0)
+  const id = entry?.id
+  const state = entry?.knowledge.state
+  useEffect(() => {
+    setProcessing(undefined)
+    if (api === undefined || id === undefined) return
+    let live = true
+    api.processing(id).then((result) => { if (live) setProcessing(result) }, () => undefined)
+    return () => { live = false }
+  }, [api, id, state, round])
+  const reset = useCallback(() => { setRound((value) => value + 1) }, [])
+  return { processing, reset }
+}
+
+/** Whether a failed file can be helped by reprocessing: the version failed (not discarded) and the failure is not one the same bytes fail on again. */
+export function reprocessable(entry: Entry, processing: EntryProcessing | undefined): boolean {
+  if (!canReprocess(processing, entry.knowledge.state)) return false
+  const code = processing?.error?.code ?? entry.knowledge.error?.code
+  return code === undefined || canReprocess(code)
+}
+
+/**
+ * The actions under a file's card: Edit (where the console can write files), Reprocess (only for a failure a second
+ * try can fix), Move to trash; and what the processing record adds to the Status row. The state itself is the card's
+ * Status row (`Detail`), drawn once.
+ */
+export function FileActions({ entry, processing, onReprocessing }: {
+  readonly entry: Entry
+  readonly processing: EntryProcessing | undefined
+  /** Called once a reprocess was accepted: the card reads the processing record again. */
+  readonly onReprocessing?: () => void
+}) {
+  const { t } = useI18n()
   const errorText = useErrorText()
   const actions = useContext(DataActionsContext)
-  const [processing, setProcessing] = useState<EntryProcessing | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const trigger = useRef<HTMLButtonElement>(null)
-  const api = actions?.api
-  useEffect(() => {
-    setProcessing(undefined)
-    setMessage("")
-    if (api === undefined) return
-    let live = true
-    api.processing(entry.id).then((result) => { if (live) setProcessing(result) }, () => undefined)
-    return () => { live = false }
-  }, [api, entry.id, entry.knowledge.state])
-  const stage = stageOf(entry.knowledge.state, processing)
+  useEffect(() => { setMessage("") }, [entry.id])
   const editReason = actions?.edit === undefined || entry.file === null ? undefined : actions.edit.reason(entry.file.path)
   const retry = async () => {
     if (actions === undefined) return
@@ -243,7 +265,7 @@ export function FileActions({ entry }: { readonly entry: Entry }) {
     setMessage("")
     try {
       await actions.api.reprocess(entry.id)
-      setProcessing(undefined)
+      onReprocessing?.()
       setMessage(t("stage.reprocessing"))
       actions.onReprocessed()
     } catch (caught) {
@@ -254,13 +276,6 @@ export function FileActions({ entry }: { readonly entry: Entry }) {
   }
   return (
     <>
-      <p className={`stage stage-${stage}`}>
-        <span className="stage-mark" aria-hidden="true" />
-        <span>{t(STAGE_LABEL[stage])}</span>
-        <span className="muted small">{formatDateTime(entry.updated_at, language)}</span>
-      </p>
-      {/* 抽取中、可检索和失败时下面已有一段说明（处理中、失败原因），这里只补另外三种。 */}
-      {(stage === "queued" || stage === "memories" || stage === "ready") && <p className="muted small">{t(STAGE_NOTE[stage])}</p>}
       {processing?.write_status !== undefined && <WriteStatusLine status={processing.write_status} />}
       {actions !== undefined && (
         <div className="detail-actions">
@@ -278,7 +293,7 @@ export function FileActions({ entry }: { readonly entry: Entry }) {
               {t("files.edit")}
             </button>
           )}
-          {canReprocess(processing, entry.knowledge.state) && (
+          {reprocessable(entry, processing) && (
             <button type="button" className="button button-small button-quiet" disabled={busy || actions.permissions.trash !== undefined} onClick={() => { void retry() }}>
               {t("stage.reprocess")}
             </button>

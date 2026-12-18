@@ -12,19 +12,25 @@ export function limitOf(value: number | undefined, local: boolean = edition.name
   return value === undefined || (local && value === 0) ? undefined : value
 }
 
-/** One figure of usage against its limit: the name, used / limit, and a bar when there is a limit. */
-export function Meter({ figure }: { readonly figure: UsageFigure }) {
-  const { t, language } = useI18n()
+/**
+ * One figure of usage against its limit: the name, used / limit, and a bar when there is a limit; without a limit, the
+ * value alone. `label` replaces the
+ * metric's name where the period is already stated (the Overview's module says "This month" once).
+ */
+export function Meter({ figure, label }: { readonly figure: UsageFigure; readonly label?: string | undefined }) {
+  const { language } = useI18n()
   const { used, metric } = figure
+  const name = label ?? lookup(language, `metric.${metric}`, metric)
   const limit = limitOf(figure.limit)
   const share = limit === undefined || limit === 0 ? 0 : Math.min(used / limit, 1)
   const high = share >= 0.9
   return (
     <div className="meter">
       <div className="meter-label">
-        <span>{lookup(language, `metric.${metric}`, metric)}</span>
+        <span>{name}</span>
         <span className="meter-value">
-          {formatFigure(metric, used)} / {limit === undefined ? t("usage.noLimit") : formatFigure(metric, limit)}
+          {/* With no limit the value stands alone (no "/ No limit"); the bar is left out too. */}
+          {formatFigure(metric, used)}{limit !== undefined && <> / {formatFigure(metric, limit)}</>}
         </span>
       </div>
       {limit !== undefined && (
@@ -34,7 +40,7 @@ export function Meter({ figure }: { readonly figure: UsageFigure }) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(share * 100)}
-          aria-label={lookup(language, `metric.${metric}`, metric)}
+          aria-label={name}
         >
           <div className={`meter-fill ${high ? "meter-high" : ""}`} style={{ width: `${share * 100}%` }} />
         </div>

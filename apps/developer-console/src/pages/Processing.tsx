@@ -67,7 +67,7 @@ export function Processing({ api }: { readonly api: Api }) {
   return (
     <>
       <PageHeader
-        title={t("processing.title")} subtitle={t("processing.subtitle")}
+        route="/processing"
         action={<IconButton label={t("processing.refresh")} busy={busy} onClick={() => { void load() }}><RefreshMark /></IconButton>}
       />
       <ErrorNote>{error}</ErrorNote>

@@ -1,8 +1,9 @@
 /**
  * The Knowledge page, the second link of the chain: what the service
- * extracted from a Space's files. From top to bottom: a thin processing strip, the overview with the processing
- * pipeline, topics, facts and figures, tables, and what needs attention. What an agent receives for a question is on
- * the Context page.
+ * extracted from a Space's files. From top to bottom: a thin processing strip, the summary with the processing
+ * pipeline, topics, facts (cards, or the graph of facts and relations), entities, tables, and what needs attention. A
+ * Space without sources shows one empty state and nothing else. What an agent receives for a question is on the
+ * Context page.
  *
  * Three modes, decided by the server (`knowledge-api.ts`, `KnowledgeAccess`). `off`: the deployment's feature list has
  * no `knowledge_map`; the page shows the strip, the pipeline and failed sources, and nothing that depends on the map.
@@ -27,23 +28,24 @@ import {
   type SpaceProcessing, type TableDetail, type TableItem,
 } from "../knowledge-api.ts"
 import {
-  attentionCount, attentionTotal, columnsShown, countText, exactText, defaultAggregate, extractedShare, factDateLines, formatPlainDate,
-  kindRows, loadedLine, mapCount, pipelineRows, processingTotal, sheetIndexOf, spaceState,
-  stripCounts, truncateQuote, type PipelineRow,
+  attentionCount, attentionTotal, columnsShown, countText, exactText, defaultAggregate, extractedShare, extractionGaps, factDateLines, formatPlainDate,
+  kindRows, loadedLine, mapCount, neutralKeyword, pipelineRows, processingTotal, sheetIndexOf, spaceState,
+  stripCounts, topicsForPage, truncateQuote,
 } from "../knowledge-model.ts"
+import { NextLink } from "../modules/kit/AppLink.tsx"
 import { navigateTo } from "../nav.ts"
 import { GetStartedEmpty } from "../modules/kit/GetStartedEmpty.tsx"
-import { CopyButton, ErrorNote, formatDateTime, PageHeader, repoDocUrl, Rich, useErrorText } from "../ui.tsx"
+import { canReprocess, failureReasonText, FILE_STATE_LABEL, processingSummaryText } from "../processing.ts"
+import { CopyButton, ErrorNote, ErrorState, formatDateTime, formatTimestamp, PageHeader, repoDocUrl, Rich, Skeleton, StateBlock, Time, useErrorText, useOverflowMark } from "../ui.tsx"
 import { useFeatures } from "../features.ts"
 import { keptRead, keptWrite } from "../kept.ts"
-import { SpacePicker } from "../picker.tsx"
-import { setCurrentSpace, useSpaces } from "../space-store.ts"
-import { SpaceNotice } from "../space-notice.tsx"
+import { SpaceMeta } from "../picker.tsx"
+import { loadSpaces, setCurrentSpace, useSpaces } from "../space-store.ts"
 import { TopicCloudSection, TopicCloudSkeleton } from "../knowledge-cloud.tsx"
 import { KnowledgeEntities, useEntities } from "../layers/KnowledgeEntities.tsx"
 import { KnowledgeRelations } from "../layers/KnowledgeRelations.tsx"
 import { KnowledgeScopeContext, type KnowledgeScope } from "./knowledge-scope.ts"
-import { SourceLink, useChain } from "./SourceChain.tsx"
+import { useChain } from "./SourceChain.tsx"
 
 /** While anything is still processing, the processing summary is read again this often; idle, never (§3.5). */
 const POLL_MS = 10_000
@@ -220,14 +222,17 @@ function ConsoleLink({ href, children, className }: { readonly href: string; rea
 }
 
 function ListFoot({ paged, total, t }: { readonly paged: Paged<unknown>; readonly total: number | undefined; readonly t: Translate }) {
+  // Under an empty state there is nothing to total: no "0 shown".
+  if (paged.items.length === 0 && !paged.more && paged.error === "") return null
   const line = loadedLine(paged.items.length, total, paged.more)
   return (
     <div className="view-foot kn-foot" role="status" aria-live="polite">
       <span>{t(line.key, line.values)}</span>
       {paged.error !== "" && <span className="note-error">{paged.error}</span>}
       {paged.more && (
+        // The label stays while the next page is read; the button is busy and disabled meanwhile.
         <button type="button" className="button button-small button-quiet" disabled={paged.loading} aria-busy={paged.loading} onClick={paged.loadMore}>
-          {t(paged.loading ? "common.loading" : "common.more")}
+          {t("common.more")}
         </button>
       )}
     </div>
@@ -236,49 +241,85 @@ function ListFoot({ paged, total, t }: { readonly paged: Paged<unknown>; readonl
 
 // ---- strip ----
 
-/** The thin processing strip: still processing, failed, facts still being extracted, each a link to where it is dealt with. */
-export function KnowledgeStrip({ processing }: { readonly processing: SpaceProcessing }) {
-  const { t, language } = useI18n()
-  const counts = stripCounts(processing)
-  return (
-    <p className={counts.busy ? "kn-strip is-busy" : "kn-strip"} role="status" aria-live="polite">
-      <span className="kn-strip-mark" aria-hidden="true" />
-      <ConsoleLink href="/files">{t("kn.strip.processing", { n: exactText(counts.processing) })}</ConsoleLink>
-      <span aria-hidden="true">·</span>
-      <ConsoleLink href="/files?state=failed" className={counts.failed > 0 ? "kn-alert" : undefined}>{t("kn.strip.failed", { n: exactText(counts.failed) })}</ConsoleLink>
-      <span aria-hidden="true">·</span>
-      <a href="#kn-pipeline">{t("kn.strip.extracting", { n: exactText(counts.extracting) })}</a>
-      <span className="kn-strip-time muted">{t("kn.asOf", { time: formatDateTime(processing.as_of, language) })}</span>
-    </p>
-  )
-}
-
-// ---- overview ----
-
 function jump(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
 }
 
-const PIPELINE_LABEL: Readonly<Record<PipelineRow, MessageKey>> = {
-  queued: "kn.pipe.queued", extracting: "kn.pipe.extracting", indexing: "kn.pipe.indexing", enriching: "kn.pipe.enriching", ready: "kn.pipe.ready", failed: "kn.pipe.failed",
+/** The event that selects a tab of Needs attention from elsewhere on the page (the strip, the Extracted figure). */
+const ATTENTION_EVENT = "kn:attention-tab"
+
+/** Scrolls to Needs attention, with the tab of `kind` selected when given. */
+function jumpToAttention(kind?: AttentionKind) {
+  if (kind !== undefined) window.dispatchEvent(new CustomEvent<AttentionKind>(ATTENTION_EVENT, { detail: kind }))
+  jump("kn-attention")
 }
 
-/** Where every source of the Space is now, one row per step, from the processing summary. The rows add up to the total. */
-export function PipelineView({ processing }: { readonly processing: SpaceProcessing }) {
+/** A link within the page that runs `onActivate` instead of only moving the address to its fragment. */
+function JumpLink({ href, className, onActivate, children }: { readonly href: string; readonly className?: string | undefined; readonly onActivate: () => void; readonly children: ReactNode }) {
+  return (
+    <a href={href} className={className} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); onActivate() }}>
+      {children}
+    </a>
+  )
+}
+
+/**
+ * The thin processing strip: processing (queued, parsing or searchable), failed, awaiting fact extraction, each a link
+ * to where it is dealt with on this page and showing that place's number (`stripCounts`): with the map, Failed is the
+ * Needs attention tab it opens and awaiting extraction the Summary line's; without it, awaiting extraction is left to
+ * the Summary's own stat.
+ */
+export function KnowledgeStrip({ processing, map }: { readonly processing: SpaceProcessing; readonly map?: KnowledgeMap | undefined }) {
   const { t } = useI18n()
+  const counts = stripCounts(processing, map)
+  const failedCount = counts.failed
+  return (
+    <p className={counts.busy ? "kn-strip is-busy" : "kn-strip"} role="status" aria-live="polite">
+      <span className="kn-strip-mark" aria-hidden="true" />
+      <JumpLink href="#kn-pipeline" onActivate={() => { jump("kn-pipeline") }}>{t("kn.strip.processing", { n: exactText(counts.processing) })}</JumpLink>
+      <span aria-hidden="true">·</span>
+      <JumpLink href="#kn-attention" className={failedCount > 0 ? "kn-alert" : undefined} onActivate={() => { jumpToAttention(map === undefined ? undefined : "failed") }}>{t("kn.strip.failed", { n: exactText(failedCount) })}</JumpLink>
+      {counts.extracting !== undefined && (
+        <>
+          <span aria-hidden="true">·</span>
+          <JumpLink href="#kn-overview" onActivate={() => { jump("kn-overview") }}>{t("kn.strip.extracting", { n: exactText(counts.extracting) })}</JumpLink>
+        </>
+      )}
+      <span className="kn-strip-time muted">{t("kn.asOf")} <Time value={processing.as_of} /></span>
+    </p>
+  )
+}
+
+// ---- summary ----
+
+/**
+ * Where every source of the Space is now, one row per processing state, from the processing summary. The
+ * line above the rows states their own total: the processing summary counts every entry (links and conversations
+ * too), the map's Sources only files.
+ */
+export function PipelineView({ processing }: { readonly processing: SpaceProcessing }) {
+  const { t, language } = useI18n()
   const rows = pipelineRows(processing)
   const all = Math.max(1, processingTotal(processing))
+  const summary = processingSummaryText(processing.counts, language, { noun: "sources" })
+  const scroll = useOverflowMark()
   return (
     <div className="kn-pipeline-block" id="kn-pipeline">
-      <h3 className="kn-subtitle">{t("kn.pipeline")}</h3>
-      <div className="table-wrap">
+      <h3 className="section-title is-sub">{t("kn.pipeline")}</h3>
+      <p className="small kn-pipeline-summary">
+        {summary.lead}
+        {summary.segments.map((segment, index) => (
+          <span key={segment.state}>{index > 0 && " · "}<span className={segment.state === "failed" ? "kn-alert" : undefined}>{segment.text}</span></span>
+        ))}
+      </p>
+      <div ref={scroll} className="table-wrap table-scroll">
         <table className="kn-pipeline">
           <caption className="visually-hidden">{t("kn.pipeline")}</caption>
           <thead><tr><th>{t("kn.pipeline.step")}</th><th className="kn-pipeline-bar-col">{t("kn.pipeline.share")}</th><th className="num">{t("kn.pipeline.sources")}</th></tr></thead>
           <tbody>
             {rows.map(({ row, count }) => (
               <tr key={row}>
-                <td className="nowrap">{t(PIPELINE_LABEL[row])}</td>
+                <td className="nowrap">{t(FILE_STATE_LABEL[row])}</td>
                 <td className="kn-pipeline-bar-col">
                   <span className="kn-bar" aria-hidden="true">
                     {count > 0 && <i className={row === "failed" ? "kn-bar-failed" : row === "ready" ? "kn-bar-done" : "kn-bar-pending"} style={{ flexGrow: count / all }} />}
@@ -291,74 +332,98 @@ export function PipelineView({ processing }: { readonly processing: SpaceProcess
           </tbody>
         </table>
       </div>
+      {/* Awaiting extraction is not repeated here: the strip or the Summary states it once. */}
       <dl className="kn-pipeline-facts small">
-        <div><dt>{t("kn.pipe.memory")}</dt><dd>{exactText(processing.memory.pending)}</dd></div>
         <div><dt>{t("kn.pipe.fileFacts")}</dt><dd>{t(processing.memory.files === "distill" ? "kn.pipe.on" : "kn.pipe.off")}</dd></div>
       </dl>
     </div>
   )
 }
 
-function Stat({ label, value, target, extra, tone }: { readonly label: MessageKey; readonly value: string; readonly target?: string; readonly extra?: string | undefined; readonly tone?: string | undefined }) {
+/** One figure of the summary: a link to its page, a jump within this page, or plain. */
+function Stat({ label, value, href, onActivate, extra, extraTitle, tone }: {
+  readonly label: MessageKey
+  readonly value: string
+  readonly href?: string
+  readonly onActivate?: () => void
+  readonly extra?: string | undefined
+  readonly extraTitle?: string | undefined
+  readonly tone?: string | undefined
+}) {
   const { t } = useI18n()
   return (
     <div className={tone}>
       <dt>{t(label)}</dt>
       <dd>
-        {target === undefined ? <span className="kn-stat">{value}</span> : <button type="button" className="kn-stat" onClick={() => { jump(target) }}>{value}</button>}
-        {extra !== undefined && <span className="kn-stat-extra small muted">{extra}</span>}
+        {href !== undefined
+          ? <ConsoleLink href={href} className="kn-stat">{value}</ConsoleLink>
+          : onActivate === undefined ? <span className="kn-stat">{value}</span> : <button type="button" className="kn-stat" onClick={onActivate}>{value}</button>}
+        {extra !== undefined && <span className="kn-stat-extra small muted" title={extraTitle}>{extra}</span>}
       </dd>
     </div>
   )
 }
 
-/** The overview with the map: sources, facts, tables, attention, extraction coverage, the kinds of sources. */
-export function Overview({ map }: { readonly map: KnowledgeMap }) {
+/**
+ * The summary with the map: sources, facts, tables, attention, extraction coverage, the kinds of sources. `stripTime`
+ * is the moment the strip above states: the map's own moment is written only when it differs.
+ */
+export function Overview({ map, stripTime }: { readonly map: KnowledgeMap; readonly stripTime?: string | undefined }) {
   const { t, language } = useI18n()
   const attention = attentionTotal(map)
   const { coverage } = map
   const share = extractedShare(coverage)
   const kinds = kindRows(map)
+  const gaps = extractionGaps(coverage)
+  const asOf = map.as_of !== undefined && (stripTime === undefined || formatDateTime(map.as_of, language) !== formatDateTime(stripTime, language)) ? map.as_of : undefined
   return (
     <>
       <dl className="stats kn-stats">
-        <Stat label="kn.stat.sources" value={mapCount(map, "sources.files", map.sources.files)} target="kn-attention" extra={t("kn.stat.independent", { n: countText(map.sources.independent) })} />
-        <Stat label="kn.stat.facts" value={mapCount(map, "facts.count", map.facts.count)} target="kn-facts" />
-        <Stat label="kn.stat.tables" value={mapCount(map, "tables.count", map.tables.count)} target="kn-tables" />
-        <Stat label="kn.stat.attention" value={countText(attention)} target="kn-attention" tone={map.attention.failed > 0 ? "is-alert" : undefined} />
-        {share !== undefined && <Stat label="kn.stat.extracted" value={countText(share.extracted)} target="kn-attention" extra={t("kn.stat.of", { n: countText(share.of) })} />}
+        <Stat
+          label="kn.stat.sources" value={mapCount(map, "sources.files", map.sources.files)} href="/files"
+          extra={t("kn.stat.independent", { n: mapCount(map, "sources.independent", map.sources.independent) })} extraTitle={t("kn.stat.distinctTitle")}
+        />
+        <Stat label="kn.stat.facts" value={mapCount(map, "facts.count", map.facts.count)} onActivate={() => { jump("kn-facts") }} />
+        <Stat label="kn.stat.tables" value={mapCount(map, "tables.count", map.tables.count)} onActivate={() => { jump("kn-tables") }} />
+        <Stat label="kn.stat.attention" value={countText(attention)} onActivate={() => { jumpToAttention() }} tone={map.attention.failed > 0 ? "is-alert" : undefined} />
+        {share !== undefined && <Stat label="kn.stat.extracted" value={countText(share.extracted)} onActivate={() => { jumpToAttention("not_extracted") }} extra={t("kn.stat.of", { n: countText(share.of) })} />}
       </dl>
+      {share !== undefined && <p className="small muted kn-stat-note">{t("kn.stat.note")}</p>}
       {kinds.length > 0 && (
         <p className="kn-kinds small">
-          {kinds.map(({ kind, count }) => <span key={kind}>{lookup(language, `kn.kind.${kind}`, kind)} <b>{countText(count)}</b></span>)}
+          <span>{t("kn.kinds")}</span>
+          {kinds.map(({ kind, count }) => <span key={kind}>{lookup(language, `kn.kind.${kind}`, kind)} <b>{mapCount(map, `sources.kinds.${kind}`, count)}</b></span>)}
         </p>
       )}
-      <p className="kn-watermark small">
-        {map.as_of !== undefined && <span>{t("kn.watermark.asOf", { time: formatDateTime(map.as_of, language) })}</span>}
-        {map.sources.last_written_at !== undefined && <span>{t("kn.watermark.latest", { time: formatDateTime(map.sources.last_written_at, language) })}</span>}
-        {coverage.pending > 0 && (
-          <span>{coverage.oldest_pending_at === undefined
-            ? t("kn.watermark.pending", { n: countText(coverage.pending) })
-            : t("kn.watermark.pendingSince", { n: countText(coverage.pending), time: formatDateTime(coverage.oldest_pending_at, language) })}
-          </span>
-        )}
-        {coverage.paused_until !== undefined && <span className="kn-alert">{t("kn.empty.quota", { time: formatDateTime(coverage.paused_until, language) })}</span>}
-        {coverage.extraction !== "on" && <span>{t("kn.empty.off")}</span>}
-      </p>
+      {(asOf !== undefined || map.sources.last_written_at !== undefined || gaps.length > 0) && (
+        <p className="kn-watermark small">
+          {asOf !== undefined && <span>{t("kn.watermark.asOf")} <Time value={asOf} /></span>}
+          {map.sources.last_written_at !== undefined && <span>{t("kn.watermark.latest")} <Time value={map.sources.last_written_at} /></span>}
+          {gaps.length > 0 && (
+            <span>
+              {gaps.map(({ part, count }, index) => (
+                <span key={part} title={part === "pending" && coverage.oldest_pending_at !== undefined ? t("kn.gap.oldest", { time: formatTimestamp(coverage.oldest_pending_at, language) }) : undefined}>
+                  {index > 0 && " · "}{t(`kn.gap.${part}`, { n: countText(count) })}
+                </span>
+              ))}
+            </span>
+          )}
+        </p>
+      )}
     </>
   )
 }
 
-/** The overview without the map: the processing summary only. */
+/** The summary without the map: the processing summary only. */
 export function SessionOverview({ processing }: { readonly processing: SpaceProcessing | undefined }) {
   return (
     <>
       {processing !== undefined && (
         <dl className="stats kn-stats">
-          <Stat label="kn.stat.sources" value={exactText(processingTotal(processing))} />
+          <Stat label="kn.stat.sessionSources" value={exactText(processingTotal(processing))} />
           <Stat label="kn.stat.searchable" value={exactText(processing.counts.searchable + processing.counts.ready)} />
-          <Stat label="kn.stat.extracting" value={exactText(processing.memory.pending)} target="kn-pipeline" />
-          <Stat label="kn.stat.failed" value={exactText(processing.counts.failed)} target="kn-attention" tone={processing.counts.failed > 0 ? "is-alert" : undefined} />
+          <Stat label="kn.stat.extracting" value={exactText(processing.memory.pending)} onActivate={() => { jump("kn-pipeline") }} />
+          <Stat label="kn.stat.failed" value={exactText(processing.counts.failed)} onActivate={() => { jumpToAttention() }} tone={processing.counts.failed > 0 ? "is-alert" : undefined} />
         </dl>
       )}
     </>
@@ -377,7 +442,7 @@ function DateLines({ dates }: { readonly dates: FactItem["dates"] }) {
         <span key={line.key}>
           {line.key === "stated" && t("kn.date.stated", { date: formatPlainDate(line.value, language) })}
           {line.key === "occurred" && t("kn.date.occurred", { date: formatPlainDate(line.value.slice(0, 10), language) })}
-          {line.key === "written" && t("kn.date.written", { time: formatDateTime(line.value, language) })}
+          {line.key === "written" && <>{t("kn.date.writtenLabel")} <Time value={line.value} /></>}
         </span>
       ))}
     </p>
@@ -390,6 +455,22 @@ function fileName(path: string | undefined): string | undefined {
   return path.slice(path.lastIndexOf("/") + 1) || path
 }
 
+/**
+ * A file named on this page: its name, with the folder before it muted, as a button that opens the
+ * file's Sources drawer. The full path is its title.
+ */
+function FileLink({ entryId, path }: { readonly entryId: string; readonly path?: string | undefined }) {
+  const chain = useChain()
+  const name = fileName(path) ?? entryId
+  const folder = path !== undefined && path.length > name.length ? path.slice(0, path.length - name.length) : ""
+  const label = path ?? entryId
+  return (
+    <button type="button" className="kn-source" title={label} onClick={() => { chain.open({ kind: "file", entryId, label }) }}>
+      {folder !== "" && <span className="kn-folder">{folder}</span>}{name}
+    </button>
+  )
+}
+
 export function FactCard({ fact }: { readonly fact: FactItem }) {
   const { t, language } = useI18n()
   const chain = useChain()
@@ -397,8 +478,9 @@ export function FactCard({ fact }: { readonly fact: FactItem }) {
     <li className="kn-fact">
       <div className="kn-fact-head">
         <span className="kn-tag">{kindLabel(fact.kind, language)}</span>
-        {fact.status === "candidate" && <span className="kn-tag kn-tag-quiet">{t("kn.fact.candidate")}</span>}
-        <span className="kn-fact-sources small muted">{t("kn.fact.sources", { n: countText(fact.sources.files), m: countText(fact.sources.independent) })}</span>
+        {/* There is no page that confirms facts: the tag says what it means in its title, and links nowhere. */}
+        {fact.status === "candidate" && <span className="kn-tag kn-tag-quiet" title={t("kn.fact.candidateTitle")}>{t("kn.fact.candidate")}</span>}
+        <span className="kn-fact-sources small muted" title={t("kn.fact.sourcesTitle", { m: countText(fact.sources.independent) })}>{t("kn.fact.sources", { n: countText(fact.sources.files) })}</span>
       </div>
       {/* The clamp clips its box, so it sits inside: the button itself can reach past it for a fingertip (shell/touch.css). */}
       <button type="button" className="kn-fact-text" onClick={() => { chain.open({ kind: "fact", memoryId: fact.memory_id, text: fact.text }) }}><span className="kn-fact-clamp">{fact.text}</span></button>
@@ -406,7 +488,7 @@ export function FactCard({ fact }: { readonly fact: FactItem }) {
       {fact.files !== undefined && fact.files.length > 0 && (
         <p className="small kn-fact-files">
           <span className="muted">{t("kn.fact.files")}</span>
-          {fact.files.map((file) => <SourceLink key={file.entry_id} entryId={file.entry_id} label={fileName(file.path) ?? file.entry_id} />)}
+          {fact.files.map((file) => <FileLink key={file.entry_id} entryId={file.entry_id} path={file.path} />)}
         </p>
       )}
       <DateLines dates={fact.dates} />
@@ -414,9 +496,59 @@ export function FactCard({ fact }: { readonly fact: FactItem }) {
   )
 }
 
+/** Fact cards while the first page is read: the cards' own size, so the list does not jump in. */
+function FactsPending() {
+  return (
+    <ol className="kn-facts" aria-hidden="true">
+      {[0, 1, 2].map((index) => <li key={index} className="kn-fact"><Skeleton width={120} height={16} /><Skeleton height={48} /><Skeleton width="60%" height={14} /></li>)}
+    </ol>
+  )
+}
+
 const FACT_KINDS = ["decision", "fact", "commitment", "workflow", "preference", "profile", "summary", "event", "lesson"] as const
 
-function Facts({ client, map, manages }: { readonly client: KnowledgeApi; readonly map: KnowledgeMap; readonly manages: boolean }) {
+type FactsView = "cards" | "graph"
+
+/**
+ * The Facts section: an empty state when there is nothing to list (extraction off, or still extracting), otherwise the
+ * facts as cards (filters, sort, pages) or, one tab away, as the graph of facts, their sources and relations
+ *. Each message is said once, here.
+ */
+function Facts({ client, map, linking }: { readonly client: KnowledgeApi; readonly map: KnowledgeMap; readonly linking: boolean }) {
+  const { t, language } = useI18n()
+  const { spaceId } = useContext(ScopeContext)
+  const [view, setView] = useState<FactsView>("cards")
+  const state = spaceState(map)
+  if (state === "off") return <StateBlock title={t("kn.empty.off")} />
+  if (state === "extracting") return <StateBlock title={t("kn.empty.extracting", { n: countText(map.sources.files) })} />
+  const graph = map.facts.count > 0
+  return (
+    <>
+      {state === "quota" && map.coverage.paused_until !== undefined && (
+        <p className="note note-warning small kn-quota">
+          {t("kn.empty.quota", { time: formatDateTime(map.coverage.paused_until, language) })}{" "}
+          <NextLink href="/usage">{t("kn.empty.viewUsage")}</NextLink>
+        </p>
+      )}
+      {graph && (
+        <div className="tabs kn-facts-tabs" role="tablist" aria-label={t("kn.facts.view")}>
+          {(["cards", "graph"] as const).map((item) => (
+            <button key={item} type="button" role="tab" id={`kn-facts-tab-${item}`} aria-controls="kn-facts-panel" aria-selected={view === item} onClick={() => { setView(item) }}>
+              {t(item === "cards" ? "kn.facts.cards" : "kn.facts.graph")}
+            </button>
+          ))}
+        </div>
+      )}
+      <div id="kn-facts-panel" role={graph ? "tabpanel" : undefined} aria-labelledby={graph ? `kn-facts-tab-${view}` : undefined}>
+        {view === "graph" && graph
+          ? <KnowledgeRelations client={client} spaceId={spaceId} linking={linking} embedded total={mapCount(map, "facts.count", map.facts.count)} />
+          : <FactCards client={client} map={map} />}
+      </div>
+    </>
+  )
+}
+
+function FactCards({ client, map }: { readonly client: KnowledgeApi; readonly map: KnowledgeMap }) {
   const { t, language } = useI18n()
   const { spaceId } = useContext(ScopeContext)
   const [query, setQuery] = useState("")
@@ -434,53 +566,49 @@ function Facts({ client, map, manages }: { readonly client: KnowledgeApi; readon
   )
   // The map counts every fact; a filtered list has no total of its own.
   const total = needle !== "" || kind !== "" || figures ? undefined : map.facts.count
-  const state = spaceState(map)
   return (
     <>
-      {state === "empty" && <EmptySources manages={manages} />}
-      {state === "off" && <p className="empty">{t("kn.empty.off")}</p>}
-      {state === "extracting" && <p className="empty" role="status">{t("kn.empty.extracting", { n: countText(map.sources.files) })}</p>}
-      {(state === "ready" || state === "quota") && (
-        <>
-          {state === "quota" && map.coverage.paused_until !== undefined && <p className="note note-warning small">{t("kn.empty.quota", { time: formatDateTime(map.coverage.paused_until, language) })}</p>}
-          <div className="toolbar kn-toolbar">
-            <input type="search" className="search" value={query} placeholder={t("kn.facts.filter")} aria-label={t("kn.facts.filter")} onChange={(event) => { setQuery(event.target.value) }} />
-            <div className="segments" role="radiogroup" aria-label={t("kn.facts.show")}>
-              <button type="button" role="radio" aria-checked={!figures} onClick={() => { setFigures(false) }}>{t("kn.facts.all")}</button>
-              <button type="button" role="radio" aria-checked={figures} onClick={() => { setFigures(true) }}>{t("kn.facts.figures")}</button>
-            </div>
-            <label className="kn-select">
-              <span className="visually-hidden">{t("kn.facts.kind")}</span>
-              <select value={kind} onChange={(event) => { setKind(event.target.value) }}>
-                <option value="">{t("kn.facts.anyKind")}</option>
-                {FACT_KINDS.map((item) => <option key={item} value={item}>{kindLabel(item, language)}</option>)}
-              </select>
-            </label>
-            <div className="segments toolbar-end" role="radiogroup" aria-label={t("sort.label")}>
-              <button type="button" role="radio" aria-checked={sort === "sources"} onClick={() => { setSort("sources") }}>{t("kn.sort.sources")}</button>
-              <button type="button" role="radio" aria-checked={sort === "recent"} onClick={() => { setSort("recent") }}>{t("kn.sort.recent")}</button>
-            </div>
-          </div>
-          {paged.items.length === 0 && !paged.loading && paged.error === "" && <p className="muted board-empty">{total === undefined ? t("common.noMatch") : t("kn.empty.noFacts")}</p>}
-          {paged.loading && paged.items.length === 0 && <p className="muted board-empty" role="status">{t("common.loading")}</p>}
-          {paged.items.length > 0 && <ol className="kn-facts">{paged.items.map((fact) => <FactCard key={fact.id} fact={fact} />)}</ol>}
-          <ListFoot paged={paged} total={total} t={t} />
-        </>
-      )}
+      <div className="toolbar kn-toolbar">
+        <input type="search" className="search" value={query} placeholder={t("kn.facts.filter")} aria-label={t("kn.facts.filter")} onChange={(event) => { setQuery(event.target.value) }} />
+        <div className="segments" role="radiogroup" aria-label={t("kn.facts.show")}>
+          <button type="button" role="radio" aria-checked={!figures} onClick={() => { setFigures(false) }}>{t("kn.facts.all")}</button>
+          <button type="button" role="radio" aria-checked={figures} onClick={() => { setFigures(true) }}>{t("kn.facts.figures")}</button>
+        </div>
+        <label className="kn-select">
+          <span className="visually-hidden">{t("kn.facts.kind")}</span>
+          <select value={kind} onChange={(event) => { setKind(event.target.value) }}>
+            <option value="">{t("kn.facts.anyKind")}</option>
+            {FACT_KINDS.map((item) => <option key={item} value={item}>{kindLabel(item, language)}</option>)}
+          </select>
+        </label>
+        <div className="segments toolbar-end" role="radiogroup" aria-label={t("sort.label")}>
+          <button type="button" role="radio" aria-checked={sort === "sources"} onClick={() => { setSort("sources") }}>{t("kn.sort.sources")}</button>
+          <button type="button" role="radio" aria-checked={sort === "recent"} onClick={() => { setSort("recent") }}>{t("kn.sort.recent")}</button>
+        </div>
+      </div>
+      {paged.items.length === 0 && !paged.loading && paged.error === "" && <p className="muted board-empty">{total === undefined ? t("common.noMatch") : t("kn.empty.noFacts")}</p>}
+      {paged.loading && paged.items.length === 0 && <FactsPending />}
+      {paged.items.length > 0 && <ol className="kn-facts">{paged.items.map((fact) => <FactCard key={fact.id} fact={fact} />)}</ol>}
+      <ListFoot paged={paged} total={total} t={t} />
     </>
   )
 }
 
-function EmptySources({ message = "kn.empty.sources", manages }: { readonly message?: MessageKey; readonly manages: boolean }) {
+/**
+ * The only thing a Space without sources shows: the shared get-started state. It says what is the case, how content
+ * gets in on this edition and names the one action; a Member is told whom to ask.
+ */
+export function EmptySpace({ manages = true }: { readonly manages?: boolean }) {
   const { t } = useI18n()
-  return <GetStartedEmpty lead={t(message)} manages={manages} />
+  return <GetStartedEmpty title={t("empty.files.title")} manages={manages} />
 }
 
 // ---- tables ----
 
 /**
  * The aggregate of a table, as a request: the console does not run aggregates, so the
- * form builds the request and copies it, with the REST and the MCP form. Column types come from the table item.
+ * form builds the request and copies it, with the REST and the MCP form. Column types come from the table item. The
+ * copy is the area's one primary action.
  */
 export function AggregateBuilder({ client, table }: { readonly client: KnowledgeApi; readonly table: TableItem }) {
   const { t, language } = useI18n()
@@ -529,10 +657,10 @@ export function AggregateBuilder({ client, table }: { readonly client: Knowledge
         <input value={filterValue} disabled={filterColumn === ""} placeholder={t("kn.agg.values")} onChange={(event) => { setFilterValue(event.target.value) }} />
       </label>
       <div className="row kn-aggregate-actions">
-        <button type="button" className="button button-small button-primary" disabled={!SESSION_TABLE_AGGREGATE} aria-describedby="kn-agg-note">{t("kn.agg.run")}</button>
-        <CopyButton value={aggregateRequestText(baseUrl, spaceId, table.entry_id, request)} label={t("kn.copyRequest")} />
+        <CopyButton value={aggregateRequestText(baseUrl, spaceId, table.entry_id, request)} label={t("kn.copyRequest")} primary />
+        {!SESSION_TABLE_AGGREGATE && <span className="small muted">{t("kn.agg.keyOnly")}</span>}
+        {!SESSION_TABLE_AGGREGATE && <NextLink href="/keys">{t("empty.createKey")}</NextLink>}
       </div>
-      {!SESSION_TABLE_AGGREGATE && <p id="kn-agg-note" className="small muted">{t("kn.agg.keyOnly")}</p>}
     </form>
   )
 }
@@ -543,28 +671,29 @@ export function TableRow({ table, open, onToggle, children }: {
   readonly onToggle: () => void
   readonly children?: ReactNode
 }) {
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const { shown, more } = columnsShown(table.column_names)
-  const name = table.path ?? table.entry_id
   return (
     <>
-      <tr>
-        <td className="kn-table-name">
-          <SourceLink entryId={table.entry_id} label={name} />
-          {table.sheet !== undefined && <span className="small muted kn-sheet">{table.sheet}</span>}
+      <tr className={open ? "has-note" : undefined}>
+        <td className="kn-table-name cell-title">
+          <FileLink entryId={table.entry_id} path={table.path} />
+          {table.sheet !== undefined && <span className="small muted kn-sheet">{t("kn.tables.sheet", { name: table.sheet })}</span>}
         </td>
-        <td className="num small nowrap">{t("kn.tables.size", { rows: table.rows.toLocaleString("en-US"), columns: table.columns.toLocaleString("en-US") })}</td>
-        <td><div className="kn-columns">
-          {!table.header_detected && <span className="kn-tag kn-tag-warn">{t("kn.tables.noHeader")}</span>}
+        <td className="num small nowrap" data-label={t("kn.tables.shape")}>{t("kn.tables.size", { rows: table.rows.toLocaleString("en-US"), columns: table.columns.toLocaleString("en-US") })}</td>
+        <td data-label={t("kn.tables.columns")}><div className="kn-columns">
+          {!table.header_detected && <span className="kn-tag kn-tag-quiet" title={t("kn.tables.noHeaderTitle")}>{t("kn.tables.noHeader")}</span>}
           {shown.map((column, index) => <span key={`${column}-${String(index)}`} className="kn-column">{column}</span>)}
           {more > 0 && <span className="small muted">{t("kn.tables.more", { n: more })}</span>}
         </div></td>
-        <td className="small muted nowrap col-time">{table.written_at === undefined ? "" : formatDateTime(table.written_at, language)}</td>
-        <td className="kn-table-action">
-          <button type="button" className="button button-small button-quiet" aria-expanded={open} onClick={onToggle}>{t("kn.tables.aggregate")}</button>
+        <td className="small muted nowrap col-time" data-label={t("kn.tables.written")}>{table.written_at === undefined ? "" : <Time value={table.written_at} />}</td>
+        <td className="kn-table-action actions">
+          <span className="actions-row">
+            <button type="button" className="button button-small button-quiet" aria-expanded={open} onClick={onToggle}>{t("kn.tables.aggregate")}</button>
+          </span>
         </td>
       </tr>
-      {open && <tr className="kn-table-expand"><td colSpan={5}>{children}</td></tr>}
+      {open && <tr className="kn-table-expand row-detail"><td colSpan={5}>{children}</td></tr>}
     </>
   )
 }
@@ -574,13 +703,26 @@ function Tables({ client, map }: { readonly client: KnowledgeApi; readonly map: 
   const { spaceId } = useContext(ScopeContext)
   const [open, setOpen] = useState<string | undefined>(undefined)
   const paged = usePaged<TableItem>((cursor) => client.tables(spaceId, cursor === undefined ? {} : { cursor }), spaceId)
-  if (map.tables.count === 0 && paged.items.length === 0) return <p className="empty">{t("kn.empty.tables")}</p>
+  if (map.tables.count === 0 && paged.items.length === 0) {
+    return (
+      <StateBlock
+        title={t("kn.empty.tables")}
+        action={edition.fileWrites ? <NextLink href="/files">{t("empty.uploadFiles")}</NextLink> : <NextLink href="/quickstart">{t("kn.empty.quickstart")}</NextLink>}
+      >
+        {t("kn.empty.tablesBody")}
+      </StateBlock>
+    )
+  }
   return (
     <>
-      <div className="table-wrap">
+      {/* On a phone each table is a card, so its "Build request" stays on screen. */}
+      <div className="table-wrap table-cards">
         <table className="kn-tables">
           <thead><tr><th>{t("kn.tables.table")}</th><th className="num">{t("kn.tables.shape")}</th><th>{t("kn.tables.columns")}</th><th className="col-time">{t("kn.tables.written")}</th><th><span className="visually-hidden">{t("common.actions")}</span></th></tr></thead>
-          <tbody>
+          <tbody aria-busy={paged.loading && paged.items.length === 0 ? true : undefined}>
+            {paged.loading && paged.items.length === 0 && [0, 1, 2].map((index) => (
+              <tr key={index} aria-hidden="true"><td colSpan={5}><Skeleton height={20} /></td></tr>
+            ))}
             {paged.items.map((table) => (
               <TableRow key={table.id} table={table} open={open === table.id} onToggle={() => { setOpen(open === table.id ? undefined : table.id) }}>
                 <AggregateBuilder client={client} table={table} />
@@ -600,27 +742,74 @@ const ATTENTION_LABEL: Readonly<Record<AttentionKind, MessageKey>> = {
   failed: "kn.att.failed", duplicate: "kn.att.duplicate", superseded: "kn.att.superseded", not_extracted: "kn.att.notExtracted",
 }
 
+/** Reprocessing one failed source from its row: the button, and the outcome under the row. */
+function useReprocess(entryId: string): { readonly can: boolean; readonly busy: boolean; readonly done: boolean; readonly error: string; readonly run: () => void } {
+  const { reprocess } = useContext(ScopeContext)
+  const errorText = useErrorText()
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle")
+  const [error, setError] = useState("")
+  const run = () => {
+    if (reprocess === undefined || state !== "idle") return
+    setState("busy")
+    setError("")
+    reprocess(entryId).then(() => { setState("done") }, (caught: unknown) => { setState("idle"); setError(errorText(caught)) })
+  }
+  return { can: reprocess !== undefined, busy: state === "busy", done: state === "done", error, run }
+}
+
+function ReprocessButton({ action }: { readonly action: ReturnType<typeof useReprocess> }) {
+  const { t } = useI18n()
+  if (!action.can) return null
+  return (
+    <button type="button" className="button button-small button-quiet" disabled={action.busy || action.done} aria-busy={action.busy ? true : undefined} onClick={action.run}>
+      {t("stage.reprocess")}
+    </button>
+  )
+}
+
+function ReprocessOutcome({ action }: { readonly action: ReturnType<typeof useReprocess> }) {
+  const { t } = useI18n()
+  if (action.done) return <p className="small muted kn-att-outcome" role="status">{t("stage.reprocessing")}</p>
+  if (action.error !== "") return <p className="small note-error kn-att-outcome" role="alert">{action.error}</p>
+  return null
+}
+
+/** A named link that opens another source's Sources drawer ("Open original →"). */
+function OpenSource({ entryId, path, children }: { readonly entryId: string; readonly path?: string | undefined; readonly children: ReactNode }) {
+  const chain = useChain()
+  return (
+    <button type="button" className="text-link next-link kn-open" onClick={() => { chain.open({ kind: "file", entryId, label: path ?? entryId }) }}>
+      {children}<span aria-hidden="true"> →</span>
+    </button>
+  )
+}
+
+/**
+ * One row of Needs attention: the source, why it is listed, and the step its kind needs. Failed:
+ * Reprocess. Duplicate: open the original. Superseded: open the replacement. The name itself opens the source.
+ */
 export function AttentionRow({ item }: { readonly item: AttentionItem }) {
   const { t } = useI18n()
-  const others = (item.related ?? []).map((other, index) => (
-    <span key={other.entry_id}>{index > 0 && ", "}<SourceLink entryId={other.entry_id} label={other.path ?? other.entry_id} /></span>
-  ))
-  let reason: ReactNode = null
+  const action = useReprocess(item.entry_id)
+  const related = item.related ?? []
+  const names = related.map((other) => fileName(other.path) ?? other.entry_id).join(", ")
+  const first = related[0]
+  let reason = ""
   if (item.kind === "failed") reason = t("kn.att.failedReason")
-  if (item.kind === "duplicate") reason = <>{t("kn.att.sameAs")} {others}</>
-  if (item.kind === "superseded") reason = others.length > 0 ? <>{t("kn.att.replacedBy")} {others}</> : t("kn.att.replacedHidden")
-  if (item.kind === "not_extracted") {
-    reason = item.extraction === "failed" ? t("kn.att.extractFailed") : item.extraction === "skipped" ? t("kn.att.skipped") : t("kn.att.queued")
-  }
-  const filesHref = item.kind === "failed" ? "/files?state=failed" : "/files"
+  if (item.kind === "duplicate") reason = `${t("kn.att.sameAs")} ${names}`
+  if (item.kind === "superseded") reason = names === "" ? t("kn.att.replacedHidden") : `${t("kn.att.replacedBy")} ${names}`
+  if (item.kind === "not_extracted") reason = item.extraction === "failed" ? t("kn.att.extractFailed") : t("kn.att.skipped")
   return (
     <li className="kn-att">
       <div className="kn-att-main">
-        <SourceLink entryId={item.entry_id} label={item.path ?? item.entry_id} />
+        <FileLink entryId={item.entry_id} path={item.path} />
         <p className={item.kind === "failed" ? "small kn-alert" : "small muted"}>{reason}</p>
+        <ReprocessOutcome action={action} />
       </div>
       <div className="kn-att-actions">
-        <ConsoleLink href={filesHref} className="button button-small button-quiet">{t("kn.att.openFiles")}</ConsoleLink>
+        {item.kind === "failed" && <ReprocessButton action={action} />}
+        {item.kind === "duplicate" && first !== undefined && <OpenSource entryId={first.entry_id} path={first.path}>{t("kn.att.openOriginal")}</OpenSource>}
+        {item.kind === "superseded" && first !== undefined && <OpenSource entryId={first.entry_id} path={first.path}>{t("kn.att.openReplacement")}</OpenSource>}
       </div>
     </li>
   )
@@ -631,15 +820,18 @@ export function FailedRow({ source }: { readonly source: FailedSource }) {
   const { t, language } = useI18n()
   const error = source.knowledge.error
   const name = source.file?.path ?? source.url ?? source.title
+  const action = useReprocess(source.id)
   return (
     <li className="kn-att">
       <div className="kn-att-main">
         <span className="kn-source is-static" title={name}>{name}</span>
-        <p className="small kn-alert">{error === undefined ? t("kn.att.failedReason") : `${lookup(language, `failure.${error.code}`, error.message)} (${error.code})`}</p>
+        {/* The reason in words; the code only in the tooltip. */}
+        <p className="small kn-alert" title={error?.code}>{error === undefined ? t("kn.att.failedReason") : failureReasonText(error.code, language)}</p>
+        <ReprocessOutcome action={action} />
       </div>
       <div className="kn-att-actions">
-        <span className="small muted nowrap">{formatDateTime(source.file?.modified_at ?? source.updated_at, language)}</span>
-        <ConsoleLink href="/files?state=failed" className="button button-small button-quiet">{t("kn.att.openFiles")}</ConsoleLink>
+        <span className="small muted nowrap"><Time value={source.file?.modified_at ?? source.updated_at} /></span>
+        {canReprocess(error?.code ?? "") && <ReprocessButton action={action} />}
       </div>
     </li>
   )
@@ -672,18 +864,26 @@ function Attention({ client, map }: { readonly client: KnowledgeApi; readonly ma
   const { spaceId } = useContext(ScopeContext)
   const first = ATTENTION_KINDS.find((kind) => attentionCount(map, kind) > 0) ?? "failed"
   const [kind, setKind] = useState<AttentionKind>(first)
+  // The strip's Failed and the Extracted figure open their tab here.
+  useEffect(() => {
+    const onPick = (event: Event) => { setKind((event as CustomEvent<AttentionKind>).detail) }
+    window.addEventListener(ATTENTION_EVENT, onPick)
+    return () => { window.removeEventListener(ATTENTION_EVENT, onPick) }
+  }, [])
   const paged = usePaged<AttentionItem>((cursor) => client.attention(spaceId, kind, cursor === undefined ? {} : { cursor }), `${spaceId}|${kind}`)
-  if (attentionTotal(map) === 0) return <p className="empty">{t("kn.empty.attention")}</p>
+  if (attentionTotal(map) === 0) return <StateBlock title={t("kn.empty.attention")} />
   const counts = Object.fromEntries(ATTENTION_KINDS.map((item) => [item, countText(attentionCount(map, item))]))
   // `duplicate` counts groups, the list lists documents: no "n of total" for it.
   const total = kind === "duplicate" ? undefined : attentionCount(map, kind)
+  // Sources only queued for extraction are progress, not a problem: the engine still lists them here.
+  const items = paged.items.filter((item) => !(item.kind === "not_extracted" && item.extraction === "pending"))
   return (
     <>
       <AttentionTabs kind={kind} counts={counts} disabled={new Set()} onPick={setKind} />
       <div id="kn-att-panel" role="tabpanel" aria-labelledby={`kn-tab-${kind}`}>
-        {paged.items.length === 0 && !paged.loading && paged.error === "" && <p className="muted board-empty">{t("kn.empty.attentionKind")}</p>}
-        {paged.items.length > 0 && <ul className="kn-att-list">{paged.items.map((item) => <AttentionRow key={item.id} item={item} />)}</ul>}
-        <ListFoot paged={paged} total={total} t={t} />
+        {items.length === 0 && !paged.loading && paged.error === "" && <p className="muted board-empty">{t("kn.empty.attentionKind")}</p>}
+        {items.length > 0 && <ul className="kn-att-list">{items.map((item) => <AttentionRow key={item.id} item={item} />)}</ul>}
+        <ListFoot paged={{ ...paged, items }} total={total} t={t} />
       </div>
     </>
   )
@@ -706,8 +906,8 @@ function FailedSources({ client, processing }: { readonly client: KnowledgeApi; 
 // ---- topics ----
 
 /**
- * Topics (`knowledge_topics`): the groupings of sources the service computed. A name the service generated is marked
- * as such: it is not a statement of any source. Only the topics in the map are listed (up to 30).
+ * Topics (`knowledge_topics`): the groupings of sources the service computed. That names are generated unless the
+ * owner set them is said once, next to the legend. Only the topics in the map are listed (up to 30).
  */
 export function TopicsView({ topics, swatch, selected, onSelect }: {
   readonly topics: NonNullable<KnowledgeMap["topics"]>
@@ -718,7 +918,7 @@ export function TopicsView({ topics, swatch, selected, onSelect }: {
   readonly onSelect?: ((id: string | undefined) => void) | undefined
 }) {
   const { t } = useI18n()
-  if (topics.items.length === 0) return <p className="empty">{t("kn.topics.empty")}</p>
+  if (topics.items.length === 0) return <StateBlock title={t("kn.topics.empty")} />
   return (
     <>
       <ul className="kn-topics">
@@ -736,7 +936,6 @@ export function TopicsView({ topics, swatch, selected, onSelect }: {
                   </button>
                 )
                 : <span>{topic.label}</span>}
-              {topic.label_source !== "owner" && <span className="kn-tag kn-tag-quiet">{t("kn.topics.generated")}</span>}
             </p>
             {topic.description !== undefined && <p className="small muted kn-topic-text">{topic.description}</p>}
             <p className="small muted kn-topic-counts">
@@ -754,7 +953,8 @@ export function TopicsView({ topics, swatch, selected, onSelect }: {
 
 /**
  * The facts of one topic (`GET …/knowledge/items?type=fact&topic=`), in the page's own fact list: statement, short
- * quote, source files. Only what this account can read is listed; the total is the topic's own fact count.
+ * quote, source files. Only what this account can read is listed. The topic's own fact count may be larger: once the
+ * list is complete and holds fewer, the line under it says how many are visible of how many.
  */
 export function TopicFacts({ client, topic }: { readonly client: KnowledgeApi; readonly topic: KnowledgeTopic }) {
   const { t } = useI18n()
@@ -763,15 +963,25 @@ export function TopicFacts({ client, topic }: { readonly client: KnowledgeApi; r
     (cursor) => client.facts(spaceId, { topic: topic.id, ...(cursor === undefined ? {} : { cursor }) }),
     `${spaceId}|topic|${topic.id}`,
   )
+  const partial = !paged.more && !paged.loading && paged.error === "" && paged.items.length > 0 && topic.facts !== undefined && paged.items.length < topic.facts
   return (
     <div className="kn-topic-facts">
       <p className="kn-topic-facts-title">{t("kn.topics.factsTitle")}</p>
       {paged.items.length === 0 && !paged.loading && paged.error === "" && <p className="muted board-empty">{t("kn.topics.noFacts")}</p>}
-      {paged.loading && paged.items.length === 0 && <p className="muted board-empty" role="status">{t("common.loading")}</p>}
+      {paged.loading && paged.items.length === 0 && <FactsPending />}
       {paged.items.length > 0 && <ol className="kn-facts">{paged.items.map((fact) => <FactCard key={fact.id} fact={fact} />)}</ol>}
-      <ListFoot paged={paged} total={topic.facts} t={t} />
+      {partial
+        ? <p className="view-foot kn-foot small muted" role="status">{t("kn.topics.visible", { n: countText(paged.items.length), total: countText(topic.facts ?? 0) })}</p>
+        : <ListFoot paged={paged} total={topic.facts} t={t} />}
     </div>
   )
+}
+
+/** A topic's name as the page writes it: a neutral stand-in reads "Untitled topic: {keyword}". */
+function topicName(topic: KnowledgeTopic, t: Translate): string {
+  const keyword = neutralKeyword(topic)
+  if (keyword === undefined) return topic.label
+  return keyword === "" ? t("kn.topics.untitledBare") : t("kn.topics.untitled", { keyword })
 }
 
 // ---- sections ----
@@ -785,76 +995,123 @@ function Section({ id, title, count, children }: { readonly id: string; readonly
   )
 }
 
-/** Everything below the strip, given what was read. Rendered on its own in the tests. */
-export function KnowledgeBody({ client, map, processing, topics = false, manages = true }: {
+/**
+ * Everything below the strip, given what was read, in a fixed order: Summary, Topics, Facts, Entities,
+ * Tables, Needs attention. A Space without sources shows its empty state only. Rendered on its own in
+ * the tests.
+ */
+export function KnowledgeBody({ client, map, processing, topics = false, linking = false, entities, mapError, manages = true }: {
   /** A Member cannot connect a tool or add content: the empty state tells them whom to ask. */
   readonly manages?: boolean
   readonly client: KnowledgeApi
-  /** `undefined` where the map is not read: in session mode, and where the deployment has no knowledge map. */
+  /** `undefined` where the map is not read: in session mode, where the deployment has no knowledge map, or when it failed. */
   readonly map: KnowledgeMap | undefined
   readonly processing: SpaceProcessing | undefined
   /** Whether the deployment has `knowledge_topics`: without it there is no Topics section. */
   readonly topics?: boolean
+  /** Whether the deployment has `memory_linking`: the facts graph reads relations between facts. */
+  readonly linking?: boolean
+  /** The Entities section, drawn after Facts. */
+  readonly entities?: ReactNode
+  /** The map could not be read: its error and Retry, in the Summary in place of the session note. */
+  readonly mapError?: ReactNode
 }) {
   const { t } = useI18n()
   const { access } = useContext(ScopeContext)
   const hasSources = map === undefined ? processing === undefined || processingTotal(processing) > 0 : map.sources.files > 0
-  const mapTopics = map !== undefined && topics && hasSources ? map.topics : undefined
-  // With topics, the topic map leads the page; with none yet, the section keeps its place under the overview.
-  const topicsSection = mapTopics !== undefined && (
-    <Section id="kn-topics" title={t("kn.topics")} count={countText(mapTopics.count)}>
-      {mapTopics.items.length === 0
-        ? <TopicsView topics={mapTopics} />
-        : (
-          <TopicCloudSection
-            topics={mapTopics.items}
-            more={mapTopics.count > mapTopics.items.length ? t("kn.topics.more", { shown: countText(mapTopics.items.length), n: countText(mapTopics.count) }) : undefined}
-            list={({ only, swatch, selected, onSelect }) => (
-              <TopicsView topics={only === undefined ? mapTopics : { count: 1, items: [only] }} swatch={swatch} selected={selected} onSelect={onSelect} />
-            )}
-            facts={(topic) => <TopicFacts key={topic.id} client={client} topic={topic} />}
-          />
-        )}
-    </Section>
-  )
-  const topicsFirst = mapTopics !== undefined && mapTopics.items.length > 0
+  const offNote = access === "off" && (edition.name === "local"
+    // A self-hosted engine has the layer off by default: name the setting, where its operator would look for it.
+    ? (
+      <p className="note kn-off-note">
+        <Rich text={t("kn.off.local")} />{" "}
+        <a href={repoDocUrl("configuration.md#optional-layers")} target="_blank" rel="noreferrer">{t("kn.off.local.link")}</a>
+      </p>
+    )
+    : <p className="small muted kn-session-note">{t("kn.off.hosted")}</p>)
+  if (!hasSources) {
+    return (
+      <>
+        <EmptySpace manages={manages} />
+        {offNote}
+      </>
+    )
+  }
+  // Where no fact is counted, topics are drawn by files: their own fact counts would describe facts the page cannot list.
+  const factsCounted = map !== undefined && map.facts.count > 0 && map.coverage.extraction === "on"
+  const mapTopics = map !== undefined && topics && map.topics !== undefined
+    ? { count: map.topics.count, items: topicsForPage(map.topics.items, factsCounted).map((topic) => ({ ...topic, label: topicName(topic, t) })) }
+    : undefined
+  const generated = mapTopics !== undefined && mapTopics.items.some((topic) => topic.label_source !== "owner") ? t("kn.topics.generated") : undefined
   return (
     <>
-      {topicsFirst && topicsSection}
       <Section id="kn-overview" title={t("kn.overview")}>
-        {map === undefined ? <SessionOverview processing={processing} /> : <Overview map={map} />}
-        {access === "session" && <p className="small muted kn-session-note">{t("kn.sessionNote")}</p>}
-        {/* A self-hosted engine has the layer off by default: name the setting, where its operator would look for it. */}
-        {access === "off" && edition.name === "local" && (
-          <p className="note kn-off-note">
-            <Rich text={t("kn.off.local")} />{" "}
-            <a href={repoDocUrl("configuration.md#optional-layers")} target="_blank" rel="noreferrer">{t("kn.off.local.link")}</a>
+        {map === undefined ? <SessionOverview processing={processing} /> : <Overview map={map} stripTime={processing?.as_of} />}
+        {mapError ?? (access === "session" && (
+          <p className="small muted kn-session-note">
+            {t("kn.sessionNote")} <NextLink href="/keys">{t("empty.createKey")}</NextLink>
           </p>
-        )}
+        ))}
+        {mapError === undefined && offNote}
         {processing !== undefined && processingTotal(processing) > 0 && <PipelineView processing={processing} />}
-        {map === undefined && !hasSources && <EmptySources message="kn.empty.sourcesOnly" manages={manages} />}
       </Section>
-      {!topicsFirst && topicsSection}
-      {map !== undefined && (
-        <Section id="kn-facts" title={t("kn.facts")} count={mapCount(map, "facts.count", map.facts.count)}>
-          <Facts client={client} map={map} manages={manages} />
+      {mapTopics !== undefined && (
+        <Section id="kn-topics" title={t("kn.topics")} count={countText(mapTopics.count)}>
+          {mapTopics.items.length === 0
+            ? <TopicsView topics={mapTopics} />
+            : (
+              <TopicCloudSection
+                topics={mapTopics.items}
+                note={generated}
+                more={mapTopics.count > mapTopics.items.length ? t("kn.topics.more", { shown: countText(mapTopics.items.length), n: countText(mapTopics.count) }) : undefined}
+                list={({ only, swatch, selected, onSelect }) => (
+                  <TopicsView topics={only === undefined ? mapTopics : { count: 1, items: [only] }} swatch={swatch} selected={selected} onSelect={onSelect} />
+                )}
+                facts={(topic) => <TopicFacts key={topic.id} client={client} topic={topic} />}
+              />
+            )}
         </Section>
       )}
-      {map !== undefined && hasSources && (
+      {map !== undefined && (
+        <Section id="kn-facts" title={t("kn.facts")} count={mapCount(map, "facts.count", map.facts.count)}>
+          <Facts client={client} map={map} linking={linking} />
+        </Section>
+      )}
+      {map !== undefined && entities}
+      {map !== undefined && (
         <Section id="kn-tables" title={t("kn.tables")} count={mapCount(map, "tables.count", map.tables.count)}>
           <Tables client={client} map={map} />
         </Section>
       )}
-      {hasSources && (
-        <Section id="kn-attention" title={t("kn.attention")} count={map === undefined ? undefined : countText(attentionTotal(map))}>
-          {map === undefined ? <FailedSources client={client} processing={processing} /> : <Attention client={client} map={map} />}
-        </Section>
-      )}
+      <Section id="kn-attention" title={t("kn.attention")} count={map === undefined ? undefined : countText(attentionTotal(map))}>
+        {map === undefined ? <FailedSources client={client} processing={processing} /> : <Attention client={client} map={map} />}
+      </Section>
     </>
   )
 }
 
 // ---- the page ----
+
+/**
+ * What the page holds while the Space and its first reads arrive, in the page's own order: the strip
+ * line, the Summary stats, the pipeline rows' height, then the topic map's outline where topics are on. No "Loading…"
+ * line.
+ */
+function KnowledgePending({ topics }: { readonly topics: boolean }) {
+  const { t } = useI18n()
+  return (
+    <div className="kn-pending" role="status">
+      <span className="visually-hidden">{t("common.loading")}</span>
+      <div aria-hidden="true">
+        <Skeleton height={20} />
+        <div className="kn-pending-stats">
+          {Array.from({ length: 4 }, (_unused, index) => <Skeleton key={index} height={56} />)}
+        </div>
+        <Skeleton height={160} />
+        {topics && <TopicCloudSkeleton />}
+      </div>
+    </div>
+  )
+}
 
 export function Knowledge({ api, session }: { readonly api: Api; readonly session?: Session | undefined }) {
   const manages = session === undefined || managesTeam(session)
@@ -862,8 +1119,9 @@ export function Knowledge({ api, session }: { readonly api: Api; readonly sessio
   const client = useMemo(() => knowledgeApi(api), [api])
   const features = useFeatures(api)
   const shared = useSpaces(api)
-  const spaces = shared.spaces ?? []
   const spaceId = shared.current?.id
+  const spaceFailed = shared.spaces === undefined && shared.error !== undefined
+  const noSpaces = shared.spaces !== undefined && shared.spaces.length === 0
   const processingState = useProcessing(client, spaceId)
   const processing = processingState.state === "ready" ? processingState.value : undefined
   // The map is read again when the processing numbers change, not on every poll.
@@ -871,36 +1129,42 @@ export function Knowledge({ api, session }: { readonly api: Api; readonly sessio
   const [mapState, reload] = useMap(client, spaceId, changed, features === undefined ? undefined : features.has(KNOWLEDGE_MAP_FEATURE))
   const map = mapState.state === "ready" ? mapState.value : undefined
   const access: KnowledgeAccess = mapState.state === "ready" ? "key" : mapState.state === "off" ? "off" : "session"
-  const scope = useMemo(() => ({ access, baseUrl: api.baseUrl, spaceId: spaceId ?? "" }), [access, api.baseUrl, spaceId])
+  const reprocess = useCallback((entryId: string) => api.reprocess(entryId), [api])
+  const scope = useMemo(() => ({ access, baseUrl: api.baseUrl, spaceId: spaceId ?? "", reprocess }), [access, api.baseUrl, spaceId, reprocess])
   const entities = useEntities(client, spaceId, mapState.state === "ready")
   // Everything under the title is drawn together: the processing strip
   // used to land above the placeholder and push it down, and the entity list to appear and then take itself away.
   const settled = mapState.state !== "loading" && processingState.state !== "loading" && entities.state !== "loading"
+  // A failed map read keeps the rest of the page (summary, pipeline, failed sources) and says so in the Summary.
+  const mapError = mapState.state === "failed"
+    ? (
+      <div className="row kn-map-error">
+        <ErrorNote>{mapState.error}</ErrorNote>
+        <button type="button" className="button button-small button-quiet" onClick={reload}>{t("common.retry")}</button>
+      </div>
+    )
+    : undefined
   return (
     <WithScope scope={scope}>
-      <PageHeader
-        title={t("knowledge.title")}
-        subtitle={t("knowledge.purpose")}
-        action={spaces.length > 1 ? <SpacePicker spaces={spaces} current={shared.current} onChange={setCurrentSpace} /> : undefined}
-      />
-      <SpaceNotice api={api} shared={shared} />
-      {spaceId === undefined && shared.spaces === undefined && shared.error === undefined && <p className="muted" role="status">{t("common.loading")}</p>}
+      <PageHeader route="/knowledge" space={<SpaceMeta spaces={shared.spaces} current={shared.current} failed={shared.error !== undefined} onChange={setCurrentSpace} />} />
+      {spaceFailed && <ErrorState error={shared.error} onRetry={() => { loadSpaces(api, { force: true }).catch(() => undefined) }} />}
+      {noSpaces && (
+        <StateBlock title={t("quickstart.noSpace")} action={<NextLink href="/spaces">{t("ctx.noSpaces.create")}</NextLink>}>
+          {t("kn.noSpaces.body")}
+        </StateBlock>
+      )}
+      {spaceId === undefined && !spaceFailed && !noSpaces && <KnowledgePending topics={features?.has(KNOWLEDGE_TOPICS_FEATURE) === true} />}
       {spaceId !== undefined && (
         <div className="kn-page">
-          {settled && processing !== undefined && processingTotal(processing) > 0 && <KnowledgeStrip processing={processing} />}
-          {!settled && (features?.has(KNOWLEDGE_TOPICS_FEATURE) === true ? <TopicCloudSkeleton /> : <p className="muted" role="status">{t("common.loading")}</p>)}
-          {mapState.state === "failed" && (
-            <div className="row">
-              <ErrorNote>{mapState.error}</ErrorNote>
-              <button type="button" className="button button-small button-quiet" onClick={reload}>{t("common.retry")}</button>
-            </div>
-          )}
+          {settled && processing !== undefined && processingTotal(processing) > 0 && <KnowledgeStrip processing={processing} map={map} />}
+          {!settled && <KnowledgePending topics={features?.has(KNOWLEDGE_TOPICS_FEATURE) === true} />}
           {processingState.state === "failed" && <ErrorNote>{processingState.error}</ErrorNote>}
-          {/* The fact/source/relation graph (`src/layers/`), first under the processing strip. */}
-          {settled && map !== undefined && map.facts.count > 0 && <KnowledgeRelations client={client} spaceId={spaceId} linking={features?.has(MEMORY_LINKING_FEATURE) === true} />}
-          {settled && map !== undefined && <KnowledgeEntities client={client} spaceId={spaceId} read={entities} />}
-          {settled && (mapState.state === "ready" || mapState.state === "session" || mapState.state === "off") && (
-            <KnowledgeBody client={client} map={map} processing={processing} manages={manages} topics={features?.has(KNOWLEDGE_TOPICS_FEATURE) === true} />
+          {settled && (
+            <KnowledgeBody
+              client={client} map={map} processing={processing} topics={features?.has(KNOWLEDGE_TOPICS_FEATURE) === true}
+              linking={features?.has(MEMORY_LINKING_FEATURE) === true} mapError={mapError} manages={manages}
+              entities={map === undefined ? undefined : <KnowledgeEntities client={client} spaceId={spaceId} read={entities} />}
+            />
           )}
         </div>
       )}

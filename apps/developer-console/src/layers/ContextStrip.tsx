@@ -1,18 +1,44 @@
 /**
  * The context compiler, made visible: one strip per request showing which layer each item came from, at which detail,
  * and what share of the token budget it took, with the routing rules in plain words. "Why the agent read this."
- * Used by the Inspect result, the Retrieval playground (context mode) and the request log's trace.
+ * Used by the Inspect context result, the Test requests tab (context mode) and the request log's trace. Codes from the
+ * server (rules, sources, reasons) are shown in words; a code without words reads "Other", and the code itself is only
+ * in a `title`.
  */
 import { useState } from "react"
 
 import { lookup } from "../i18n.ts"
-import { selectionOf } from "../knowledge-model.ts"
-import { KIND_MARK, kindOf, layerTotals, packShares, ruleParts, type ItemKind, type Pack, type PackRoute } from "./context-layers.ts"
+import { selectionLabel } from "../knowledge-model.ts"
+import { KIND_MARK, kindOfSource, layerTotals, packShares, ruleParts, type Pack, type PackRoute } from "./context-layers.ts"
 import { Disclosure } from "./Disclosure.tsx"
 import { useLayerText } from "./strings.ts"
 import "./layers.css"
 
 const num = (value: number): string => Math.round(value).toLocaleString("en-US")
+
+type Look = (key: string, fallback: string) => string
+
+/** A source of the context compiler (`memory`, `files`, …) in words. */
+export function sourceLabel(source: string, lookupL: Look): string {
+  return lookupL(`cx.src.${source}`, lookupL("cx.src.other", "Other"))
+}
+
+/** Why a source took what it took (`filled`, `below_relevance_floor`, …) in words. */
+export function whyLabel(why: string, lookupL: Look): string {
+  return lookupL(`cx.why.${why}`, lookupL("cx.why.other", "Other"))
+}
+
+/** A routing rule in words, with the values it names translated (a source, a purpose, a reason). */
+export function ruleLabel(rule: string, lookupL: Look): string {
+  const { key, values } = ruleParts(rule)
+  const template = lookupL(key, "")
+  if (template === "") return lookupL("cx.rule.other", "Other routing rule")
+  return Object.entries(values).reduce((out, [name, value]) => {
+    const code = value.replace(/^kind:/u, "")
+    const word = name === "source" ? sourceLabel(code, lookupL) : name === "n" ? code : lookupL(`cx.val.${code}`, lookupL("cx.val.other", "other"))
+    return out.replaceAll(`{${name}}`, word)
+  }, template)
+}
 
 function Rules({ rules }: { readonly rules: readonly string[] }) {
   const { l, lookupL } = useLayerText()
@@ -21,28 +47,24 @@ function Rules({ rules }: { readonly rules: readonly string[] }) {
     <div className="cx-rules">
       <h4 className="cx-subtitle">{l("cx.rules")}</h4>
       <ul>
-        {rules.map((rule) => {
-          const { key, values } = ruleParts(rule)
-          const text = Object.entries(values).reduce((out, [name, value]) => out.replaceAll(`{${name}}`, value), lookupL(key, rule))
-          return <li key={rule}><span>{text}</span>{text !== rule && <code className="cx-code">{rule}</code>}</li>
-        })}
+        {rules.map((rule) => <li key={rule} title={rule}><span>{ruleLabel(rule, lookupL)}</span></li>)}
       </ul>
     </div>
   )
 }
 
 function SourceRows({ sources }: { readonly sources: NonNullable<PackRoute["sources"]> }) {
-  const { l } = useLayerText()
+  const { l, lookupL } = useLayerText()
   return (
     <div className="cx-sources">
       <h4 className="cx-subtitle">{l("cx.sources")}</h4>
       <ul>
         {sources.map((source) => (
           <li key={source.source}>
-            <span className="cx-source-name">{source.source}</span>
+            <span className="cx-source-name" title={source.source}>{sourceLabel(source.source, lookupL)}</span>
             <span className="cx-source-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (source.used / Math.max(source.budget, 1)) * 100).toFixed(1)}%` }} /></span>
             <span className="small num">{l("cx.source.line", { used: num(source.used), budget: num(source.budget), picked: source.picked, omitted: source.omitted })}</span>
-            <code className="cx-code">{source.why}</code>
+            <span className="small muted" title={source.why}>{whyLabel(source.why, lookupL)}</span>
           </li>
         ))}
       </ul>
@@ -55,7 +77,7 @@ function SourceRows({ sources }: { readonly sources: NonNullable<PackRoute["sour
  * its slice of the bar), focusing it, or tapping it on a touch screen lights both.
  */
 export function ContextStrip({ pack }: { readonly pack: Pack }) {
-  const { l, language } = useLayerText()
+  const { l, language, lookupL } = useLayerText()
   const [active, setActive] = useState<string | undefined>(undefined)
   const shares = packShares(pack)
   const totals = layerTotals(shares)
@@ -66,7 +88,7 @@ export function ContextStrip({ pack }: { readonly pack: Pack }) {
   ].join(" · ")
   return (
     <section className="cx" aria-label={l("cx.title")}>
-      <h3 className="cx-title">{l("cx.title")}<span className="small num muted">{l("cx.tokens", { used: num(pack.tokens_used), budget: num(pack.budget_tokens) })}</span></h3>
+      <h3 className="section-title is-sub cx-title">{l("cx.title")}<span className="small num muted cx-title-tokens">{l("cx.tokens", { used: num(pack.tokens_used), budget: num(pack.budget_tokens) })}</span></h3>
       <div className="cx-bar" role="img" aria-label={summary}>
         {shares.items.map((share) => (
           <span
@@ -85,13 +107,13 @@ export function ContextStrip({ pack }: { readonly pack: Pack }) {
         {(["files", "knowledge", "memory"] as const).map((layer) => (
           <span key={layer}><span className="cx-key" data-layer={layer} />{l(`cx.layer.${layer}`)} <span className="num">{num(totals[layer])}</span></span>
         ))}
-        <span><span className="cx-key" data-layer="other" />{l("cx.other")} <span className="num">{num(shares.other)}</span></span>
+        <span title={l("cx.other.title")}><span className="cx-key" data-layer="other" />{l("cx.other")} <span className="num">{num(shares.other)}</span></span>
         <span><span className="cx-key" data-layer="unused" />{l("cx.unused")} <span className="num">{num(shares.unused)}</span></span>
       </p>
       <ol className="cx-items">
         {shares.items.map((share) => {
-          const { reason, n } = selectionOf(share.item.selected_by)
-          const why = `${reason === "knowledge" ? l("cx.by.knowledge") : lookup(language, `kn.by.${reason}`, reason)}${n === undefined ? "" : ` ${String(n)}`}`
+          const why = selectionLabel(share.item.selected_by, (key, fallback) => lookup(language, key, fallback))
+          const name = share.item.path ?? share.item.title ?? ""
           return (
             <li
               key={share.item.citation_id} tabIndex={0} data-active={active === share.item.citation_id || undefined}
@@ -101,9 +123,9 @@ export function ContextStrip({ pack }: { readonly pack: Pack }) {
             >
               <span className="cx-cite">[{share.item.citation_id}]</span>
               <span className="cx-kind" data-kind={share.kind}><span className="cx-kind-mark" aria-hidden="true">{KIND_MARK[share.kind]}</span>{l(`cx.kind.${share.kind}`)}</span>
-              <span className="kn-tag kn-tag-quiet">{l(`cx.detail.${share.item.detail as "full" | "pointer" | "card"}`)}</span>
-              <span className="cx-why">{why}</span>
-              <span className="cx-name">{share.item.path ?? share.item.title ?? ""}</span>
+              <span className="kn-tag kn-tag-quiet">{lookupL(`cx.detail.${share.item.detail}`, l("cx.detail.full"))}</span>
+              <span className="cx-why" title={why}>{why}</span>
+              <span className="cx-name" title={name}>{name}</span>
               <span className="cx-tokens num" title={l("cx.estimate")}><abbr title={l("cx.estimate")}>≈</abbr>{num(share.tokens)}</span>
             </li>
           )
@@ -128,14 +150,13 @@ export function TraceStrip({ sources, rules, used, budget }: {
   readonly used?: number | undefined
   readonly budget?: number | undefined
 }) {
-  const { l } = useLayerText()
+  const { l, lookupL } = useLayerText()
   const total = Math.max(budget ?? 0, used ?? 0, 1)
-  const kindOfSource = (source: string): ItemKind => kindOf({ source, selected_by: "" })
   return (
     <section className="cx" aria-label={l("cx.title")}>
       {sources !== undefined && sources.length > 0 && (
         <>
-          <div className="cx-bar" role="img" aria-label={sources.map((source) => `${source.source} ${num(source.used)}`).join(" · ")}>
+          <div className="cx-bar" role="img" aria-label={sources.map((source) => `${sourceLabel(source.source, lookupL)} ${num(source.used)}`).join(" · ")}>
             {sources.map((source) => (
               <span key={source.source} className="cx-seg" data-kind={kindOfSource(source.source)} style={{ flexBasis: `${((source.used / total) * 100).toFixed(2)}%` }}>
                 {source.used / total >= 0.035 && <span className="cx-seg-mark">{KIND_MARK[kindOfSource(source.source)]}</span>}

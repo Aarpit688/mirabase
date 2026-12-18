@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
+import { ApiError } from "./api.ts"
 import { isCloudOnly, localFetch, localRequest, localRole, PROXY_PREFIX, readLocalPage, TOKEN_HEADER, type LocalPage } from "./edition/local-transport.ts"
 
 // The local edition (`edition/local.tsx`): the console `mirabase web` serves. These pin how it reaches the engine.
@@ -65,7 +66,15 @@ test("the page's own routes carry the token; an error is the server's sentence",
   assert.equal(new Headers(sent[0]!.init?.headers).get(TOKEN_HEADER), "page-token")
   assert.equal(sent[0]!.init?.method, "GET")
   const failing = recorder(() => new Response(JSON.stringify({ error: "role must be viewer, editor or editor_confirm" }), { status: 400 }))
-  await assert.rejects(localRequest(page, "/api/agent-keys", { role: "x" }, failing.send), /role must be/u)
+  // The server's sentence stays in the message (for debugging); the error is an ApiError, so the page shows a translated
+  // sentence chosen by status.
+  await assert.rejects(localRequest(page, "/api/agent-keys", { role: "x" }, failing.send), (error: unknown) =>
+    error instanceof ApiError && error.status === 400 && error.code === "local_error" && /role must be/u.test(error.message))
+  const plain = recorder(() => new Response("bad gateway", { status: 502 }))
+  await assert.rejects(localRequest(page, "/api/status", undefined, plain.send), { status: 502, code: "unexpected_response" })
+  // The server is not running: a network failure, as the engine's own requests report it.
+  const down: typeof fetch = async () => { throw new TypeError("Failed to fetch") }
+  await assert.rejects(localRequest(page, "/api/status", undefined, down), { status: 0, code: "network_error" })
   assert.equal(failing.sent[0]!.init?.method, "POST")
 })
 

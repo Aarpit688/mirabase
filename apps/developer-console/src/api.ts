@@ -70,6 +70,10 @@ export type ApiKey = {
   /** 部署卖预付费 token 时：这把 Key 的 token 上限（没有就不限）和用了多少。 */
   readonly token_limit?: KeyTokenLimit
   readonly token_usage?: { readonly month_tokens: number; readonly total_tokens: number }
+  /** The principal the key acts as: a person (the caller, a team member) or an agent. */
+  readonly principal_id?: string
+  /** The principal that issued the key. */
+  readonly created_by?: string
 }
 
 export type KeyTokenLimit = { readonly tokens: number; readonly period: "monthly" | "total" }
@@ -576,22 +580,25 @@ export class ApiError extends Error {
   readonly code: string
   /** 信封里的 `field`：校验没过的是请求的哪一项。不是每个错误都有。 */
   readonly field: string | undefined
+  /** `required_capability` of a 403 from a capability check: the capability the credential lacks. */
+  readonly requiredCapability: string | undefined
 
-  constructor(status: number, code: string, message: string, field?: string) {
+  constructor(status: number, code: string, message: string, field?: string, requiredCapability?: string) {
     super(message)
     this.status = status
     this.code = code
     this.field = field
+    this.requiredCapability = requiredCapability
   }
 }
 
 /** 接口错误走信封；网关回的 HTML 也变成一个 `ApiError`，界面只处理这一种。 */
 export async function errorOf(response: Response): Promise<ApiError> {
   try {
-    const body = await response.json() as { error?: { code?: unknown; message?: unknown; field?: unknown } }
-    const { code, message, field } = body.error ?? {}
+    const body = await response.json() as { error?: { code?: unknown; message?: unknown; field?: unknown; required_capability?: unknown } }
+    const { code, message, field, required_capability: capability } = body.error ?? {}
     if (typeof code === "string" && typeof message === "string") {
-      return new ApiError(response.status, code, message, typeof field === "string" ? field : undefined)
+      return new ApiError(response.status, code, message, typeof field === "string" ? field : undefined, typeof capability === "string" ? capability : undefined)
     }
   } catch {
     // 落到下面的通用错误。
@@ -617,6 +624,21 @@ export function receiptPathOf(receiptUrl: string): string | undefined {
 export function receiptFileName(path: string): string {
   const match = RECEIPT_PATH.exec(path)
   return match?.[1] !== undefined ? `mirabase-invoice-${match[1]}.pdf` : `mirabase-credit-note-${match?.[2] ?? "document"}.pdf`
+}
+
+/**
+ * Every API key of the account, page after page: a reader that needs all keys (names in the token table, the
+ * Key limits table, alert names) must not stop at the first page, or keys beyond it get no name and no limit.
+ */
+export async function readAllKeys(api: Pick<Api, "listKeys">): Promise<readonly ApiKey[]> {
+  const keys: ApiKey[] = []
+  let cursor: string | undefined
+  do {
+    const page = await api.listKeys(cursor)
+    keys.push(...page.data)
+    cursor = page.next_cursor
+  } while (cursor !== undefined)
+  return keys
 }
 
 /** 握手文档里的可选功能表；读不到或没有这个字段回 `undefined`。 */
@@ -744,11 +766,17 @@ export function createApi(
     rotateKey: (id: string) => json<IssuedKey>(`/v2/api-keys/${encodeURIComponent(id)}/rotate`, { method: "POST" }),
     revokeKey: (id: string) => json<ApiKey>(`/v2/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-    listSpaces: (cursor?: string) => json<Page<Space>>(pagePath("/v2/spaces", cursor)),
+    /** `limit`: 1 to 100 (the server's default is 20). */
+    listSpaces: (cursor?: string, limit?: number) => json<Page<Space>>(limit === undefined
+      ? pagePath("/v2/spaces", cursor)
+      : `/v2/spaces?limit=${String(limit)}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),
     createSpace: (name: string, description?: string) => json<Space>("/v2/spaces", {
       method: "POST", body: { name, ...(description === undefined ? {} : { description }) },
     }),
     /** 连同里面的一切删掉，不可撤销。默认 Space 是 409 `default_space_protected`。 */
+    /** Renames a Space or changes its description (`null` clears it). Needs `knowledge:manage`. */
+    updateSpace: (id: string, change: { readonly name?: string; readonly description?: string | null }) =>
+      json<Space>(`/v2/spaces/${encodeURIComponent(id)}`, { method: "PATCH", body: change }),
     deleteSpace: (id: string) => json<SpaceDeletion>(`/v2/spaces/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
     whoami: () => json<Whoami>("/v2/whoami"),

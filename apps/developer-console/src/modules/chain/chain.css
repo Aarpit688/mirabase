@@ -1,4 +1,4 @@
-/* The source chain: four cells (files → knowledge → memory → context). The whole cell links to that page; the count of what needs attention is a second link. */
+/* From files to context: four cells (files → knowledge → memory → context). The whole cell links to that page; the count of what needs attention is a second link. */
 .chain-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px dashed var(--line-strong); counter-reset: chain; }
 .chain-cell { position: relative; display: flex; flex-direction: column; min-width: 0; transition: background-color 140ms ease-out; }
 .chain-cell + .chain-cell { border-left: 1px dashed var(--line-strong); }
@@ -19,6 +19,7 @@
 .chain-cell-attention.is-alert { color: var(--danger); text-decoration-color: currentcolor; }
 .chain-cell-attention.is-alert::before { content: "! "; }
 .chain-cell-attention.is-pending { height: 16px; width: 72px; text-decoration: none; }
+.chain-cell-attention.is-empty { height: 17px; text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
   .chain-cell:has(.chain-cell-main:hover) { background: var(--sunken); }
   .chain-cell-main:hover .chain-cell-name::after { color: var(--accent); opacity: 1; }

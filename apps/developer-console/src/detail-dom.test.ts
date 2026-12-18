@@ -74,7 +74,7 @@ async function escape(target: EventTarget = document.body): Promise<KeyboardEven
 
 const STAMP = "2026-11-17T08:00:00Z"
 const FILE = { id: "ent_a", space_id: "spc_1", title: "a.md", created_at: STAMP, updated_at: STAMP, file: { path: "/a.md", size: 1200, media_type: "text/markdown" }, knowledge: { state: "indexed" } }
-const board = { snapshot: { tree: [], entries: [FILE], memories: [], more: {}, truncated: false } }
+const board = { api: { baseUrl: "https://api.test" }, snapshot: { tree: [], entries: [FILE], memories: [], more: {}, truncated: false } }
 const api = createApi("https://api.test", async () => new Response(JSON.stringify({ error: { code: "not_found", message: "no" } }), { status: 404, headers: { "content-type": "application/json" } }))
 
 function Page() {
@@ -111,7 +111,7 @@ test("the card takes focus when it opens and gives it back to the row when Esc c
 test("the close button gives focus back to the row too", async () => {
   const host = await mountPage()
   await open(host)
-  await click(button(host, "×"))
+  await click(button(host, "Close"))
   assert.equal(host.querySelector(".detail"), null)
   assert.equal(focused(), button(host, "row a"))
 })
@@ -119,13 +119,13 @@ test("the close button gives focus back to the row too", async () => {
 test("Esc closes the Source chain drawer first and returns focus to its button; a second Esc closes the card", async () => {
   const host = await mountPage()
   await open(host)
-  await click(button(host, "Show source chain"))
+  await click(button(host, "Show sources"))
   await act(async () => { await pause(20) })
   assert.ok(host.querySelector(".chain-drawer"), "the drawer opened")
   await escape()
   assert.equal(host.querySelector(".chain-drawer"), null, "the drawer closed")
   assert.ok(host.querySelector(".detail"), "the card is still there")
-  assert.equal(focused(), button(host, "Show source chain"))
+  assert.equal(focused(), button(host, "Show sources"))
   await escape()
   assert.equal(host.querySelector(".detail"), null)
 })
@@ -133,7 +133,7 @@ test("Esc closes the Source chain drawer first and returns focus to its button; 
 test("an Esc the command palette or a picker already answered closes neither the drawer nor the card", async () => {
   const host = await mountPage()
   await open(host)
-  await click(button(host, "Show source chain"))
+  await click(button(host, "Show sources"))
   await act(async () => { await pause(20) })
   // The palette: an input inside a dialog whose own handler calls preventDefault.
   const dialog = document.createElement("div")

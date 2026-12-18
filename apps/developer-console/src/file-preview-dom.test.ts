@@ -242,8 +242,8 @@ test("PNG: the picture is a blob of the allowlisted type (the header said octet-
 test("A 30 MiB picture is not requested: it says why and offers the download", async () => {
   const { api, calls } = backend()
   const host = await showFile(DOCS.bigpng as Doc, api)
-  await until("note", () => /more than the 20\.0 MB|more than the 20 MB/u.test(text(host)))
-  assert.match(text(host), /30\.0 MB|30 MB/u)
+  await until("note", () => /more than the 20\.0 MiB|more than the 20 MiB/u.test(text(host)))
+  assert.match(text(host), /30\.0 MiB|30 MiB/u)
   assert.equal(calls.some((call) => call.path.endsWith("/content") && call.search.includes("view=raw")), false)
   assert.equal(host.querySelector("img"), null)
   assert.ok(hasButton(host, "Download"))
@@ -331,13 +331,13 @@ test("Audio and video: a player on a blob, the transcript underneath", async () 
 
 // ---- files that are not ready, or not there ----
 
-test("A document still being processed: a note and Try again; once the text is there, Try again shows it", async () => {
+test("A document still being processed: a note and Retry; once the text is there, Retry shows it", async () => {
   let ready = false
   const { api } = backend((url) => url.searchParams.get("view") === "text" ? (ready ? json({ text: "now readable" }) : failure(404, "content_not_ready")) : undefined)
   const host = await showFile(DOCS.docx as Doc, api)
   await until("note", () => text(host).includes("once processing finishes"))
   ready = true
-  await click(button(host, "Try again"))
+  await click(button(host, "Retry"))
   await until("text", () => text(host).includes("now readable"))
 })
 
@@ -579,7 +579,7 @@ test("Opening a preview from the card closes the Source chain drawer, and Esc th
   const host = await mountWithChain(api)
   await until("rows", () => host.querySelector('tr[data-entry-id="ent_md"]') !== null)
   await click(FILE_ROW(host, "ent_md"))
-  await click(button(host, "Show source chain"))
+  await click(button(host, "Show sources"))
   await until("drawer", () => host.querySelector(".chain-drawer") !== null)
   await until("history", () => host.querySelectorAll(".fh-steps li").length === 2)
   await click([...host.querySelectorAll(".fh-steps button")].find((item) => item.textContent === "View") as Element)
@@ -594,7 +594,7 @@ test("Open in Files from the drawer on the Files page opens the preview in place
   const host = await mountWithChain(api)
   await until("rows", () => host.querySelector('tr[data-entry-id="ent_md"]') !== null)
   await click(FILE_ROW(host, "ent_md"))
-  await click(button(host, "Show source chain"))
+  await click(button(host, "Show sources"))
   await until("drawer", () => host.querySelector(".chain-drawer a") !== null)
   await click(openLink(host))
   await until("preview", () => host.querySelector(".preview .md") !== null)
@@ -618,7 +618,7 @@ test("The address drives the page: a link to another file's preview, and a plain
   assert.ok(host.querySelector("table"))
 })
 
-test("A deep link whose record cannot be read keeps the preview address and offers Try again and Back; Esc leaves", async () => {
+test("A deep link whose record cannot be read keeps the preview address and offers Retry and Back; Esc leaves", async () => {
   history.replaceState(null, "", "/files?select=file%3Aent_far&preview=1")
   let reads = 0
   const far = { ...DOCS.md as Doc, id: "ent_far" }
@@ -630,10 +630,10 @@ test("A deep link whose record cannot be read keeps the preview address and offe
     return contentOf(url, "text/markdown", "# Far\n")
   }, { dossier: true })
   const host = await mount("en", pages.DataView, { api, lens: "files" })
-  await until("failure", () => hasButton(host, "Try again"))
+  await until("failure", () => hasButton(host, "Retry"))
   assert.ok(hasButton(host, "Back to files"))
   assert.equal(new URLSearchParams(location.search).get("select"), "file:ent_far", "the address still names the file")
-  await click(button(host, "Try again"))
+  await click(button(host, "Retry"))
   await until("preview", () => host.querySelector(".preview .md") !== null)
   await key(document.body, "Escape")
   await until("closed", () => host.querySelector(".preview") === null)

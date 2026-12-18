@@ -5,7 +5,7 @@ import type { Board } from "../../board.tsx"
 import type { MessageKey, Translate } from "../../i18n.ts"
 import { keptRead, keptWrite } from "../../kept.ts"
 import { KNOWLEDGE_MAP_FEATURE, knowledgeApi, type KnowledgeMap } from "../../knowledge-api.ts"
-import { attentionTotal, mapCount } from "../../knowledge-model.ts"
+import { attentionCount, attentionTotal, mapCount } from "../../knowledge-model.ts"
 import type { factsOf } from "../../processing.ts"
 import { tallyText, type Tally } from "../../tally.ts"
 import type { ChainCell } from "./ChainStrip.tsx"
@@ -75,9 +75,15 @@ export function useKnowledgeMap(api: Api, spaceId: string | undefined, features:
   return { map: on && state.for === spaceId ? state.map : undefined, pending }
 }
 
+/** Where the Memory page lists the candidates (its `?status=` state chip). */
+export const CANDIDATES_HREF = "/memory?status=candidate"
+/** Request logs filtered to the failed context retrievals of the last 7 days (`filtersFromQuery` reads all three). */
+export const FAILED_CONTEXT_HREF = "/logs?range=7d&status=5xx&route=retrieval.context"
+
 /**
  * The four cells of the chain: files, knowledge, memory, context. Each is one number and, where it applies, one count of
- * what needs attention; a number not known yet is pending, one this role cannot read is left out.
+ * what needs attention (left out when there is none); a number not known yet is pending, one this role cannot read
+ * says who can.
  */
 export function chainCells({ t, loading, facts, map, mapPending, board, requests }: {
   readonly t: Translate
@@ -86,14 +92,15 @@ export function chainCells({ t, loading, facts, map, mapPending, board, requests
   readonly map: KnowledgeMap | undefined
   /** The map is being read for the first time: the Knowledge cell waits for it. */
   readonly mapPending: boolean
-  readonly board: Pick<Board, "memoryTally" | "candidateTally">
+  readonly board: Pick<Board, "inEffectTally" | "candidateTally">
   readonly requests: ContextRequests
 }): readonly ChainCell[] {
-  const attentionOf = (n: string, key: MessageKey, href: string, alert: boolean) => ({ text: t(key, { n }), href, alert })
+  const attentionOf = (tally: Tally, key: MessageKey, href: string, alert: boolean, title?: string): ChainCell["attention"] =>
+    tally.n === 0 ? undefined : { text: t(key, { n: tallyText(tally) }), href, alert, ...(title === undefined ? {} : { title }) }
   return [
     {
       layer: "files", href: "/files", unit: "chain.unit.files", value: loading ? undefined : tallyText(facts.total), pending: loading,
-      attention: loading ? undefined : attentionOf(tallyText(facts.failed), "chain.att.failed", "/files?state=failed", facts.failed.n > 0),
+      attention: loading ? undefined : attentionOf(facts.failed, "chain.att.failed", "/files?state=failed", true),
     },
     map === undefined
       ? mapPending
@@ -101,15 +108,27 @@ export function chainCells({ t, loading, facts, map, mapPending, board, requests
         : { layer: "knowledge", href: "/knowledge", unit: "chain.unit.searchable", value: loading ? undefined : tallyText(facts.searchable), pending: loading }
       : {
         layer: "knowledge", href: "/knowledge", unit: "chain.unit.facts", value: mapCount(map, "facts.count", map.facts.count),
-        attention: attentionOf(attentionTotal(map).toLocaleString("en-US"), "chain.att.attention", "/knowledge#kn-attention", false),
+        attention: attentionOf({ n: attentionTotal(map), exact: true }, "chain.att.attention", "/knowledge#kn-attention", false, attentionBreakdown(map, t)),
       },
     {
-      layer: "memory", href: "/memory", unit: "chain.unit.memories", value: loading ? undefined : tallyText(board.memoryTally), pending: loading,
-      attention: loading ? undefined : attentionOf(tallyText(board.candidateTally), "chain.att.review", "/memory", false),
+      layer: "memory", href: "/memory", unit: "chain.unit.inEffect", value: loading ? undefined : tallyText(board.inEffectTally), pending: loading,
+      attention: loading ? undefined : attentionOf(board.candidateTally, "chain.att.review", CANDIDATES_HREF, false),
     },
     {
-      layer: "context", href: "/context", unit: "chain.unit.requests", value: requests.state === "ready" ? tallyText(requests.total) : undefined, pending: requests.state === "loading",
-      ...(requests.state === "ready" ? { attention: attentionOf(tallyText(requests.failed), "chain.att.failed", "/logs", requests.failed.n > 0) } : {}),
+      layer: "context", href: "/context", unit: requests.state === "restricted" ? "chain.unit.restricted" : "chain.unit.requests",
+      value: requests.state === "ready" ? tallyText(requests.total) : undefined, pending: requests.state === "loading",
+      ...(requests.state === "ready" ? { attention: attentionOf(requests.failed, "chain.att.failed", FAILED_CONTEXT_HREF, true) } : {}),
     },
   ]
+}
+
+/** What the Knowledge cell's "to check" count is made of, for its tooltip: "Failed 2 · Duplicates 3". */
+function attentionBreakdown(map: KnowledgeMap, t: Translate): string {
+  const parts: readonly (readonly [MessageKey, number])[] = [
+    ["kn.att.failed", attentionCount(map, "failed")],
+    ["kn.att.duplicate", attentionCount(map, "duplicate")],
+    ["kn.att.superseded", attentionCount(map, "superseded")],
+    ["kn.att.notExtracted", attentionCount(map, "not_extracted")],
+  ]
+  return parts.filter(([, n]) => n > 0).map(([key, n]) => `${t(key)} ${n.toLocaleString("en-US")}`).join(" · ")
 }

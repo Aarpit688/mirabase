@@ -1,29 +1,32 @@
 /**
- * 首次使用的清单：六步，每一步做没做完都看服务端，不让用户自己打勾，点“下一步”也不算做完。
+ * The one onboarding sequence: four steps with the same names and order on the Overview checklist, in the
+ * setup dialog and as the Quickstart headings. Users never tick a step themselves: a step is done when the server
+ * recorded its milestone (`GET /v2/onboarding`) OR when the account visibly did it already (a live key, files in the
+ * Space, context retrievals, a connected agent). The second half matters for accounts that wrote files before the
+ * milestones existed, through another member, or by a path that records none.
  *
- * 五步看服务端记下的里程碑（`GET /v2/onboarding`）：里程碑由引擎在真实的调用上记，第一把 Key、第一次 API 请求、
- * 第一次写入、第一次检索、第一次成功的回答、第一次 MCP 连接。读不到里程碑（普通成员、旧部署）时只有第一步还能从
- * Key 列表判断。
- *
- * “已索引，可以按语义检索了”，而 300 个文件里 246 个还在处理。所以这一步只在处理全部做完时才算完成；没做完时后两步
- * 照样能走，只是写明回答会缺什么。
+ * Processing is not a step: it is a status line under "Write a file", since nobody can do anything for it.
  */
 
+import type { Capability, NewKey } from "./api.ts"
 import { parseConnectClient } from "./connect-clients.ts"
 import type { MessageKey } from "./i18n.ts"
 
-export type OnboardingStep = "key" | "call" | "write" | "process" | "ask" | "agent"
-export const STEPS: readonly OnboardingStep[] = ["key", "call", "write", "process", "ask", "agent"]
+export type OnboardingStep = "key" | "write" | "context" | "agent"
+export const STEPS: readonly OnboardingStep[] = ["key", "write", "context", "agent"]
 
-/** 清单那一行和侧栏用的短名。 */
+/** The step's name, the same in the checklist, the setup dialog's title and the Quickstart heading. */
 export const STEP_LABEL: Readonly<Record<OnboardingStep, MessageKey>> = {
-  key: "onboard.key", call: "onboard.call", write: "onboard.write", process: "onboard.process", ask: "onboard.ask", agent: "onboard.agent",
+  key: "onboard.key", write: "onboard.write", context: "onboard.context", agent: "onboard.agent",
 }
 
-/** 服务端认得的步骤（看过哪一步、里程碑）。“处理文件”没有里程碑，进度直接问处理汇总。 */
-export type ServerStep = Exclude<OnboardingStep, "process">
-export function isServerStep(step: OnboardingStep): step is ServerStep {
-  return step !== "process"
+/**
+ * The step names the server's view log knows (`POST /v2/onboarding/events`). They predate the four steps: "Retrieve
+ * context" is reported as `ask`, and `call` is no longer sent.
+ */
+export type ServerStep = "key" | "call" | "write" | "ask" | "agent"
+export function serverStepOf(step: OnboardingStep): ServerStep {
+  return step === "context" ? "ask" : step
 }
 
 export type Milestone =
@@ -34,65 +37,97 @@ export type Milestone =
 export type OnboardingState = {
   readonly plan: "free" | "standard" | "legacy"
   readonly signup_mode: "approval" | "instant"
-  /** 这个部署有没有接回答模型。没有时第四步改成检索。 */
+  /** Whether this deployment has an answer model. */
   readonly answer_available: boolean
   readonly milestones: Readonly<Partial<Record<Milestone, string>>>
-  /** 第一次 API 请求是哪一类客户端发的：`curl`、`mirabase-node`、`mirabase-python`、`mcp`…… */
+  /** The kind of client that sent the first API request: `curl`, `mirabase-node`, `mirabase-python`, `mcp`… */
   readonly first_client?: string
-  /** MCP 客户端在 `initialize` 里报的名字（规范化过）。 */
+  /** The name the MCP client reported in `initialize` (normalised). */
   readonly mcp_client?: string
 }
 
 export type Progress = Readonly<Record<OnboardingStep, boolean>>
 
-/** 第四步认哪个里程碑：有回答模型时要一次带引用的回答，没有时一次检索就算。 */
-export function askMilestone(state: Pick<OnboardingState, "answer_available"> | undefined): Milestone {
-  return state?.answer_available === false ? "first_search" : "first_answer"
+/** The milestones that complete a step; the first one recorded is when it was done. */
+const MILESTONES: Readonly<Record<OnboardingStep, readonly Milestone[]>> = {
+  key: ["key_created"],
+  write: ["first_write"],
+  // A search or a cited answer both retrieve context; there is no separate milestone for the context call.
+  context: ["first_search", "first_answer"],
+  agent: ["first_mcp_connection"],
 }
 
-/** 这一步做完的标志：哪个里程碑出现了。第一步另有 Key 列表兜底，见 `progressOf`。 */
-export function milestoneOf(step: ServerStep, state: Pick<OnboardingState, "answer_available"> | undefined): Milestone {
-  switch (step) {
-    case "key": return "key_created"
-    case "call": return "first_request"
-    case "write": return "first_write"
-    case "ask": return askMilestone(state)
-    case "agent": return "first_mcp_connection"
-  }
+/** When the step's milestone was recorded, if it was. */
+export function reachedAt(state: OnboardingState | undefined, step: OnboardingStep): string | undefined {
+  const times = MILESTONES[step].map((milestone) => state?.milestones[milestone]).filter((at): at is string => at !== undefined)
+  return times.sort()[0]
 }
 
-export function reachedAt(state: OnboardingState | undefined, step: ServerStep): string | undefined {
-  return state?.milestones[milestoneOf(step, state)]
+/** What the console can see without milestones. Each count left out (unknown) counts as zero: when unsure, no tick. */
+export type Observed = {
+  readonly liveKeys: number
+  /** Files in the Space (the processing summary's total, or the entries read so far). */
+  readonly files?: number
+  /** Context retrievals made with API keys in the last 7 days. */
+  readonly contextRequests?: number
+  /** An agent is connected: an active MCP connection or a key issued for an agent. */
+  readonly agentConnected?: boolean
 }
 
-/**
- * `processed`：这个 Space 的处理全部做完了（`processingComplete`）。没给就当没做完：拿不准时不打勾。
- */
-export function progressOf(input: { readonly state: OnboardingState | undefined; readonly liveKeys: number; readonly processed?: boolean }): Progress {
-  const done = (step: ServerStep): boolean => reachedAt(input.state, step) !== undefined
+export function progressOf(input: { readonly state: OnboardingState | undefined } & Observed): Progress {
+  const done = (step: OnboardingStep): boolean => reachedAt(input.state, step) !== undefined
   return {
     // A connection made by signing in (OAuth) has no key: it counts as the key step, so nobody who connected is told to create one.
     key: done("key") || input.liveKeys > 0 || done("agent"),
-    call: done("call"),
-    write: done("write"),
-    process: input.processed === true,
-    ask: done("ask"),
-    agent: done("agent"),
+    write: done("write") || (input.files ?? 0) > 0,
+    context: done("context") || (input.contextRequests ?? 0) > 0,
+    agent: done("agent") || input.agentConnected === true,
   }
-}
-
-/**
- * 正在进行、还没做完的那一步：处理文件在有文件、还没处理完时是“进行中”，清单上和别的没做完的步骤分开画。
- */
-export function inProgress(progress: Progress, step: OnboardingStep, started: boolean): boolean {
-  return step === "process" && !progress.process && started
 }
 
 export function nextStep(progress: Progress): OnboardingStep | undefined {
   return STEPS.find((step) => !progress[step])
 }
 
-/** 两次轮询之间隔多久。 */
+/** How many of the four steps are done. */
+export function doneCount(progress: Progress): number {
+  return STEPS.filter((step) => progress[step]).length
+}
+
+/**
+ * The key Quickstart and the setup dialog create: it can read, search, answer and write (no Space management, no
+ * memory confirmation), expires in 90 days, and is named with the minute it was made so several are told apart.
+ */
+export const QUICKSTART_CAPABILITIES: readonly Capability[] = ["knowledge:read", "knowledge:answer", "knowledge:write"]
+export const QUICKSTART_KEY_DAYS = 90
+/** "Quickstart 2026-12-17 13:05" (the prefix `Quickstart ` is what finds an earlier one). */
+export const QUICKSTART_KEY_PREFIX = "Quickstart "
+
+/** The local minute as `YYYY-MM-DD HH:mm`, for key names. */
+export function keyStamp(now: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+export function quickstartKey(actorId: string, now: Date = new Date()): NewKey {
+  return {
+    actor_id: actorId,
+    name: `${QUICKSTART_KEY_PREFIX}${keyStamp(now)}`,
+    grant_capabilities: QUICKSTART_CAPABILITIES,
+    expires_at: new Date(now.getTime() + QUICKSTART_KEY_DAYS * 86_400_000).toISOString(),
+  }
+}
+
+/** The newest live key made by Quickstart or the setup dialog, if there is one. */
+export function existingQuickstartKey<K extends { readonly name: string; readonly created_at: string; readonly revoked_at?: string; readonly expires_at?: string }>(
+  keys: readonly K[], now: Date = new Date(),
+): K | undefined {
+  return keys
+    .filter((key) => key.name.startsWith(QUICKSTART_KEY_PREFIX) && key.revoked_at === undefined && (key.expires_at === undefined || Date.parse(key.expires_at) > now.getTime()))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+}
+
+/** How long between two polls. */
 export const POLL_INTERVAL_MS = 3_000
 
 type Timers = {
@@ -144,17 +179,17 @@ export function watchMilestone(options: {
   }
 }
 
-/** 每一步只报一次“看过了”（每次打开页面）：同一个标签页里来回切换不重复发。服务端不认得的步骤不报。 */
+/** Each step is reported as seen once per page load; switching back and forth in the same tab does not report again. */
 export function createViewLog(send: (step: ServerStep) => Promise<unknown>): (step: OnboardingStep) => void {
   const seen = new Set<OnboardingStep>()
   return (step) => {
-    if (seen.has(step) || !isServerStep(step)) return
+    if (seen.has(step)) return
     seen.add(step)
-    send(step).catch(() => undefined)
+    send(serverStepOf(step)).catch(() => undefined)
   }
 }
 
-// ---- 按结果分三步的引导 ----
+// ---- The first-run guide in three steps, by outcome ----
 
 /**
  * The first-run guide by outcome, not by mechanism: connect an AI tool, add something to remember, ask and see the source.

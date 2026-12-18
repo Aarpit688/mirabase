@@ -149,3 +149,39 @@ export function SpacePicker({ spaces, current, onChange, keyLabel = false, align
     />
   )
 }
+
+/**
+ * The Space a page shows, as the mono meta row under its title: `/ SPACE <name>`, shown even with one Space. With
+ * several Spaces the name is the Space picker, labelled. While the list loads, a skeleton of the same height holds the
+ * place; once the read has failed, a dash takes it, never a lasting skeleton (the page shows the error). Every
+ * Space-scoped page (Overview, Files, Knowledge, Memory, Context, Tasks) uses this one control.
+ */
+export function SpaceMeta({ spaces, current, onChange, loading = false, failed = false }: {
+  readonly spaces: readonly Space[] | undefined
+  readonly current: Space | undefined
+  readonly onChange: (id: string) => void
+  /** The list is being read: draw the placeholder even when an old list is known. */
+  readonly loading?: boolean
+  /** The list's read failed and no list is known: draw a dash, not the loading placeholder. */
+  readonly failed?: boolean
+}): ReactNode {
+  const { t } = useI18n()
+  if (spaces !== undefined && spaces.length > 1) {
+    return <SpacePicker spaces={spaces} current={current} onChange={onChange} keyLabel align="start" />
+  }
+  if (current !== undefined) {
+    return (
+      <p className="page-meta">
+        <span className="page-meta-key">{t("overview.space")}</span>
+        <span className="page-meta-value" title={current.name}>{current.name}</span>
+      </p>
+    )
+  }
+  const pending = loading || (spaces === undefined && !failed)
+  return (
+    <p className="page-meta" aria-busy={pending || undefined}>
+      <span className="page-meta-key">{t("overview.space")}</span>
+      {pending ? <span className="skeleton" aria-hidden="true" style={{ width: 160, height: 16 }} /> : <span className="page-meta-value">–</span>}
+    </p>
+  )
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { edition } from "#edition"
+import { isAgentKeyName } from "../agents-model.ts"
 import { managesTeam, type Api, type Session } from "../api.ts"
 import { BoardNotice, useBoard, useOnboarding, type Board } from "../board.tsx"
 import { guideChoiceMade, publishGuide, readGuideHidden, rememberGuideHidden, useGuideStatus } from "../guide-store.ts"
@@ -8,23 +9,23 @@ import { useI18n } from "../i18n.ts"
 import { browserStorage } from "../mcp-toolsets.ts"
 import { parseConnectClient, type ConnectClientId } from "../connect-clients.ts"
 import { useFirstContentNote } from "../first-content.ts"
-import { GUIDE_STEPS, guideProgressOf, guideTargetOf, nextGuideStep, progressOf, startStepOf, watchMilestone, type GuideStep, type OnboardingStep } from "../onboarding.ts"
-import { activityFeed, indexStatusOf, indexTone, nextActionOf, pendingStateOf, type IndexStatus, type NextAction } from "../overview-model.ts"
-import { factsOf, processingComplete, total } from "../processing.ts"
+import {
+  GUIDE_STEPS, guideProgressOf, guideTargetOf, nextGuideStep, progressOf, reachedAt, startStepOf, watchMilestone, type GuideStep, type OnboardingStep,
+} from "../onboarding.ts"
+import { activityFeed, indexStatusOf, nextActionOf, pendingStateOf, type IndexStatus, type NextAction } from "../overview-model.ts"
+import { factsOf, total } from "../processing.ts"
 import { useProcessing } from "../progress.tsx"
-import { IconButton, RefreshMark, Skeleton, StateBlock, StatusLabel } from "../ui.tsx"
-import { SpacePicker } from "../picker.tsx"
+import { IconButton, PageHeader, RefreshMark, Skeleton, StateBlock, StatusLabel } from "../ui.tsx"
+import { SpaceMeta } from "../picker.tsx"
 import { ACTIVITY_ROWS } from "../modules/activity/ActivityModule.tsx"
 import { chainCells, useContextRequests, useKnowledgeMap } from "../modules/chain/chain-data.ts"
-import { readOnboarded, rememberOnboarded } from "../modules/checklist/Checklist.tsx"
-import { AppLink } from "../modules/kit/AppLink.tsx"
+import { ProcessingSummaryLine, readOnboarded, rememberOnboarded, useAgentConnected } from "../modules/checklist/Checklist.tsx"
+import { AppLink, NextLink } from "../modules/kit/AppLink.tsx"
 import { arrangeModules } from "../modules/layout.ts"
 import { ModuleLayout } from "../modules/ModuleLayout.tsx"
 import { OVERVIEW_MODULES, OVERVIEW_PLACEMENT, type OverviewContext } from "../modules/overview/registry.tsx"
 
 export { ChainStrip, type ChainCell } from "../modules/chain/ChainStrip.tsx"
-
-type T = ReturnType<typeof useI18n>["t"]
 
 /** How often the milestones are read while a step of the guide is open. */
 const GUIDE_POLL_MS = 5_000
@@ -32,59 +33,40 @@ const GUIDE_POLL_MS = 5_000
 /** How long the "first file arrived" line stays. */
 const FIRST_CONTENT_NOTE_MS = 10_000
 
-/** The Overview header beside the Space: how much of it is indexed, and the one action that status leads to. */
-function IndexLine({ status, known, action, onAdd }: {
-  readonly status: IndexStatus
-  readonly known: boolean
-  readonly action: NextAction
-  readonly onAdd: (() => void) | undefined
-}) {
+/**
+ * The status beside the Space: the short form of the processing summary ("Ready 99/104"), the failed count next to it
+ * in the error tone (only that segment), and the one action the status leads to. An empty Space shows "No files" and
+ * no action: the checklist holds the next step.
+ */
+function IndexLine({ status, known, action }: { readonly status: IndexStatus; readonly known: boolean; readonly action: NextAction }) {
   const { t } = useI18n()
   if (!known) return <span className="overview-index"><Skeleton width={120} height={16} /></span>
+  const n = (value: number) => value.toLocaleString("en-US")
   return (
     <span className="overview-index">
-      <StatusLabel tone={indexTone(status)}>{indexText(status, t)}</StatusLabel>
-      {nextActionNode(action, t, onAdd)}
+      <StatusLabel tone={status.total === 0 ? "pending" : status.pending > 0 ? "active" : "ok"}>
+        {status.total === 0 ? t("overview.index.none") : t("proc.short", { n: n(status.indexed), total: n(status.total) })}
+      </StatusLabel>
+      {status.failed > 0 && <span className="overview-index-failed">{t("proc.seg.failed", { n: n(status.failed) })}</span>}
+      {status.total > 0 && action.kind === "link" && <NextLink href={action.href} className="overview-next">{t(action.label)}</NextLink>}
     </span>
   )
 }
 
-function indexText(status: IndexStatus, t: T): string {
-  if (status.total === 0) return t("overview.index.none")
-  return t("overview.index", { n: status.indexed.toLocaleString("en-US"), total: status.total.toLocaleString("en-US") })
+/** The Space under the title (`SpaceMeta`): a labelled picker when there are several. */
+function spaceMeta(board: Board, loading: boolean): ReactNode {
+  return <SpaceMeta spaces={loading && board.spaces.length === 0 ? undefined : board.spaces} current={board.space} onChange={board.setSpace} />
 }
 
 /**
- * The next action as a link (or, for an empty Space, the button that opens the write step). A Member has no write step
- * and no Quickstart (both are an Owner's or Admin's), so for them adding a source is not offered here.
- */
-function nextActionNode(action: NextAction, t: T, onAdd: (() => void) | undefined): ReactNode {
-  if (action.kind === "link") return <AppLink href={action.href} className="overview-next">{t(action.label)} →</AppLink>
-  if (onAdd === undefined) return null
-  return <button type="button" className="overview-next" onClick={onAdd}>{t(action.label)} →</button>
-}
-
-/** The Space beside the title: a picker when there are several. */
-function spaceMeta(board: Board, loading: boolean, t: T): ReactNode {
-  if (board.spaces.length > 1) {
-    return <SpacePicker spaces={board.spaces} current={board.space} onChange={board.setSpace} keyLabel align="start" />
-  }
-  if (board.space !== undefined) {
-    return <p className="page-meta"><span className="page-meta-key">{t("overview.space")}</span><span className="page-meta-value" title={board.space.name}>{board.space.name}</span></p>
-  }
-  if (loading) return <p className="page-meta"><span className="page-meta-key">{t("overview.space")}</span><Skeleton width={160} height={16} /></p>
-  return <p className="page-meta">{t("overview.subtitle")}</p>
-}
-
-/**
- * 概览：页头（所在的 Space、索引状态和下一步）下面是一组模块，按 `modules/overview/registry.tsx` 的位置排：上面一整行是
- * 上手和这个 Space（接入 Agent、导入预览、清单、来源链、记忆图谱），中间是最近的调用，旁边一栏是账号速览（Space、Key、用量），
- * 最下面留给整宽的模块。这里只读数据、算出每个模块要的东西，模块自己画，也自己管加载、空和出错。
+ * 概览：页头（所在的 Space、处理状态和下一步）下面是一组模块，按 `modules/overview/registry.tsx` 的位置排：上面一整行是
+ * 上手和这个 Space（接入 Agent、空 Space 的说明、清单、从文件到上下文、记忆图谱），中间是最近动态，旁边一栏是账号速览
+ * （Space、Key、用量），最下面留给整宽的模块。这里只读数据、算出每个模块要的东西，模块自己画，也自己管加载、空和出错。
  */
 export function Overview({ api, session, demo, features }: { readonly api: Api; readonly session: Session; readonly demo: boolean; readonly features?: ReadonlySet<string> | undefined }) {
   const { t } = useI18n()
   const board = useBoard(api)
-  // 引导从“建一把 Key”开始，最近调用读的是审计：两样都只认团队的 Owner 和 Admin，普通成员不显示，也不去读里程碑。
+  // Keys, the setup dialog, request logs and recent activity are a team Owner's or Admin's; a Member reads none of them.
   const manages = managesTeam(session)
   // The first-use checklist and its dialog are the edition's: one without accounts has neither, and reads no milestones.
   const Wizard = edition.Onboarding
@@ -117,17 +99,25 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   const { map, pending: mapPending } = useKnowledgeMap(api, board.space?.id, features)
   const [tick, setTick] = useState(0)
   const requests = useContextRequests(api, manages, tick)
+  const agentConnected = useAgentConnected(api, guided && onboarding.loaded && reachedAt(onboarding.state, "agent") === undefined, tick)
 
-  // The six-step list is only for the dialog an edition draws; the get-started guide has three steps of its own.
-  // 第 1、2、3、5、6 步看服务端的里程碑（读不到时第一步看 Key 列表）；第 4 步看处理是不是全部做完了。
-  const processed = processing.checked && processingComplete(processing.summary)
-  const progress = progressOf({ state: onboarding.state, liveKeys: board.liveKeys, processed })
+  // The setup dialog's four steps: each is done by its milestone or by what the account visibly holds (files in the
+  // Space, context retrievals in the last 7 days, a connected agent).
+  const files = Math.max(total(processing.summary.counts), board.snapshot.entries.length)
+  const progress = progressOf({
+    state: onboarding.state, liveKeys: board.liveKeys, files,
+    contextRequests: requests.state === "ready" ? requests.total.n : 0,
+    // An active MCP connection, or a live key issued for an agent ("Create key for an agent").
+    agentConnected: agentConnected === true || board.keys.some((key) => key.revoked_at === undefined && isAgentKeyName(key.name)),
+  })
+  // The get-started guide on this page has three outcomes of its own, ticked only by the server's milestones.
   const storage = browserStorage()
   const holdsContent = board.snapshot.entries.length > 0 || board.snapshot.memories.length > 0
   const guideProgress = guideProgressOf({ state: onboarding.state })
   const guideNext = nextGuideStep(guideProgress)
   const guideDone = GUIDE_STEPS.filter((step) => guideProgress[step]).length
-  // 清单显不显示只在读完的时候定；之后看板重读（刷新、轮询）期间沿用上一次的结论，不让清单闪一下消失再出现。
+  // Whether the checklist shows is decided once the milestones are read; after that a reload (refresh, polling) keeps
+  // the last answer, so the checklist does not vanish and come back.
   const checklistSettled = guided && onboarding.loaded && !board.loading
   const everSettled = useRef(false)
   const lastNext = useRef<GuideStep | undefined>(undefined)
@@ -141,7 +131,7 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   const failed = !loading && board.error !== ""
   const noSpace = !loading && !failed && board.space === undefined
   // 清单：读完之后才知道显不显示。读的时候先占位，除非上次来时已经全部做完（记在本机，只管占位）。
-  const checklistKnown = guided && (everSettled.current || (onboarding.loaded && !loading))
+  const checklistKnown = guided && everSettled.current
   const [onboarded] = useState(() => readOnboarded(session.principal_id))
   // "Hide checklist" is per person and kept on this device; the sidebar badge and the quick-jump action share it.
   const [hidden, setHidden] = useState(() => readGuideHidden(storage, session.principal_id))
@@ -167,29 +157,24 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
     hideGuide()
   }, [checklistKnown, guideNext, onboarded, hidden, storage, session.principal_id])
   useEffect(() => {
-    if (checklistKnown && processing.checked) rememberOnboarded(session.principal_id, upNext === undefined)
-  }, [checklistKnown, processing.checked, upNext, session.principal_id])
+    if (checklistKnown) rememberOnboarded(session.principal_id, upNext === undefined || hidden)
+  }, [checklistKnown, upNext, hidden, session.principal_id])
   const refresh = () => {
     board.reload()
     onboarding.reload()
     setTick((n) => n + 1)
   }
 
-  // 空的 Space 和有数据的 Space 首页不同：空的以“添加来源”为主、图的位置先画出导入后会看到什么；
-  // 有数据时图在正中，清单收成一行进度。读完之前两样都不显示，免得闪一下。
   const status = indexStatusOf(processing.summary.counts)
-  // One reveal: the blocks under the title
-  // depend on what the Space holds, how far processing is and how far the checklist is. Each used to appear when its own
-  // read came back, each pushing the next one down, and an empty Space showed the four number cells before they gave
-  // way to the import preview. Now one placeholder holds the place until all three are known and the blocks are drawn
-  // together; a Space opened before in this tab draws at once from what was kept. Once shown for a Space they stay
-  // through a refresh; opening another Space that was never read shows the placeholder again.
-  const bodyReady = !loading && (failed || noSpace || board.denied || processing.checked) && (!guided || failed || noSpace || checklistKnown || onboarded)
+  // One reveal: the blocks under the title depend on what the Space holds, how far processing is and how far the
+  // checklist is. One placeholder holds the place until all three are known and the blocks are drawn together; a Space
+  // opened before in this tab draws at once from what was kept. Once shown for a Space they stay through a refresh.
+  const bodyReady = !loading && (failed || noSpace || board.denied || processing.checked) && (!guided || failed || noSpace || checklistKnown || onboarded || hidden)
   const revealed = useRef(new Set<string>())
   if (bodyReady) revealed.current.add(board.space?.id ?? "")
   const shown = bodyReady || revealed.current.has(board.space?.id ?? "")
-  // The checklist and the connect panel belong to the account, not the Space:
-  // once drawn they stay while another Space loads, and only the Space's own blocks wait behind the placeholder below.
+  // The checklist and the connect panel belong to the account, not the Space: once drawn they stay while another Space
+  // loads, and only the Space's own blocks wait behind the placeholder below.
   const accountShown = shown || revealed.current.size > 0
   const empty = !loading && !failed && !noSpace && !board.denied && processing.checked
     && board.snapshot.entries.length === 0 && board.snapshot.memories.length === 0 && status.total === 0
@@ -245,46 +230,51 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
     () => activityFeed(board.events, board.snapshot.entries, board.snapshot.memories, ACTIVITY_ROWS),
     [board.events, board.snapshot.entries, board.snapshot.memories],
   )
+  const keyNames = useMemo(() => new Map(board.keys.map((key) => [key.id, key.name])), [board.keys])
 
   const context: OverviewContext = {
     api, session, demo, board, manages, loading, failed, noSpace, empty, hasData, shown, accountShown, guided, connectInitial,
     guide: {
       progress: guideProgress, upNext: guideNext, doneCount: guideDone, hidden,
+      // The processing line under "Write a file", once the Space holds files.
+      addStatus: total(processing.summary.counts) > 0 ? <ProcessingSummaryLine counts={processing.summary.counts} /> : undefined,
       onHide: hideGuide,
       onAsked: onboarding.reload,
     },
     cells: chainCells({ t, loading, facts, map, mapPending, board, requests }),
-    feed, addSource, openStep: openGuideStep, tick,
+    feed, keyNames, keyReady: progress.key, addSource, openStep: openGuideStep, tick,
   }
   const arrangement = arrangeModules(OVERVIEW_PLACEMENT, OVERVIEW_MODULES, context)
 
   return (
     <div className="dash">
-      <header className="page-header page-header-compact">
-        <div className="page-heading">
-          <h1>{t("overview.title")}</h1>
-          <p className="lead overview-lead">{t("product.sentence")}</p>
+      <PageHeader
+        route="/"
+        // The product sentence, the same one the sign-in page says, for everyone: before the line on how to use the page.
+        intro={t("product.sentence")}
+        space={(
           <div className="overview-meta">
-            {spaceMeta(board, loading, t)}
+            {spaceMeta(board, loading)}
             {!failed && !noSpace && board.space !== undefined && (
-              <IndexLine status={status} known={shown && processing.checked && !loading} action={action} onAdd={addSource} />
+              <IndexLine status={status} known={shown && processing.checked && !loading} action={action} />
             )}
           </div>
-        </div>
-        <div className="page-tools">
-          <IconButton label={t("overview.refresh")} busy={loading} onClick={refresh}><RefreshMark /></IconButton>
-        </div>
-      </header>
+        )}
+        action={<IconButton label={t("overview.refresh")} busy={loading} onClick={refresh}><RefreshMark /></IconButton>}
+      />
       {loading && <p className="visually-hidden" role="status">{t("overview.loading")}</p>}
       {demo && <p className="note note-warning" role="status">{t("overview.demo")}</p>}
       {firstArrived && <p className="note" role="status">{t("overview.firstContent")}</p>}
       {failed
         ? (
+          // The board's error is already one translated sentence (`useErrorText`): never the server's own text.
           <StateBlock
             tone="error" title={t("overview.error.title")}
-            action={<button type="button" className="button button-primary" onClick={refresh}>{t("common.retry")}</button>}
+            action={<button type="button" className="button button-quiet" onClick={refresh}>{t("common.retry")}</button>}
           >
-            {board.error} {t("overview.error.body")}
+            {board.error}
+            {/* A code the console has no sentence for: one muted line, for support. */}
+            {board.errorCode !== undefined && <span className="error-code"> {t("error.codeLine", { code: board.errorCode })}</span>}
           </StateBlock>
         )
         : <BoardNotice board={board} />}
@@ -299,6 +289,7 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
       {wizard !== undefined && Wizard !== undefined && (
         <Wizard
           api={api} session={session} board={board} onboarding={onboarding} progress={progress} processing={processing}
+          lit={[files > 0, facts.searchable.n > 0, board.memoryTally.n > 0, requests.state === "ready" && requests.total.n > 0]}
           step={wizard} onStep={setWizard} initialTool={wizardTool}
           onClose={() => { setWizard(undefined); setWizardTool(undefined); onboarding.reload() }}
         />

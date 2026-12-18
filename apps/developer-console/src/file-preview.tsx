@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { ApiError, type Api } from "./api.ts"
-import { failureText, StateMeter } from "./board.tsx"
+import { StateMeter } from "./board.tsx"
+import { failureReasonText } from "./processing.ts"
 import { UnifiedDiff } from "./diff.tsx"
 import {
   PREVIEW_DOWNLOAD_MAX_BYTES, PREVIEW_IMAGE_MAX_BYTES, PREVIEW_MEDIA_MAX_BYTES, PREVIEW_TEXT_MAX_BYTES, TooLarge,
@@ -375,7 +376,7 @@ export function FilePreview({ api, entry, version, onVersion, onClose }: {
         <button type="button" className="button button-small button-quiet" onClick={onClose}>{t("preview.back")}</button>
       </header>
       {entry.knowledge.state === "failed" && entry.knowledge.error !== undefined && (
-        <p className="note note-error small">{t("detail.failed")}<br />{failureText(entry.knowledge.error, language)}</p>
+        <p className="note note-error small">{t("detail.failed")}<br />{failureReasonText(entry.knowledge.error.code, language)} <span className="error-code">{t("error.codeLine", { code: entry.knowledge.error.code })}</span></p>
       )}
       <div className="row preview-tools">
         {versions === undefined || versions.length === 0

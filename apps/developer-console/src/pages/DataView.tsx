@@ -2,27 +2,32 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { edition } from "#edition"
 import { SpaceNotice } from "../space-notice.tsx"
-import { useSpaces } from "../space-store.ts"
+import { spaceStoreOwner, useSpaces } from "../space-store.ts"
 import { ConfirmPanel, DataActionsContext, NoticeBar, ProgressNote, useCapabilities, type Notice } from "../actions.tsx"
 import { ApiError, managesTeam, SNAPSHOT_BATCH, type Api, type ListKind, type Session } from "../api.ts"
-import { BoardNotice, Detail, kindLabel, StateMeter, StatusChip, useBoard, type Board, type Selection } from "../board.tsx"
+import {
+  BoardNotice, Detail, kindLabel, LIFE_HINT, LIFE_LABEL, memoryNeighbours, StateMeter, StatusChip, useBoard, type Board, type Selection,
+} from "../board.tsx"
 import {
   PartialDeletion, permissionsFor, planDelete, runDelete, runUndo, toggleSelection,
   type DeletePlan, type DeleteTarget, type Progress, type UndoToken,
 } from "../deletion.ts"
 import { useFinder, type Finder } from "../finder.ts"
-import { factsOf } from "../processing.ts"
+import { factsOf, FILE_STATE_LABEL, fileStateOf } from "../processing.ts"
 import { ProgressStrip, useProcessing } from "../progress.tsx"
 import { GraphLegend, GraphView } from "../graph.tsx"
 import { useI18n, type MessageKey, type Translate } from "../i18n.ts"
-import { useMemoryPanels } from "../memory-panels.ts"
+import { setPanel, useMemoryPanels } from "../memory-panels.ts"
 import { formatBytes } from "../snippets.ts"
 import {
-  buildMemoryGraph, isLiveMemory, isReplacedMemory, MODALITIES, modalityOf, sourceIds,
+  buildMemoryGraph, MODALITIES, modalityOf, sourceIds,
   type Entry, type KnowledgeState, type Memory, type Modality, type Parsed, type Snapshot, type TreeItem,
 } from "../space-data.ts"
 import { tallyOf, tallyText, type Tally } from "../tally.ts"
-import { formatDateTime, PageHeader, useErrorText } from "../ui.tsx"
+import { ErrorState, IconButton, PageHeader, RefreshMark, Skeleton, StateBlock, Time, useErrorText } from "../ui.tsx"
+import { lifeStateOf, type LifeState } from "../layers/memory-life.ts"
+import { isSystemFolderName, isSystemPath } from "../layers/file-history.ts"
+import { NextLink } from "../modules/kit/AppLink.tsx"
 import { GetStartedEmpty } from "../modules/kit/GetStartedEmpty.tsx"
 import { extractingFiles, parseRecordParam, readParam, recordHref, recordParam, writeParam } from "../overview-model.ts"
 import { navigateTo } from "../nav.ts"
@@ -35,7 +40,7 @@ import { MemoryLife } from "../layers/MemoryLife.tsx"
 import { useLayerText } from "../layers/strings.ts"
 import { FileHistory, RecentChanges } from "../layers/FileHistory.tsx"
 import { useFeatures } from "../features.ts"
-import { SpacePicker } from "../picker.tsx"
+import { SpaceMeta } from "../picker.tsx"
 import {
   NewFolderForm, TextEditor, UploadList, WriteBar, useDropZone, useUploads, writeReason, type EditTarget,
 } from "../file-writes.tsx"
@@ -43,9 +48,6 @@ import { isEditable } from "../text-edit.ts"
 import type { Transport } from "../upload.ts"
 
 export type DataLens = "files" | "memory"
-
-/** 三个数据页只写标题，不再在下面写一句说明：内容自己说明自己。 */
-const TITLES: Readonly<Record<DataLens, MessageKey>> = { files: "files.title", memory: "memory.title" }
 
 /**
  * 一行就是一个可以选中的东西：整行能点，键盘也能走到。给了 `open` 的行（文件库里读得了内容的文件）：双击，或在已选中的
@@ -74,10 +76,10 @@ function dirOf(path: string): string {
 }
 
 /** 一行搜索框。只按字面包含、不分大小写；清空就是不筛。 */
-function SearchBox({ value, onChange, label }: { readonly value: string; readonly onChange: (value: string) => void; readonly label: string }) {
+function SearchBox({ value, onChange, label, disabled }: { readonly value: string; readonly onChange: (value: string) => void; readonly label: string; readonly disabled?: boolean }) {
   return (
     <input
-      type="search" className="search" value={value} placeholder={label} aria-label={label}
+      type="search" className="search" value={value} placeholder={label} aria-label={label} disabled={disabled}
       onChange={(event) => { onChange(event.target.value) }}
     />
   )
@@ -116,9 +118,14 @@ export function nonFileCount(entries: readonly Entry[]): number {
   return entries.reduce((n, entry) => (entry.file === null ? n + 1 : n), 0)
 }
 
-function nonFileNote(n: number, t: Translate): string | undefined {
-  if (n === 0) return undefined
-  return t("files.nonFile", { n: n.toLocaleString("en-US") })
+/** Whether a Space has anything the Files table lists: a file, or a folder (an empty one included). */
+export function hasFiles(snapshot: Pick<Snapshot, "entries" | "tree">): boolean {
+  return snapshot.entries.some((entry) => entry.file !== null) || snapshot.tree.some((item) => item.kind === "dir")
+}
+
+/** The paths of the loaded files: the Trash marks a deleted file whose path one of them now takes. */
+export function livePaths(entries: readonly Entry[]): ReadonlySet<string> {
+  return new Set(entries.flatMap((entry) => (entry.file === null ? [] : [entry.file.path])))
 }
 
 /** 勾选的键：文件是路径，目录是路径加 `/`。 */
@@ -131,11 +138,80 @@ export function deleteTargetOf(key: string): DeleteTarget {
   return key.endsWith("/") ? { kind: "dir", path: key.slice(0, -1) } : { kind: "file", path: key }
 }
 
-/** 文件库按处理状态筛选的四格，顺序同处理的先后。 */
+/** The ticked folder a key lies under (a file in it, or a folder inside it), if any: that row is ticked with it. */
+export function pickedParent(picked: ReadonlySet<string>, key: string): string | undefined {
+  for (const other of picked) if (other !== key && other.endsWith("/") && key.startsWith(other)) return other
+  return undefined
+}
+
+/** A selection without the keys a ticked folder already covers: deleting the folder takes them with it. */
+export function prunePicked(picked: ReadonlySet<string>): ReadonlySet<string> {
+  const kept = [...picked].filter((key) => pickedParent(picked, key) === undefined)
+  return kept.length === picked.size ? picked : new Set(kept)
+}
+
+/**
+ * What a selection holds, counted in files: the ticked files, and every file under a ticked folder among `paths`
+ * (the files the page knows). `folders` is the number of ticked folders.
+ */
+export function pickedCounts(picked: ReadonlySet<string>, paths: readonly string[]): { readonly folders: number; readonly files: number } {
+  const folders = [...picked].filter((key) => key.endsWith("/"))
+  const files = new Set([...picked].filter((key) => !key.endsWith("/")))
+  for (const path of paths) if (folders.some((folder) => path.startsWith(folder))) files.add(path)
+  return { folders: folders.length, files: files.size }
+}
+
+/**
+ * The system folders (any top-level dot folder, and `.mirabase/` of Tasks at any depth, such as `/team/.mirabase/`):
+ * listed last within their parent and folded at first. `isSystemPath` is also true for everything inside one.
+ */
+export { isSystemPath }
+
+/** Whether a folder path is itself a system folder (not merely inside one). */
+function isSystemFolder(path: string): boolean {
+  const parts = path.split("/")
+  return isSystemFolderName(parts[parts.length - 1] ?? "", parts.length - 1)
+}
+
+/** The name Tasks gives the folder it keeps its records in. */
+const TASKS_FOLDER_NAME = ".mirabase"
+
+/**
+ * Tree order: segment by segment, so a folder comes before what is in it and its contents stay under it; within one
+ * parent, system folders come after everything else, then by name.
+ */
+function treeOrder(a: { readonly path: string }, b: { readonly path: string }): number {
+  const x = a.path.split("/")
+  const y = b.path.split("/")
+  for (let index = 1; index < Math.min(x.length, y.length); index += 1) {
+    const left = x[index] ?? ""
+    const right = y[index] ?? ""
+    if (left === right) continue
+    return Number(isSystemFolderName(left, index)) - Number(isSystemFolderName(right, index)) || left.localeCompare(right)
+  }
+  return x.length - y.length
+}
+
+/** The states the Files table filters by, in processing order (named by `FILE_STATE_LABEL`). */
 const STATES: readonly KnowledgeState[] = ["readable", "searchable", "indexed", "failed"]
 
 /** 文件库的筛选条件：搜索词、只看某个处理状态（引导里“查看失败的文件”带过来的是 `failed`）。 */
 export type FileFilter = { readonly query: string; readonly state: KnowledgeState | undefined }
+
+/** The selection actions the Files page puts in the table's header row while something is ticked, and the confirmation under it. */
+export type PickBar = {
+  /** Why the selection cannot be moved to the trash (a role), if so. */
+  readonly reason: MessageKey | undefined
+  readonly busy: boolean
+  /** A confirmation is open: Move to trash waits for it. */
+  readonly confirming: boolean
+  readonly onDelete: () => void
+  readonly deleteRef: React.RefObject<HTMLButtonElement | null>
+  /** The confirmation, the count while folders are counted, or the progress of a deletion: drawn directly under the header row. */
+  readonly panel: ReactNode
+}
+
+const NAME_COLUMNS = 5
 
 /**
  * 文件库就是一个文件管理器：按目录树排，目录能收起，目录行写它下面有几个文件、一共多大。
@@ -143,8 +219,11 @@ export type FileFilter = { readonly query: string; readonly state: KnowledgeStat
  *
  * 一次加载 300 个，下面有“加载更多”。还没加载完时，搜索和按状态筛选问服务端，在全部文件里找；
  * 按类型筛选服务端做不了，只作用于已加载的，并且说出来。
+ *
+ * Every count on the chips is a count of this table's files (after the search): a chip's number is what choosing it
+ * lists. System folders (`.mirabase/` of Tasks) come last and start folded.
  */
-export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick, onDeleteKey, filter, onFilter, failed, folder, onFolder }: {
+export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick, onDeleteKey, filter, onFilter, failed, folder, onUploadInto, pickBar }: {
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection) => void
@@ -158,13 +237,18 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
   /** 筛选条件由页面持有时传进来（文件库页要读地址栏里的 `?state=`）；不传就自己管。 */
   readonly filter?: FileFilter | undefined
   readonly onFilter?: ((filter: FileFilter) => void) | undefined
-  /** 这个 Space 一共有几个失败的（来自处理进度）。有失败的才显示“只看失败”的筛选。 */
+  /**
+   * The Space's failed count from the processing summary: used for the Failed chip only while the list is not fully
+   * loaded (shown as "n+"), since it also counts links and conversations.
+   */
   readonly failed?: Tally | undefined
-  /** The folder new files go to (Files page): its row is outlined, and opening a folder row makes it the current one. */
+  /** The folder uploads go to (local edition): its row is outlined. Hosted has no such folder. */
   readonly folder?: string | undefined
-  readonly onFolder?: ((folder: string) => void) | undefined
+  /** "Upload here" on a folder row (local edition, where the console can write files). */
+  readonly onUploadInto?: ((folder: string) => void) | undefined
+  readonly pickBar?: PickBar | undefined
 }) {
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const { snapshot } = board
   const anchor = useRef<string | undefined>(undefined)
   const [ownFilter, setOwnFilter] = useState<FileFilter>({ query: "", state: undefined })
@@ -173,7 +257,8 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
   const { query, state } = current
   const [types, setTypes] = useState<ReadonlySet<Modality>>(new Set())
   const [sort, setSort] = useState<Sort>({ key: "path", desc: false })
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  // Folders whose folding the user flipped: a system folder starts folded, every other one open.
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
 
   const complete = snapshot.more.entries === undefined
   const needle = query.trim()
@@ -199,8 +284,6 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
   }), [matching])
   const shown = matching.filter((file) => types.size === 0 || types.has(file.modality))
   const total = shown.reduce((sum, file) => sum + file.size, 0)
-  // 首页和进度行数的是全部来源（含链接、对话），这里只列有文件的；差多少写在底下，两边的数对得上（站点检查 P1）。
-  const nonFile = useMemo(() => nonFileCount(snapshot.entries), [snapshot.entries])
 
   // 目录树模式：只留下面有命中文件的目录，并算出每个目录下有几个、多大。
   const folders = useMemo(() => {
@@ -218,7 +301,6 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
     }
     return stats
   }, [shown])
-  const hidden = (path: string): boolean => [...folded].some((folder) => path.startsWith(`${folder}/`))
   // 目录行从文件路径推出来：只列下面有已加载文件的目录。不筛选时另列目录树里的空目录（刚建的文件夹也在里面）。
   const unfiltered = finder === undefined && needle === "" && state === undefined && types.size === 0
   const folderRows = useMemo((): readonly FolderRow[] => {
@@ -226,6 +308,10 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
     if (unfiltered) for (const item of snapshot.tree) if (item.kind === "dir") paths.add(item.path)
     return [...paths].map((path) => ({ path, name: path.slice(path.lastIndexOf("/") + 1) }))
   }, [folders, unfiltered, snapshot.tree])
+  // A system folder starts folded while nothing is filtered (a search lists what it finds inside it).
+  const isFolded = (path: string): boolean => flipped.has(path) !== (unfiltered && isSystemFolder(path))
+  const foldedPaths = folderRows.filter((row) => isFolded(row.path)).map((row) => row.path)
+  const hidden = (path: string): boolean => foldedPaths.some((folded) => path.startsWith(`${folded}/`))
 
   const flat = sort.key !== "path"
   const ordered: readonly (FileRow | FolderRow)[] = flat
@@ -233,9 +319,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
       const value = (row: FileRow): number => (sort.key === "size" ? row.size : Date.parse(row.modified))
       return (value(a) - value(b)) * (sort.desc ? -1 : 1) || a.path.localeCompare(b.path)
     })
-    : [...folderRows, ...shown]
-      .sort((a, b) => a.path.localeCompare(b.path))
-      .filter((row) => !hidden(row.path))
+    : [...folderRows, ...shown].sort(treeOrder).filter((row) => !hidden(row.path))
 
   const toggleType = (modality: Modality) => {
     const next = new Set(types)
@@ -243,52 +327,43 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
     setTypes(next)
   }
   // 勾选：界面上从上到下的顺序决定 Shift 连选的范围。键是路径，目录在末尾多一个 `/`：搜索结果里的行看板不一定读到过，
-  // 删除时只凭键就要分得清是文件还是目录。
+  // 删除时只凭键就要分得清是文件还是目录。勾了的目录下面的行跟着勾上，不能单独取消。
   const keys = ordered.map((row) => ("id" in row ? row.path : folderKey(row.path)))
   const pick = (key: string, range: boolean) => {
-    if (picked === undefined || onPick === undefined) return
-    onPick(toggleSelection(picked, keys, key, anchor.current, range))
+    if (picked === undefined || onPick === undefined || pickedParent(picked, key) !== undefined) return
+    onPick(prunePicked(toggleSelection(picked, keys, key, anchor.current, range)))
     anchor.current = key
   }
   const shownKeys = shown.map((file) => file.path)
-  const allPicked = picked !== undefined && shownKeys.length > 0 && shownKeys.every((key) => picked.has(key))
-  const somePicked = picked !== undefined && !allPicked && keys.some((key) => picked.has(key))
-  const pickBox = (key: string, label: string) => picked === undefined ? null : (
-    <td className="col-pick" onClick={(event) => { event.stopPropagation() }}>
-      {/* 包一层 label：触屏上点中勾选框四周 44px 也算（shell/touch.css）；原生勾选框自己画不了扩大的点按区。 */}
-      <label className="pick-hit">
-        <input
-          type="checkbox" checked={picked.has(key)} aria-label={label}
-          onClick={(event) => { event.stopPropagation(); pick(key, event.shiftKey) }}
-          onChange={() => undefined}
-          onKeyDown={(event) => {
-            // 键盘上 Shift+空格连选（点击时浏览器不带 Shift）。
-            if (event.key === " " && event.shiftKey) { event.preventDefault(); event.stopPropagation(); pick(key, true) }
-            else if (event.key === " " || event.key === "Enter") event.stopPropagation()
-          }}
-        />
-      </label>
-    </td>
-  )
+  const allPicked = picked !== undefined && shownKeys.length > 0 && shownKeys.every((key) => picked.has(key) || pickedParent(picked, key) !== undefined)
+  const somePicked = picked !== undefined && !allPicked && picked.size > 0
+  const pickBox = (key: string, label: string) => {
+    if (picked === undefined) return null
+    const parent = pickedParent(picked, key)
+    return (
+      <td className="col-pick" onClick={(event) => { event.stopPropagation() }}>
+        {/* 包一层 label：触屏上点中勾选框四周 44px 也算（shell/touch.css）；原生勾选框自己画不了扩大的点按区。 */}
+        <label className="pick-hit">
+          <input
+            type="checkbox" checked={parent !== undefined || picked.has(key)} disabled={parent !== undefined} aria-label={label}
+            onClick={(event) => { event.stopPropagation(); pick(key, event.shiftKey) }}
+            onChange={() => undefined}
+            onKeyDown={(event) => {
+              // 键盘上 Shift+空格连选（点击时浏览器不带 Shift）。
+              if (event.key === " " && event.shiftKey) { event.preventDefault(); event.stopPropagation(); pick(key, true) }
+              else if (event.key === " " || event.key === "Enter") event.stopPropagation()
+            }}
+          />
+        </label>
+      </td>
+    )
+  }
   const toggleFolder = (path: string) => {
-    const next = new Set(folded)
+    const next = new Set(flipped)
     if (!next.delete(path)) next.add(path)
-    setFolded(next)
+    setFlipped(next)
   }
-  // With a current folder (Files page): the first click makes a folder current and shows what is in it; a click on the
-  // current folder folds or unfolds it. Without one, a click folds or unfolds.
-  const openFolder = (path: string) => {
-    if (onFolder === undefined || folder === path) {
-      toggleFolder(path)
-      return
-    }
-    onFolder(path)
-    if (folded.has(path)) {
-      const next = new Set(folded)
-      next.delete(path)
-      setFolded(next)
-    }
-  }
+  const headerText = (label: MessageKey) => t(label)
   const header = (label: MessageKey, key?: SortKey, className?: string) => {
     if (key === undefined) return <th className={className}>{t(label)}</th>
     const active = sort.key === key
@@ -303,30 +378,44 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
       </th>
     )
   }
-  const showFailedFilter = state === "failed" || (failed !== undefined && failed.n > 0)
-  // 每个状态有几份：跟着搜索走，不跟着状态自己走（选了“失败”，其余几格的数照旧）。
+  // Each state's count: the table's files after the search, so a chip's number is what choosing it lists. Failed
+  // falls back to the processing summary (as "n+") only while the list is not all loaded.
   const stateCounts = useMemo(() => {
     const counts = new Map<KnowledgeState, number>()
     for (const file of files) if (lower === "" || file.path.toLowerCase().includes(lower)) counts.set(file.state, (counts.get(file.state) ?? 0) + 1)
     return counts
   }, [files, lower])
+  const chipCount = (item: KnowledgeState): Tally => {
+    const own = stateCounts.get(item) ?? 0
+    if (item !== "failed" || listComplete || failed === undefined || lower !== "") return tallyOf(own, listComplete)
+    return tallyOf(Math.max(own, failed.n), false)
+  }
+
+  const clearFilters = () => {
+    setTypes(new Set())
+    setFilter({ query: "", state: undefined })
+  }
+  const nothing = ordered.length === 0 && !(finder?.loading ?? false)
+  const filesPicked = picked === undefined ? undefined : pickedCounts(picked, files.map((file) => file.path))
+  const pickedText = filesPicked === undefined ? "" : filesPicked.folders > 0
+    ? t("pick.foldersFiles", { folders: filesPicked.folders, n: tallyText(tallyOf(filesPicked.files, listComplete)) })
+    : t("pick.files", { n: filesPicked.files })
+  const selecting = picked !== undefined && picked.size > 0 && pickBar !== undefined
 
   return (
     <div className="files-view">
-      <div className="toolbar">
+      <div className="toolbar files-toolbar">
         <SearchBox value={query} onChange={(value) => { setFilter({ ...current, query: value }) }} label={t("search.files")} />
-        {/* 处理状态的筛选：待解析、待索引、已索引、失败。
-            失败的数来自处理进度（总数）；其余按已加载的数，没加载完时写成“300+”，选中后问服务端。 */}
         <div className="state-chips" role="group" aria-label={t("filter.state")}>
           {STATES.map((item) => {
-            const count = item === "failed" && failed !== undefined ? failed : tallyOf(stateCounts.get(item) ?? 0, listComplete)
-            if (count.n === 0 && state !== item && !(item === "failed" && showFailedFilter)) return null
+            const count = chipCount(item)
+            if (count.n === 0 && state !== item) return null
             return (
               <button
                 key={item} type="button" className={item === "failed" ? "chip-toggle chip-failed" : "chip-toggle"} aria-pressed={state === item}
                 onClick={() => { setFilter({ ...current, state: state === item ? undefined : item }) }}
               >
-                {t(item === "failed" ? "filter.failed" : `pipeline.${item}`)}<span>{tallyText(count)}</span>
+                {t(FILE_STATE_LABEL[fileStateOf({ entry: item })])}<span>{tallyText(count)}</span>
               </button>
             )
           })}
@@ -340,82 +429,184 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
         </div>
       </div>
       {!listComplete && types.size > 0 && <p className="muted small">{t("filter.typeLoaded")}</p>}
-      <div
-        className="table-wrap"
-        onKeyDown={(event) => {
-          if ((event.key === "Delete" || event.key === "Backspace") && picked !== undefined && picked.size > 0 && !(event.target instanceof HTMLInputElement && event.target.type === "search")) {
-            event.preventDefault()
-            onDeleteKey?.()
-          }
-        }}
-      >
-        <table className="table table-pick">
-          <thead><tr>{picked !== undefined && (
-            <th className="col-pick">
-              <label className="pick-hit">
-                <input
-                  type="checkbox" aria-label={t("pick.all")} checked={allPicked}
-                  ref={(input) => { if (input !== null) input.indeterminate = somePicked }}
-                  onChange={() => { onPick?.(allPicked ? new Set() : new Set(shownKeys)) }}
-                />
-              </label>
-            </th>
-          )}{header("common.name", "path")}{header("col.kind", undefined, "col-kind")}{header("col.size", "size", "num")}{header("col.state")}{header("col.modified", "modified", "col-time")}</tr></thead>
-          <tbody>
-            {ordered.map((row) => {
-              if (!("id" in row)) {
-                const depth = row.path.split("/").length - 2
-                const stat = folders.get(row.path)
-                const open = !folded.has(row.path)
-                const count = stat === undefined ? undefined : tallyText(tallyOf(stat.count, listComplete))
-                return (
-                  <tr
-                    key={row.path} data-drop-folder={row.path}
-                    className={["row-dir", picked?.has(folderKey(row.path)) === true ? "is-picked" : "", folder === row.path ? "is-current" : ""].filter(Boolean).join(" ")}
-                  >
-                    {pickBox(folderKey(row.path), t("pick.folder", { name: row.name }))}
-                    <td style={{ paddingLeft: 12 + depth * 18 }}>
-                      <button type="button" className="dir-toggle" aria-expanded={open} onClick={() => { openFolder(row.path) }}>
-                        <span className="dir-mark" aria-hidden="true">{open ? "−" : "+"}</span>{row.name}/
-                        {count !== undefined && <span className="dir-count" aria-label={t("files.folder", { n: count })}>{count}</span>}
-                      </button>
-                    </td>
-                    <td className="col-kind" />
-                    <td className="small nowrap muted num">{stat === undefined ? "" : formatBytes(stat.size)}</td>
-                    <td className="small nowrap">{stat !== undefined && stat.failed > 0 && <span className="dir-failed">{t("files.failedIn", { n: stat.failed })}</span>}</td>
-                    <td className="col-time" />
-                  </tr>
-                )
-              }
-              const depth = flat ? 0 : row.path.split("/").length - 2
-              return (
-                <tr key={row.path} data-drop-folder={dirOf(row.path)} data-entry-id={row.id} {...rowProps(selection?.kind === "file" && selection.id === row.id, () => { onSelect({ kind: "file", id: row.id, entry: row.entry }); onFolder?.(dirOf(row.path)) }, picked?.has(row.path) === true, onOpen === undefined ? undefined : () => { onOpen(row.entry) })}>
-                  {pickBox(row.path, t("pick.file", { name: row.name }))}
-                  <td className="prose" style={{ paddingLeft: 12 + depth * 18 }}>
-                    <ModalityIcon modality={row.modality} />{row.name}
-                    {flat && <span className="path-dir">{dirOf(row.path)}</span>}
-                  </td>
-                  <td className="small nowrap muted col-kind">{t(`modality.${row.modality}`)}</td>
-                  <td className="small nowrap num">{formatBytes(row.size)}</td>
-                  <td className="small nowrap"><StateMeter state={row.state} /></td>
-                  <td className="small nowrap muted col-time">{formatDateTime(row.modified, language)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        {shown.length === 0 && ordered.length === 0 && !(finder?.loading ?? false) && <p className="muted board-empty">{t("common.noMatch")}</p>}
-      </div>
-      {finder === undefined
+      {nothing && pickBar?.panel}
+      {nothing
         ? (
-          <ListFoot
-            text={t(complete ? "files.total" : "files.loaded", { n: shown.length.toLocaleString("en-US"), size: formatBytes(total) })}
-            note={nonFileNote(nonFile, t)}
-            board={board} kind="entries"
+          <StateBlock
+            title={needle === "" ? t("files.noMatchFilter") : t("files.noMatch", { q: needle })}
+            action={<button type="button" className="button button-quiet" onClick={clearFilters}>{t("common.clearFilters")}</button>}
           />
         )
-        : <FinderFoot finder={finder} text={t("files.found", { n: tallyText(tallyOf(shown.length, !finder.hasMore)) })} />}
+        : (
+          <div
+            className="table-wrap table-cards files-table"
+            onKeyDown={(event) => {
+              if ((event.key === "Delete" || event.key === "Backspace") && picked !== undefined && picked.size > 0 && !(event.target instanceof HTMLInputElement && event.target.type === "search")) {
+                event.preventDefault()
+                onDeleteKey?.()
+              }
+            }}
+          >
+            <table className="table table-pick">
+              <thead>
+                <tr className={selecting ? "pick-head-row" : undefined}>
+                  {picked !== undefined && (
+                    <th className="col-pick">
+                      <label className="pick-hit">
+                        <input
+                          type="checkbox" aria-label={t("pick.all")} checked={allPicked}
+                          ref={(input) => { if (input !== null) input.indeterminate = somePicked }}
+                          onChange={() => { onPick?.(allPicked ? new Set() : prunePicked(new Set(shownKeys))) }}
+                        />
+                      </label>
+                    </th>
+                  )}
+                  {selecting
+                    ? (
+                      <th colSpan={NAME_COLUMNS} className="pick-head">
+                        <div className="pick-bar" role="region" aria-label={t("pick.bar")}>
+                          <span className="pick-count">{pickedText}</span>
+                          <button
+                            ref={pickBar.deleteRef} type="button" className="button button-small button-quiet"
+                            disabled={pickBar.reason !== undefined} aria-disabled={pickBar.busy || pickBar.confirming ? true : undefined}
+                            aria-describedby={pickBar.reason === undefined ? undefined : "pick-perm"}
+                            onClick={() => { if (!pickBar.busy && !pickBar.confirming) pickBar.onDelete() }}
+                          >
+                            {t("delete.toTrash")}
+                          </button>
+                          <button type="button" className="button button-small button-quiet" onClick={() => { onPick?.(new Set()) }}>{t("pick.clear")}</button>
+                          {pickBar.reason !== undefined && <span id="pick-perm" className="muted small">{t(pickBar.reason)}</span>}
+                        </div>
+                      </th>
+                    )
+                    : <>{header("common.name", "path", "col-name")}{header("col.kind", undefined, "col-kind")}{header("col.size", "size", "num col-size")}{header("col.state")}{header("col.modified", "modified", "col-time")}</>}
+                </tr>
+              </thead>
+              {pickBar?.panel !== undefined && pickBar.panel !== null && (
+                <tbody className="pick-confirm">
+                  <tr><td colSpan={NAME_COLUMNS + (picked === undefined ? 0 : 1)}>{pickBar.panel}</td></tr>
+                </tbody>
+              )}
+              <tbody>
+                {ordered.map((row) => {
+                  if (!("id" in row)) {
+                    const depth = row.path.split("/").length - 2
+                    const stat = folders.get(row.path)
+                    const open = !isFolded(row.path)
+                    const count = stat === undefined ? undefined : tallyText(tallyOf(stat.count, listComplete))
+                    const key = folderKey(row.path)
+                    return (
+                      <tr
+                        key={row.path} data-drop-folder={row.path}
+                        className={["row-dir", picked?.has(key) === true || (picked !== undefined && pickedParent(picked, key) !== undefined) ? "is-picked" : "", folder !== undefined && folder !== "/" && folder === row.path ? "is-current" : ""].filter(Boolean).join(" ")}
+                      >
+                        {pickBox(key, t("pick.folder", { name: row.name }))}
+                        <td className="cell-title col-name" data-label={headerText("common.name")} style={{ "--depth": depth } as React.CSSProperties}>
+                          <span className="file-cell">
+                            <button type="button" className="dir-toggle" aria-expanded={open} title={row.path} onClick={() => { toggleFolder(row.path) }}>
+                              <span className="dir-mark" aria-hidden="true">{open ? "−" : "+"}</span><span className="file-name">{row.name}/</span>
+                              {count !== undefined && <span className="dir-count" aria-label={t("files.folder", { n: count })}>{count}</span>}
+                            </button>
+                            {row.name === TASKS_FOLDER_NAME && <span className="dir-note muted small">{t("files.systemFolder")}</span>}
+                            {onUploadInto !== undefined && (
+                              <button type="button" className="row-action" aria-label={t("files.uploadInto", { folder: row.path })} onClick={() => { onUploadInto(row.path) }}>{t("files.uploadHere")}</button>
+                            )}
+                          </span>
+                        </td>
+                        <td className="col-kind" />
+                        <td className="small nowrap muted num col-size" data-label={headerText("col.size")}>{stat === undefined ? "" : formatBytes(stat.size)}</td>
+                        <td className="small nowrap cell-badge">{stat !== undefined && stat.failed > 0 && <span className="dir-failed">{t("files.failedIn", { n: stat.failed })}</span>}</td>
+                        <td className="col-time" />
+                      </tr>
+                    )
+                  }
+                  const depth = flat ? 0 : row.path.split("/").length - 2
+                  return (
+                    <tr key={row.path} data-drop-folder={dirOf(row.path)} data-entry-id={row.id} {...rowProps(selection?.kind === "file" && selection.id === row.id, () => { onSelect({ kind: "file", id: row.id, entry: row.entry }) }, picked?.has(row.path) === true || (picked !== undefined && pickedParent(picked, row.path) !== undefined), onOpen === undefined ? undefined : () => { onOpen(row.entry) })}>
+                      {pickBox(row.path, t("pick.file", { name: row.name }))}
+                      <td className="cell-title col-name" data-label={headerText("common.name")} style={{ "--depth": depth } as React.CSSProperties}>
+                        <span className="file-cell" title={row.path}>
+                          <ModalityIcon modality={row.modality} /><span className="file-name">{row.name}</span>
+                          {flat && <span className="path-dir">{dirOf(row.path)}</span>}
+                        </span>
+                      </td>
+                      <td className="small nowrap muted col-kind" data-label={headerText("col.kind")}>{t(`kind.${row.modality}`)}</td>
+                      <td className="small nowrap num col-size" data-label={headerText("col.size")}>{formatBytes(row.size)}</td>
+                      <td className="small nowrap cell-badge" data-label={headerText("col.state")}><StateMeter state={row.state} /></td>
+                      <td className="small nowrap muted col-time" data-label={headerText("col.modified")}><Time value={row.modified} /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      {nothing
+        ? null
+        : finder === undefined
+          ? (
+            <ListFoot
+              text={t(complete ? "files.total" : "files.loaded", { n: shown.length.toLocaleString("en-US"), size: formatBytes(total) })}
+              board={board} kind="entries"
+            />
+          )
+          : <FinderFoot finder={finder} text={t("files.found", { n: tallyText(tallyOf(shown.length, !finder.hasMore)) })} />}
     </div>
+  )
+}
+
+/** The Files table while the Space's first list is read: the same toolbar and columns, skeleton rows in place of files. */
+export function FilesTableSkeleton() {
+  const { t } = useI18n()
+  return (
+    <div className="files-view" aria-busy="true">
+      <div className="toolbar files-toolbar">
+        <SearchBox value="" onChange={() => undefined} label={t("search.files")} disabled />
+        {/* The state chips are drawn from the first frame with "–" for the count; the kind chips keep one row. */}
+        <div className="state-chips" role="group" aria-label={t("filter.state")}>
+          {STATES.map((item) => (
+            <button key={item} type="button" className={item === "failed" ? "chip-toggle chip-failed" : "chip-toggle"} aria-pressed={false} disabled>
+              {t(FILE_STATE_LABEL[fileStateOf({ entry: item })])}<span>–</span>
+            </button>
+          ))}
+        </div>
+        <div className="chips" aria-hidden="true" />
+      </div>
+      <div className="table-wrap files-table">
+        <table className="table table-pick">
+          <thead><tr><th className="col-name">{t("common.name")}</th><th className="col-kind">{t("col.kind")}</th><th className="num col-size">{t("col.size")}</th><th>{t("col.state")}</th><th className="col-time">{t("col.modified")}</th></tr></thead>
+          <tbody>
+            {Array.from({ length: 6 }, (_unused, index) => (
+              <tr key={index} aria-hidden="true">
+                <td className="col-name"><Skeleton width={`${String(40 + ((index * 23) % 40))}%`} height={14} /></td>
+                <td className="col-kind"><Skeleton width={64} height={12} /></td>
+                <td className="num col-size"><Skeleton width={48} height={12} /></td>
+                <td><Skeleton width={72} height={12} /></td>
+                <td className="col-time"><Skeleton width={96} height={12} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="visually-hidden" role="status">{t("common.loading")}</p>
+    </div>
+  )
+}
+
+/**
+ * The Files page of a Space with no files and no folders (it may still hold links and conversations, which the Knowledge
+ * page lists): the shared get-started state, which says how content gets in on this edition and names the one action. A
+ * Member is told whom to ask. A denied read says only that.
+ */
+export function FilesEmpty({ denied, nonFile, manages = true }: { readonly denied: boolean; readonly nonFile: Tally; readonly manages?: boolean }) {
+  const { t } = useI18n()
+  if (denied) return <p className="muted board-empty">{t("board.denied.short")}</p>
+  return (
+    <GetStartedEmpty
+      title={t("empty.files.title")}
+      lead={nonFile.n > 0 ? t("files.nonFileElsewhere", { n: tallyText(nonFile) }) : undefined}
+      manages={manages} here="files"
+    />
   )
 }
 
@@ -432,7 +623,7 @@ export function ListFoot({ text, note, board, kind }: { readonly text: string; r
         <>
           <span className="muted">{t("list.batch", { n: SNAPSHOT_BATCH })}</span>
           <button type="button" className="button button-small button-quiet" disabled={board.loadingMore !== undefined} aria-busy={busy} onClick={() => { board.loadMore(kind) }}>
-            {t(busy ? "common.loading" : "common.more")}
+            {t("common.more")}
           </button>
         </>
       )}
@@ -449,7 +640,7 @@ export function FinderFoot<T>({ finder, text }: { readonly finder: Finder<T>; re
       {finder.error !== "" && <span className="note-error">{finder.error}</span>}
       {finder.hasMore && (
         <button type="button" className="button button-small button-quiet" disabled={finder.loading} aria-busy={finder.loading} onClick={finder.loadMore}>
-          {t(finder.loading ? "common.loading" : "common.more")}
+          {t("common.more")}
         </button>
       )}
     </div>
@@ -495,8 +686,15 @@ export function parsedSummary(parsed: Parsed | undefined, modality: Modality, t:
   return parts.slice(0, 3).join(" · ")
 }
 
-// ---- 记忆：脑图在上，清单在下 ----
+// ---- 记忆：一排状态、一个搜索框，图谱或列表 ----
 
+/** Rows the memory list shows at first, and adds on each "Show more". */
+const MEMORY_ROWS = 50
+
+/**
+ * The memory list: newest change first, 50 rows at a time. Below 640px each row stacks (`styles.css`): the text, then
+ * kind · state · updated on a muted line.
+ */
 function MemoryTable({ memories, entries, selection, onSelect }: {
   readonly memories: readonly Memory[]
   readonly entries: readonly Entry[]
@@ -504,173 +702,340 @@ function MemoryTable({ memories, entries, selection, onSelect }: {
   readonly onSelect: (selection: Selection) => void
 }) {
   const { t, language } = useI18n()
-  const nameOf = useMemo(() => new Map(entries.map((entry) => [entry.id, entry.title])), [entries])
-  // 种类按界面语言写（fact 写成“事实”）。
+  const [limit, setLimit] = useState(MEMORY_ROWS)
+  const nameOf = useMemo(() => new Map(entries.map((entry) => [entry.id, entry.file?.path.slice(entry.file.path.lastIndexOf("/") + 1) ?? entry.title])), [entries])
+  const sorted = useMemo(() => [...memories].sort((a, b) => b.updated_at.localeCompare(a.updated_at)), [memories])
+  const shown = sorted.slice(0, limit)
+  // A memory's sources: the first one loaded, "+n" for the rest; "n sources" when none of them is loaded.
+  // Only the name is cut with an ellipsis: the "+n" always shows.
+  const sourcesCell = (memory: Memory): ReactNode => {
+    const ids = sourceIds(memory)
+    if (ids.length === 0) return null
+    const name = ids.map((id) => nameOf.get(id)).find((item) => item !== undefined)
+    if (name === undefined) return <span className="src-cell"><span className="src-name">{t("memory.sources.count", { n: ids.length })}</span></span>
+    return (
+      <span className="src-cell">
+        <span className="src-name">{name}</span>
+        {ids.length > 1 && <span className="src-more">+{ids.length - 1}</span>}
+      </span>
+    )
+  }
+  // The cell is cut to one line: its title lists every loaded source name in full.
+  const sourcesTitle = (memory: Memory): string | undefined => {
+    const names = sourceIds(memory).map((id) => nameOf.get(id)).filter((item) => item !== undefined)
+    return names.length === 0 ? undefined : names.join(", ")
+  }
   return (
-    <table className="table table-pick">
-      <thead><tr><th>{t("col.memory")}</th><th>{t("col.kind")}</th><th>{t("col.state")}</th><th>{t("col.sources")}</th><th>{t("col.updated")}</th></tr></thead>
-      <tbody>
-        {memories.map((memory) => {
-          const sources = sourceIds(memory)
-          return (
-            <tr key={memory.id} {...rowProps(selection?.kind === "memory" && selection.id === memory.id, () => { onSelect({ kind: "memory", id: memory.id, memory }) })}>
-              <td className="prose">{memory.text}</td>
-              <td className="small nowrap">{kindLabel(memory.kind, language)}</td>
-              <td className="small nowrap"><StatusChip status={isReplacedMemory(memory) ? "superseded" : memory.status} /></td>
-              <td className="small">{sources[0] === undefined ? "" : nameOf.get(sources[0])}{sources.length > 1 ? ` +${sources.length - 1}` : ""}</td>
-              <td className="small nowrap muted">{formatDateTime(memory.updated_at, language)}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+    <>
+      <div className="table-wrap memory-table-wrap">
+        <table className="table table-pick memory-table">
+          <thead><tr><th className="col-memory">{t("col.memory")}</th><th>{t("col.kind")}</th><th>{t("col.state")}</th><th className="col-sources">{t("col.sources")}</th><th aria-sort="descending">{t("col.updated")}</th></tr></thead>
+          <tbody>
+            {shown.map((memory) => (
+              <tr key={memory.id} {...rowProps(selection?.kind === "memory" && selection.id === memory.id, () => { onSelect({ kind: "memory", id: memory.id, memory }) })}>
+                <td className="prose col-memory">{memory.text}</td>
+                <td className="small nowrap memory-kind">{kindLabel(memory.kind, language)}</td>
+                <td className="small nowrap memory-state"><StatusChip state={lifeStateOf(memory)} /></td>
+                <td className="small memory-sources" title={sourcesTitle(memory)}>{sourcesCell(memory)}</td>
+                <td className="small nowrap muted memory-updated"><Time value={memory.updated_at} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sorted.length > limit && (
+        <div className="view-foot">
+          <button type="button" className="button button-small button-quiet" onClick={() => { setLimit((current) => current + MEMORY_ROWS) }}>{t("common.showMore")}</button>
+        </div>
+      )}
+    </>
   )
 }
 
-const MEMORY_FILTERS: readonly (readonly [string, MessageKey, (memory: Memory) => boolean])[] = [
-  ["live", "filter.live", isLiveMemory],
-  ["confirmed", "status.confirmed", (memory) => memory.status === "confirmed"],
-  ["candidate", "status.candidate", (memory) => memory.status === "candidate"],
-  ["all", "filter.history", (memory) => memory.status !== "rejected"],
+/**
+ * The state filter of the memory list and graph: one chip per state of `lifeStateOf` (the Lifecycle tab's names and
+ * counts), then every state. All seven are always drawn; a state with no memories is disabled. `closed` is the address's
+ * word for the `superseded` state.
+ */
+type MemoryFilter = "in_effect" | "candidate" | "dormant" | "replaced" | "closed" | "rejected" | "all"
+const MEMORY_FILTERS: readonly (readonly [MemoryFilter, LifeState | undefined])[] = [
+  ["in_effect", "in_effect"], ["candidate", "candidate"], ["dormant", "dormant"], ["replaced", "replaced"], ["closed", "superseded"], ["rejected", "rejected"], ["all", undefined],
 ]
 
+function inFilter(filter: MemoryFilter, memory: Memory): boolean {
+  const state = MEMORY_FILTERS.find(([id]) => id === filter)?.[1]
+  return state === undefined || lifeStateOf(memory) === state
+}
+
 /**
- * 记忆的脑图，带一排按状态的筛选和一个搜索框：搜到的记忆和它们的来源亮着，其余变淡。概览页和记忆页用的是同一个；
- * 记忆页另在下面列成表（`withTable`）。
+ * The filter in the address: `?status=` (the Overview's "to review" links to `?status=candidate`); the older
+ * `?filter=live|candidate|all` is still read. Anything else is the default, memories in effect.
+ */
+export function memoryFilterFromLocation(): MemoryFilter {
+  const status = readParam("status")
+  if (MEMORY_FILTERS.some(([id]) => id === status)) return status as MemoryFilter
+  const legacy = readParam("filter")
+  return legacy === "candidate" || legacy === "all" ? legacy : "in_effect"
+}
+
+type MemoryView = "graph" | "list"
+
+/** Above this many memories the page opens on the list: a graph of hundreds of nodes is a picture, not a way to read them. */
+const LIST_FROM = 150
+
+/** Where the last view chosen for a Space is kept for this tab (per signed-in account, `spaceStoreOwner`). */
+function memoryViewKey(spaceId: string): string {
+  return `mirabase.memoryView:${spaceStoreOwner()}:${spaceId}`
+}
+
+function storedMemoryView(spaceId: string | undefined): MemoryView | undefined {
+  if (spaceId === undefined || typeof sessionStorage === "undefined") return undefined
+  try {
+    const value = sessionStorage.getItem(memoryViewKey(spaceId))
+    return value === "graph" || value === "list" ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function storeMemoryView(spaceId: string | undefined, view: MemoryView): void {
+  if (spaceId === undefined || typeof sessionStorage === "undefined") return
+  try {
+    sessionStorage.setItem(memoryViewKey(spaceId), view)
+  } catch {
+    // Storage refused (private mode, quota): the choice lasts for this page only.
+  }
+}
+
+/** Whether a memory matches a local search (lower-cased `needle`): its text, as the server search matches. */
+function memoryMatches(memory: Memory, needle: string): boolean {
+  return memory.text.toLowerCase().includes(needle)
+}
+
+/**
+ * The Memory list's foot. All loaded: how many the state chips, the kind filter and the search leave of all of them
+ * ("Showing n of total" under a search). Not all loaded: how many are loaded (a search then asks the server and has
+ * the finder's own foot).
+ */
+function memoryFootText(t: Translate, complete: boolean, searching: boolean, shown: number, loaded: number): string {
+  const total = loaded.toLocaleString("en-US")
+  if (!complete) return t("memories.loaded", { n: total })
+  // Nothing narrowed: the plain count. A search says what it left; the state chips and the kind filter say "n of total".
+  if (shown === loaded) return t("memories.total", { n: total })
+  return t(searching ? "memories.matching" : "memories.shown", { n: shown.toLocaleString("en-US"), total })
+}
+
+/**
+ * The memories of a Space, with a row of state chips, a kind filter and a search box above them, drawn from the first
+ * frame (counts "–" while loading), and a switch between the graph and the list.
  *
  * 记忆一次加载 300 条。没加载完时：每种状态的条数写成“下限+”，搜索问服务端（`GET /v2/memories?q=`），图和表
- * 只画搜到的那些。
+ * 只画搜到的那些；种类筛选只作用于已加载的。
  */
-/** Whether a memory matches a local search (lower-cased `needle`): its text or its kind contains it. */
-function memoryMatches(memory: Memory, needle: string): boolean {
-  return memory.text.toLowerCase().includes(needle) || memory.kind.toLowerCase().includes(needle)
-}
-
-/** The memory filter in the address (`?filter=`): an unknown value is the default. */
-function filterFromLocation(): string {
-  const asked = readParam("filter")
-  return MEMORY_FILTERS.some(([id]) => id === asked) ? asked ?? "live" : "live"
-}
-
-/** The Memory list's foot: with a search narrowing what is loaded, how many it leaves of all of them; otherwise the count. */
-function memoryFootText(t: Translate, complete: boolean, searching: boolean, matching: number, loaded: number): string {
-  const count = loaded.toLocaleString("en-US")
-  // A search over a Space that is not fully loaded asks the server instead (the finder's own foot), so this is complete.
-  if (searching && complete) return t("memories.matching", { n: matching.toLocaleString("en-US"), total: count })
-  return t(complete ? "memories.total" : "memories.loaded", { n: count })
-}
-
-export function MemoryGraph({ board, selection, onSelect, withTable = false }: {
+export function MemoryGraph({ board, selection, onSelect, loading = false }: {
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection | undefined) => void
-  readonly withTable?: boolean
+  readonly loading?: boolean
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { snapshot } = board
-  // The filter and the search live in the address, so going into a record and coming back keeps them.
-  const [filter, setFilterState] = useState(filterFromLocation)
+  // The filter, the search and the view live in the address, so going into a record and coming back keeps them.
+  const [filter, setFilterState] = useState<MemoryFilter>(memoryFilterFromLocation)
   const [query, setQueryState] = useState(() => readParam("q") ?? "")
-  const setFilter = (next: string) => { setFilterState(next); writeParam("filter", next === "live" ? undefined : next) }
+  const [kind, setKind] = useState("")
+  const [chosenView, setChosenView] = useState<MemoryView | undefined>(() => { const asked = readParam("view"); return asked === "graph" || asked === "list" ? asked : undefined })
+  const setFilter = (next: MemoryFilter) => { setFilterState(next); writeParam("filter", undefined); writeParam("status", next === "in_effect" ? undefined : next) }
   const setQuery = (next: string) => { setQueryState(next); writeParam("q", next === "" ? undefined : next) }
   const complete = snapshot.more.memories === undefined
   const spaceId = board.space?.id
+  const setView = (next: MemoryView) => { setChosenView(next); writeParam("view", next); storeMemoryView(spaceId, next) }
+  // The default view is decided once per Space, on its first frame, and never flips when the memories arrive
+  //: the view last chosen for the Space in this tab, else the list while loading (with its skeleton rows),
+  // else the list above LIST_FROM memories and the graph below.
+  const [defaultView, setDefaultView] = useState(() => ({
+    space: spaceId, view: storedMemoryView(spaceId) ?? (loading || snapshot.memories.length > LIST_FROM ? "list" : "graph") as MemoryView,
+  }))
+  if (defaultView.space !== spaceId) {
+    setDefaultView({ space: spaceId, view: storedMemoryView(spaceId) ?? (loading || snapshot.memories.length > LIST_FROM ? "list" : "graph") })
+  }
   const trimmed = query.trim()
   const finder = useFinder<Memory>(
     !complete && spaceId !== undefined && trimmed !== "" ? (cursor) => board.api.findMemories(spaceId, trimmed, cursor) : undefined,
     `${spaceId ?? ""}|${trimmed}`,
   )
   const needle = trimmed.toLowerCase()
-  // With everything loaded the search runs here, on the memory text and kind, and narrows what the tabs count, the
-  // graph draws and the table lists, as the server search does when not everything is loaded.
+  // With everything loaded the search runs here, on the memory text, and narrows what the chips count, the graph draws
+  // and the list shows, as the server search does when not everything is loaded. The kind filter narrows the same way.
   const source = useMemo((): Snapshot => {
-    if (finder !== undefined) return { ...snapshot, memories: finder.items }
-    if (needle === "") return snapshot
-    return { ...snapshot, memories: snapshot.memories.filter((memory) => memoryMatches(memory, needle)) }
-  }, [snapshot, finder, needle])
-  const shown = MEMORY_FILTERS.find(([id]) => id === filter)?.[2] ?? isLiveMemory
+    const found = finder !== undefined ? finder.items : needle === "" ? snapshot.memories : snapshot.memories.filter((memory) => memoryMatches(memory, needle))
+    const memories = kind === "" ? found : found.filter((memory) => memory.kind === kind)
+    return memories === snapshot.memories ? snapshot : { ...snapshot, memories }
+  }, [snapshot, finder, needle, kind])
+  const kinds = useMemo(() => [...new Set(snapshot.memories.map((memory) => memory.kind))].sort(), [snapshot.memories])
+  const shown = useCallback((memory: Memory) => inFilter(filter, memory), [filter])
   const graph = useMemo(() => buildMemoryGraph(source, shown), [source, shown])
   const matches = useMemo(() => (needle === ""
     ? undefined
     : new Set(graph.nodes.filter((node) => node.kind === "memory").map((node) => node.id))), [graph, needle])
-  const listed = source.memories.filter(shown)
-  // Files are in and being processed, no memory exists yet: say so, instead of a filter that matches nothing.
-  const extracting = needle === "" ? extractingFiles(snapshot.entries, snapshot.memories.length) : undefined
+  const listed = useMemo(() => source.memories.filter(shown), [source, shown])
   const listComplete = finder === undefined ? complete : !finder.hasMore
+  const counts = useMemo(() => {
+    const tally = new Map<MemoryFilter, number>()
+    for (const [id] of MEMORY_FILTERS) tally.set(id, source.memories.filter((memory) => inFilter(id, memory)).length)
+    return tally
+  }, [source])
+  const view: MemoryView = chosenView ?? defaultView.view
+  const searching = finder?.loading === true && finder.items.length === 0
+  // Why nothing is listed: a search that found nothing, or a state with no memories in it.
+  const none = loading || searching || listed.length > 0 ? undefined
+    : needle !== "" || kind !== ""
+      ? (
+        <StateBlock
+          title={needle !== "" ? t("memory.search.none", { q: trimmed }) : t("memory.filter.none")}
+          action={<button type="button" className="button button-small button-quiet" onClick={() => { setQuery(""); setKind("") }}>{t(needle !== "" ? "common.clearSearch" : "common.clearFilters")}</button>}
+        />
+      )
+      : (
+        <StateBlock
+          title={t("memory.filter.none")}
+          action={filter === "in_effect" ? undefined : <button type="button" className="button button-small button-quiet" onClick={() => { setFilter("in_effect") }}>{t("memory.filter.showInEffect")}</button>}
+        />
+      )
   return (
     <>
       <div className="memory-graph">
         <div className="toolbar memory-graph-filters">
-          <div className="segments" role="tablist">
-            {MEMORY_FILTERS.map(([id, label, test]) => (
-              <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => { setFilter(id) }}>
-                {t(label)}<span className="segments-count">{tallyText(tallyOf(source.memories.filter(test).length, listComplete))}</span>
-              </button>
+          <div className="segments memory-states" role="radiogroup" aria-label={t("memory.filter.label")}>
+            {MEMORY_FILTERS.map(([id, state]) => {
+              const count = counts.get(id) ?? 0
+              // All seven chips are drawn from the first frame ("–" while loading), so the row never reflows;
+              // once counted, a state with no memories is disabled rather than removed. The chips add up to All states.
+              const empty = !loading && !searching && count === 0 && filter !== id
+              return (
+                <button
+                  key={id} type="button" role="radio" aria-checked={filter === id} title={t(state === undefined ? "status.all.hint" : LIFE_HINT[state])}
+                  disabled={empty}
+                  onClick={() => { setFilter(id) }}
+                >
+                  {t(state === undefined ? "status.all" : LIFE_LABEL[state])}<span className="segments-count">{loading ? "–" : tallyText(tallyOf(count, listComplete))}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        {/* The view switch, the kind filter and the search share one row under the chips, at every width. */}
+        <div className="toolbar memory-view-row">
+          <div className="tabs memory-view-tabs" role="tablist" aria-label={t("memory.view.label")}>
+            {(["graph", "list"] as const).map((item) => (
+              <button key={item} type="button" role="tab" aria-selected={view === item} onClick={() => { setView(item) }}>{t(`memory.view.${item}`)}</button>
             ))}
           </div>
           <div className="toolbar-end">
-            {matches !== undefined && finder === undefined && <span className="muted small" role="status">{t("graph.matches", { n: matches.size })}</span>}
+            <select className="memory-kind-filter" aria-label={t("memory.kind.label")} value={kind} disabled={loading} onChange={(event) => { setKind(event.target.value) }}>
+              <option value="">{t("memory.kind.all")}</option>
+              {kinds.map((item) => <option key={item} value={item}>{kindLabel(item, language)}</option>)}
+            </select>
             <SearchBox value={query} onChange={setQuery} label={t("search.memories")} />
           </div>
         </div>
-        <GraphView
-          graph={graph}
-          emptyNote={extracting === undefined ? undefined : t("memories.extracting", { n: extracting })}
-          matches={finder === undefined ? matches : undefined}
-          selected={selection === undefined ? undefined : `${selection.kind}:${selection.id}`}
-          viewKey="memory" onClear={() => { onSelect(undefined) }}
-          onSelect={(node) => {
-            if (node.entryId !== undefined) onSelect({ kind: "file", id: node.entryId })
-            const memory = node.memoryId === undefined ? undefined : source.memories.find((item) => item.id === node.memoryId)
-            if (node.memoryId !== undefined) onSelect({ kind: "memory", id: node.memoryId, ...(memory === undefined ? {} : { memory }) })
-          }}
-        />
-        <GraphLegend graph={graph} />
+        {view === "graph" && (
+          <>
+            <GraphView
+              graph={graph} loading={loading || searching} empty={none}
+              matches={finder === undefined ? matches : undefined}
+              selected={selection === undefined ? undefined : `${selection.kind}:${selection.id}`}
+              viewKey="memory" scanKey={`memory:${spaceId ?? ""}`} onClear={() => { onSelect(undefined) }}
+              onSelect={(node) => {
+                if (node.entryId !== undefined) onSelect({ kind: "file", id: node.entryId })
+                const memory = node.memoryId === undefined ? undefined : source.memories.find((item) => item.id === node.memoryId)
+                if (node.memoryId !== undefined) onSelect({ kind: "memory", id: node.memoryId, ...(memory === undefined ? {} : { memory }) })
+              }}
+            />
+            <GraphLegend graph={graph} />
+          </>
+        )}
       </div>
-      {withTable && listed.length > 0 && (
-        <div className="table-wrap">
-          <MemoryTable memories={listed} entries={snapshot.entries} selection={selection} onSelect={onSelect} />
-        </div>
-      )}
-      {finder === undefined
-        ? <ListFoot text={memoryFootText(t, complete, needle !== "", source.memories.length, snapshot.memories.length)} board={board} kind="memories" />
-        : <FinderFoot finder={finder} text={t("memories.found", { n: tallyText(finder.found) })} />}
+      {view === "list" && (loading || searching
+        ? <div className="table-wrap memory-table-wrap" aria-busy="true"><PagePendingRows /></div>
+        : none ?? <MemoryTable memories={listed} entries={snapshot.entries} selection={selection} onSelect={onSelect} />)}
+      {/* No totals footer under a no-match state, unless more of the list can still be loaded. */}
+      {loading
+        ? <div className="view-foot"><span>–</span></div>
+        : none !== undefined && (finder !== undefined || complete)
+          ? null
+          : finder === undefined
+          ? <ListFoot text={memoryFootText(t, complete, needle !== "", listed.length, snapshot.memories.length)} board={board} kind="memories" />
+          : <FinderFoot finder={finder} text={t("memories.found", { n: tallyText(finder.found) })} />}
     </>
   )
 }
 
-/** An empty Space: one line on what this page holds, then the one shared way data gets here. A denied read says only that. */
-function LensEmpty({ lens, denied, manages }: { readonly lens: DataLens; readonly denied: boolean; readonly manages: boolean }) {
+/** Skeleton rows in the place of the memory list while it is read. */
+function PagePendingRows() {
+  return (
+    <div className="memory-table-pending" aria-hidden="true">
+      {Array.from({ length: 6 }, (_unused, index) => <span key={index} className="skeleton" />)}
+    </div>
+  )
+}
+
+/**
+ * A Space with no memories. With files but no memories yet: what is the case (memories are being extracted from N
+ * files, when some are readable), and the Files page as the next step. With no content at all: the shared get-started
+ * state, which says how content gets in on this edition and names the one action; a Member is told whom to ask.
+ */
+function MemoryEmpty({ hasFiles, extracting, manages }: { readonly hasFiles: boolean; readonly extracting: number | undefined; readonly manages: boolean }) {
   const { t } = useI18n()
-  if (denied) return <p className="muted board-empty">{t("board.denied.short")}</p>
-  return <GetStartedEmpty lead={t(lens === "files" ? "files.purpose" : "memory.purpose")} manages={manages} here={lens === "files" ? "files" : "other"} />
+  if (hasFiles) {
+    return (
+      <StateBlock title={t("empty.memory.title")} action={<NextLink href="/files">{t("memory.empty.openFiles")}</NextLink>}>
+        {extracting === undefined ? t("memory.empty.files") : t("memories.extracting", { n: extracting })}
+      </StateBlock>
+    )
+  }
+  return <GetStartedEmpty title={t("empty.memory.title")} lead={t("empty.memory.body")} manages={manages} />
+}
+
+/**
+ * The board's read failed and left nothing to show for this lens: no files (Files) or no memories (Memory). A failure
+ * of "Load more" keeps what was read, so it stays a note above the list instead.
+ */
+export function boardReadFailed(board: Pick<Board, "error" | "loading" | "snapshot">, lens: DataLens): boolean {
+  if (board.error === "" || board.loading) return false
+  return lens === "files" ? !hasFiles(board.snapshot) : board.snapshot.memories.length === 0
 }
 
 /** 三种看法各自的主体：概览页的三个标签和三个单独的页面都用它。 */
-export function LensBody({ lens, board, selection, onSelect, withTable = false, manages = true }: {
+export function LensBody({ lens, board, selection, onSelect, manages = true }: {
   readonly lens: DataLens
   /** A Member cannot connect a tool or add content: the empty state tells them whom to ask. */
   readonly manages?: boolean
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection | undefined) => void
-  readonly withTable?: boolean
 }) {
   const { t } = useI18n()
   const { snapshot } = board
-  if (board.loading) return <p className="muted board-empty" role="status">{t("common.loading")}</p>
-  // A failed read is drawn by `BoardNotice` with its retry, an account without a Space by `SpaceNotice`: an empty Space
-  // beside either would say the files are gone, or invite an upload that has nowhere to go.
-  if ((board.error !== "" || board.space === undefined) && snapshot.entries.length === 0 && snapshot.memories.length === 0) return null
-  if (snapshot.entries.length === 0 && snapshot.memories.length === 0) return <LensEmpty lens={lens} denied={board.denied} manages={manages} />
-  if (lens === "files") return <FilesTable board={board} selection={selection} onSelect={onSelect} />
-  return <MemoryGraph board={board} selection={selection} onSelect={onSelect} withTable={withTable} />
+  // A failed read is not an empty Space: the error with Retry, in place of the empty state.
+  if (boardReadFailed(board, lens)) return <ErrorState error={board.error} onRetry={board.reload} />
+  // An account without a Space is drawn by `SpaceNotice`: an empty Space beside it would invite an upload that has nowhere to go.
+  if (!board.loading && board.space === undefined && snapshot.entries.length === 0 && snapshot.memories.length === 0) return null
+  if (lens === "memory") {
+    // The chips, the search box and the graph frame are drawn from the first frame; only the numbers wait.
+    if (board.denied) return <p className="muted board-empty">{t("board.denied.short")}</p>
+    if (!board.loading && snapshot.memories.length === 0 && snapshot.more.memories === undefined) return <MemoryEmpty hasFiles={snapshot.entries.length > 0} extracting={extractingFiles(snapshot.entries, 0)} manages={manages} />
+    return <MemoryGraph board={board} selection={selection} onSelect={onSelect} loading={board.loading} />
+  }
+  if (board.loading) return <FilesTableSkeleton />
+  if (board.denied || !hasFiles(snapshot)) return <FilesEmpty denied={board.denied} nonFile={tallyOf(nonFileCount(snapshot.entries), snapshot.more.entries === undefined)} manages={manages} />
+  return <FilesTable board={board} selection={selection} onSelect={onSelect} />
 }
 
 // ---- 删除：选中的文件和目录移到废纸篓，带撤销 ----
 
 type PendingDelete =
-  | { readonly kind: "paths"; readonly plan: DeletePlan; readonly atLeast: boolean; readonly trigger: HTMLElement | null }
+  | { readonly kind: "paths"; readonly plan: DeletePlan; readonly atLeast: boolean; readonly system: boolean; readonly trigger: HTMLElement | null }
   | { readonly kind: "entry"; readonly entry: Entry; readonly trigger: HTMLElement | null }
 
 /**
@@ -710,7 +1075,11 @@ function useDeleteFlow(api: Api, board: Board, onDone: () => void, notify: (noti
         setCounting(false)
       }
     }
-    setPending({ kind: "paths", plan: planDelete(targets, tree), atLeast, trigger })
+    // Task records among what goes: a ticked system file, or a ticked folder with one inside (such as `/team/`).
+    const known = [...tree.map((item) => item.path), ...board.snapshot.entries.flatMap((entry) => (entry.file === null ? [] : [entry.file.path]))]
+    const system = targets.some((target) => isSystemPath(target.path))
+      || folders.some((folder) => known.some((path) => path.startsWith(`${folder.path}/`) && isSystemPath(path)))
+    setPending({ kind: "paths", plan: planDelete(targets, tree), atLeast, system, trigger })
   }
 
   const confirm = async () => {
@@ -749,22 +1118,29 @@ function useDeleteFlow(api: Api, board: Board, onDone: () => void, notify: (noti
   if (running !== undefined) panel = <ProgressNote label={t("delete.running", { done: running.done, total: running.total })} done={running.done} total={running.total} />
   if (pending !== undefined) {
     const files = pending.kind === "entry" ? 1 : pending.plan.files
+    // Only empty folders: they are removed directly, so nothing is promised back from the trash.
     const onlyFolders = pending.kind === "paths" && files === 0
+    const system = pending.kind === "entry" ? isSystemPath(pending.entry.file?.path ?? "") : pending.system
     panel = (
       <ConfirmPanel
         title={onlyFolders ? t("delete.confirm.folders", { n: pending.plan.targets.length }) : t(pending.kind === "paths" && pending.atLeast ? "delete.confirm.atLeast" : "delete.confirm.title", { n: files })}
-        confirmLabel={t("delete.toTrash")}
+        confirmLabel={t(onlyFolders ? "delete.folders" : "delete.toTrash")}
         returnTo={pending.trigger}
         onCancel={() => { setPending(undefined) }}
         onConfirm={confirm}
       >
-        {!onlyFolders && <p>{t("delete.confirm.memories")}</p>}
-        <p>{t("delete.confirm.restore")}</p>
+        {!onlyFolders && <p>{t("delete.confirm.memories", { n: files })}</p>}
+        {system && <p>{t("delete.confirm.system")}</p>}
+        <p>{t(onlyFolders ? "delete.confirm.foldersBody" : "delete.confirm.restore", { n: files })}</p>
       </ConfirmPanel>
     )
   }
+  // A file card's "Move to trash" is confirmed in the card, under its button; a picked selection under the table header.
+  const inCard = pending?.kind === "entry"
   return {
-    panel,
+    panel: inCard ? null : panel,
+    cardPanel: inCard ? panel : null,
+    confirming: pending !== undefined,
     busy: counting || running !== undefined,
     ask: (targets: readonly DeleteTarget[], trigger: HTMLElement | null) => { void ask(targets, trigger) },
     askEntry: (entry: Entry, trigger: HTMLElement | null) => { setPending({ kind: "entry", entry, trigger }) },
@@ -792,9 +1168,13 @@ function DetailRelated({ api, board, selection, onSelect }: {
   readonly onSelect: (selection: Selection | undefined) => void
 }) {
   if (selection?.kind !== "memory") return null
+  // Memories the card already shows under Replaces and Current value are not listed again.
+  const memory = board.snapshot.memories.find((item) => item.id === selection.id) ?? selection.memory
+  const { older, successor } = memory === undefined ? { older: undefined, successor: undefined } : memoryNeighbours(board.snapshot.memories, memory)
+  const exclude = [older?.id, successor?.id].filter((id): id is string => id !== undefined)
   return (
     <RelatedMemoriesPanel
-      api={api} memoryId={selection.id}
+      api={api} memoryId={selection.id} exclude={exclude}
       onSelect={(id) => { const found = board.snapshot.memories.find((item) => item.id === id); onSelect({ kind: "memory", id, ...(found === undefined ? {} : { memory: found }) }) }}
     />
   )
@@ -911,17 +1291,45 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
     window.addEventListener("popstate", follow)
     return () => { window.removeEventListener("popstate", follow) }
   }, [])
-  const [tab, setTab] = useState<FilesTab>("files")
+  // `?tab=trash` opens the Trash: a reload or a link keeps it.
+  const [tab, setTabState] = useState<FilesTab>(() => (lens === "files" && readParam("tab") === "trash" ? "trash" : "files"))
+  const setTab = useCallback((next: FilesTab) => {
+    setTabState(next)
+    writeParam("tab", next === "trash" ? "trash" : undefined)
+  }, [])
   // `?tab=lifecycle` (or `forgotten`) opens that tab: links from the overview and the docs can point at it.
   const [memoryTab, setMemoryTab] = useState<MemoryTab>(() => {
     const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("tab")
     return asked === "lifecycle" || asked === "forgotten" ? asked : "memories"
   })
-  // Opening the Profile puts it where the card of a selected memory sits, so the card closes (Memory page only).
+  const switchMemoryTab = useCallback((next: MemoryTab) => {
+    setMemoryTab(next)
+    writeParam("tab", next === "memories" ? undefined : next)
+  }, [])
+  // The Profile and the card of a selected record take the same place (Memory page only). Opening the Profile closes
+  // the card; opening a card closes the Profile and reopens it when the card closes, so the toolbar toggle always says
+  // what is on screen.
   const profileOpen = useMemoryPanels().panels.profile
   const profileWasOpen = useRef(profileOpen)
+  const profileNow = useRef(profileOpen)
+  profileNow.current = profileOpen
+  const reopenProfile = useRef(false)
+  const recordOpen = lens === "memory" && selection !== undefined
   useEffect(() => {
-    if (profileOpen && !profileWasOpen.current && lens === "memory") setSelection(undefined)
+    if (lens !== "memory") return
+    if (recordOpen && profileNow.current) {
+      reopenProfile.current = true
+      setPanel("profile", false)
+    } else if (!recordOpen && reopenProfile.current) {
+      reopenProfile.current = false
+      setPanel("profile", true)
+    }
+  }, [recordOpen, lens])
+  useEffect(() => {
+    if (profileOpen && !profileWasOpen.current && lens === "memory") {
+      reopenProfile.current = false
+      setSelection(undefined)
+    }
     profileWasOpen.current = profileOpen
   }, [profileOpen, lens])
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -939,7 +1347,13 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
   }, setNotice)
   const deleteButton = useRef<HTMLButtonElement>(null)
   const targets = (): readonly DeleteTarget[] => [...picked].map(deleteTargetOf)
-  const askPicked = () => { if (permissions.trash === undefined && !flow.busy) flow.ask(targets(), deleteButton.current) }
+  const askPicked = () => { if (permissions.trash === undefined && !flow.busy && !flow.confirming) flow.ask(targets(), deleteButton.current) }
+  const pickBar: PickBar = {
+    reason: permissions.trash, busy: flow.busy, confirming: flow.confirming, onDelete: askPicked, deleteRef: deleteButton, panel: flow.panel,
+  }
+  // "Upload here" on a folder row (local edition): a hidden file input of its own, aimed at that folder.
+  const uploadInput = useRef<HTMLInputElement>(null)
+  const uploadTarget = useRef("/")
   // ---- writing files (Files page): the folder new files go to, uploads, the new-folder form, the editor ----
   const transport = useMemo((): Transport => ({ baseUrl: api.baseUrl, fetch: api.fetch }), [api])
   const [folder, setFolder] = useState("/")
@@ -1025,17 +1439,29 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
   const memoryLens = lens === "memory"
   const showForgotten = memoryLens && memoryTab === "forgotten"
   const showLifecycle = memoryLens && memoryTab === "lifecycle"
+  // The Space's lists could not be read: the body shows the error with Retry, so the note above it is not repeated.
+  const readFailed = boardReadFailed(board, lens)
+  const failedBlock = <ErrorState error={board.error} onRetry={board.reload} />
+  // Trash and Forget requests read their own lists: with a Space known they are drawn, so the note stays above them.
+  const errorInBody = readFailed && !((showTrash || showForgotten) && board.space !== undefined)
+  // Refresh sits in the header's action slot: it reads the processing status again.
+  const refresh = filesLens && !showTrash
+    ? <IconButton label={t("progress.refreshLabel")} busy={progress.refreshing} onClick={progress.refresh}><RefreshMark /></IconButton>
+    : undefined
+  // Links and conversations are counted only once the list is read: a count from a list still loading is not exact.
+  const nonFile = board.loading ? undefined : tallyOf(nonFileCount(board.snapshot.entries), board.snapshot.more.entries === undefined)
 
   return (
     <DataActionsContext.Provider value={actions}>
       <PageHeader
-        title={t(TITLES[lens])}
-        subtitle={t(lens === "files" ? "files.purpose" : "memory.purpose")}
-        action={board.spaces.length > 1
-          ? <SpacePicker spaces={board.spaces} current={board.space} onChange={(id) => { setSelection(undefined); setPicked(new Set()); setWriting(undefined); board.setSpace(id) }} />
-          : undefined}
+        route={lens === "files" ? "/files" : "/memory"}
+        space={<SpaceMeta
+          spaces={board.loading && board.spaces.length === 0 ? undefined : board.spaces} current={board.space}
+          onChange={(id) => { setSelection(undefined); setPicked(new Set()); setWriting(undefined); board.setSpace(id) }}
+        />}
+        action={refresh}
       />
-      <BoardNotice board={board} />
+      {!errorInBody && <BoardNotice board={board} />}
       {!board.loading && board.error === "" && <SpaceNotice api={api} shared={shared} />}
       {filesLens && (
         <div className="segments view-tabs" role="tablist" aria-label={t("files.views")}>
@@ -1054,14 +1480,17 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
           {(["memories", "lifecycle", "forgotten"] as const).map((item) => (
             <button
               key={item} type="button" role="tab" id={`tab-${item}`} aria-controls="memory-panel" aria-selected={memoryTab === item}
-              onClick={() => { setMemoryTab(item); setSelection(undefined) }}
+              onClick={() => { switchMemoryTab(item); setSelection(undefined) }}
             >
               {item === "lifecycle" ? l("ml.tab") : t(item === "memories" ? "memory.tab" : "forgotten.tab")}
             </button>
           ))}
         </div>
       )}
-      {!showTrash && lens !== "memory" && !board.loading && <ProgressStrip state={progress} onRefresh={progress.refresh} />}
+      {filesLens && !showTrash && (
+        <ProgressStrip state={progress} unavailable={board.space === undefined && (readFailed || !board.loading)} nonFile={nonFile} />
+      )}
+      {(showForgotten || showLifecycle) && board.space === undefined && readFailed && failedBlock}
       {showForgotten && board.space !== undefined && (
         <div id="memory-panel" role="tabpanel" aria-labelledby="tab-forgotten">
           <Forgotten api={api} space={board.space} notify={setNotice} onChanged={board.reload} />
@@ -1069,18 +1498,24 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
       )}
       {showLifecycle && board.space !== undefined && (
         <div id="memory-panel" role="tabpanel" aria-labelledby="tab-lifecycle">
-          <MemoryLife api={api} space={board.space} memories={board.snapshot.memories} features={features} notify={setNotice} onChanged={board.reload} />
+          {readFailed ? failedBlock : <MemoryLife
+            api={api} space={board.space} memories={board.snapshot.memories} loading={board.loading} features={features} notify={setNotice} onChanged={board.reload}
+            onOpenRequests={() => { switchMemoryTab("forgotten") }}
+          />}
         </div>
       )}
       {showForgotten || showLifecycle ? null : showTrash && board.space !== undefined
         ? (
           <div id="files-panel" role="tabpanel" aria-labelledby="tab-trash">
-            <Trash api={api} space={board.space} permissions={permissions} notify={setNotice} onChanged={board.reload} />
+            <Trash
+              api={api} space={board.space} permissions={permissions} notify={setNotice} onChanged={board.reload}
+              livePaths={livePaths(board.snapshot.entries)}
+            />
           </div>
         )
         : (
           <div
-            className={`split split-${lens}`}
+            className={`split split-${lens}${selection !== undefined ? " has-detail" : ""}`}
             {...(filesLens ? { id: "files-panel", role: "tabpanel", "aria-labelledby": "tab-files" } : memoryLens ? { id: "memory-panel", role: "tabpanel", "aria-labelledby": "tab-memories" } : {})}
           >
             <div className={drop.over === undefined ? "split-main" : "split-main is-dropping"} {...drop.handlers}>
@@ -1093,7 +1528,6 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
                   onClose={() => { setWriting(undefined) }}
                 />
               )}
-              {/* Drawn from the first frame (the edition decides it, not a response): disabled until the Space is known. */}
               {previewOpen && (selectedEntry === undefined
                 ? (
                   <div className="row">
@@ -1104,12 +1538,27 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
                   </div>
                 )
                 : <FilePreview api={api} entry={selectedEntry} version={version} onVersion={setVersion} onClose={closePreview} />)}
-              {filesLens && !previewOpen && (writing === undefined || writing === "folder") && (
+              {/* Drawn from the first frame (the edition decides it, not a response): disabled until the Space is known. Mirabase
+                  Cloud writes files with an API key only, so it gets one line with the next step instead. */}
+              {filesLens && !previewOpen && !edition.fileWrites && (board.loading || board.denied || hasFiles(board.snapshot)) && (
+                <p className="muted small files-write-note">{t("perm.fileWritesKey")} <NextLink href="/quickstart">{t("empty.openQuickstart")}</NextLink></p>
+              )}
+              {filesLens && edition.fileWrites && !previewOpen && (writing === undefined || writing === "folder") && (
                 <WriteBar
                   folder={folder} onFolder={setFolder} reason={writeBlocked} ready={board.space !== undefined}
                   onFiles={(files) => { queueFiles(files, folder) }}
                   onNewFolder={() => { setWriting("folder") }}
                   onNewFile={() => { setWriting({ kind: "new", folder }) }}
+                />
+              )}
+              {filesLens && edition.fileWrites && (
+                <input
+                  ref={uploadInput} type="file" multiple hidden tabIndex={-1} aria-hidden="true"
+                  onChange={(event) => {
+                    const files = [...(event.target.files ?? [])]
+                    event.target.value = ""
+                    if (files.length > 0) queueFiles(files, uploadTarget.current)
+                  }}
                 />
               )}
               {filesLens && writing === "folder" && board.space !== undefined && (
@@ -1129,35 +1578,27 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
                   }}
                 />
               )}
-              {filesLens && picked.size > 0 && (
-                <div className="pick-bar" role="region" aria-label={t("pick.bar")}>
-                  <span>{t("pick.count", { n: picked.size })}</span>
-                  <button
-                    ref={deleteButton} type="button" className="button button-small button-quiet"
-                    disabled={permissions.trash !== undefined || flow.busy} aria-describedby={permissions.trash === undefined ? undefined : "pick-perm"}
-                    onClick={askPicked}
-                  >
-                    {t("delete.toTrash")}
-                  </button>
-                  <button type="button" className="button button-small button-quiet" onClick={() => { setPicked(new Set()) }}>{t("pick.clear")}</button>
-                  {permissions.trash !== undefined && <span id="pick-perm" className="muted small">{t(permissions.trash)}</span>}
-                </div>
-              )}
-              {flow.panel}
-              {filesLens && !previewOpen && !board.loading && writing === undefined && (
-                <RecentChanges entries={board.snapshot.entries} onOpen={(entry) => { setSelection({ kind: "file", id: entry.id, entry }) }} />
+              {!filesLens && flow.panel}
+              {filesLens && !previewOpen && writing === undefined && (
+                <RecentChanges loading={board.loading} entries={board.snapshot.entries} onOpen={(entry) => { setSelection({ kind: "file", id: entry.id, entry }) }} />
               )}
               {previewOpen || (filesLens && writing !== undefined && typeof writing !== "string")
                 ? null
-                : filesLens && !board.loading && (board.snapshot.entries.length > 0 || board.snapshot.tree.some((item) => item.kind === "dir"))
+                : filesLens && !board.loading && !board.denied && hasFiles(board.snapshot)
                   ? (
                     <FilesTable
                       board={board} selection={selection} onSelect={setSelection} onOpen={edition.fileReads ? openPreview : undefined} picked={picked} onPick={setPicked} onDeleteKey={askPicked}
                       filter={fileFilter} onFilter={(next) => { setFileFilter(next); setPicked(new Set()); syncStateToLocation(next.state) }} failed={facts.failed}
-                      folder={folder} onFolder={setFolder}
+                      pickBar={pickBar}
+                      {...(edition.fileWrites ? { folder, onUploadInto: (into: string) => { uploadTarget.current = into; uploadInput.current?.click() } } : {})}
                     />
                   )
-                  : <LensBody lens={lens} board={board} selection={selection} onSelect={setSelection} withTable manages={manages} />}
+                  : (
+                    <>
+                      {filesLens && flow.panel}
+                      <LensBody lens={lens} board={board} selection={selection} onSelect={setSelection} manages={manages} />
+                    </>
+                  )}
             </div>
             {memoryLens && (
               <ProfilePanel
@@ -1167,7 +1608,7 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
             )}
             {!previewOpen && (
               <Detail
-                board={board} selection={selection} onSelect={setSelection} notify={setNotice}
+                board={board} selection={selection} onSelect={setSelection} confirm={flow.cardPanel} notify={setNotice}
                 action={<><DetailChain board={board} selection={selection} />{selection?.kind === "file" && <FileHistory api={api} entryId={selection.id} {...(preview === undefined || selectedEntry === undefined ? {} : { onOpenVersion: (versionId: string) => { openPreview(selectedEntry, versionId) } })} />}</>}
                 footer={<DetailRelated api={api} board={board} selection={selection} onSelect={setSelection} />}
               />

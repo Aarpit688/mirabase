@@ -7,6 +7,8 @@
  * header and no cookie, and never holds a key: the only key it ever shows is one it has just asked the server to issue.
  */
 
+import { ApiError } from "../api.ts"
+
 /** The header that carries the page's token on every `/api/` request (`TokenHeader` in the CLI's `internal/web`). */
 export const TOKEN_HEADER = "X-Mirabase-Dashboard"
 /** Where the serving process forwards engine paths from. */
@@ -92,14 +94,24 @@ export function localFetch(page: LocalPage, send: typeof fetch = (...args) => fe
 
 /** A request to one of the serving process's own routes (`/api/status`, `/api/agents`, `/api/agent-keys`). */
 export async function localRequest<T>(page: LocalPage, path: string, body?: unknown, send: typeof fetch = (...args) => fetch(...args)): Promise<T> {
-  const response = await send(path, {
-    method: body === undefined ? "GET" : "POST",
-    credentials: "omit",
-    headers: { [TOKEN_HEADER]: page.token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
+  let response: Response
+  try {
+    response = await send(path, {
+      method: body === undefined ? "GET" : "POST",
+      credentials: "omit",
+      headers: { [TOKEN_HEADER]: page.token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  } catch {
+    throw new ApiError(0, "network_error", "could not reach the local server")
+  }
   const parsed = await response.json().catch(() => undefined) as { error?: unknown } | undefined
-  if (!response.ok) throw new Error(typeof parsed?.error === "string" ? parsed.error : `the local server answered ${response.status}`)
+  // An ApiError, so `errorText` picks a translated sentence by status; the server's own (English) text stays in the
+  // message for `console.debug` only.
+  if (!response.ok) {
+    const own = typeof parsed?.error === "string" ? parsed.error : undefined
+    throw new ApiError(response.status, own === undefined ? "unexpected_response" : "local_error", own ?? `the local server answered ${String(response.status)}`)
+  }
   return parsed as T
 }
 

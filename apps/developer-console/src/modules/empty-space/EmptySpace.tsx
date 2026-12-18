@@ -1,16 +1,21 @@
-import type { ReactNode } from "react"
-
 import { edition } from "#edition"
 import { useI18n, type MessageKey } from "../../i18n.ts"
-import { AppLink } from "../kit/AppLink.tsx"
+import { NextLink } from "../kit/AppLink.tsx"
 import { ModuleFrame } from "../kit/ModuleFrame.tsx"
 
 /**
- * The empty Space: what an import will show, drawn rather than described (owner: fewer words, more pictures), one
- * short line per layer, and Add source as the one primary action. A Member has neither the setup steps nor Quickstart
- * (both are an Owner's or Admin's), so the picture is all they get here.
+ * The empty Space: what happens to files once they are written, drawn rather than described, one short line per layer
+ * (Files, Knowledge, Memory, Context). It has no solid button: where there is a get-started guide, the checklist above
+ * holds the page's one primary action (the first unfinished step). Once a key exists it offers the next step by name ("Write a file →"), and Quickstart as a
+ * named link. Where the console uploads files itself (the local edition) it links to the Files page instead.
  */
-export function EmptySpaceModule({ onAdd, manages }: { readonly onAdd: (() => void) | undefined; readonly manages: boolean }) {
+export function EmptySpaceModule({ manages, keyReady, onWrite }: {
+  readonly manages: boolean
+  /** An API key exists, so a file can be written. */
+  readonly keyReady: boolean
+  /** Opens the setup step that writes a file; `undefined` where there is no setup dialog. */
+  readonly onWrite: (() => void) | undefined
+}) {
   const { t } = useI18n()
   const layers: readonly (readonly [MessageKey, MessageKey])[] = [
     ["chain.files", "overview.empty.files"],
@@ -18,6 +23,12 @@ export function EmptySpaceModule({ onAdd, manages }: { readonly onAdd: (() => vo
     ["chain.memory", "overview.empty.memory"],
     ["chain.context", "overview.empty.context"],
   ]
+  const write = edition.fileWrites
+    ? <NextLink href="/files">{t("empty.uploadFiles")}</NextLink>
+    : manages && keyReady && onWrite !== undefined
+      ? <button type="button" className="overview-next" onClick={onWrite}>{t("onboard.write")}<span aria-hidden="true"> →</span></button>
+      : null
+  const quickstart = manages && edition.hasRoute("/quickstart") ? <NextLink href="/quickstart">{t("empty.openQuickstart")}</NextLink> : null
   return (
     <ModuleFrame id="empty-space" title={t("overview.empty.title")} className="overview-empty">
       <div className="overview-empty-body">
@@ -30,20 +41,10 @@ export function EmptySpaceModule({ onAdd, manages }: { readonly onAdd: (() => vo
             </li>
           ))}
         </ol>
-        {manages && (
-          <div className="overview-empty-actions">
-            {addSourceButton(onAdd, t)}
-            {edition.hasRoute("/quickstart") && <AppLink href="/quickstart" className="button button-quiet">{t("activity.empty.action")}</AppLink>}
-          </div>
-        )}
+        {(write !== null || quickstart !== null) && <div className="overview-empty-actions">{write}{quickstart}</div>}
       </div>
     </ModuleFrame>
   )
-}
-
-function addSourceButton(onAdd: (() => void) | undefined, t: ReturnType<typeof useI18n>["t"]): ReactNode {
-  if (onAdd === undefined) return edition.hasRoute("/quickstart") ? <AppLink href="/quickstart" className="button button-primary">{t("overview.next.add")}</AppLink> : null
-  return <button type="button" className="button button-primary" onClick={onAdd}>{t("overview.next.add")}</button>
 }
 
 /** A still picture of the graph an import builds: sources (squares) cite into memories (dots). Decorative. */

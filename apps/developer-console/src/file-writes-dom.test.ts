@@ -194,7 +194,7 @@ test("Upload: files chosen go to the current folder one by one; an existing name
   await until("summary", () => /3 of 4 written/u.test(text(host)))
   const next = host.querySelector("a.next-link")
   assert.equal(next?.getAttribute("href"), "/memory")
-  assert.match(next?.textContent ?? "", /NEXT\s+Review memories →/u)
+  assert.equal(next?.textContent, "Review memories →")
   await click(button(host, "Clear list"))
   assert.equal(host.querySelector(".upload-list"), null, "Clear list drops what is finished; the refused name goes with it")
 })

@@ -92,6 +92,6 @@ test("请求体的形状：一个值是字符串，几个值是数组且保持�
 test("读回：接口给的范围变成表单的行和列表里的那一句", () => {
   const scope = { customer: ["acme", "shared"], tier: "gold" }
   assert.deepEqual(draftOfScope(scope), [row("customer", "acme", "shared"), row("tier", "gold")])
-  assert.deepEqual(scopeLines(scope), ["customer: acme, shared", "tier: gold"])
+  assert.deepEqual(scopeLines(scope), ["customer = acme, shared", "tier = gold"])
   assert.deepEqual(scopeOfDraft(draftOfScope(scope)), scope)
 })
