@@ -8,13 +8,19 @@ Give each agent its own key, limited to what it needs (see [Access control](conc
 
 Mirabase Cloud signs in with your account, so most tools need no key. A self-hosted engine has no sign-in: the tool sends an agent key. The console's connect panel shows the same steps for each tool.
 
+The quickest way for the tools on your computer is the installer. It asks which tools to connect and whether they sign in with OAuth (in the browser, where you choose the Spaces and permissions of each agent) or use an API key, then writes each tool's configuration ([All clients on this machine](#all-clients-on-this-machine)):
+
+```bash
+npx @mirabase/mcp install
+```
+
 | Tool | Mirabase Cloud | Self-hosted engine | What it needs |
 |------|----------------|--------------------|---------------|
 | Claude (web and desktop) | Add a custom connector with `https://api.mirabase.io/mcp`; no key | The engine's public `https` address plus `/mcp/lean`, with the agent key | The free plan allows one custom connector; on Team or Enterprise an Owner adds it |
 | ChatGPT | Developer mode, a connector with `https://api.mirabase.io/mcp` and OAuth | Not supported (it cannot send a key) | Developer mode is not on every plan |
 | Claude Code | `claude mcp add --transport http --scope user mirabase https://api.mirabase.io/mcp`, then `/mcp` and Authenticate | The same command with `--header "Authorization: Bearer $AGENT_KEY"`, after exporting the agent key as `AGENT_KEY` (see [Give the agent its own key](#give-the-agent-its-own-key)) | `--scope user`, or it exists only in the current project |
 | Cursor, VS Code | One-click: [Cursor](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), [VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=mirabase&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapi.mirabase.io%2Fmcp%22%7D) | An `mcpServers` entry with an `Authorization` header | Keep your other servers when you edit the file by hand |
-| Codex | An agent key, `codex mcp add mirabase --url … --bearer-token-env-var AGENT_KEY` | The same, with the agent key (not the root key) exported as `AGENT_KEY` | Put the `export` line in your shell profile |
+| Codex | `npx @mirabase/mcp install --auth oauth --hosts codex --yes`, then `codex mcp login mirabase`; or an agent key with `codex mcp add mirabase --url … --bearer-token-env-var AGENT_KEY` | `codex mcp add` with the agent key (not the root key) exported as `AGENT_KEY` | With a key, put the `export` line in your shell profile |
 | Anything else | The address `https://api.mirabase.io/mcp` | The address and the header | A client that speaks MCP over HTTP |
 
 The menus of each tool change; the sections below have the details and the current wording.
@@ -315,6 +321,8 @@ Claude's "Add custom connector" dialog, in Claude Desktop as on claude.ai, conne
 
 Mirabase Cloud supports OAuth sign-in for MCP clients, so a client that implements MCP authorization connects with the address alone: no key, no header. A self-hosted engine has no sign-in; its clients use an API key as described above.
 
+`npx @mirabase/mcp install --auth oauth` (or choosing *Sign in with OAuth* when it asks) writes the address into each client on your computer and says where each one starts the sign-in ([All clients on this machine](#all-clients-on-this-machine)).
+
 1. **Add the address.** `https://api.mirabase.io/mcp` (or `/mcp/lean`) gives the six simpler tools of the [lean set](#toolsets); `https://api.mirabase.io/mcp/full` gives every tool, named `mira.*`. A sign-in is valid only at the address it was made for.
 2. **The client starts the sign-in.** Without a key the server answers `401` with a `WWW-Authenticate` header that points at its OAuth metadata; the client reads it and opens the sign-in page in your browser.
 3. **Sign in to the [console](https://console.mirabase.io) and approve.** The page shows the app's name (apps that Mirabase has not verified are marked as such), the address the app returns to, the tool set and your account. Choose the Spaces the app may use: selected Spaces (none is ticked until you pick one), or all Spaces, which also covers Spaces you create later. Then choose what it may do. Reading and searching is always granted; saving, and the two permissions below, are offered only when the app asks for them, and you can untick any of them or limit the connection to read-only. An unverified app has only reading ticked by default.
@@ -353,15 +361,37 @@ Anthropic's [guide to custom connectors](https://support.claude.com/en/articles/
 
 ### All clients on this machine
 
-The installer finds the clients installed on the machine and adds a `mirabase` entry to each one's own config file. It makes no network request of its own and writes no key (the entries name the variable; Claude Desktop gets the placeholder above). With Node.js 22 or newer, `npx` fetches it from npm:
+The installer finds the clients installed on the machine and adds a `mirabase` entry to each one's own config file. With Node.js 22 or newer, `npx` fetches it from npm:
 
 ```bash
-npx @mirabase/mcp install --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full --dry-run
+npx @mirabase/mcp install
 ```
 
-`--dry-run` prints the plan; run it again without the flag to write. Without `--api-url` the entries point at Mirabase Cloud, and without `--tools full` at `/mcp/lean`.
+In a terminal it asks:
 
-Without Node.js, the [CLI](sdks.md#cli) (macOS and Linux) does the same for one client at a time. It has no `--api-url`: it reads the address from `MIRABASE_API_URL` in its environment and points at Mirabase Cloud when that is not set, so export it first:
+1. **Which clients to connect.** The ones it found are selected.
+2. **How they sign in.** *Sign in with OAuth (browser)* writes the address alone; each client signs in on its own, and the Mirabase console asks you to choose the Spaces and permissions for it ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud)). The installer prints where each client starts the sign-in (Claude Code: `/mcp`, then Authenticate; Codex: `codex mcp login mirabase`, which it offers to run; Cursor and Windsurf: Connect or Authenticate next to the server; VS Code: when the server starts) and the connector steps for Claude and ChatGPT. *Use an API key* takes the key from `MIRABASE_API_KEY` (`--key-env` names another variable) or asks for it with the input hidden, and checks it with the server before writing anything. The entries name the variable; writing the key itself into each client's file is a separate choice, made after a warning. A self-hosted engine has no sign-in, so there the installer asks for a key only.
+3. **What to do with an entry that is already there:** replace it or keep it, per client.
+
+It shows the plan and asks once before writing; for Claude Code it offers to run `claude mcp add`. DeepSeek Harness connects with a key only, and Claude Desktop signs in through a custom connector rather than its config file.
+
+**Without a terminal** (an agent running the command, a script) it asks nothing and takes flags; without `--yes` it only shows the plan:
+
+```bash
+npx @mirabase/mcp install --auth oauth --hosts claude-code,codex,cursor --yes
+npx @mirabase/mcp install --auth key --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full --dry-run
+```
+
+`--auth oauth` refuses a server that does not offer sign-in. `--auth key` checks the key in the variable first and writes nothing if the server refuses it (`--no-verify` skips the check); `--write-key` writes the key itself into the files. `--keep-existing` keeps an entry that is already there. Without `--auth` it behaves as earlier versions did: the entries name `MIRABASE_API_KEY`, and nothing is sent over the network. Without `--api-url` the entries point at Mirabase Cloud; `--tools full` gives every tool (`mira.*`), at `/mcp` with a key and `/mcp/full` with sign-in, instead of `/mcp/lean`. The flags are listed in [integrations/mcp](../integrations/mcp/README.md#install-into-the-hosts-on-this-machine).
+
+**Several agents.** Give each agent its own access, so you can see and revoke each one separately. With sign-in, each client signs in on its own and the console lists each connection under "Connected agents" with its Spaces and permissions. With keys, create one key per agent and run the installer once per client, each with its own variable:
+
+```bash
+npx @mirabase/mcp install --hosts claude-code --key-env CLAUDE_MIRABASE_KEY
+npx @mirabase/mcp install --hosts cursor --key-env CURSOR_MIRABASE_KEY
+```
+
+Without Node.js, the [CLI](sdks.md#cli) (macOS and Linux) writes the key-based entry for one client at a time. It has no `--api-url`: it reads the address from `MIRABASE_API_URL` in its environment and points at Mirabase Cloud when that is not set, so export it first:
 
 ```bash
 export MIRABASE_API_URL

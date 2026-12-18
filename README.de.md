@@ -223,7 +223,7 @@ Die Clients funktionieren mit einer selbst gehosteten Engine und mit Mirabase Cl
 
 | Client | Befehl | Voraussetzungen |
 | --- | --- | --- |
-| MCP in deinen Coding-Agenten | `npx @mirabase/mcp install` | Node.js 22 oder neuer; ein API-Schlüssel, für deine eigene Engine zusätzlich `--api-url` ([Details](docs/mcp.md#all-clients-on-this-machine)) |
+| MCP in deinen Coding-Agenten | `npx @mirabase/mcp install` | Node.js 22 oder neuer. Für Mirabase Cloud fragt der Installer, ob sich die Agenten per OAuth anmelden oder einen API-Schlüssel verwenden; für deine eigene Engine ein API-Schlüssel und `--api-url` ([Details](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`, für deine eigene Engine zusätzlich `MIRABASE_API_URL` ([Im Code verwenden](#im-code-verwenden)) |
 | CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS oder Linux; `MIRABASE_API_KEY`, für deine eigene Engine zusätzlich `MIRABASE_API_URL` ([CLI](docs/sdks.md#cli)) |
 

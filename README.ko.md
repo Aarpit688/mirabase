@@ -219,7 +219,7 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # API URL�
 
 | 클라이언트 | 명령 | 필요한 것 |
 | --- | --- | --- |
-| 코딩 에이전트의 MCP | `npx @mirabase/mcp install` | Node.js 22 이상, API 키. 직접 운영하는 엔진에는 `--api-url`도 지정([자세히](docs/mcp.md#all-clients-on-this-machine)) |
+| 코딩 에이전트의 MCP | `npx @mirabase/mcp install` | Node.js 22 이상. Mirabase Cloud에서는 에이전트가 OAuth로 로그인할지 API 키를 사용할지 설치 프로그램이 묻습니다. 직접 운영하는 엔진에는 API 키와 `--api-url`을 지정([자세히](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`. 직접 운영하는 엔진에는 `MIRABASE_API_URL`도 설정([코드에서 사용하기](#코드에서-사용하기)) |
 | CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS 또는 Linux, `MIRABASE_API_KEY`. 직접 운영하는 엔진에는 `MIRABASE_API_URL`도 설정([CLI](docs/sdks.md#cli)) |
 

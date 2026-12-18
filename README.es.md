@@ -222,7 +222,7 @@ Los clientes funcionan con un motor autoalojado y con Mirabase Cloud. Se conecta
 
 | Cliente | Comando | Requisitos |
 | --- | --- | --- |
-| MCP en tus agentes de programación | `npx @mirabase/mcp install` | Node.js 22 o superior; una clave de API y, para tu propio motor, `--api-url` ([detalles](docs/mcp.md#all-clients-on-this-machine)) |
+| MCP en tus agentes de programación | `npx @mirabase/mcp install` | Node.js 22 o superior. Para Mirabase Cloud, el instalador pregunta si los agentes inician sesión con OAuth o usan una clave de API; para tu propio motor, una clave de API y `--api-url` ([detalles](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY` y, para tu propio motor, `MIRABASE_API_URL` ([Uso desde código](#uso-desde-código)) |
 | CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS o Linux; `MIRABASE_API_KEY` y, para tu propio motor, `MIRABASE_API_URL` ([CLI](docs/sdks.md#cli)) |
 

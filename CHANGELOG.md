@@ -44,6 +44,18 @@ versions written before it, and versions written by an engine from before it dur
 recorded".
 
 ### Added
+- `npx @mirabase/mcp install` asks how agents sign in. In a terminal it asks which applications to connect (the ones
+  found are selected), then *Sign in with OAuth (browser)* or *Use an API key*, then whether to replace an entry that
+  is already there. With sign-in, each entry is the address alone (Codex also gets `oauth_resource`), and the installer
+  says where each application signs in, offers to run `codex mcp login`, and prints the connector steps for Claude and
+  ChatGPT; DeepSeek Harness is key-only and Claude Desktop uses a custom connector. With a key, the key comes from the
+  variable or hidden input, is checked with `GET /v2/whoami` before anything is written and is never printed; the
+  entries name the variable unless the person chooses, after a warning, to write the key into the files. For Claude
+  Code the installer offers to run `claude mcp add` (removing an older entry first). Without a terminal the new flags
+  `--auth oauth|key`, `--hosts a,b`, `--write-key`, `--keep-existing` and `--no-verify` choose the same; without
+  `--auth` it behaves as before and says how to choose. `mirabase-mcp links --auth oauth` and `oauthInstallAssets()`
+  give the snippets without a key; with sign-in, `--tools full` is `/mcp/full`. Docs: `docs/mcp.md` ("All clients on
+  this machine", several agents) and `integrations/mcp/README.md`.
 - Who wrote each version, on what base, and why. Every new version written through `/v2` (file and entry writes,
   ingest, tree operations and their jobs) and the MCP tools records its principal, the connection it came through (the
   MCP OAuth grant, else the delegation grant, else the key) and the name of the connection's key, frozen at write time.

@@ -29,6 +29,14 @@
  *
  * The default endpoint is `/mcp/lean` (a handful of tools for memory and files, which costs an agent the fewest
  * tokens per turn); `tools: "full"` is `/mcp`, the whole list.
+ *
+ * Added 2026-12-18: `auth: "oauth"`, for a server that offers MCP sign-in (Mirabase Cloud). The entry is the address
+ * alone, with no `Authorization` header: the host signs in through the browser, and the person chooses the Spaces and
+ * permissions when approving. A sign-in at `/mcp` gets the lean set, so the full set is `/mcp/full` there. Hosts and
+ * their sign-in, as documented that day: Claude Code (`/mcp`, Authenticate), Codex (`codex mcp login <name>`; the
+ * `oauth_resource` key sends the RFC 8707 resource), Cursor and Windsurf (an entry with the address only), VS Code
+ * (asks to sign in when the server starts). Claude Desktop connects through a custom connector instead of its config
+ * file, and DeepSeek Harness takes a key only.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -52,21 +60,33 @@ export interface McpLinkOptions {
   readonly name?: string | undefined;
   /** The environment variable that holds the key. Default `MIRABASE_API_KEY`. */
   readonly keyEnv?: string | undefined;
+  /**
+   * `"key"` (the default) sends an API key in the `Authorization` header; `"oauth"` writes the address alone, and the
+   * host signs in through the browser. Sign-in needs a server that offers it (Mirabase Cloud); a self-hosted engine
+   * accepts keys only.
+   */
+  readonly auth?: Auth | undefined;
 }
+
+export type Auth = "key" | "oauth";
+export const AUTHS: readonly Auth[] = ["key", "oauth"];
 
 interface Resolved {
   readonly url: string;
   readonly name: string;
   readonly keyEnv: string;
+  readonly oauth: boolean;
 }
 
 function resolve(options: McpLinkOptions = {}): Resolved {
   if (options.tools !== undefined && options.tools !== "lean" && options.tools !== "full") {
     throw new Error(`tools is "lean" or "full": ${String(options.tools)}`);
   }
-  let base = options.apiUrl ?? DEFAULT_API_URL;
-  while (base.endsWith("/")) base = base.slice(0, -1);
-  const url = options.url ?? `${base}/mcp${options.tools === "full" ? "" : "/lean"}`;
+  if (options.auth !== undefined && !AUTHS.includes(options.auth)) throw new Error(`auth is "key" or "oauth": ${String(options.auth)}`);
+  const oauth = options.auth === "oauth";
+  // A sign-in at /mcp gets the lean set, so the full set has its own path there.
+  const full = oauth ? "/full" : "";
+  const url = options.url ?? `${apiBase(options)}/mcp${options.tools === "full" ? full : "/lean"}`;
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)) {
     throw new Error(`The MCP URL must be https (or http on this machine): ${url}`);
@@ -77,7 +97,23 @@ function resolve(options: McpLinkOptions = {}): Resolved {
   if (!/^[A-Z_][A-Z0-9_]*$/u.test(keyEnv)) throw new Error(`Not an environment variable name: ${keyEnv}`);
   const name = options.name ?? "mirabase";
   if (!/^[A-Za-z0-9_.-]{1,64}$/u.test(name)) throw new Error(`Use letters, digits, '.', '_' or '-' in the name: ${name}`);
-  return { url, name, keyEnv };
+  return { url, name, keyEnv, oauth };
+}
+
+/** The API's address without a trailing `/`: `apiUrl`, else the origin of `url`, else Mirabase Cloud. */
+export function apiBase(options: McpLinkOptions = {}): string {
+  let base = options.apiUrl ?? (options.url === undefined ? DEFAULT_API_URL : new URL(options.url).origin);
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base;
+}
+
+/** The MCP address these options point at. */
+export function mcpUrl(options?: McpLinkOptions): string {
+  return resolve(options).url;
+}
+
+function keyOnly(host: string, options?: McpLinkOptions): void {
+  if (options?.auth === "oauth") throw new Error(`${host} connects with an API key only; for sign-in, see the connector steps.`);
 }
 
 /** A word for a POSIX shell: as it is when it is plain, otherwise in single quotes. */
@@ -86,9 +122,9 @@ function shellWord(value: string): string {
 }
 
 /** Cursor's `mcp.json` entry (also the payload of its install link). */
-export function cursorServer(options?: McpLinkOptions) {
-  const { url, keyEnv } = resolve(options);
-  return { url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
+export function cursorServer(options?: McpLinkOptions): { url: string; headers?: { Authorization: string } } {
+  const { url, keyEnv, oauth } = resolve(options);
+  return oauth ? { url } : { url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
 }
 
 /** `cursor://anysphere.cursor-deeplink/mcp/install?…`: opens Cursor's install dialog. */
@@ -99,9 +135,9 @@ export function cursorInstallLink(options?: McpLinkOptions): string {
 }
 
 /** VS Code's server entry (editor-managed format). The key comes from the environment. */
-export function vscodeServer(options?: McpLinkOptions) {
-  const { url, keyEnv } = resolve(options);
-  return { type: "http" as const, url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
+export function vscodeServer(options?: McpLinkOptions): { type: "http"; url: string; headers?: { Authorization: string } } {
+  const { url, keyEnv, oauth } = resolve(options);
+  return oauth ? { type: "http", url } : { type: "http", url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
 }
 
 /** `vscode:mcp/install?…` (or `vscode-insiders:`): opens VS Code's server details page to install it. */
@@ -117,25 +153,51 @@ export function vscodeAddCommand(options?: McpLinkOptions): string {
   return `code --add-mcp ${shellWord(JSON.stringify({ name, ...vscodeServer(options) }))}`;
 }
 
-/** `.vscode/mcp.json` for a repository: VS Code asks for the key once and keeps it as a secret. */
-export function vscodeWorkspaceConfig(options?: McpLinkOptions) {
-  const { url, name } = resolve(options);
+/** The prompt VS Code shows for the key, declared once in `inputs`. */
+export const VSCODE_KEY_INPUT = { type: "promptString", id: "mirabase-api-key", description: "Mirabase API key", password: true } as const;
+
+/**
+ * `.vscode/mcp.json` for a repository: VS Code asks for the key once and keeps it as a secret. With sign-in there is
+ * no key to ask for, so no input.
+ */
+export function vscodeWorkspaceConfig(options?: McpLinkOptions): {
+  inputs: (typeof VSCODE_KEY_INPUT)[];
+  servers: Record<string, { type: "http"; url: string; headers?: { Authorization: string } }>;
+} {
+  const { url, name, oauth } = resolve(options);
+  if (oauth) return { inputs: [], servers: { [name]: { type: "http", url } } };
   return {
-    inputs: [{ type: "promptString", id: "mirabase-api-key", description: "Mirabase API key", password: true }],
+    inputs: [VSCODE_KEY_INPUT],
     servers: { [name]: { type: "http", url, headers: { Authorization: "Bearer ${input:mirabase-api-key}" } } },
   };
 }
 
-/** The `claude mcp add` command. The shell fills in the key when you run it. */
-export function claudeCodeCommand(options?: McpLinkOptions & { readonly scope?: "local" | "project" | "user" }): string {
-  const { url, name, keyEnv } = resolve(options);
+type ClaudeCodeOptions = McpLinkOptions & { readonly scope?: "local" | "project" | "user" };
+
+/**
+ * `claude mcp add` as an argument list. With a key, the header holds `$VAR` as text: a shell (or whoever runs it)
+ * fills in the key.
+ */
+export function claudeCodeArgs(options?: ClaudeCodeOptions): string[] {
+  const { url, name, keyEnv, oauth } = resolve(options);
+  const scope = options?.scope === undefined ? [] : ["--scope", options.scope];
+  return ["claude", "mcp", "add", "--transport", "http", ...scope, name, url, ...(oauth ? [] : ["--header", `Authorization: Bearer $${keyEnv}`])];
+}
+
+/** The `claude mcp add` command. The shell fills in the key when you run it; with sign-in there is no key. */
+export function claudeCodeCommand(options?: ClaudeCodeOptions): string {
+  const { url, name, keyEnv, oauth } = resolve(options);
   const scope = options?.scope === undefined ? "" : ` --scope ${options.scope}`;
-  return `claude mcp add --transport http${scope} ${name} ${shellWord(url)} --header "Authorization: Bearer \$${keyEnv}"`;
+  const header = oauth ? "" : ` --header "Authorization: Bearer \$${keyEnv}"`;
+  return `claude mcp add --transport http${scope} ${name} ${shellWord(url)}${header}`;
 }
 
 /** `.mcp.json` for a repository: Claude Code expands `${MIRABASE_API_KEY}` from each person's environment. */
-export function claudeCodeProjectConfig(options?: McpLinkOptions) {
-  const { url, name, keyEnv } = resolve(options);
+export function claudeCodeProjectConfig(options?: McpLinkOptions): {
+  mcpServers: Record<string, { type: "http"; url: string; headers?: { Authorization: string } }>;
+} {
+  const { url, name, keyEnv, oauth } = resolve(options);
+  if (oauth) return { mcpServers: { [name]: { type: "http", url } } };
   return { mcpServers: { [name]: { type: "http", url, headers: { Authorization: `Bearer \${${keyEnv}}` } } } };
 }
 
@@ -145,6 +207,7 @@ export function claudeCodeProjectConfig(options?: McpLinkOptions) {
  * `~/Library/Application Support/Claude/claude_desktop_config.json`, on Windows `%APPDATA%\Claude\claude_desktop_config.json`.
  */
 export function claudeDesktopConfig(options?: McpLinkOptions) {
+  keyOnly("Claude Desktop's config file", options);
   const { url, name } = resolve(options);
   const local = new URL(url).protocol === "http:";
   return {
@@ -165,24 +228,34 @@ function tomlString(value: string): string {
 
 /**
  * The table for `~/.codex/config.toml` (or a trusted project's `.codex/config.toml`). Codex reads the key from the
- * variable named in `bearer_token_env_var`; it has no `${…}` syntax.
+ * variable named in `bearer_token_env_var`; it has no `${…}` syntax. With sign-in the table has the address and
+ * `oauth_resource` (the RFC 8707 resource Codex sends when it signs in), and `codex mcp login <name>` signs in.
  */
 export function codexConfigToml(options?: McpLinkOptions): string {
-  const { url, name, keyEnv } = resolve(options);
+  const { url, name, keyEnv, oauth } = resolve(options);
   const key = /^[A-Za-z0-9_-]+$/u.test(name) ? name : tomlString(name);
-  return `[mcp_servers.${key}]\nurl = ${tomlString(url)}\nbearer_token_env_var = ${tomlString(keyEnv)}\n`;
+  const auth = oauth ? `oauth_resource = ${tomlString(url)}` : `bearer_token_env_var = ${tomlString(keyEnv)}`;
+  return `[mcp_servers.${key}]\nurl = ${tomlString(url)}\n${auth}\n`;
 }
 
-/** `codex mcp add …`, for a terminal. It writes the same table. */
+/**
+ * `codex mcp add …`, for a terminal. With a key it writes the same table; with sign-in it cannot set
+ * `oauth_resource`, so the config file (or the installer) is the way that works with every server.
+ */
 export function codexAddCommand(options?: McpLinkOptions): string {
-  const { url, name, keyEnv } = resolve(options);
-  return `codex mcp add ${name} --url ${shellWord(url)} --bearer-token-env-var ${keyEnv}`;
+  const { url, name, keyEnv, oauth } = resolve(options);
+  return `codex mcp add ${name} --url ${shellWord(url)}${oauth ? "" : ` --bearer-token-env-var ${keyEnv}`}`;
+}
+
+/** `codex mcp login <name>`: signs in through the browser and keeps the token in Codex's own store. */
+export function codexLoginArgs(options?: McpLinkOptions): string[] {
+  return ["codex", "mcp", "login", resolve(options).name];
 }
 
 /** Windsurf's `mcp_config.json` entry. Cascade's "Open MCP config file" opens the file it reads. */
-export function windsurfServer(options?: McpLinkOptions) {
-  const { url, keyEnv } = resolve(options);
-  return { serverUrl: url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
+export function windsurfServer(options?: McpLinkOptions): { serverUrl: string; headers?: { Authorization: string } } {
+  const { url, keyEnv, oauth } = resolve(options);
+  return oauth ? { serverUrl: url } : { serverUrl: url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
 }
 
 /** The patch layer a `dsh` home or profile reads (`$DSH_HOME/cordis.patch.yml`, `$DSH_HOME/profiles/<name>/…`). */
@@ -204,6 +277,7 @@ export function deepseekHarnessName(name = "mirabase"): string {
  * without that store and refuses them, so the entry would not start there.
  */
 export function deepseekHarnessInsert(options?: McpLinkOptions): string {
+  keyOnly("DeepSeek Harness", options);
   const { url, keyEnv } = resolve(options);
   const name = deepseekHarnessName(options?.name);
   // JSON strings are YAML double-quoted scalars (U+2028 and U+2029 escaped, as the Go CLI writes them); the name and
@@ -234,8 +308,51 @@ export function deepseekHarnessPatch(options?: McpLinkOptions): string {
   ].join("\n");
 }
 
-/** Every link and snippet at once, for a quick-start page. */
+/**
+ * How to add the server as a custom connector in Claude (web, desktop and mobile share the list) and in ChatGPT. The
+ * connector connects from the provider's servers, so it needs a public `https` address.
+ */
+export function connectorSteps(options?: McpLinkOptions): { url: string; claude: string[]; chatgpt: string[] } {
+  const { url } = resolve(options);
+  return {
+    url,
+    claude: [
+      "Open Customize, Connectors (claude.ai/customize/connectors), then select Add and Add custom connector.",
+      `Enter the name Mirabase and the URL ${url}, then select Add.`,
+      "Select Connect and approve the connection in the browser.",
+    ],
+    chatgpt: [
+      "Open Settings, Apps & Connectors, Advanced settings, and turn on Developer mode; then select Create.",
+      `Enter the name Mirabase and the URL ${url}, choose OAuth as the authentication, then select Create.`,
+      "Approve the connection in the browser.",
+    ],
+  };
+}
+
+/**
+ * The links and snippets for sign-in (`auth: "oauth"`): the address alone, no key. Claude Desktop and the chat apps
+ * get connector steps; DeepSeek Harness takes a key only and is left out.
+ */
+export function oauthInstallAssets(options?: McpLinkOptions) {
+  const signIn = { ...options, auth: "oauth" as const };
+  return {
+    cursor: { link: cursorInstallLink(signIn), config: { mcpServers: { [resolve(signIn).name]: cursorServer(signIn) } } },
+    vscode: {
+      link: vscodeInstallLink(signIn),
+      insidersLink: vscodeInstallLink({ ...signIn, insiders: true }),
+      command: vscodeAddCommand(signIn),
+      workspaceConfig: vscodeWorkspaceConfig(signIn),
+    },
+    claudeCode: { command: claudeCodeCommand({ ...signIn, scope: "user" }), projectConfig: claudeCodeProjectConfig(signIn), next: "/mcp, then Authenticate" },
+    codex: { configToml: codexConfigToml(signIn), login: codexLoginArgs(signIn).join(" ") },
+    windsurf: { config: { mcpServers: { [resolve(signIn).name]: windsurfServer(signIn) } } },
+    connector: connectorSteps(signIn),
+  };
+}
+
+/** Every link and snippet at once, for a quick-start page. With `auth: "oauth"`, see `oauthInstallAssets`. */
 export function installAssets(options?: McpLinkOptions) {
+  keyOnly("installAssets", options);
   return {
     cursor: { link: cursorInstallLink(options), config: { mcpServers: { [resolve(options).name]: cursorServer(options) } } },
     vscode: {

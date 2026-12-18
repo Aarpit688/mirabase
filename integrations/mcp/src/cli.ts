@@ -2,31 +2,49 @@
 /**
  * mirabase-mcp: connect the agent hosts on this machine to Mirabase, or print the links and snippets.
  *
- *   mirabase-mcp install [--yes] [--dry-run] [--project] [--host <name>]... [--tools lean|full]
+ *   mirabase-mcp install [--auth oauth|key] [--hosts a,b] [--yes] [--dry-run] [--project] [--tools lean|full]
  *                        [--api-url https://api.mirabase.io] [--name mirabase] [--key-env MIRABASE_API_KEY]
- *   mirabase-mcp links   [--tools …] [--api-url …] [--url …] [--name …] [--key-env …]
+ *                        [--write-key] [--keep-existing] [--no-verify]
+ *   mirabase-mcp links   [--auth oauth|key] [--tools …] [--api-url …] [--url …] [--name …] [--key-env …]
  *   mirabase-mcp write-configs <dir> [same options]
  *
- * `install` edits local config files only: no network request, no key written. Without --yes it shows the plan and
- * asks; when there is no terminal to ask on, it shows the plan and stops.
+ * In a terminal, `install` asks: which applications, sign in with OAuth or use an API key, the key (hidden, checked
+ * with the server), and what to do with entries already there. With --yes, or without a terminal, it takes the flags;
+ * without --auth it does what it always did: an entry that names the key's variable, and no network request.
  */
+import { spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
+import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 
-import { HOSTS, type Host, installAssets, type McpLinkOptions, writeConfigs } from "./index.js";
-import { detectHosts, hostName, type InstallEnvironment, type InstallStep, install } from "./install.js";
+import { checkKey, describeKey, offersSignIn } from "./auth.js";
+import { apiBase, type Auth, AUTHS, HOSTS, type Host, installAssets, type McpLinkOptions, oauthInstallAssets, writeConfigs } from "./index.js";
+import { detectHosts, type InstallEnvironment, type InstallOptions, install } from "./install.js";
+import { closingLines, describeStep, interactiveInstall, type Prompter, type Runner, type SecretInput, secretKeys } from "./interactive.js";
 
 const USAGE = `Usage:
-  mirabase-mcp install [--yes] [--dry-run] [--project] [--host <name>]... [--tools lean|full]
-                       [--api-url <url>] [--name <name>] [--key-env <VAR>]
-  mirabase-mcp links [--tools lean|full] [--api-url <url>] [--url <mcp url>] [--name <name>] [--key-env <VAR>]
-  mirabase-mcp write-configs <dir> [same options as links]
+  mirabase-mcp install [--auth oauth|key] [--hosts <a,b>] [--yes] [--dry-run] [--project] [--tools lean|full]
+                       [--api-url <url>] [--name <name>] [--key-env <VAR>] [--write-key] [--keep-existing]
+                       [--no-verify]
+  mirabase-mcp links [--auth oauth|key] [--tools lean|full] [--api-url <url>] [--url <mcp url>] [--name <name>]
+                     [--key-env <VAR>]
+  mirabase-mcp write-configs <dir> [same options as links, key only]
 
-Hosts: ${HOSTS.join(", ")}
-install edits local config files only. It sends nothing over the network and writes no key.`;
+In a terminal, install asks which applications to connect and how they sign in. With --yes, or without a terminal,
+it uses the flags:
+  --auth oauth      Each application signs in through the browser; no key is written. Mirabase Cloud only.
+  --auth key        Each entry names the key's variable (--key-env, default MIRABASE_API_KEY). The key in that
+                    variable is checked with the server first (--no-verify skips the check).
+  --write-key       With --auth key: write the key itself into the configuration files (plain text).
+  --hosts a,b       Applications to connect (--host <name> repeats). Default: the ones found on this computer.
+  --keep-existing   Keep an entry of the same name that is already there instead of replacing it.
+Without --auth, the entries name the key's variable and nothing is sent over the network.
 
-const VALUE_FLAGS = new Set(["--url", "--api-url", "--name", "--key-env", "--tools", "--host", "--write-configs"]);
-const SWITCHES = new Set(["--yes", "--dry-run", "--project", "--help", "-h"]);
+Hosts: ${HOSTS.join(", ")}`;
+
+const VALUE_FLAGS = new Set(["--url", "--api-url", "--name", "--key-env", "--tools", "--host", "--hosts", "--auth", "--write-configs"]);
+const SWITCHES = new Set(["--yes", "-y", "--dry-run", "--project", "--write-key", "--keep-existing", "--no-verify", "--help", "-h"]);
 
 interface Parsed {
   readonly positional: string[];
@@ -37,75 +55,183 @@ interface Parsed {
 function parse(args: readonly string[]): Parsed {
   const parsed: Parsed = { positional: [], values: new Map(), switches: new Set() };
   for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index] as string;
-    if (SWITCHES.has(arg)) parsed.switches.add(arg);
+    let arg = args[index] as string;
+    let inline: string | undefined;
+    const equals = arg.indexOf("=");
+    if (arg.startsWith("--") && equals > 0) {
+      inline = arg.slice(equals + 1);
+      arg = arg.slice(0, equals);
+    }
+    if (SWITCHES.has(arg) && inline === undefined) parsed.switches.add(arg === "-y" ? "--yes" : arg);
     else if (VALUE_FLAGS.has(arg)) {
-      const value = args[index + 1];
-      if (value === undefined || value.startsWith("--")) throw new Error(`${arg} needs a value.`);
+      const value = inline ?? args[index + 1];
+      if (value === undefined || value === "" || (inline === undefined && value.startsWith("-"))) throw new Error(`${arg} needs a value.`);
       parsed.values.set(arg, [...(parsed.values.get(arg) ?? []), value]);
-      index += 1;
-    } else if (arg.startsWith("-")) throw new Error(`Unknown option: ${arg}`);
+      if (inline === undefined) index += 1;
+    } else if (arg.startsWith("-")) throw new Error(`Unknown option: ${args[index] as string}`);
     else parsed.positional.push(arg);
   }
   return parsed;
 }
 
+function one(parsed: Parsed, name: string): string | undefined {
+  return parsed.values.get(name)?.at(-1);
+}
+
 function linkOptions(parsed: Parsed): McpLinkOptions {
-  const one = (name: string) => parsed.values.get(name)?.at(-1);
-  const tools = one("--tools");
+  const tools = one(parsed, "--tools");
   if (tools !== undefined && tools !== "lean" && tools !== "full") throw new Error("--tools is lean or full.");
-  return { url: one("--url"), apiUrl: one("--api-url"), name: one("--name"), keyEnv: one("--key-env"), tools };
+  const auth = one(parsed, "--auth");
+  if (auth !== undefined && !AUTHS.includes(auth as Auth)) throw new Error("--auth is oauth or key.");
+  return { url: one(parsed, "--url"), apiUrl: one(parsed, "--api-url"), name: one(parsed, "--name"), keyEnv: one(parsed, "--key-env"), tools, auth: auth as Auth | undefined };
 }
 
-const LABEL: Record<InstallStep["status"], string> = {
-  written: "updated",
-  unchanged: "already set",
-  "would-write": "will update",
-  manual: "manual step",
-  skipped: "skipped",
+/** `--host a --host b` and `--hosts a,b`, together; undefined when neither is given. */
+function parseHosts(parsed: Parsed): Host[] | undefined {
+  const named = [...(parsed.values.get("--host") ?? []), ...(parsed.values.get("--hosts") ?? []).flatMap((list) => list.split(","))]
+    .map((host) => host.trim())
+    .filter((host) => host !== "");
+  if (named.length === 0) return undefined;
+  for (const host of named) {
+    if (!HOSTS.includes(host as Host)) throw new Error(`Unknown host: ${host}. Known: ${HOSTS.join(", ")}.`);
+  }
+  return HOSTS.filter((host) => named.includes(host));
+}
+
+/** A question read from the terminal. Ctrl-C stops the installer without a trace. */
+async function ask(question: string): Promise<string> {
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      prompt.on("SIGINT", () => reject(new Cancelled()));
+      prompt.question(question).then(resolve, reject);
+    });
+  } finally {
+    prompt.close();
+  }
+}
+
+class Cancelled extends Error {
+  constructor() {
+    super("Cancelled. Nothing more was written.");
+  }
+}
+
+/** A secret read from the terminal without echo: nothing typed or pasted appears on the screen. */
+function secret(question: string): Promise<string> {
+  const { stdin, stdout } = process;
+  stdout.write(question);
+  return new Promise((resolve, reject) => {
+    const state: SecretInput = { value: "", escape: "none" };
+    const raw = stdin.isRaw;
+    const done = () => {
+      stdin.off("data", onData);
+      stdin.setRawMode(raw);
+      stdin.pause();
+      stdout.write("\n");
+    };
+    const onData = (chunk: Buffer | string) => {
+      const event = secretKeys(state, String(chunk));
+      if (event === "enter") {
+        done();
+        resolve(state.value);
+      } else if (event === "cancel") {
+        done();
+        reject(new Cancelled());
+      }
+    };
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.on("data", onData);
+  });
+}
+
+const terminal: Prompter = { ask, secret, print: (text) => console.log(text) };
+
+function onPath(command: string): boolean {
+  const extensions = process.platform === "win32" ? (process.env.PATHEXT ?? ".EXE;.CMD").split(";") : [""];
+  for (const directory of (process.env.PATH ?? "").split(delimiter)) {
+    if (directory === "") continue;
+    for (const extension of extensions) {
+      try {
+        accessSync(join(directory, `${command}${extension}`), constants.X_OK);
+        return true;
+      } catch {
+        // Not here.
+      }
+    }
+  }
+  return false;
+}
+
+const system: Runner = {
+  // On Windows the hosts' CLIs are .cmd files, which only a shell starts; the commands are printed there instead.
+  has: (command) => process.platform !== "win32" && onPath(command),
+  run: (argv) =>
+    new Promise((resolve) => {
+      const child = spawn(argv[0] as string, argv.slice(1), { stdio: "inherit" });
+      child.on("error", () => resolve(127));
+      child.on("exit", (code) => resolve(code ?? 1));
+    }),
 };
-
-function describe(step: InstallStep): string {
-  const lines = [`  ${hostName(step.host)}: ${LABEL[step.status]}${step.file === undefined ? "" : `  ${step.file}`}`];
-  if (step.note !== undefined) lines.push(`    ${step.note}`);
-  if (step.snippet !== undefined) lines.push(...step.snippet.trimEnd().split("\n").map((line) => `      ${line}`));
-  return lines.join("\n");
-}
 
 async function runInstall(parsed: Parsed): Promise<number> {
   const environment: InstallEnvironment = { home: homedir(), platform: process.platform, env: process.env, cwd: process.cwd() };
-  const options = { ...linkOptions(parsed), hosts: parsed.values.get("--host") as Host[] | undefined, project: parsed.switches.has("--project") };
+  const link = linkOptions(parsed);
+  const options: InstallOptions = {
+    ...link,
+    hosts: parseHosts(parsed),
+    project: parsed.switches.has("--project"),
+    dryRun: parsed.switches.has("--dry-run"),
+    ...(parsed.switches.has("--keep-existing") ? { existing: "keep" as const } : {}),
+  };
+  const interactive = process.stdin.isTTY && process.stdout.isTTY && !parsed.switches.has("--yes");
+  if (interactive) {
+    if (parsed.switches.has("--write-key")) throw new Error("--write-key goes with --yes; in a terminal the installer asks.");
+    return interactiveInstall({ environment, options, prompter: terminal, runner: system });
+  }
+
+  const keyEnv = link.keyEnv ?? "MIRABASE_API_KEY";
+  const keyValue = process.env[keyEnv] === "" ? undefined : process.env[keyEnv];
+  if (link.auth === undefined) {
+    console.log(`Sign-in method: the entries name ${keyEnv}. Choose with --auth oauth (sign in through the browser) or --auth key.\n`);
+  }
+  if (link.auth === "oauth" && !(await offersSignIn(options))) {
+    throw new Error(`${apiBase(options)} does not offer sign-in: a self-hosted server accepts API keys only. Use --auth key.`);
+  }
+  if (parsed.switches.has("--write-key") && (link.auth !== "key" || keyValue === undefined)) {
+    throw new Error(`--write-key needs --auth key and the key in ${keyEnv}.`);
+  }
+  if (link.auth === "key" && keyValue !== undefined && !parsed.switches.has("--no-verify")) {
+    const check = await checkKey(options, keyValue);
+    if (!check.ok && check.reason === "refused") {
+      console.log(`${check.detail} Nothing was written.`);
+      return 1;
+    }
+    console.log(check.ok ? describeKey(check) : `The key could not be checked: ${check.detail}`);
+  }
+  const chosen: InstallOptions = { ...options, ...(parsed.switches.has("--write-key") && keyValue !== undefined ? { key: keyValue } : {}) };
+
   const found = options.hosts ?? detectHosts(environment);
   if (found.length === 0) {
-    console.log(`No supported agent host was found on this machine (${HOSTS.join(", ")}).\nName one with --host <name> to write its config anyway.`);
+    console.log(`No supported agent host was found on this machine (${HOSTS.join(", ")}).\nName one with --hosts <name> to write its config anyway.`);
     return 0;
   }
-  const plan = install(environment, { ...options, dryRun: true });
+  const plan = install(environment, { ...chosen, dryRun: true });
   console.log("Plan:");
-  for (const step of plan) console.log(describe(step));
+  for (const step of plan) console.log(describeStep(step));
   const pending = plan.some((step) => step.status === "would-write");
-  if (!pending || parsed.switches.has("--dry-run")) return 0;
-  if (!parsed.switches.has("--yes")) {
-    if (!process.stdin.isTTY || !process.stdout.isTTY) {
-      console.log("\nNothing was written. Run again with --yes to make these changes.");
-      return 0;
-    }
-    const prompt = createInterface({ input: process.stdin, output: process.stdout });
-    const answer = (await prompt.question("\nMake these changes? [y/N] ")).trim().toLowerCase();
-    prompt.close();
-    if (answer !== "y" && answer !== "yes") {
-      console.log("Nothing was written.");
-      return 0;
-    }
+  if (parsed.switches.has("--dry-run")) return 0;
+  if (pending && !parsed.switches.has("--yes")) {
+    console.log("\nNothing was written. Run again with --yes to make these changes, or in a terminal to choose.");
+    return 0;
   }
-  console.log("\nDone:");
-  for (const step of install(environment, options)) console.log(describe(step));
-  const keyEnv = options.keyEnv ?? "MIRABASE_API_KEY";
-  if (process.env[keyEnv] === undefined || process.env[keyEnv] === "") {
-    console.log(`\n${keyEnv} is not set in this shell. Set ${keyEnv} in the environment each host starts in, then restart the host.`);
-  } else {
-    console.log("\nRestart each host so it reads the new configuration.");
+  const steps = pending ? install(environment, chosen) : plan;
+  if (pending) {
+    console.log("\nDone:");
+    for (const step of steps) console.log(describeStep(step, true));
   }
+  for (const line of closingLines(steps, { options: chosen, keyInEnvironment: keyValue !== undefined })) console.log(line);
   return 0;
 }
 
@@ -117,7 +243,7 @@ async function main(args: readonly string[]): Promise<number> {
   }
   const [command, target] = parsed.positional;
   // The earlier form: `--write-configs <dir>`, and no command printing the links.
-  const out = command === "write-configs" ? target : parsed.values.get("--write-configs")?.at(-1);
+  const out = command === "write-configs" ? target : one(parsed, "--write-configs");
   if (command === "write-configs" || out !== undefined) {
     if (out === undefined) throw new Error("write-configs needs a directory.");
     writeConfigs(out, linkOptions(parsed));
@@ -125,7 +251,8 @@ async function main(args: readonly string[]): Promise<number> {
     return 0;
   }
   if (command === undefined || command === "links") {
-    console.log(JSON.stringify(installAssets(linkOptions(parsed)), null, 2));
+    const options = linkOptions(parsed);
+    console.log(JSON.stringify(options.auth === "oauth" ? oauthInstallAssets(options) : installAssets(options), null, 2));
     return 0;
   }
   if (command === "install") return runInstall(parsed);
@@ -137,6 +264,11 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
+    if (error instanceof Cancelled) {
+      console.error(`\n${error.message}`);
+      process.exitCode = 130;
+      return;
+    }
     console.error(error instanceof Error ? error.message : String(error));
     console.error(`\n${USAGE}`);
     process.exitCode = 2;

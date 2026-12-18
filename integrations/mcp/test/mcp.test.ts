@@ -58,7 +58,7 @@ describe("VS Code", () => {
   test("the workspace file asks for the key once, as a password", () => {
     const config = vscodeWorkspaceConfig();
     expect(config.inputs[0]).toMatchObject({ type: "promptString", password: true });
-    expect(config.servers.mirabase?.headers.Authorization).toBe("Bearer ${input:mirabase-api-key}");
+    expect(config.servers.mirabase?.headers?.Authorization).toBe("Bearer ${input:mirabase-api-key}");
   });
 });
 

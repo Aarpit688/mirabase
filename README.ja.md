@@ -221,7 +221,7 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # API URL 
 
 | クライアント | コマンド | 必要なもの |
 | --- | --- | --- |
-| コーディングエージェントの MCP | `npx @mirabase/mcp install` | Node.js 22 以降、API キー。自分のエンジンには `--api-url` も指定（[詳細](docs/mcp.md#all-clients-on-this-machine)） |
+| コーディングエージェントの MCP | `npx @mirabase/mcp install` | Node.js 22 以降。Mirabase Cloud では、エージェントを OAuth でサインインさせるか API キーを使うかをインストーラーが尋ねます。自分のエンジンには API キーと `--api-url` を指定（[詳細](docs/mcp.md#all-clients-on-this-machine)） |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`。自分のエンジンには `MIRABASE_API_URL` も設定（[コードから使う](#コードから使う)） |
 | CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS または Linux、`MIRABASE_API_KEY`。自分のエンジンには `MIRABASE_API_URL` も設定（[CLI](docs/sdks.md#cli)） |
 

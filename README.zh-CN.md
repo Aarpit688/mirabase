@@ -227,7 +227,7 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
 | 客户端 | 命令 | 需要 |
 | --- | --- | --- |
 | 自托管 MCP | `npx @mirabase/mcp install --api-url "${MIRABASE_API_URL:?}" --key-env AGENT_KEY --dry-run` | Node.js 22+。先[签发 Agent 专用密钥](docs/mcp.md#give-the-agent-its-own-key)，确认预览中的地址后去掉 `--dry-run` |
-| Mirabase Cloud MCP | `npx @mirabase/mcp install` | Node.js 22+ 和 Cloud 密钥（[详情](docs/mcp.md#all-clients-on-this-machine)） |
+| Mirabase Cloud MCP | `npx @mirabase/mcp install` | Node.js 22+。安装时选择要连接的 Agent，以及用 OAuth 登录还是用 API 密钥（[详情](docs/mcp.md#all-clients-on-this-machine)） |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`，连接自己的引擎时加 `MIRABASE_API_URL`（[在代码中使用](#在代码中使用)） |
 | CLI | `brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS 或 Linux、`MIRABASE_API_KEY`，连接自己的引擎时加 `MIRABASE_API_URL`（[CLI](docs/sdks.md#cli)） |
 
