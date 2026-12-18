@@ -19,6 +19,9 @@ import { parseTimeAnchors } from "../consolidation/timeparse.js"
 import { chunkIndexText, ftsDocument } from "@mirabase/lexical"
 import { chunkLocatorSets, ChunkEvidenceMetadataSchema, evidenceUnitKind } from "@mirabase/evidence"
 import { insertJob } from "./enqueue.js"
+import { countContextTokens } from "../adapters/context-tokenizer.js"
+import { developerBillingEnabled } from "../developer-api/config.js"
+import { requireHostedPorts, type CarriedIndexText } from "../hosted-seam/ports.js"
 import { log } from "../observability/logger.js"
 import { clearEmbeddingHandoff, readEmbeddingHandoff, storeEmbeddingHandoff, type EmbeddedTexts } from "../entries/embedding-handoff.js"
 import { readVersionCues, replaceVersionCueEmbeddings, type EmbeddedCue } from "../memory/applicability-cue-embeddings.js"
@@ -119,26 +122,46 @@ export const REUSE_TWIN_CHUNKS_SQL = `SELECT c.text, d.title, array_to_json(e.ve
 type ReuseCandidate = { readonly text: string; readonly title: string | null; readonly vector_json: string }
 
 /**
+ * Where a reused vector came from (index metering, `recordIndexedText`): another version of the same entry, or the
+ * version with identical bytes named here. Known from which statement returned the row, so the statements are the same
+ * with or without metering.
+ */
+export type ReuseSource = { readonly kind: "entry" } | { readonly kind: "twin"; readonly versionId: string }
+
+/** Reusable vectors keyed by index text, and where each one was read from. */
+type ReusableVectors = { readonly vectors: Map<string, number[]>; readonly sources: Map<string, ReuseSource> }
+
+/**
  * Returns the vectors this version can reuse, keyed by index text (title plus chunk text): those on other versions of
  * the same entry plus those on originals with identical bytes in the same tenant. Exported for tests that count the
  * rows each statement returns.
  */
 export async function readReusableVectors(
   db: Queryable,
-  input: {
-    readonly entryId: string; readonly versionId: string; readonly tenant: string; readonly model: string; readonly dimension: number
-    readonly texts: readonly string[]; readonly indexTexts: readonly string[]
-  },
+  input: ReuseInput,
 ): Promise<Map<string, number[]>> {
+  return (await readReusable(db, input)).vectors
+}
+
+type ReuseInput = {
+  readonly entryId: string; readonly versionId: string; readonly tenant: string; readonly model: string; readonly dimension: number
+  readonly texts: readonly string[]; readonly indexTexts: readonly string[]
+}
+
+async function readReusable(db: Queryable, input: ReuseInput): Promise<ReusableVectors> {
   const reusable = new Map<string, number[]>()
+  const sources = new Map<string, ReuseSource>()
   const distinctTexts = [...new Set(input.texts)]
-  const keep = (rows: readonly ReuseCandidate[]): void => {
+  const keep = (rows: readonly ReuseCandidate[], source: ReuseSource): void => {
     for (const row of rows) {
       const vector = ReusableVectorSchema.safeParse(JSON.parse(row.vector_json))
-      if (vector.success && vector.data.length === input.dimension) reusable.set(chunkIndexText(row.title, row.text), vector.data)
+      if (!vector.success || vector.data.length !== input.dimension) continue
+      const key = chunkIndexText(row.title, row.text)
+      reusable.set(key, vector.data)
+      sources.set(key, source)
     }
   }
-  keep((await db.query<ReuseCandidate>(REUSE_SAME_ENTRY_SQL, [input.entryId, input.versionId, input.model, distinctTexts])).rows)
+  keep((await db.query<ReuseCandidate>(REUSE_SAME_ENTRY_SQL, [input.entryId, input.versionId, input.model, distinctTexts])).rows, { kind: "entry" })
   // Originals with identical bytes are read one at a time; the next is read only for chunks the previous did not cover,
   // which avoids reading duplicate vectors. Coverage is judged by index text (title plus chunk text), the reuse
   // criterion; if one original's vectors come from another model, the next is read.
@@ -146,9 +169,9 @@ export async function readReusableVectors(
   for (const twin of twins) {
     const uncovered = [...new Set(input.texts.filter((_, index) => !reusable.has(input.indexTexts[index] ?? "")))]
     if (uncovered.length === 0) break
-    keep((await db.query<ReuseCandidate>(REUSE_TWIN_CHUNKS_SQL, [[twin.id], input.model, uncovered, input.versionId])).rows)
+    keep((await db.query<ReuseCandidate>(REUSE_TWIN_CHUNKS_SQL, [[twin.id], input.model, uncovered, input.versionId])).rows, { kind: "twin", versionId: twin.id })
   }
-  return reusable
+  return { vectors: reusable, sources }
 }
 
 async function embedWithReuse(
@@ -156,9 +179,9 @@ async function embedWithReuse(
   job: JobRow,
   texts: readonly string[],
   indexTexts: readonly string[],
-): Promise<{ readonly vectors: number[][]; readonly unsaved: EmbeddedTexts }> {
+): Promise<{ readonly vectors: number[][]; readonly unsaved: EmbeddedTexts; readonly reusedFrom: ReadonlyMap<string, ReuseSource> }> {
   const dimension = embedderDimensions(engine.embedder)
-  const reusable = await readReusableVectors(engine.db, {
+  const { vectors: reusable, sources: reusedFrom } = await readReusable(engine.db, {
     entryId: job.entry_id, versionId: job.version_id, tenant: job.tenant, model: engine.embedder.model, dimension, texts, indexTexts,
   })
   // Chunks already embedded by the near-duplicate check at write time (`/v1` writes, `entries/embedding-handoff.ts`) and
@@ -199,7 +222,39 @@ async function embedWithReuse(
     }
   }
   const embedded = new Map(missing.map((text, index) => [text, fresh[index] ?? []]))
-  return { vectors: indexTexts.map((text) => reusable.get(text) ?? embedded.get(text) ?? []), unsaved }
+  // Only vectors read from other versions are reused text; those handed off at write time were embedded for this version.
+  return { vectors: indexTexts.map((text) => reusable.get(text) ?? embedded.get(text) ?? []), unsaved, reusedFrom }
+}
+
+/**
+ * Index metering (only with prepaid tokens on): the text tokens of the version (context tokenizer), and how many of them
+ * are carried over, that is in chunks whose vectors were reused from versions already in the index (the same entry's
+ * other versions, or originals with identical bytes). A meter can then tell new text from text a version only carried
+ * over, so writing a new version with one byte changed does not count the whole document as new. The carried share is
+ * the reused chunks' share of the chunk text tokens, applied to the document's count (chunks overlap; the document's
+ * count is the one recorded). Chunks are only tokenized when some but not all of them were reused. Exported for tests.
+ */
+export function meterIndexedText(
+  content: string,
+  texts: readonly string[],
+  indexTexts: readonly string[],
+  reusedFrom: ReadonlyMap<string, ReuseSource>,
+): { readonly textTokens: number; readonly carried: CarriedIndexText } {
+  const textTokens = countContextTokens(content)
+  const sources = indexTexts.map((text) => reusedFrom.get(text))
+  const fromSameEntry = sources.some((source) => source?.kind === "entry")
+  const fromVersionIds = [...new Set(sources.flatMap((source) => source?.kind === "twin" ? [source.versionId] : []))].sort()
+  if (sources.every((source) => source === undefined)) return { textTokens, carried: { textTokens: 0, fromSameEntry: false, fromVersionIds: [] } }
+  if (sources.every((source) => source !== undefined)) return { textTokens, carried: { textTokens, fromSameEntry, fromVersionIds } }
+  let all = 0
+  let carried = 0
+  for (const [index, text] of texts.entries()) {
+    const tokens = countContextTokens(text)
+    all += tokens
+    if (sources[index] !== undefined) carried += tokens
+  }
+  const share = all === 0 ? 0 : Math.round((textTokens * carried) / all)
+  return { textTokens, carried: { textTokens: Math.min(textTokens, share), fromSameEntry, fromVersionIds } }
 }
 
 export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRunId): Promise<void> {
@@ -263,7 +318,7 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
   // Contextual chunks: the title travels with every chunk into the index (embedding + FTS), so a query that names the
   // title matches even when a chunk body never repeats it. The stored chunk text stays verbatim.
   const indexTexts = texts.map((text) => chunkIndexText(document.title, text))
-  const { vectors, unsaved } = await embedWithReuse(engine, job, texts, indexTexts)
+  const { vectors, unsaved, reusedFrom } = await embedWithReuse(engine, job, texts, indexTexts)
   const dimensions = vectors.map((vector) => vector.length)
   const expected = embedderDimensions(engine.embedder)
   if (vectors.length !== texts.length || dimensions.some((dimension) => dimension !== expected)) {
@@ -281,6 +336,9 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
   }
   const mean = centroid.map((value) => value / vectors.length)
   const cues = await embedVersionCues(engine, job)
+  // Index metering, only with prepaid tokens on: the text tokens this version puts in the index, counted before the
+  // commit and recorded in it (`billing.recordIndexedText`). Off: nothing is counted and no statement is added.
+  const metered = developerBillingEnabled(engine.env) ? meterIndexedText(document.content, texts, indexTexts, reusedFrom) : undefined
 
   // All-or-nothing: a crash mid-index must never leave a version half-indexed.
   await keepEmbeddingsIfCommitFails(engine, job, unsaved, () => commitFencedJob(engine.db, job, async (tx) => {
@@ -420,6 +478,11 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
       chunks: indexedChunks,
       runId,
     })
+    if (metered !== undefined) {
+      await requireHostedPorts("prepaid tokens (MIRABASE_DEVELOPER_BILLING)").billing.recordIndexedText(tx, {
+        tenant: job.tenant, entryId: job.entry_id, versionId: job.version_id, ...metered,
+      })
+    }
     await insertJob(tx, { tenant: job.tenant, entryId: job.entry_id, versionId: job.version_id, stage: "publish", after: job.id })
   }))
 }

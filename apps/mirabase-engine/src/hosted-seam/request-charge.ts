@@ -32,4 +32,10 @@ export type RequestBilling = {
    * error.
    */
   readonly defer: () => (failed: boolean) => void
+  /**
+   * Throws 402 `balance_insufficient` when the account has nothing to spend (an empty balance, or a debt that blocks
+   * it); resolves otherwise and takes nothing. For a route that does billable work before it reaches `charge`, so that
+   * it refuses before the work rather than serving it unpaid.
+   */
+  readonly requireSpendable: () => Promise<void>
 }

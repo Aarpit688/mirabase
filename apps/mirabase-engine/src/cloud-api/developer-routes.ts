@@ -255,6 +255,7 @@ export function registerDeveloperRoutes(
     registerDeveloperDiscoveryRoutes(app, {
       ...features,
       accountApproval: features.signupMode === "instant" ? undefined : features.accountApproval,
+      ...(hosted?.llmsTxtBilling === undefined ? {} : { billingSection: hosted.llmsTxtBilling }),
     }, { baseUrl: publicBaseUrl, consoleUrl: hosted?.consoleUrl })
     registerAuditReadRoutes(app, engine, authServices)
     registerDeveloperRequestLogRoutes(app, engine, authServices)

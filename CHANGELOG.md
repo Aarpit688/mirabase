@@ -23,6 +23,30 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+### Added
+
+- Hosted seam (`hosted-seam/ports.ts`, `cloud-api/hosted-extension.ts`): hooks for usage metering that a billing
+  extension can install. They do nothing in the open build, where no port is installed; with
+  `MIRABASE_DEVELOPER_BILLING` off the engine counts nothing and runs no extra statement.
+  - `billing.recordIndexedText`: when prepaid tokens are on, the index stage tells the port, inside the commit that
+    puts a version's chunks in the index, how many text tokens the version has (context tokenizer) and how many of them
+    were carried over from vectors already in the index (other versions of the same entry, or originals with
+    identical bytes), as an `IndexedTextRecord` with a `CarriedIndexText`. A throw rolls the commit back and the job
+    is retried.
+  - `RequestBilling.requireSpendable()`: refuses a request with 402 `balance_insufficient` before billable work when
+    the account has nothing to spend. A knowledge search with a query calls it after validating the request (a
+    malformed one is still 422) and before embedding the query.
+  - `HostedExtension.llmsTxtBilling`: the extension that installs the billing routes can supply its own `/llms.txt`
+    section on prepaid tokens in place of the generic one.
+  - `useHostedPortsForTest(ports)`: swaps the installed ports for one test and returns the function that restores
+    them.
+
+### Changed
+
+- Hosted seam: `billing.assertStorageGrowthCovered(tx, tenant, addedBytes)` receives the bytes the write added instead
+  of the account's limits, so the port decides from the growth itself. It is called only on a metered plan, only when
+  the write added bytes, and inside the write: a refusal rolls the usage counter back.
+
 ### Security
 
 - The arm64 images accept, through 2026-12-30 only (the exception expires at 2026-12-31 00:00 UTC), the busybox,

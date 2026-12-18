@@ -1539,7 +1539,8 @@ provenance unless \`include_provenance\` is false.
 `
 
 /**
- * Appended when prepaid tokens are enabled (`MIRABASE_DEVELOPER_BILLING=on`). The list is reconciled by
+ * Appended when prepaid tokens are enabled (`MIRABASE_DEVELOPER_BILLING=on`), unless the extension that installs the
+ * billing routes supplies its own text (`DeveloperLlmsTxtFeatures.billingSection`). The list is reconciled by
  * `management-routes.test.ts` against live operations tagged `x-mirabase-feature: billing` that a key can call; buying
  * tokens is console-only and not listed.
  */
@@ -1651,6 +1652,12 @@ function defaultToolsetsSection(features: {
 /** The switches that add or remove sections of `/llms.txt`; see `registerDeveloperDiscoveryRoutes`. */
 export interface DeveloperLlmsTxtFeatures {
   readonly memoryDreaming: boolean; readonly accountApproval: unknown; readonly memoryEvidence: boolean; readonly billing?: unknown
+  /**
+   * The prepaid-token section in place of `LLMS_TXT_BILLING`, from the extension that installs the billing routes
+   * (`HostedExtension.llmsTxtBilling`): its own rules on what is charged and what an empty balance refuses. Read only
+   * when `billing` is set.
+   */
+  readonly billingSection?: string | undefined
   readonly memoryLinking?: boolean | undefined; readonly memoryProfile?: boolean | undefined
   readonly knowledgeMap?: boolean | undefined
   readonly experience?: boolean | undefined
@@ -1676,7 +1683,7 @@ export function developerLlmsTxt(
     features.memoryDreaming ? LLMS_TXT_DREAMING : "",
     features.memoryEvidence ? LLMS_TXT_EVIDENCE : "",
     features.accountApproval === undefined ? "" : LLMS_TXT_ACCOUNT_APPROVAL,
-    features.billing === undefined ? "" : LLMS_TXT_BILLING,
+    features.billing === undefined ? "" : (features.billingSection ?? LLMS_TXT_BILLING),
     features.memoryLinking === true ? LLMS_TXT_LINKING : "",
     features.memoryProfile === true ? LLMS_TXT_PROFILE : "",
     features.knowledgeMap === true ? LLMS_TXT_KNOWLEDGE : "",

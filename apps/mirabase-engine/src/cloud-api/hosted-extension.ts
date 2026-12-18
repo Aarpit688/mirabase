@@ -37,6 +37,11 @@ export type HostedExtension = {
   readonly consoleOrigin: string | undefined
   /** Prepaid tokens are on (`MIRABASE_DEVELOPER_BILLING=on` with a console): billing routes, middleware and `/llms.txt` section. */
   readonly billing: boolean
+  /**
+   * The `/llms.txt` section on prepaid tokens, when `billing`: what is charged, what an empty balance refuses, and the
+   * billing operations a key can call. Absent: the generic section (`LLMS_TXT_BILLING`).
+   */
+  readonly llmsTxtBilling?: string | undefined
   /** The console session gate on `/v2/*`, before tenant scoping (a request with `Authorization` passes through). */
   readonly sessionGate: () => MiddlewareHandler<CloudHonoEnv>
   /** Product analytics on `/v2/*` and `/mcp`, outside the request limiter. */
