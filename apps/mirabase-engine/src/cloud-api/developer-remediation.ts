@@ -40,6 +40,11 @@ export const REMEDIATION_ACTIONS: Readonly<Record<string, string>> = {
   deadline_exceeded: "retry_later",
   api_key_not_live: "issue_new_key",
   self_rotation_not_allowed: "issue_new_key_then_revoke",
+  // Showing a key again (`api-key-reveal.ts`).
+  key_reveal_unavailable: "feature_not_enabled",
+  key_not_revealable: "rotate_key",
+  key_reveal_limit_reached: "wait_and_retry",
+  recent_sign_in_required: "sign_in_again",
   owner_membership_immutable: "keep_owner_membership",
   // The default Space cannot be deleted: `/v2/spaces/default` points to it and an account always needs one.
   default_space_protected: "keep_default_space",

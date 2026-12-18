@@ -72,7 +72,10 @@ namespace MirabaseDev {
 
   /** A credential, not a principal. It can only narrow what its principal may do. */
   model DevApiKey {
-    /** Starts with `key_`. Not the secret: the token is shown once, when the key is created or rotated. */
+    /**
+     * Starts with `key_`. Not the secret: the token is returned when the key is created or rotated, and again by
+     * `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true.
+     */
     id: DevId;
 
     /** The principal the key acts as. */
@@ -116,9 +119,27 @@ namespace MirabaseDev {
 
     /** On deployments that sell prepaid tokens, for accounts on them: tokens charged to the key. */
     token_usage?: DevKeyTokenUsage;
+
+    /**
+     * Whether `POST /v2/api-keys/{key_id}/reveal` can return this key's token again. It describes the key, not the
+     * caller: the reveal still needs the caller's authority, and may be refused with 403.
+     */
+    revealable?: boolean;
+
+    /**
+     * Why the key cannot be shown again. Absent while `revealable` is true. `managed`: the key of an MCP connection.
+     * `not_live`: revoked or expired. `not_configured`: the deployment keeps no keys for showing again.
+     * `opted_out`: issued with `revealable: false`. `not_sealed`: issued before the deployment kept keys for showing
+     * again; rotate it to get one that can be. `seal_key_retired`: the key that sealed it is no longer configured;
+     * rotate it.
+     */
+    reveal_unavailable?: "managed" | "not_live" | "not_configured" | "opted_out" | "not_sealed" | "seal_key_retired";
   }
 
-  /** Returned on creation and rotation. The service stores only a hash of `token`. */
+  /**
+   * Returned on creation and rotation. The service stores a hash of `token` and, where keys can be shown again, a copy
+   * encrypted with a key of the deployment.
+   */
   @example(#{
     id: "key_01JD2M8C4W",
     principal_id: "prn_01JD2M7ZT6",
@@ -133,10 +154,30 @@ namespace MirabaseDev {
     ...DevApiKey;
 
     /**
-     * The secret, shown this once. Absent on an idempotent replay, because it is not stored:
-     * rotate the key if the original response was lost.
+     * The secret. Absent on an idempotent replay: the replay does not return it. Show it again with
+     * `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true; otherwise rotate the key if the original response
+     * was lost.
      */
     token?: string;
+  }
+
+  /** Returned by `POST /v2/api-keys/{key_id}/reveal`: the key's record and its token. */
+  @example(#{
+    id: "key_01JD2M8C4W",
+    principal_id: "prn_01JD2M7ZT6",
+    name: "support-bot",
+    prefix: "mb_live_7Qx2",
+    capabilities: #["knowledge:read", "knowledge:write"],
+    created_by: "prn_01JD2M5H0A",
+    created_at: utcDateTime.fromISO("2026-11-17T08:00:00Z"),
+    revealable: true,
+    token: "mb_live_7Qx2…",
+  })
+  model DevRevealedApiKey {
+    ...DevApiKey;
+
+    /** The secret, the same token the key was issued with. Keep it out of logs and chat transcripts. */
+    token: string;
   }
 
   /**
@@ -193,6 +234,13 @@ namespace MirabaseDev {
      * that key's own expiry.
      */
     expires_at?: utcDateTime;
+
+    /**
+     * Whether the key can be shown again with `POST /v2/api-keys/{key_id}/reveal`. Omit to follow the deployment: yes
+     * where it keeps keys for showing again, no otherwise. `true` where it keeps none returns 503
+     * `key_reveal_unavailable`. `false` is kept when the key is rotated.
+     */
+    revealable?: boolean;
   }
 
   model DevWhoamiKey {
@@ -656,7 +704,7 @@ namespace MirabaseDev {
     @route("/{key_id}")
     @extension("x-mirabase-stage", "live")
     @extension("x-mirabase-capability", "none")
-    @doc("Read one key's record, without its secret; the token is returned only once, when the key is issued or rotated. Requires `tenant_admin` and a key without Space restrictions. An id this tenant does not have returns 404 `not_found`. Needs no capability.")
+    @doc("Read one key's record, without its secret; the token is returned when the key is issued or rotated, and by `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true. Requires `tenant_admin` and a key without Space restrictions. An id this tenant does not have returns 404 `not_found`. Needs no capability.")
     @summary("Read a key")
     read(@path key_id: DevId, ...DevRequestHeaders):
       { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevApiKey; } | DevReadErrors;
@@ -678,6 +726,15 @@ namespace MirabaseDev {
     @summary("Rotate a key")
     rotate(@path key_id: DevId, ...DevWriteHeaders):
       { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevIssuedApiKey; } | DevWriteErrors;
+
+    @post
+    @route("/{key_id}/reveal")
+    @extension("x-mirabase-stage", "live")
+    @extension("x-mirabase-capability", "none")
+    @doc("Return a live key's token again, so the same key can be added to another client. Needs a person: a console session or an OIDC sign-in. A request made with an API key is refused (403 `forbidden`), except, on a deployment with neither console sign-in nor OIDC, the root key issued by the operator's bootstrap or recovery command; keys issued through the API, such as agents' keys, never can. An MCP connection or a delegated token cannot call it either. The caller also needs the authority to rotate the key: the `tenant_admin` role and, in an account with a team, the same ownership rules as rotation; a calling key must have no Space restrictions and capabilities that include the shown key's, and a restricted calling key may only show keys of its own principal. The key must have `revealable: true`: a key issued with `revealable: false`, or before the deployment kept keys for showing again, returns 409 `key_not_revealable`; a revoked or expired key returns 409 `api_key_not_live`; the key of an MCP connection returns 409 `managed_key`; a deployment that keeps no keys for showing again returns 503 `key_reveal_unavailable`. A deployment may require a recent sign-in (403 `recent_sign_in_required`). At most 10 reveals per hour by one principal and 30 per hour in one account (429 `key_reveal_limit_reached` with `Retry-After`). Every reveal is written to the audit log as `api_key.reveal`. The response is never cached. Needs the `tenant_admin` role and no capability.")
+    @summary("Show a key again")
+    reveal(@path key_id: DevId, ...DevRequestHeaders):
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevRevealedApiKey; } | DevWriteErrors;
   }
 
   /**

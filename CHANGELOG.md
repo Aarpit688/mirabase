@@ -43,6 +43,11 @@ a change message goes into the existing `versions.message`, with `message_by` le
 versions written before it, and versions written by an engine from before it during a rollout, read as "writer not
 recorded".
 
+Core migration 18 `api-key-reveal` adds three nullable columns to `api_keys` (`token_sealed`, `token_seal_kid`,
+`reveal_opt_out`) and one partial index on `access_events` built concurrently (`access_events_key_reveal_ix`; only
+allowed `api_key.reveal` events enter it). It is backward compatible: an engine of the previous release ignores the
+columns. Nothing is backfilled, so keys issued before it cannot be shown again.
+
 ### Added
 - `npx @mirabase/mcp install` asks how agents sign in. In a terminal it asks which applications to connect (the ones
   found are selected), then *Sign in with OAuth (browser)* or *Use an API key*, then whether to replace an entry that
@@ -64,6 +69,22 @@ recorded".
   copied agent prompt now asks the person to choose OAuth or an API key and runs `npx -y @mirabase/mcp install` with
   `--auth` set to that choice. Codex and Windsurf have OAuth steps; the config snippets have keyless variants for
   every client.
+- API keys can be shown again (`POST /v2/api-keys/{key_id}/reveal`), so connecting a second agent or machine does not
+  need a new key. Off unless `MIRABASE_API_KEY_SEAL_KEYS` is set: the engine then keeps an AES-256-GCM copy of each new
+  key's token, bound to the account, the key's id and the seal key's id, and a revocation deletes it. Showing a key
+  needs a person (a console session or an OIDC sign-in; on a deployment without either, the operator's root key, never
+  a key issued through the API such as an agent's), the authority that rotating it needs, never works with an MCP
+  OAuth or delegation credential, is recorded as `api_key.reveal`, and is limited to 10 an hour per principal and 30 an hour per account (`429
+  key_reveal_limit_reached` with `Retry-After`). The key view carries `revealable` and `reveal_unavailable`
+  (`managed`, `not_live`, `not_configured`, `opted_out`, `not_sealed`, `seal_key_retired`); `POST /v2/api-keys` takes
+  `"revealable": false` for a key that must never be shown again, and rotation keeps that choice. Keys issued before
+  the variable was set are rotated to become revealable. `scripts/self-host.sh up` and the starter generate a ring on
+  their first start unless the variable is set (empty keeps it off); sealed copies of expired keys are deleted by the
+  retention sweep. The console's Keys page has Show key (hidden again after 60
+  seconds) and Reissue for keys without a copy, and the Agents page shows an agent's key again to connect it on another
+  machine. `GET /.well-known/mirabase` lists `key_reveal` in `features` when the deployment keeps copies. New error codes: `key_reveal_unavailable` (503),
+  `key_not_revealable` (409), `key_reveal_limit_reached` (429), `recent_sign_in_required` (403, for deployments that
+  require a recent sign-in before a key is shown). SDKs: `keys.reveal(keyId)`.
 - Who wrote each version, on what base, and why. Every new version written through `/v2` (file and entry writes,
   ingest, tree operations and their jobs) and the MCP tools records its principal, the connection it came through (the
   MCP OAuth grant, else the delegation grant, else the key) and the name of the connection's key, frozen at write time.
@@ -494,6 +515,9 @@ recorded".
 
 ### Security
 
+- `MIRABASE_API_KEY_SEAL_KEYS` (off by default) makes API keys recoverable by whoever holds both the database and the
+  key ring. The engine refuses a ring that reuses `MIRABASE_DEVELOPER_WEBHOOK_SECRET_KEY`, and every key shown again is
+  audited and rate limited. See SECURITY.md, "Hardening notes for self-hosting".
 - `mirabase-crewai` requires `crewai>=1.15.42`, the first release where ChromaDB is an optional extra, so installing it
   no longer pulls in `chromadb`. ChromaDB 1.5.9 and earlier have open advisories (two critical code-injection, two high
   authorization) with no patched release; the integration never used it.

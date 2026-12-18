@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 
 import { edition } from "#edition"
-import { isAwaitingApproval, managesTeam, type Api, type ApiKey, type IssuedKey, type Session, type Space } from "../api.ts"
+import { isAwaitingApproval, KEY_REVEAL_FEATURE, managesTeam, type Api, type ApiKey, type IssuedKey, type Session, type Space } from "../api.ts"
 import { useI18n } from "../i18n.ts"
 import { keyActions, type Directory, type KeyActions } from "../key-owners.ts"
 import { scopeLines, scopeText } from "../metadata-scope.ts"
@@ -12,13 +12,26 @@ import {
 } from "../ui.tsx"
 import { Disclosure } from "../layers/Disclosure.tsx"
 import { useDirectory } from "../use-people.ts"
-import { KeyForm, TokenReveal } from "./KeyPanels.tsx"
+import { KeyForm, ShownKey, TokenReveal } from "./KeyPanels.tsx"
 import { KeyDetail, NAME_MARK, Named, statusOf } from "./KeyScope.tsx"
 
 type Editing = { readonly kind: "closed" } | { readonly kind: "new" } | { readonly kind: "narrow"; readonly key: ApiKey }
 type Revealed = { readonly issued: IssuedKey; readonly replaces?: ApiKey; readonly rotated?: ApiKey; readonly revokedOld?: boolean }
 /** The row action waiting for its confirmation: a note under the row says what it does. */
 type Armed = { readonly id: string; readonly action: "rotate" | "revoke" }
+
+/** A key without a copy to show again that rotation would give one: rotating it is offered as "Reissue". */
+export function needsReissue(key: ApiKey): boolean {
+  return key.reveal_unavailable === "not_sealed" || key.reveal_unavailable === "seal_key_retired"
+}
+
+/**
+ * The deployment keeps copies of keys to show again: its discovery document says so (`key_reveal`), or, for an engine
+ * from before that entry, some listed key has a copy or could get one by rotation.
+ */
+export function revealOffered(keys: readonly ApiKey[], advertised = false): boolean {
+  return advertised || keys.some((key) => key.revealable === true || key.reveal_unavailable === "opted_out" || needsReissue(key))
+}
 
 async function allSpaces(api: Api): Promise<readonly Space[]> {
   const spaces: Space[] = []
@@ -63,7 +76,7 @@ function BelongsTo({ apiKey, owners }: { readonly apiKey: ApiKey; readonly owner
  * disabled and the secret shown only once is not replaced.
  * `actionsOf`: which actions the caller may take on a key (`keyActions`); every action when not given.
  */
-export function KeyTable({ keys, spaces = [], owners, actionsOf, openId, armed, locked = false, onOpen, onNarrow, onRotate, onRevoke, onArmed }: {
+export function KeyTable({ keys, spaces = [], owners, actionsOf, openId, armed, locked = false, onOpen, onNarrow, onShow, onRotate, onRevoke, onArmed }: {
   readonly keys: readonly ApiKey[]
   readonly spaces?: readonly Space[]
   readonly owners?: Directory | undefined
@@ -73,6 +86,8 @@ export function KeyTable({ keys, spaces = [], owners, actionsOf, openId, armed, 
   readonly locked?: boolean
   readonly onOpen: (id: string | undefined) => void
   readonly onNarrow: (key: ApiKey) => void
+  /** Show the key again: offered on keys whose view says `revealable`. */
+  readonly onShow?: ((key: ApiKey) => Promise<void>) | undefined
   readonly onRotate: (key: ApiKey) => Promise<void>
   readonly onRevoke: (key: ApiKey) => Promise<void>
   readonly onArmed: (key: ApiKey, action: Armed["action"], armed: boolean) => void
@@ -151,6 +166,7 @@ export function KeyTable({ keys, spaces = [], owners, actionsOf, openId, armed, 
                     {status === "revoked" && key.revoked_at !== undefined && (
                       <div className="muted small" title={formatTimestamp(key.revoked_at, language)}>{t("keys.revokedOn", { date: formatDate(key.revoked_at, language) })}</div>
                     )}
+                    {status === "active" && needsReissue(key) && <div className="muted small">{t("keys.reissueHint")}</div>}
                   </td>
                   <td className="nowrap col-used" data-label={t("keys.lastUsed")}>
                     {key.last_used_at === undefined
@@ -163,6 +179,16 @@ export function KeyTable({ keys, spaces = [], owners, actionsOf, openId, armed, 
                   <td className="actions">
                     {status === "active" && (allowed.reissue || allowed.revoke) && (
                       <span className="actions-row">
+                        {allowed.reissue && onShow !== undefined && key.revealable === true && (
+                          <button
+                            type="button"
+                            className="button button-quiet button-small"
+                            disabled={locked}
+                            onClick={() => { void onShow(key) }}
+                          >
+                            {t("keys.show")}
+                          </button>
+                        )}
                         {allowed.reissue && (
                           <>
                             <button
@@ -173,9 +199,13 @@ export function KeyTable({ keys, spaces = [], owners, actionsOf, openId, armed, 
                             >
                               {t("keys.narrow")}
                             </button>
-                            {/* Rotate revokes the old key at once: its confirmation is a danger action, as Revoke's is. */}
+                            {/* Rotate revokes the old key at once: its confirmation is a danger action, as Revoke's is. A key
+                                without a copy to show again is offered the same action as "Reissue". */}
                             <ConfirmButton
-                              danger label={t("keys.rotate")} confirmLabel={t("keys.confirmRotate")} disabled={locked}
+                              danger
+                              label={t(needsReissue(key) ? "keys.reissue" : "keys.rotate")}
+                              confirmLabel={t(needsReissue(key) ? "keys.confirmReissue" : "keys.confirmRotate")}
+                              disabled={locked}
                               onConfirm={() => onRotate(key)}
                               onArmedChange={(on) => { onArmed(key, "rotate", on) }}
                             />
@@ -250,6 +280,8 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
   const [spaces, setSpaces] = useState<readonly Space[]>([])
   const [editing, setEditing] = useState<Editing>({ kind: "closed" })
   const [revealed, setRevealed] = useState<Revealed | undefined>(undefined)
+  /** A key shown again; like `revealed`, its token lives only in state and leaves with the panel. */
+  const [shownKey, setShownKey] = useState<IssuedKey | undefined>(undefined)
   const [error, setError] = useState("")
   const [openId, setOpenId] = useState<string | undefined>(undefined)
   const [armed, setArmed] = useState<Armed | undefined>(undefined)
@@ -263,6 +295,11 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
   const sorted = useMemo(() => sortKeys(list.items), [list.items])
   const inactive = sorted.filter((key) => statusOf(key) !== "active").length
   const shown = showInactive ? sorted : sorted.filter((key) => statusOf(key) === "active")
+  /** `key_reveal` in the discovery document: known before the first key exists. */
+  const [revealAdvertised, setRevealAdvertised] = useState(false)
+  useEffect(() => {
+    api.features().then((features) => { setRevealAdvertised(features.has(KEY_REVEAL_FEATURE)) }, () => { setRevealAdvertised(false) })
+  }, [api])
 
   /** 做成了回 `true`；失败时把原因写在页面上，回 `false`。 */
   const act = async (action: () => Promise<void>): Promise<boolean> => {
@@ -277,13 +314,25 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
     }
   }
   const rotate = async (key: ApiKey) => { await act(async () => { setRevealed({ issued: await api.rotateKey(key.id), rotated: key }) }) }
-  const revoke = async (key: ApiKey) => { await act(async () => { await api.revokeKey(key.id) }) }
+  const revoke = async (key: ApiKey) => {
+    await act(async () => { await api.revokeKey(key.id) })
+    // A revoked key no longer works: do not leave it on screen.
+    setShownKey((current) => (current?.id === key.id ? undefined : current))
+  }
+  const show = async (key: ApiKey) => {
+    setError("")
+    try {
+      setShownKey(await api.revealKey(key.id))
+    } catch (caught) {
+      setError(errorText(caught))
+    }
+  }
   const created = (issued: IssuedKey) => {
     setRevealed(editing.kind === "narrow" ? { issued, replaces: editing.key } : { issued })
     setEditing({ kind: "closed" })
     list.reload()
   }
-  const busyPanel = editing.kind !== "closed" || revealed !== undefined
+  const busyPanel = editing.kind !== "closed" || revealed !== undefined || shownKey !== undefined
   const firstLoad = list.loading && list.items.length === 0 && list.error === ""
 
   return (
@@ -329,6 +378,7 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
           <p className="muted small">{t("keys.revealLocked")}</p>
         </TokenReveal>
       )}
+      {shownKey !== undefined && <ShownKey shown={shownKey} onHide={() => { setShownKey(undefined) }} />}
       {editing.kind !== "closed" && (
         <KeyForm
           key={editing.kind === "narrow" ? editing.key.id : "new"}
@@ -337,6 +387,7 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
           principalId={editing.kind === "narrow" ? editing.key.principal_id ?? session.principal_id : session.principal_id}
           spaces={spaces}
           base={editing.kind === "narrow" ? editing.key : undefined}
+          revealOffered={revealOffered(list.items, revealAdvertised)}
           onCreated={created}
           onCancel={() => {
             const back = editing.kind === "narrow" ? `key-narrow-${editing.key.id}` : "keys-new"
@@ -364,6 +415,7 @@ function ManagedKeys({ api, session }: { readonly api: Api; readonly session: Se
           armed={armed}
           onOpen={setOpenId}
           onNarrow={(key) => { setEditing({ kind: "narrow", key }) }}
+          onShow={show}
           onRotate={rotate}
           onRevoke={revoke}
           onArmed={(key, action, on) => { setArmed((current) => (on ? { id: key.id, action } : current?.id === key.id && current.action === action ? undefined : current)) }}

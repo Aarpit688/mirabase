@@ -7,6 +7,7 @@ import { managedKeySql, mcpConnectionRevokeSql } from "../../developer-api/accou
 import { EngineError } from "../../engine-error.js"
 import type { MetadataScopeGroups } from "../../entries/entry-metadata.js"
 import { requireHostedPorts } from "../../hosted-seam/ports.js"
+import type { ApiKeySealRing } from "../../security/api-key-seal.js"
 import { newId } from "../../ids.js"
 import { utcTimestampText } from "../../lifecycle/llm-usage-events.js"
 import { rebindTreeJobsToKey } from "../../tree-jobs/store.js"
@@ -21,11 +22,16 @@ import { auditGovernance, type GovernanceTx, type LockedKeys, type LockedPrincip
 /** Length of the key fragment shown in listings: `mb_live_` plus 8 base64url characters. */
 const API_KEY_PREFIX_LENGTH = API_KEY_TOKEN_PREFIX.length + 8
 
-/** The columns of a key's view, with timestamps as UTC text (`cloud-api/api-key-service.ts` `apiKeyView`). */
+/**
+ * The columns of a key's view, with timestamps as UTC text (`cloud-api/api-key-service.ts` `apiKeyView`). The sealed
+ * token itself is never among them: only the id of the ring key that sealed it, which says whether the key can be shown
+ * again.
+ */
 export const API_KEY_VIEW_COLUMNS = `id, principal_id, name, prefix, capabilities, allowed_space_ids, metadata_scope,
   ${utcTimestampText("expires_at")} AS expires_text, ${utcTimestampText("revoked_at")} AS revoked_text,
   ${utcTimestampText("last_used_at")} AS last_used_text,
-  created_by, issued_by_key_id, ${utcTimestampText("created_at")} AS created_text`
+  created_by, issued_by_key_id, ${utcTimestampText("created_at")} AS created_text,
+  token_seal_kid, reveal_opt_out, (expires_at IS NOT NULL AND expires_at <= clock_timestamp()) AS expired`
 
 export type ApiKeyRow = {
   readonly id: string
@@ -41,6 +47,12 @@ export type ApiKeyRow = {
   readonly created_by: string
   readonly issued_by_key_id: string | null
   readonly created_text: string
+  /** The ring key that sealed the token (`security/api-key-seal.ts`); null when no copy is kept. */
+  readonly token_seal_kid?: string | null
+  /** True when the key was issued with `revealable: false`; null or false otherwise. */
+  readonly reveal_opt_out?: boolean | null
+  /** Past its expiry. */
+  readonly expired?: boolean
 }
 
 export type NewKey = {
@@ -55,6 +67,13 @@ export type NewKey = {
   readonly expiresAt?: string | undefined
   readonly createdBy: string
   readonly issuedByKeyId?: string | undefined
+  /**
+   * Keeps a sealed copy of the token so the key can be shown again. Absent: no copy, as for every key issued before
+   * migration `api-key-reveal`. Ignored for a key without a token.
+   */
+  readonly seal?: ApiKeySealRing | undefined
+  /** Records that the key was issued with `revealable: false`; rotation keeps it. */
+  readonly revealOptOut?: boolean | undefined
   /**
    * `token` (default): a `mb_live_` key whose plaintext is returned once. `none`: a key with no usable plaintext (the
    * secret is the hash of a random value nobody sees), for credentials that authenticate another way, such as an MCP
@@ -76,6 +95,12 @@ export type NewKey = {
 }
 
 /**
+ * Every statement that revokes a key drops its sealed token in the same statement: a revoked key is never shown again,
+ * and its plaintext should not outlive it at rest. The view keeps `token_seal_kid` cleared as well.
+ */
+const CLEAR_SEALED_TOKEN = "token_sealed = NULL, token_seal_kid = NULL"
+
+/**
  * Inserts a key row and its identity row. Performs no permission check and writes no audit row: issuing is audited by
  * the caller, which knows the action (`api_key.issue`, an MCP connection, the bootstrap command). A caller that skips
  * the audit leaves a key nobody recorded; see the "Audit" list in `governance/README.md`.
@@ -89,15 +114,20 @@ export async function insertKey(tx: Transaction, input: NewKey): Promise<{ reado
   const token = credential.kind === "token" ? generateApiKeyToken() : undefined
   const prefix = token === undefined ? credential.kind === "none" ? credential.prefix : "" : token.slice(0, API_KEY_PREFIX_LENGTH)
   const secret = hashApiKeyToken(token ?? randomBytes(32).toString("base64url"))
+  const sealed = token === undefined || input.seal === undefined || input.revealOptOut === true
+    ? undefined
+    : input.seal.seal(token, { tenantId: input.tenantId, keyId: id })
   const row = (await tx.query<ApiKeyRow>(
     `INSERT INTO api_keys (tenant, id, principal_id, name, prefix, secret_hash, capabilities,
-                           allowed_space_ids, expires_at, created_by, issued_by_key_id, metadata_scope)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], $9::timestamptz, $10, $11, $12::jsonb)
+                           allowed_space_ids, expires_at, created_by, issued_by_key_id, metadata_scope,
+                           token_sealed, token_seal_kid, reveal_opt_out)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], $9::timestamptz, $10, $11, $12::jsonb, $13, $14, $15)
      RETURNING ${API_KEY_VIEW_COLUMNS}`,
     [input.tenantId, id, input.principalId, input.name, prefix, secret,
       input.capabilities, input.allowedSpaceIds ?? null, input.expiresAt ?? null, input.createdBy,
       input.issuedByKeyId ?? null,
-      input.metadataScope === undefined ? null : JSON.stringify(input.metadataScope)],
+      input.metadataScope === undefined ? null : JSON.stringify(input.metadataScope),
+      sealed?.sealed ?? null, sealed?.kid ?? null, input.revealOptOut === true ? true : null],
   )).rows[0]
   if (row === undefined) throw new EngineError("internal_error", 500, "API key insert returned no row")
   await tx.query(
@@ -124,7 +154,7 @@ export async function revokeKeysOfPrincipals(g: GovernanceTx, principals: Locked
 }> {
   if (principals.length === 0) return { static: 0, managed: 0, ids: [] }
   const keys = (await g.tx.query<{ readonly id: string; readonly managed: boolean }>(
-    `UPDATE api_keys SET revoked_at = clock_timestamp()
+    `UPDATE api_keys SET revoked_at = clock_timestamp(), ${CLEAR_SEALED_TOKEN}
       WHERE tenant = $1 AND principal_id = ANY($2::text[]) AND revoked_at IS NULL
       RETURNING id, ${managedKeySql()} AS managed`,
     [g.tenant, principals],
@@ -159,7 +189,7 @@ export async function revokeKey(
 
 /** The revocation statement alone (a rotation audits the revoke after the issue; see `reissueKey`). */
 export async function revokeKeyRow(tx: Transaction, tenant: string, keyId: string): Promise<void> {
-  await tx.query("UPDATE api_keys SET revoked_at = clock_timestamp() WHERE tenant = $1 AND id = $2", [tenant, keyId])
+  await tx.query(`UPDATE api_keys SET revoked_at = clock_timestamp(), ${CLEAR_SEALED_TOKEN} WHERE tenant = $1 AND id = $2`, [tenant, keyId])
 }
 
 /**
@@ -171,7 +201,7 @@ export async function revokeKeyRow(tx: Transaction, tenant: string, keyId: strin
 export async function revokeKeysQuietly(tx: Transaction, tenant: string, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return
   await tx.query(
-    `UPDATE api_keys SET revoked_at = clock_timestamp()
+    `UPDATE api_keys SET revoked_at = clock_timestamp(), ${CLEAR_SEALED_TOKEN}
       WHERE tenant = $1 AND id = ANY($2::text[]) AND revoked_at IS NULL AND ${managedKeySql()}`,
     [tenant, ids],
   )
@@ -200,10 +230,14 @@ export async function reissueKey(
     readonly allowedSpaceIds: readonly string[] | null
     readonly metadataScope: MetadataScopeGroups | null
     readonly expiresAt: string | null
+    /** The old key was issued with `revealable: false`: the replacement is not revealable either. */
+    readonly revealOptOut?: boolean | undefined
   },
   options: {
     readonly capabilities: readonly Capability[]
     readonly createdBy: string
+    /** Seals the replacement's token (`NewKey.seal`), unless the old key opted out. */
+    readonly seal?: ApiKeySealRing | undefined
     readonly issuedByKeyId?: string | undefined
     readonly carryLimit: boolean
     readonly rebindWork: boolean
@@ -221,6 +255,8 @@ export async function reissueKey(
     // Do not drop: without it a key with a metadata scope would be replaced by an unscoped one.
     ...(previous.metadataScope === null ? {} : { metadataScope: previous.metadataScope }),
     ...(previous.expiresAt === null ? {} : { expiresAt: previous.expiresAt }),
+    seal: options.seal,
+    revealOptOut: previous.revealOptOut,
   })
   if (issued.token === undefined) throw new EngineError("internal_error", 500, "a reissued key has a token")
   if (options.carryLimit) {

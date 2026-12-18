@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 e41e03eeaae775495e5026529a0152b517277d7f1580ea73b76cef5fdc5846a1
+# spec sha256 7b19333c389568ce12db0f2b26c12eee23b19551db9ddc32f7da1b5ba1af1951
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ OPERATIONS: dict[str, dict[str, Any]] = {
     "ApiKeys_create": {"id": "ApiKeys_create", "method": "POST", "path": "/v2/api-keys", "stage": "live", "idempotency_key": True, "body_kind": "json", "response_kind": "json"},
     "ApiKeys_list": {"id": "ApiKeys_list", "method": "GET", "path": "/v2/api-keys", "stage": "live", "idempotency_key": False, "body_kind": "none", "response_kind": "json"},
     "ApiKeys_read": {"id": "ApiKeys_read", "method": "GET", "path": "/v2/api-keys/{key_id}", "stage": "live", "idempotency_key": False, "body_kind": "none", "response_kind": "json"},
+    "ApiKeys_reveal": {"id": "ApiKeys_reveal", "method": "POST", "path": "/v2/api-keys/{key_id}/reveal", "stage": "live", "idempotency_key": False, "body_kind": "none", "response_kind": "json"},
     "ApiKeys_revoke": {"id": "ApiKeys_revoke", "method": "DELETE", "path": "/v2/api-keys/{key_id}", "stage": "live", "idempotency_key": False, "body_kind": "none", "response_kind": "json"},
     "ApiKeys_rotate": {"id": "ApiKeys_rotate", "method": "POST", "path": "/v2/api-keys/{key_id}/rotate", "stage": "live", "idempotency_key": True, "body_kind": "none", "response_kind": "json"},
     "Audit_events": {"id": "Audit_events", "method": "GET", "path": "/v2/audit/events", "stage": "live", "idempotency_key": False, "body_kind": "none", "response_kind": "json"},
@@ -199,11 +200,18 @@ class DeveloperOperations:
         return self._send(OPERATIONS["ApiKeys_list"], path_params={}, query={"cursor": cursor, "limit": limit}, headers={}, options=options)
 
     def api_keys_read(self, *, key_id: types.Id, options: RequestOptions | None = None) -> types.ApiKey:
-        """Read one key's record, without its secret; the token is returned only once, when the key is issued or rotated. Requires `tenant_admin` and a key without Space restrictions. An id this tenant does not have returns 404 `not_found`. Needs no capability.
+        """Read one key's record, without its secret; the token is returned when the key is issued or rotated, and by `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true. Requires `tenant_admin` and a key without Space restrictions. An id this tenant does not have returns 404 `not_found`. Needs no capability.
         
         `GET /v2/api-keys/{key_id}`
         """
         return self._send(OPERATIONS["ApiKeys_read"], path_params={"key_id": key_id}, query={}, headers={}, options=options)
+
+    def api_keys_reveal(self, *, key_id: types.Id, options: RequestOptions | None = None) -> types.RevealedApiKey:
+        """Return a live key's token again, so the same key can be added to another client. Needs a person: a console session or an OIDC sign-in. A request made with an API key is refused (403 `forbidden`), except, on a deployment with neither console sign-in nor OIDC, the root key issued by the operator's bootstrap or recovery command; keys issued through the API, such as agents' keys, never can. An MCP connection or a delegated token cannot call it either. The caller also needs the authority to rotate the key: the `tenant_admin` role and, in an account with a team, the same ownership rules as rotation; a calling key must have no Space restrictions and capabilities that include the shown key's, and a restricted calling key may only show keys of its own principal. The key must have `revealable: true`: a key issued with `revealable: false`, or before the deployment kept keys for showing again, returns 409 `key_not_revealable`; a revoked or expired key returns 409 `api_key_not_live`; the key of an MCP connection returns 409 `managed_key`; a deployment that keeps no keys for showing again returns 503 `key_reveal_unavailable`. A deployment may require a recent sign-in (403 `recent_sign_in_required`). At most 10 reveals per hour by one principal and 30 per hour in one account (429 `key_reveal_limit_reached` with `Retry-After`). Every reveal is written to the audit log as `api_key.reveal`. The response is never cached. Needs the `tenant_admin` role and no capability.
+        
+        `POST /v2/api-keys/{key_id}/reveal`
+        """
+        return self._send(OPERATIONS["ApiKeys_reveal"], path_params={"key_id": key_id}, query={}, headers={}, options=options)
 
     def api_keys_revoke(self, *, key_id: types.Id, options: RequestOptions | None = None) -> types.ApiKey:
         """Revoke a key. Subsequent requests made with it return 401. Revoking an already revoked key returns it unchanged. A `tenant_admin` key can always revoke itself, even if it has Space restrictions. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.

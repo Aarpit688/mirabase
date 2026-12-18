@@ -11,6 +11,7 @@ import {
   listApiKeys,
   readApiKey,
   readOwnApiKey,
+  revealApiKey,
   revokeApiKey,
   rotateApiKey,
   TENANT_ADMIN_ROLE,
@@ -82,6 +83,8 @@ const CreateApiKeyRequestSchema = z.object({
   // Only the shape is validated; the value goes to PostgreSQL unchanged, without passing through JS Date. Year 0 has a
   // valid shape but PostgreSQL rejects it.
   expires_at: z.iso.datetime({ offset: true }).refine((value) => !value.startsWith("0000")).optional(),
+  // Whether the key can be shown again (`POST /v2/api-keys/{id}/reveal`); absent follows the deployment.
+  revealable: z.boolean().optional(),
 }).strict()
 
 function idempotencyKeyOf(context: Context<CloudHonoEnv>): string | undefined {
@@ -210,6 +213,7 @@ function registerApiKeyRoutes(
         ...(allowedSpaceIds === undefined ? {} : { allowedSpaceIds }),
         ...(input.metadata_scope === undefined ? {} : { metadataScope: metadataScopeGroups(input.metadata_scope) }),
         ...(input.expires_at === undefined ? {} : { expiresAt: input.expires_at }),
+        ...(input.revealable === undefined ? {} : { revealable: input.revealable }),
       }, idempotencyKeyOf(context), limits)
       await recordProductEvent(engine.db, {
         tenant: auth.tenant_id, event: "first_key_created", dedupeKey: "first_key_created",
@@ -232,6 +236,18 @@ function registerApiKeyRoutes(
       const auth = await authenticateCloudRequest(context, authServices)
       const keyId = parseCloudResourceId(context.req.param("key_id"), "key_id")
       return context.json(await rotateApiKey(engine, auth, keyId, idempotencyKeyOf(context), limits))
+    })
+
+    // A POST although it changes no key: it returns a secret, writes an audit row and counts against an hourly limit,
+    // so it is never cached, prefetched or retried as a read.
+    app.post("/v2/api-keys/:key_id/reveal", async (context) => {
+      const auth = await authenticateCloudRequest(context, authServices)
+      const keyId = parseCloudResourceId(context.req.param("key_id"), "key_id")
+      const revealed = await revealApiKey(engine, auth, keyId, {
+        limits, consoleSessionId: context.get("consoleSession")?.sessionId,
+      })
+      const [withFigures] = await withKeyTokenFigures(engine, limits, auth, [revealed])
+      return context.json(withFigures ?? revealed, 200, { "cache-control": "private, no-store" })
     })
   }
 }

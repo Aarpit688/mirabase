@@ -166,5 +166,22 @@ echo "4010 key-mine" >>"$state/accepts"
 run doctor --starter -p mine
 expect 8 "the root key of Compose project 'mine' (read from its engine) is accepted by port 4010"
 
+# 9. `upgrade-env` adds a key ring for showing API keys again once, keeps a line the operator wrote, and with
+# MIRABASE_KEY_REVEAL=off writes it commented out.
+reset
+mkdir -p "$checkout/.self-host"
+printf 'MIRABASE_DEVELOPER_API=on' >"$checkout/.self-host/engine.env"
+run upgrade-env
+[ "$RC" = 0 ] || fail "9: upgrade-env exited $RC: $OUT"
+grep -Eq '^MIRABASE_DEVELOPER_API=on$' "$checkout/.self-host/engine.env" || fail "9: the last line of engine.env was joined"
+grep -Eq '^MIRABASE_API_KEY_SEAL_KEYS=k1:[A-Za-z0-9+/]{43}=$' "$checkout/.self-host/engine.env" || fail "9: no key ring in engine.env"
+before=$(cksum <"$checkout/.self-host/engine.env")
+run upgrade-env
+[ "$before" = "$(cksum <"$checkout/.self-host/engine.env")" ] || fail "9: a second upgrade-env changed engine.env"
+printf 'MIRABASE_DEVELOPER_API=on\n' >"$checkout/.self-host/engine.env"
+MIRABASE_KEY_REVEAL=off run upgrade-env
+grep -Eq '^# MIRABASE_API_KEY_SEAL_KEYS=$' "$checkout/.self-host/engine.env" || fail "9: MIRABASE_KEY_REVEAL=off did not write the line commented out"
+grep -Eq '^MIRABASE_API_KEY_SEAL_KEYS=' "$checkout/.self-host/engine.env" && fail "9: MIRABASE_KEY_REVEAL=off still wrote a key ring"
+
 if [ "$failures" -ne 0 ]; then echo "$failures check(s) failed" >&2; exit 1; fi
 echo "self-host.test.sh: all checks passed"

@@ -33,6 +33,7 @@ import type {
   IngestReceipt,
   IngestRequest,
   IssuedApiKey,
+  RevealedApiKey,
   Job,
   JobReceipt,
   PurgeTrashReceipt,
@@ -664,6 +665,14 @@ export class KeysResource {
   /** Revokes the key and issues a replacement at once. A key cannot rotate itself. */
   rotate(keyId: string, options?: RequestOptions): Promise<IssuedApiKey> {
     return this.context.ops.apiKeysRotate({ pathParams: { key_id: keyId } }, options);
+  }
+
+  /**
+   * Returns a live key's token again, to add the same key to another client. Only for keys with `revealable: true`;
+   * every call is audited and counts against an hourly limit. Keep the token out of logs.
+   */
+  reveal(keyId: string, options?: RequestOptions): Promise<RevealedApiKey> {
+    return this.context.ops.apiKeysReveal({ pathParams: { key_id: keyId } }, options);
   }
 }
 

@@ -35,7 +35,8 @@
 # `init` never overwrites an existing file: the secrets must stay the same for the life of the data. In particular
 # MIRABASE_OBJECT_STORE_KEY_SECRET derives object names, so a new one would orphan every stored file. Model settings
 # are at the end of `.self-host/engine.env`; `models` writes them, and docs/configuration.md explains each.
-# The one addition to an existing engine.env, by `up` and `upgrade-env`: optional layers the file does not name.
+# The additions to an existing engine.env, by `up` and `upgrade-env`: optional layers the file does not name, and a
+# key ring for showing API keys again (MIRABASE_API_KEY_SEAL_KEYS) when the file does not name it.
 # The one file rewritten on every run is `.self-host/embed.env`: a copy of engine.env's two embedding settings.
 #
 # Settings read from `.env` at the repository root (Compose reads that file on every command, and so does this script):
@@ -285,13 +286,41 @@ cloud_layers() {
   for name in $added; do echo "  $name=on"; done
 }
 
+key_reveal_ring() {
+  # Appends a key ring that lets an administrator show an API key again (docs/mcp.md, "Show a key again") unless
+  # engine.env names MIRABASE_API_KEY_SEAL_KEYS, set, empty or commented out: that line is the operator's. With
+  # MIRABASE_KEY_REVEAL=off (in the shell or .env) the line is written commented out, so the feature stays off and later
+  # runs add nothing. Keys issued before the ring existed cannot be shown again; rotating one gives one that can.
+  local file="$DIR/engine.env" ring
+  [ -f "$file" ] || return 0
+  grep -Eq "^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?MIRABASE_API_KEY_SEAL_KEYS=" "$file" && return 0
+  from_dotenv MIRABASE_KEY_REVEAL
+  if [ "${MIRABASE_KEY_REVEAL:-on}" = off ]; then
+    ring=""
+  else
+    ring=$(openssl rand -base64 32) || die "openssl rand failed; no key ring was written"
+    [ "${#ring}" -eq 44 ] || die "openssl rand returned ${#ring} characters instead of 44; no key ring was written"
+  fi
+  {
+    [ -z "$(tail -c 1 "$file")" ] || echo
+    echo
+    echo "# Seals each new API key so that an administrator can show it again (docs/mcp.md, \"Show a key again\"); added by"
+    echo "# scripts/self-host.sh. A secret: whoever holds it and the database can read the keys. Comment it out, or leave it"
+    echo "# empty, to show keys only once."
+    if [ -n "$ring" ]; then echo "MIRABASE_API_KEY_SEAL_KEYS=k1:$ring"; else echo "# MIRABASE_API_KEY_SEAL_KEYS="; fi
+  } >>"$file"
+  chmod 600 "$file"
+  if [ -n "$ring" ]; then say "added to .self-host/engine.env: a key ring for showing API keys again (MIRABASE_API_KEY_SEAL_KEYS)"; fi
+}
+
 upgrade_env() {
   [ -f "$DIR/engine.env" ] || die "no .self-host/engine.env yet; run './scripts/self-host.sh up' first"
   local before
   before=$(cksum <"$DIR/engine.env")
   cloud_layers
+  key_reveal_ring
   if [ "$before" = "$(cksum <"$DIR/engine.env")" ]; then
-    say "nothing to add: .self-host/engine.env names every optional layer already"
+    say "nothing to add: .self-host/engine.env names every optional layer and the key ring already"
   else
     say "apply it with: ./scripts/self-host.sh up"
   fi
@@ -580,6 +609,7 @@ up() {
   init quiet
   # An engine.env written before the optional layers were defaults gets the ones it does not name.
   cloud_layers
+  key_reveal_ring
   local image
   image=$(engine_image)
   # An image built here records the commit it is built from, so that its banner and `doctor` tell it from a release

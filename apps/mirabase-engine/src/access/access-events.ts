@@ -60,6 +60,7 @@ export type GovernanceAction =
   | "acl.set"
   | "acl.remove"
   | "api_key.issue"
+  | "api_key.reveal"
   | "api_key.revoke"
   | "billing.adjust"
   | "billing.controls"

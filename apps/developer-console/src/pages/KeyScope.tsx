@@ -227,6 +227,12 @@ export function KeyDetail({ apiKey, spaces, onClose }: {
         <dd>{apiKey.last_used_at === undefined ? t("keys.neverUsed") : <Time value={apiKey.last_used_at} seconds />}</dd>
         {apiKey.expires_at !== undefined && <><dt>{t("keys.expiresOn")}</dt><dd><Time value={apiKey.expires_at} seconds /></dd></>}
         {apiKey.revoked_at !== undefined && <><dt>{t("keys.revoked")}</dt><dd><Time value={apiKey.revoked_at} seconds /></dd></>}
+        {(apiKey.revealable === true || apiKey.reveal_unavailable !== undefined) && (
+          <>
+            <dt>{t("keys.reveal")}</dt>
+            <dd>{apiKey.revealable === true ? t("keys.revealAvailable") : t(`keys.reveal.${apiKey.reveal_unavailable ?? "not_configured"}`)}</dd>
+          </>
+        )}
       </dl>
       {apiKey.metadata_scope !== undefined && <p className="note small"><Rich text={t("keys.scopeLimits")} /></p>}
       <div className="row">

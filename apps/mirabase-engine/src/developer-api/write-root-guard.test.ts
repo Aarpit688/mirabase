@@ -156,6 +156,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
   "PATCH /v2/principals/:principal_id": "身份治理，不在 Space 里",
   "POST /v2/api-keys": "凭据治理",
   "POST /v2/api-keys/:key_id/rotate": "凭据治理",
+  "POST /v2/api-keys/:key_id/reveal": "credential governance: shows a key again, writes no file",
   "DELETE /v2/api-keys/:key_id": "凭据治理",
   "POST /v2/auth/email/code": "控制台登录",
   "POST /v2/auth/email/verify": "控制台登录",

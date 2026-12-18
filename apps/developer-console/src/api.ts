@@ -75,7 +75,13 @@ export type ApiKey = {
   readonly principal_id?: string
   /** The principal that issued the key. */
   readonly created_by?: string
+  /** Whether an administrator can show the token again (`POST /v2/api-keys/{id}/reveal`); absent from older engines. */
+  readonly revealable?: boolean
+  /** Why it cannot be shown again, when `revealable` is false. */
+  readonly reveal_unavailable?: RevealUnavailable
 }
+
+export type RevealUnavailable = "managed" | "not_live" | "not_configured" | "opted_out" | "not_sealed" | "seal_key_retired"
 
 export type KeyTokenLimit = { readonly tokens: number; readonly period: "monthly" | "total" }
 
@@ -88,6 +94,8 @@ export type NewKey = {
   readonly allowed_space_ids?: readonly string[]
   readonly metadata_scope?: MetadataScope
   readonly expires_at?: string
+  /** `false`: the token is shown only when the key is issued. Absent: the deployment's default. */
+  readonly revealable?: boolean
 }
 
 export type Space = {
@@ -662,6 +670,9 @@ async function readFeatures(baseUrl: string, fetchImpl: typeof fetch): Promise<R
  */
 export const MCP_SIGN_IN_FEATURE = "mcp_oauth"
 
+/** The deployment keeps sealed copies of keys, so they can be shown again (`MIRABASE_API_KEY_SEAL_KEYS`). */
+export const KEY_REVEAL_FEATURE = "key_reveal"
+
 export type Api = ReturnType<typeof createApi>
 
 /**
@@ -770,6 +781,7 @@ export function createApi(
      */
     createAgentKey: (input: AgentKeyRequest) => json<IssuedAgentKey>("/v2/agent-keys", { method: "POST", body: input }),
     rotateKey: (id: string) => json<IssuedKey>(`/v2/api-keys/${encodeURIComponent(id)}/rotate`, { method: "POST" }),
+    revealKey: (id: string) => json<IssuedKey>(`/v2/api-keys/${encodeURIComponent(id)}/reveal`, { method: "POST" }),
     revokeKey: (id: string) => json<ApiKey>(`/v2/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
     /** `limit`: 1 to 100 (the server's default is 20). */

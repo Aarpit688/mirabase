@@ -39,7 +39,7 @@ import { createRerankerFromEnv } from "./adapters/rerank.js"
 import type { SnapshotFetcher } from "./adapters/snapshot.js"
 import { createSnapshotFetcherFromEnv } from "./adapters/snapshot.js"
 import type { RequestMeter } from "./costs/request-meter.js"
-import { ANSWER_BUDGET_ENV, ANSWER_DEADLINE_ENV, CONTEXT_DEFAULT_RENDER_ENV, DEVELOPER_ANSWER_PROMPT_ENV, DEVELOPER_LIMIT_ENV_KEYS, developerApiEnabled, memoryDreamD4Enabled, MEMORY_DREAM_D4_ENV, MEMORY_DREAM_D4_RATE_ENV, MEMORY_DREAM_D4_TOKENS_ENV } from "./developer-api/config.js"
+import { ANSWER_BUDGET_ENV, ANSWER_DEADLINE_ENV, CONTEXT_DEFAULT_RENDER_ENV, DEVELOPER_ANSWER_PROMPT_ENV, DEVELOPER_LIMIT_ENV_KEYS, developerApiEnabled, memoryDreamD4Enabled, resolveApiKeySealRing, MEMORY_DREAM_D4_ENV, MEMORY_DREAM_D4_RATE_ENV, MEMORY_DREAM_D4_TOKENS_ENV } from "./developer-api/config.js"
 import { AS_OF_CONTRACT_ENV, asOfContract } from "./developer-api/as-of-contract-config.js"
 import type { Db } from "./db/db.js"
 import { planPolicy } from "./hosted-seam/plan-policy.js"
@@ -73,6 +73,7 @@ import { NOOP_DREAM_JUDGE, type DreamJudge } from "./dreaming/d4-judge.js"
 import { createAccountMemoryFingerprint, type AccountMemoryFingerprint } from "./memory-store/fingerprint.js"
 import { createChangeFeed, type ChangeFeed } from "./change-feed/feed.js"
 import { createWebhookRuntime, type WebhookRuntime } from "./webhooks/runtime.js"
+import type { ApiKeySealRing } from "./security/api-key-seal.js"
 
 export type Engine = {
   /** Server-keyed forgotten-memory matching; the key stays inside this closure. */
@@ -84,6 +85,12 @@ export type Engine = {
    * undefined and nothing is sent.
    */
   readonly webhooks: WebhookRuntime
+  /**
+   * Seals API key tokens at issue so an administrator can show a key again (`MIRABASE_API_KEY_SEAL_KEYS`). Undefined
+   * when the developer API is off or no ring is configured: keys are then issued without a sealed copy. The key
+   * material stays in the ring's closure, like the webhook key.
+   */
+  readonly apiKeySeal?: ApiKeySealRing | undefined
   readonly db: Db
   readonly l0: L0Store
   /**
@@ -610,6 +617,7 @@ export async function createEngine(
     accountMemoryFingerprint,
     changeFeed,
     webhooks: overrides.webhooks ?? createWebhookRuntime(env),
+    apiKeySeal: "apiKeySeal" in overrides ? overrides.apiKeySeal : resolveApiKeySealRing(env),
     db,
     l0: new L0Store(options.l0Dir),
     parsers:

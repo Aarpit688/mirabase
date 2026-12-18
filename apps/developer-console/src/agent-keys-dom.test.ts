@@ -79,6 +79,9 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise
     }] })
   }
   if (path === "/v2/api-keys/key_1" && method === "DELETE") { revoked.add("key_1"); return Response.json({}) }
+  if (path === "/v2/api-keys/key_1/reveal" && method === "POST") {
+    return Response.json({ id: "key_1", name: "coder", prefix: "mb_live_abcd", capabilities: ["knowledge:read"], revealable: true, token: "mb_live_abcd_shown" })
+  }
   if (path === "/v2/request-logs") return Response.json({ data: [{ created_at: "2026-12-10T08:00:00Z", client: "mcp", client_name: "Claude Code" }] })
   const list = /^\/v2\/spaces\/([^/]+)\/members$/u.exec(path)
   if (list !== null) return Response.json({ data: members[list[1]!] ?? [] })
@@ -187,6 +190,22 @@ test("selecting the agent shows both Spaces with role and write mode, its key an
   assert.match(detail, /Capabilities\s*Read and search, Write files/u, "capabilities by name, not code")
   assert.ok(host.querySelector('.ag-detail a[href="/logs?key=key_1&range=7d"]'), "View requests links to the agent's key")
   assert.match(host.querySelector(".ag-detail .ag-tech")?.textContent ?? "", /Agent ID\s*prn_a/u)
+})
+
+test("a key the deployment keeps a copy of can be shown again from the agent, to connect it on another machine", async () => {
+  const host = await mount()
+  await click(agentNode(host))
+  assert.equal(button(host, "Show key"), undefined, "a key without a copy offers nothing to show")
+  if (root !== undefined) act(() => { root?.unmount() })
+  document.body.innerHTML = '<main id="main"><div id="root"></div></main>'
+  keyFields = { revealable: true }
+  const again = await mount()
+  await click(agentNode(again))
+  await click(button(again, "Show key"))
+  assert.ok(writes().includes("POST /v2/api-keys/key_1/reveal"))
+  assert.match(again.querySelector(".ag-detail")?.textContent ?? "", /mb_live_abcd_shown/u)
+  await click(button(again, "Hide key"))
+  assert.doesNotMatch(again.querySelector(".ag-detail")?.textContent ?? "", /mb_live_abcd_shown/u)
 })
 
 test("make read-only asks for confirmation, then sends the capability change and one viewer membership per Space", async () => {

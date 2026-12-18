@@ -6,7 +6,9 @@ import { join } from "node:path"
  * Files the starter deployment keeps in its data volume, under `<MIRABASE_STORAGE_ROOT>/starter/` (mode 0700):
  *
  * - `secrets.json`: the secrets a deployment must keep for the life of its data, generated on the first start. The
- *   object-store key secret derives object names, so a new one would orphan every stored original.
+ *   object-store key secret derives object names, so a new one would orphan every stored original. The ring that seals
+ *   API keys so they can be shown again (`MIRABASE_API_KEY_SEAL_KEYS`) is added to a file written before it existed;
+ *   losing it only means keys issued until then cannot be shown again.
  * - `credentials.json`: the API address and the root key of the local tenant, written once when the tenant is opened.
  *   The database holds only the key's hash; this file is the only copy of the plaintext.
  *
@@ -17,6 +19,8 @@ export type StarterSecrets = {
   readonly operatorKey: string
   readonly objectKeySecret: string
   readonly memoryKeySecret: string
+  /** `MIRABASE_API_KEY_SEAL_KEYS`. Absent only in a file read by a side command before the serving engine added it. */
+  readonly apiKeySealKeys?: string
 }
 
 export type StarterCredentials = {
@@ -32,6 +36,15 @@ const SECRET_ENV: Readonly<Record<keyof StarterSecrets, string>> = {
   operatorKey: "MIRABASE_API_KEY",
   objectKeySecret: "MIRABASE_OBJECT_STORE_KEY_SECRET",
   memoryKeySecret: "MIRABASE_ACCOUNT_MEMORY_KEY_SECRET",
+  apiKeySealKeys: "MIRABASE_API_KEY_SEAL_KEYS",
+}
+
+/** The secrets every `secrets.json` has had from the start. */
+const REQUIRED_SECRETS = ["operatorKey", "objectKeySecret", "memoryKeySecret"] as const
+
+/** A one-key seal ring in the form `MIRABASE_API_KEY_SEAL_KEYS` takes. */
+function newSealRing(): string {
+  return `k1:${randomBytes(32).toString("base64")}`
 }
 
 export function starterStateDir(storageRoot: string): string {
@@ -66,7 +79,7 @@ export async function readSecrets(dir: string): Promise<StarterSecrets | undefin
   const path = join(dir, "secrets.json")
   const existing = await readJson(path)
   if (existing === undefined) return undefined
-  if (!isRecordOfStrings(existing, Object.keys(SECRET_ENV))) {
+  if (!isRecordOfStrings(existing, REQUIRED_SECRETS)) {
     throw new Error(`${path} exists but is not a starter secrets file; restore it from a backup or remove the data volume`)
   }
   return existing as StarterSecrets
@@ -77,11 +90,18 @@ export async function loadOrCreateSecrets(dir: string): Promise<{ readonly secre
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const path = join(dir, "secrets.json")
   const existing = await readSecrets(dir)
-  if (existing !== undefined) return { secrets: existing, created: false }
+  if (existing !== undefined) {
+    if (typeof existing.apiKeySealKeys === "string" && existing.apiKeySealKeys !== "") return { secrets: existing, created: false }
+    // Written before the starter kept a seal ring: add one, keeping every other secret as it is.
+    const upgraded: StarterSecrets = { ...existing, apiKeySealKeys: newSealRing() }
+    await writePrivateJson(path, upgraded)
+    return { secrets: upgraded, created: false }
+  }
   const secrets: StarterSecrets = {
     operatorKey: randomBytes(24).toString("hex"),
     objectKeySecret: randomBytes(32).toString("hex"),
     memoryKeySecret: randomBytes(32).toString("hex"),
+    apiKeySealKeys: newSealRing(),
   }
   await writePrivateJson(path, secrets)
   return { secrets, created: true }
@@ -89,12 +109,16 @@ export async function loadOrCreateSecrets(dir: string): Promise<{ readonly secre
 
 /**
  * Sets each secret variable the environment leaves unset. A variable the deployment sets wins, so an operator can
- * move to managed secrets without changing the starter.
+ * move to managed secrets without changing the starter. The seal ring is the one secret an operator may turn off:
+ * `MIRABASE_API_KEY_SEAL_KEYS` set to an empty value keeps keys from being shown again, so only an absent variable is
+ * filled.
  */
 export function applySecrets(env: NodeJS.ProcessEnv, secrets: StarterSecrets): void {
   for (const [field, name] of Object.entries(SECRET_ENV) as [keyof StarterSecrets, string][]) {
-    const current = env[name]?.trim()
-    if (current === undefined || current === "") env[name] = secrets[field]
+    const value = secrets[field]
+    if (value === undefined) continue
+    const current = env[name]
+    if (field === "apiKeySealKeys" ? current === undefined : current === undefined || current.trim() === "") env[name] = value
   }
 }
 

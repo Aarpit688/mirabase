@@ -1,4 +1,4 @@
-import { developerBillingEnabled, mcpOAuthEnabled, memoryDreamingEnabled } from "./config.js"
+import { developerBillingEnabled, mcpOAuthEnabled, memoryDreamingEnabled, resolveApiKeySealRing } from "./config.js"
 import { experienceEnabled } from "./experience-config.js"
 import { knowledgeMapEnabled } from "./knowledge-map-config.js"
 import { knowledgeTopicsEnabled } from "./knowledge-topics-config.js"
@@ -20,6 +20,9 @@ const FEATURE_CHECKS = [
   // `/v2/billing/balance`, which is 404 on a deployment that does not sell tokens.
   ["billing", developerBillingEnabled],
   ["experience", experienceEnabled],
+  // Keys shown again (`MIRABASE_API_KEY_SEAL_KEYS`): new keys keep a sealed copy. The console reads it to offer "show
+  // this key only when it is issued" before any key exists to tell it so.
+  ["key_reveal", (env) => resolveApiKeySealRing(env) !== undefined],
   ["knowledge_map", knowledgeMapEnabled],
   ["knowledge_topics", knowledgeTopicsEnabled],
   // MCP sign-in (`MIRABASE_MCP_OAUTH`): an agent can connect to `/mcp` by signing in instead of with a key. Clients read

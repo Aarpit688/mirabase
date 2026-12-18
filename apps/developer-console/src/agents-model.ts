@@ -98,6 +98,8 @@ export type AgentKey = {
   readonly created_at: string
   readonly last_used_at?: string
   readonly revoked_at?: string
+  /** The deployment keeps a copy of the key's token: it can be shown again to connect the agent elsewhere. */
+  readonly revealable?: true
 }
 
 export type Agent = {
@@ -155,6 +157,7 @@ function keyOf(key: AccessKey, ceiling: readonly Capability[] | undefined): Agen
     created_by: key.created_by, created_at: key.created_at,
     ...(key.last_used_at === undefined ? {} : { last_used_at: key.last_used_at }),
     ...(key.revoked_at === undefined ? {} : { revoked_at: key.revoked_at }),
+    ...(key.revealable === true && key.revoked_at === undefined ? { revealable: true as const } : {}),
   }
 }
 

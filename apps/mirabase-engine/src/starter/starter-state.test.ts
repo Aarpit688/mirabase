@@ -48,6 +48,26 @@ test("a variable the deployment sets wins over the generated secret", async () =
   expect(env["MIRABASE_ACCOUNT_MEMORY_KEY_SECRET"]).toBe(secrets.memoryKeySecret)
 })
 
+test("the seal ring is generated, added to a file written before it, and can be turned off", async () => {
+  const { secrets } = await loadOrCreateSecrets(dir)
+  expect(secrets.apiKeySealKeys).toMatch(/^k1:[A-Za-z0-9+/]{43}=$/u)
+  // A file from an earlier starter: the ring is added, nothing else changes.
+  const { apiKeySealKeys: _ring, ...older } = secrets
+  await writeFile(join(dir, "secrets.json"), JSON.stringify(older))
+  const upgraded = await loadOrCreateSecrets(dir)
+  expect(upgraded.created).toBe(false)
+  expect(upgraded.secrets).toMatchObject(older)
+  expect(upgraded.secrets.apiKeySealKeys).toMatch(/^k1:/u)
+  expect((await readSecrets(dir))?.apiKeySealKeys).toBe(upgraded.secrets.apiKeySealKeys)
+  const filled: NodeJS.ProcessEnv = {}
+  applySecrets(filled, upgraded.secrets)
+  expect(filled["MIRABASE_API_KEY_SEAL_KEYS"]).toBe(upgraded.secrets.apiKeySealKeys)
+  // Empty is the operator's "off", unlike the other secrets.
+  const off: NodeJS.ProcessEnv = { MIRABASE_API_KEY_SEAL_KEYS: "" }
+  applySecrets(off, upgraded.secrets)
+  expect(off["MIRABASE_API_KEY_SEAL_KEYS"]).toBe("")
+})
+
 test("credentials round-trip and are private", async () => {
   expect(await readCredentials(dir)).toBeUndefined()
   const credentials = { api_url: "http://127.0.0.1:4010", api_key: "mb_live_x", tenant_id: "local", space_id: "col_1", key_id: "key_1" }

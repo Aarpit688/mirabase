@@ -64,6 +64,7 @@ const INVENTORY: AllTenantsInventory = {
   "lifecycle/history-retention.ts": { "retention-sweep": 1 },
   "lifecycle/provider-call-events.ts": { "service-telemetry": 2, "retention-sweep": 2 },
   "lifecycle/retention.ts": { "retention-sweep": 2 },
+  "lifecycle/sealed-token-retention.ts": { "retention-sweep": 1 },
   "lifecycle/storage-usage.ts": { "due-work-scan": 1 },
   "memory/forgetting.ts": { "due-work-scan": 3 },
   "memory/provenance-backfill.ts": { "due-work-scan": 1 },

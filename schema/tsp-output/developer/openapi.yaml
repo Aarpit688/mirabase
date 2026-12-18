@@ -4103,7 +4103,7 @@ paths:
     get:
       operationId: ApiKeys_read
       summary: Read a key
-      description: Read one key's record, without its secret; the token is returned only once, when the key is issued or rotated. Requires `tenant_admin` and a key without Space restrictions. An id this tenant does not have returns 404 `not_found`. Needs no capability.
+      description: Read one key's record, without its secret; the token is returned when the key is issued or rotated, and by `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true. Requires `tenant_admin` and a key without Space restrictions. An id this tenant does not have returns 404 `not_found`. Needs no capability.
       parameters:
         - name: key_id
           in: path
@@ -4342,6 +4342,238 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevApiKey"
+        "400":
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "401":
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "402":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "403":
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "404":
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "408":
+          description: "`code` is `request_timeout`: the request body did not arrive in time. Nothing was written; send it again."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "409":
+          description: The request conflicts with the current state of the server.
+          headers:
+            Retry-After:
+              required: false
+              description: "On `space_busy` only: 1, the seconds to wait before retrying."
+              schema:
+                type: integer
+                format: int32
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "410":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "412":
+          description: Precondition failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "413":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "415":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "422":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "428":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "429":
+          description: Client error
+          headers:
+            X-Request-Id:
+              required: true
+              description: |-
+                Not a rate-limit header, but returned in the same places and on every other response too. The id of this
+                request: the `X-Request-Id` the request sent, or one the service issued when it sent none or an invalid one. An
+                error body carries the same value as `request_id`. Quote it when you report a problem.
+              schema:
+                type: string
+            RateLimit-Limit:
+              required: false
+              description: Requests per minute. Also the bucket capacity, so a short burst can use all of it at once.
+              schema:
+                type: integer
+                format: int32
+            RateLimit-Remaining:
+              required: false
+              description: Requests available right now.
+              schema:
+                type: integer
+                format: int32
+            RateLimit-Reset:
+              required: false
+              description: Seconds until the bucket is full again.
+              schema:
+                type: integer
+                format: int32
+            Mirabase-Tokens-Charged:
+              required: false
+              description: |-
+                Prepaid tokens only (deployments that sell them, accounts on them), on successful responses of operations that
+                charge: tokens this request was charged. Final.
+              schema:
+                type: integer
+                format: int64
+            Mirabase-Tokens-Reserved:
+              required: false
+              description: Tokens held for this request's model calls that settle after the response; the ledger has the final amount.
+              schema:
+                type: integer
+                format: int64
+            Mirabase-Tokens-Remaining:
+              required: false
+              description: The account's spendable tokens after this request's last charge or hold, when it had one.
+              schema:
+                type: integer
+                format: int64
+            Retry-After:
+              required: false
+              description: |-
+                Seconds to wait before retrying: until the request bucket has room for `rate_limited` with `limit: request_rate`,
+                until the next task record is allowed for `limit: task_records`,
+                1 for `rate_limited` with `limit: concurrency` and for `too_many_waiters`, 30 for `too_many_jobs`, and 30 to 600
+                for `ingest_backlog` (the estimated wait until the account's queue is below its limit). Absent on
+                `quota_exceeded`, which retrying does not fix.
+              schema:
+                type: integer
+                format: int32
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "503":
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+      tags:
+        - API keys
+      x-mirabase-capability: none
+      x-mirabase-stage: live
+  /v2/api-keys/{key_id}/reveal:
+    post:
+      operationId: ApiKeys_reveal
+      summary: Show a key again
+      description: "Return a live key's token again, so the same key can be added to another client. Needs a person: a console session or an OIDC sign-in. A request made with an API key is refused (403 `forbidden`), except, on a deployment with neither console sign-in nor OIDC, the root key issued by the operator's bootstrap or recovery command; keys issued through the API, such as agents' keys, never can. An MCP connection or a delegated token cannot call it either. The caller also needs the authority to rotate the key: the `tenant_admin` role and, in an account with a team, the same ownership rules as rotation; a calling key must have no Space restrictions and capabilities that include the shown key's, and a restricted calling key may only show keys of its own principal. The key must have `revealable: true`: a key issued with `revealable: false`, or before the deployment kept keys for showing again, returns 409 `key_not_revealable`; a revoked or expired key returns 409 `api_key_not_live`; the key of an MCP connection returns 409 `managed_key`; a deployment that keeps no keys for showing again returns 503 `key_reveal_unavailable`. A deployment may require a recent sign-in (403 `recent_sign_in_required`). At most 10 reveals per hour by one principal and 30 per hour in one account (429 `key_reveal_limit_reached` with `Retry-After`). Every reveal is written to the audit log as `api_key.reveal`. The response is never cached. Needs the `tenant_admin` role and no capability."
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/DevId"
+        - $ref: "#/components/parameters/DevRequestHeaders.requestId"
+        - $ref: "#/components/parameters/DevRequestHeaders.contractVersion"
+      responses:
+        "200":
+          description: The request has succeeded.
+          headers:
+            X-Request-Id:
+              required: true
+              description: |-
+                Not a rate-limit header, but returned in the same places and on every other response too. The id of this
+                request: the `X-Request-Id` the request sent, or one the service issued when it sent none or an invalid one. An
+                error body carries the same value as `request_id`. Quote it when you report a problem.
+              schema:
+                type: string
+            RateLimit-Limit:
+              required: false
+              description: Requests per minute. Also the bucket capacity, so a short burst can use all of it at once.
+              schema:
+                type: integer
+                format: int32
+            RateLimit-Remaining:
+              required: false
+              description: Requests available right now.
+              schema:
+                type: integer
+                format: int32
+            RateLimit-Reset:
+              required: false
+              description: Seconds until the bucket is full again.
+              schema:
+                type: integer
+                format: int32
+            Mirabase-Tokens-Charged:
+              required: false
+              description: |-
+                Prepaid tokens only (deployments that sell them, accounts on them), on successful responses of operations that
+                charge: tokens this request was charged. Final.
+              schema:
+                type: integer
+                format: int64
+            Mirabase-Tokens-Reserved:
+              required: false
+              description: Tokens held for this request's model calls that settle after the response; the ledger has the final amount.
+              schema:
+                type: integer
+                format: int64
+            Mirabase-Tokens-Remaining:
+              required: false
+              description: The account's spendable tokens after this request's last charge or hold, when it had one.
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevRevealedApiKey"
         "400":
           description: The server could not understand the request due to invalid syntax.
           content:
@@ -39993,7 +40225,9 @@ components:
       properties:
         id:
           $ref: "#/components/schemas/DevId"
-          description: "Starts with `key_`. Not the secret: the token is shown once, when the key is created or rotated."
+          description: |-
+            Starts with `key_`. Not the secret: the token is returned when the key is created or rotated, and again by
+            `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true.
         principal_id:
           $ref: "#/components/schemas/DevId"
           description: The principal the key acts as.
@@ -40044,6 +40278,26 @@ components:
         token_usage:
           $ref: "#/components/schemas/DevKeyTokenUsage"
           description: "On deployments that sell prepaid tokens, for accounts on them: tokens charged to the key."
+        revealable:
+          type: boolean
+          description: |-
+            Whether `POST /v2/api-keys/{key_id}/reveal` can return this key's token again. It describes the key, not the
+            caller: the reveal still needs the caller's authority, and may be refused with 403.
+        reveal_unavailable:
+          type: string
+          enum:
+            - managed
+            - not_live
+            - not_configured
+            - opted_out
+            - not_sealed
+            - seal_key_retired
+          description: |-
+            Why the key cannot be shown again. Absent while `revealable` is true. `managed`: the key of an MCP connection.
+            `not_live`: revoked or expired. `not_configured`: the deployment keeps no keys for showing again.
+            `opted_out`: issued with `revealable: false`. `not_sealed`: issued before the deployment kept keys for showing
+            again; rotate it to get one that can be. `seal_key_retired`: the key that sealed it is no longer configured;
+            rotate it.
       description: A credential, not a principal. It can only narrow what its principal may do.
     DevApplicabilityCue:
       type: string
@@ -42023,6 +42277,12 @@ components:
           description: |-
             Must be in the future. Required when the calling key expires, and must not be later than
             that key's own expiry.
+        revealable:
+          type: boolean
+          description: |-
+            Whether the key can be shown again with `POST /v2/api-keys/{key_id}/reveal`. Omit to follow the deployment: yes
+            where it keeps keys for showing again, no otherwise. `true` where it keeps none returns 503
+            `key_reveal_unavailable`. `false` is kept when the key is rotated.
       description: |-
         Uses `actor_id` and `grant_capabilities` instead of `principal_id` and `capabilities`, which are server-controlled:
         a request that sends them is rejected with `identity_override`. The same applies to `POST` and
@@ -43753,6 +44013,10 @@ components:
             job_in_flight: wait_and_retry
             key_token_limit_reached: raise_key_limit
             key_token_limited: use_console
+            key_not_revealable: rotate_key
+            key_reveal_limit_reached: wait_and_retry
+            key_reveal_unavailable: feature_not_enabled
+            recent_sign_in_required: sign_in_again
             token_limit_frozen: check_identifier
             login_code_throttled: wait_and_retry
             login_throttled: wait_and_retry
@@ -43942,6 +44206,10 @@ components:
               status:
                 - 403
               description: "With prepaid tokens on: an API key with a token limit cannot issue or rotate API keys. Use the console or a key without a token limit."
+            recent_sign_in_required:
+              status:
+                - 403
+              description: Showing an API key again needs a recent sign-in on this deployment. Sign in to the console again, then retry.
             console_session_required:
               status:
                 - 403
@@ -44195,6 +44463,10 @@ components:
               status:
                 - 409
               description: A key cannot rotate itself.
+            key_not_revealable:
+              status:
+                - 409
+              description: "The key cannot be shown again: it was issued with `revealable: false`, before this deployment kept keys for showing again, or under a seal key that is no longer configured. `reveal_unavailable` on the key says which. Rotate it to get a key that can be shown again, unless it opted out."
             owner_membership_immutable:
               status:
                 - 409
@@ -44316,6 +44588,11 @@ components:
               status:
                 - 422
               description: The import is not a tar or gzip-compressed tar.
+            key_reveal_limit_reached:
+              status:
+                - 429
+              description: "API keys were shown again too often: at most 10 times per hour by one principal and 30 times per hour in one account."
+              retry_after: Seconds until the oldest counted reveal is an hour old.
             rate_limited:
               status:
                 - 429
@@ -44385,6 +44662,10 @@ components:
               status:
                 - 503
               description: This deployment does not have the feature enabled, and retrying does not help.
+            key_reveal_unavailable:
+              status:
+                - 503
+              description: This deployment does not keep API keys for showing again, and retrying does not help.
             answer_not_configured:
               status:
                 - 503
@@ -46036,7 +46317,9 @@ components:
       properties:
         id:
           $ref: "#/components/schemas/DevId"
-          description: "Starts with `key_`. Not the secret: the token is shown once, when the key is created or rotated."
+          description: |-
+            Starts with `key_`. Not the secret: the token is returned when the key is created or rotated, and again by
+            `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true.
         principal_id:
           $ref: "#/components/schemas/DevId"
           description: The principal the key acts as.
@@ -46087,12 +46370,35 @@ components:
         token_usage:
           $ref: "#/components/schemas/DevKeyTokenUsage"
           description: "On deployments that sell prepaid tokens, for accounts on them: tokens charged to the key."
+        revealable:
+          type: boolean
+          description: |-
+            Whether `POST /v2/api-keys/{key_id}/reveal` can return this key's token again. It describes the key, not the
+            caller: the reveal still needs the caller's authority, and may be refused with 403.
+        reveal_unavailable:
+          type: string
+          enum:
+            - managed
+            - not_live
+            - not_configured
+            - opted_out
+            - not_sealed
+            - seal_key_retired
+          description: |-
+            Why the key cannot be shown again. Absent while `revealable` is true. `managed`: the key of an MCP connection.
+            `not_live`: revoked or expired. `not_configured`: the deployment keeps no keys for showing again.
+            `opted_out`: issued with `revealable: false`. `not_sealed`: issued before the deployment kept keys for showing
+            again; rotate it to get one that can be. `seal_key_retired`: the key that sealed it is no longer configured;
+            rotate it.
         token:
           type: string
           description: |-
-            The secret, shown this once. Absent on an idempotent replay, because it is not stored:
-            rotate the key if the original response was lost.
-      description: Returned on creation and rotation. The service stores only a hash of `token`.
+            The secret. Absent on an idempotent replay: the replay does not return it. Show it again with
+            `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true; otherwise rotate the key if the original response
+            was lost.
+      description: |-
+        Returned on creation and rotation. The service stores a hash of `token` and, where keys can be shown again, a copy
+        encrypted with a key of the deployment.
       examples:
         - id: key_01JD2M8C4W
           principal_id: prn_01JD2M7ZT6
@@ -50332,6 +50638,109 @@ components:
       description: |-
         What a retrieval call recorded. The query text is kept for a search only, and only as long as the request log
         (14 days by default); a context or answer trace has none.
+    DevRevealedApiKey:
+      type: object
+      required:
+        - id
+        - principal_id
+        - name
+        - prefix
+        - capabilities
+        - created_by
+        - created_at
+        - token
+      properties:
+        id:
+          $ref: "#/components/schemas/DevId"
+          description: |-
+            Starts with `key_`. Not the secret: the token is returned when the key is created or rotated, and again by
+            `POST /v2/api-keys/{key_id}/reveal` while `revealable` is true.
+        principal_id:
+          $ref: "#/components/schemas/DevId"
+          description: The principal the key acts as.
+        name:
+          type: string
+          description: Your label for the key.
+        prefix:
+          type: string
+          description: Non-secret token prefix, for recognizing a key in a list.
+        capabilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevCapability"
+          description: What the key may do. Never more than its principal's capabilities.
+        allowed_space_ids:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevId"
+          description: Absent means not narrowed to specific Spaces.
+        metadata_scope:
+          $ref: "#/components/schemas/DevMetadataScope"
+          description: The metadata scope the key is limited to. Absent means not limited by metadata.
+        expires_at:
+          type: string
+          format: date-time
+          description: After this time the key stops working. Absent when it does not expire.
+        revoked_at:
+          type: string
+          format: date-time
+          description: When the key was revoked. Absent while it is live.
+        last_used_at:
+          type: string
+          format: date-time
+          description: When the key last called the API, to within a minute. Absent until its first call.
+        created_by:
+          $ref: "#/components/schemas/DevId"
+          description: The principal that issued it.
+        issued_by_key_id:
+          $ref: "#/components/schemas/DevId"
+          description: The key that issued or rotated this one. Absent when no key was used.
+        created_at:
+          type: string
+          format: date-time
+          description: When it was issued.
+        token_limit:
+          $ref: "#/components/schemas/DevKeyTokenLimit"
+          description: "On deployments that sell prepaid tokens: the key's token limit. Absent when it has none."
+        token_usage:
+          $ref: "#/components/schemas/DevKeyTokenUsage"
+          description: "On deployments that sell prepaid tokens, for accounts on them: tokens charged to the key."
+        revealable:
+          type: boolean
+          description: |-
+            Whether `POST /v2/api-keys/{key_id}/reveal` can return this key's token again. It describes the key, not the
+            caller: the reveal still needs the caller's authority, and may be refused with 403.
+        reveal_unavailable:
+          type: string
+          enum:
+            - managed
+            - not_live
+            - not_configured
+            - opted_out
+            - not_sealed
+            - seal_key_retired
+          description: |-
+            Why the key cannot be shown again. Absent while `revealable` is true. `managed`: the key of an MCP connection.
+            `not_live`: revoked or expired. `not_configured`: the deployment keeps no keys for showing again.
+            `opted_out`: issued with `revealable: false`. `not_sealed`: issued before the deployment kept keys for showing
+            again; rotate it to get one that can be. `seal_key_retired`: the key that sealed it is no longer configured;
+            rotate it.
+        token:
+          type: string
+          description: The secret, the same token the key was issued with. Keep it out of logs and chat transcripts.
+      description: "Returned by `POST /v2/api-keys/{key_id}/reveal`: the key's record and its token."
+      examples:
+        - id: key_01JD2M8C4W
+          principal_id: prn_01JD2M7ZT6
+          name: support-bot
+          prefix: mb_live_7Qx2
+          capabilities:
+            - knowledge:read
+            - knowledge:write
+          created_by: prn_01JD2M5H0A
+          created_at: 2026-11-17T08:00:00Z
+          revealable: true
+          token: mb_live_7Qx2…
     DevRevertRequest:
       type: object
       required:

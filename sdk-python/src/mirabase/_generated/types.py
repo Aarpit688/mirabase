@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 e41e03eeaae775495e5026529a0152b517277d7f1580ea73b76cef5fdc5846a1
+# spec sha256 7b19333c389568ce12db0f2b26c12eee23b19551db9ddc32f7da1b5ba1af1951
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -212,6 +212,8 @@ class ApiKey(TypedDict):
     created_at: Required[str]
     token_limit: NotRequired[KeyTokenLimit]
     token_usage: NotRequired[KeyTokenUsage]
+    revealable: NotRequired[bool]
+    reveal_unavailable: NotRequired[Literal["managed", "not_live", "not_configured", "opted_out", "not_sealed", "seal_key_retired"]]
 
 
 ApplicabilityCue: TypeAlias = str
@@ -784,6 +786,7 @@ class CreateApiKeyRequest(TypedDict):
     allowed_space_ids: NotRequired[list[SpaceRef]]
     metadata_scope: NotRequired[MetadataScope]
     expires_at: NotRequired[str]
+    revealable: NotRequired[bool]
 
 
 CreateBranchRequest = TypedDict("CreateBranchRequest", {
@@ -1899,7 +1902,8 @@ class IngestUrl(TypedDict):
 
 
 class IssuedApiKey(TypedDict):
-    """Returned on creation and rotation. The service stores only a hash of `token`.
+    """Returned on creation and rotation. The service stores a hash of `token` and, where keys can be shown again, a copy
+    encrypted with a key of the deployment.
     """
     id: Required[Id]
     principal_id: Required[Id]
@@ -1916,6 +1920,8 @@ class IssuedApiKey(TypedDict):
     created_at: Required[str]
     token_limit: NotRequired[KeyTokenLimit]
     token_usage: NotRequired[KeyTokenUsage]
+    revealable: NotRequired[bool]
+    reveal_unavailable: NotRequired[Literal["managed", "not_live", "not_configured", "opted_out", "not_sealed", "seal_key_retired"]]
     token: NotRequired[str]
 
 
@@ -3268,6 +3274,29 @@ class RetrievalTrace(TypedDict):
     query: NotRequired[str]
     citations: Required[list[TraceCitation]]
     summary: Required[TraceSummary]
+
+
+class RevealedApiKey(TypedDict):
+    """Returned by `POST /v2/api-keys/{key_id}/reveal`: the key's record and its token.
+    """
+    id: Required[Id]
+    principal_id: Required[Id]
+    name: Required[str]
+    prefix: Required[str]
+    capabilities: Required[list[Capability]]
+    allowed_space_ids: NotRequired[list[Id]]
+    metadata_scope: NotRequired[MetadataScope]
+    expires_at: NotRequired[str]
+    revoked_at: NotRequired[str]
+    last_used_at: NotRequired[str]
+    created_by: Required[Id]
+    issued_by_key_id: NotRequired[Id]
+    created_at: Required[str]
+    token_limit: NotRequired[KeyTokenLimit]
+    token_usage: NotRequired[KeyTokenUsage]
+    revealable: NotRequired[bool]
+    reveal_unavailable: NotRequired[Literal["managed", "not_live", "not_configured", "opted_out", "not_sealed", "seal_key_retired"]]
+    token: Required[str]
 
 
 class RevertRequest(TypedDict):

@@ -9,6 +9,7 @@ import { invalidKeyRotationRebindsWork } from "./key-rotation-config.js"
 import { invalidMemoryGraphSwitch, resolveMemoryGraphConfig } from "./memory-graph-config.js"
 import { invalidKnowledgeMapSwitch, resolveKnowledgeMap } from "./knowledge-map-config.js"
 import { invalidDossierProviderNamesSwitch } from "./dossier-config.js"
+import { ApiKeySealError, createApiKeySealRing, SEAL_KID_PATTERN, type ApiKeySealRing, type ApiKeySealRingKey } from "../security/api-key-seal.js"
 
 type Env = Readonly<Record<string, string | undefined>>
 
@@ -328,6 +329,8 @@ export function resolveDeveloperApiConfig(env: Env): DeveloperApiConfig | undefi
   }
   // A malformed webhook encryption key fails at startup; an absent one is valid and disables webhooks.
   resolveWebhookSecretKey(env)
+  // The same for the ring that seals API key tokens; absent, keys cannot be shown again.
+  resolveApiKeySealRing(env)
   // Both are read per request; an invalid value fails here, at startup.
   developerAnswerPrompt(env)
   answerDeadlineMs(env)
@@ -631,6 +634,47 @@ export function resolveWebhookSecretKey(env: Env): Buffer | undefined {
   const key = /^[A-Za-z0-9+/_-]{43}=?$/u.test(raw) ? Buffer.from(raw, "base64") : Buffer.alloc(0)
   if (key.length !== 32) throw new DeveloperApiConfigurationError(`${WEBHOOK_SECRET_KEY_ENV} must be 32 bytes in base64`)
   return key
+}
+
+export const API_KEY_SEAL_KEYS_ENV = "MIRABASE_API_KEY_SEAL_KEYS"
+
+/** At most this many ring keys: one that seals and a few being retired. */
+const MAX_API_KEY_SEAL_KEYS = 8
+
+/**
+ * Resolves the ring that seals API key tokens so they can be shown again (`security/api-key-seal.ts`):
+ * `<kid>:<32 bytes in base64 or base64url>`, comma-separated, the first one sealing and every one opening. Returns
+ * `undefined` when the developer API is off or the variable is unset: keys are then issued without a sealed copy and
+ * `POST /v2/api-keys/{id}/reveal` answers 503 `key_reveal_unavailable`, as before this feature. A malformed value, a
+ * repeated kid, or a key equal to `MIRABASE_DEVELOPER_WEBHOOK_SECRET_KEY` fails at startup: one key never serves two
+ * purposes. It is a credential and stays out of `engine.env`; messages name only the variable.
+ */
+export function resolveApiKeySealRing(env: Env): ApiKeySealRing | undefined {
+  if (!developerApiEnabled(env)) return undefined
+  const raw = env[API_KEY_SEAL_KEYS_ENV]?.trim()
+  if (raw === undefined || raw === "") return undefined
+  const invalid = (why: string) => new DeveloperApiConfigurationError(`${API_KEY_SEAL_KEYS_ENV} ${why}`)
+  const items = raw.split(",").map((item) => item.trim())
+  if (items.length > MAX_API_KEY_SEAL_KEYS) throw invalid(`holds at most ${String(MAX_API_KEY_SEAL_KEYS)} keys`)
+  const keys: ApiKeySealRingKey[] = items.map((item) => {
+    const colon = item.indexOf(":")
+    const kid = colon === -1 ? "" : item.slice(0, colon)
+    const material = colon === -1 ? "" : item.slice(colon + 1)
+    if (!SEAL_KID_PATTERN.test(kid)) throw invalid("must be <kid>:<key> pairs, each kid 1 to 32 letters, digits, '-' or '_'")
+    const key = /^[A-Za-z0-9+/_-]{43}=?$/u.test(material) ? Buffer.from(material, "base64") : Buffer.alloc(0)
+    if (key.length !== 32) throw invalid("must hold 32-byte keys in base64")
+    return { kid, key }
+  })
+  const webhookKey = resolveWebhookSecretKey(env)
+  if (webhookKey !== undefined && keys.some(({ key }) => key.equals(webhookKey))) {
+    throw invalid(`must not reuse ${WEBHOOK_SECRET_KEY_ENV}`)
+  }
+  try {
+    return createApiKeySealRing(keys)
+  } catch (error) {
+    if (error instanceof ApiKeySealError) throw invalid("must not repeat a kid")
+    throw error
+  }
 }
 
 /** A positive integer, or `off` for no limit (`undefined`). Anything else fails at startup, like `positiveInteger`. */

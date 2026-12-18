@@ -593,6 +593,10 @@
       "description": "Operator bearer key protecting `/metrics`; required when `MIRABASE_DEVELOPER_API` is on. Not the same secret as a tenant API key.",
       "tier": "required"
     },
+    "MIRABASE_API_KEY_SEAL_KEYS": {
+      "description": "Keys that seal API key tokens so an admin can show a key again (`POST /v2/api-keys/{id}/reveal`): comma-separated `<kid>:<32 bytes in base64>`, the first one seals and every one opens. Unset or empty: keys are shown only once, as before; the starter and `scripts/self-host.sh` generate one on their first start unless it is set (empty keeps it off). A malformed value, a repeated kid or the webhook key fails startup when the Developer API is on. See `SECURITY.md`.",
+      "tier": "advanced"
+    },
     "MIRABASE_ASR": {
       "description": "Speech recognition implementation: unset or `command` uses `MIRABASE_WHISPER_CMD`, `none` turns it off, any other value is a plugin id (`MIRABASE_PROVIDER_PLUGINS`). See `docs/providers.md`.",
       "default": "\"command\"",

@@ -14,7 +14,7 @@ import { NextLink } from "../modules/kit/AppLink.tsx"
 import { capabilityNames, ConfirmButton, CopyButton, ErrorNote, errorText, Skeleton, StateBlock, Time } from "../ui.tsx"
 import { Picker } from "../picker.tsx"
 import { Disclosure } from "../layers/Disclosure.tsx"
-import { KeyForm, TokenReveal } from "./KeyPanels.tsx"
+import { KeyForm, ShownKey, TokenReveal } from "./KeyPanels.tsx"
 
 /**
  * Connected agents that use API keys, in both editions: the same diagram as the MCP sign-in connections, read from
@@ -62,6 +62,16 @@ export function AgentKeys({ api, session, account, accountTitle, manages, aside,
   /** The agent a new key is being issued for; `writes` when the key is the one that makes "allow writes" take effect. */
   const [keyFor, setKeyFor] = useState<{ readonly id: string; readonly writes: boolean } | undefined>(undefined)
   const [issued, setIssued] = useState<IssuedKey | undefined>(undefined)
+  /** A key of the selected agent shown again, to connect the same agent on another machine without a new key. */
+  const [shown, setShown] = useState<IssuedKey | undefined>(undefined)
+  const show = async (keyId: string) => {
+    setError(undefined)
+    try {
+      setShown(await api.revealKey(keyId))
+    } catch (caught) {
+      setError(caught)
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -155,7 +165,7 @@ export function AgentKeys({ api, session, account, accountTitle, manages, aside,
               // Where members are read per Space, only the Spaces that were read: the others' agents are not known.
               spaces={read.spaces.filter((space) => read.members.size === 0 || read.members.has(space.id)).map((space) => ({ id: space.id, name: space.name }))}
               accountTitle={accountTitle} selected={chosen?.id}
-              onSelect={(id) => { setSelected(id); setFailures([]); setKeyFor(undefined); setIssued(undefined) }}
+              onSelect={(id) => { setSelected(id); setFailures([]); setKeyFor(undefined); setIssued(undefined); setShown(undefined) }}
             />
             {agents.length === 0 && (
               <StateBlock
@@ -248,6 +258,17 @@ export function AgentKeys({ api, session, account, accountTitle, manages, aside,
                       {" · "}{key.allowed_space_ids === undefined ? t("agentKeys.keyAllSpaces") : t("agentKeys.keySpaces", { count: key.allowed_space_ids.length })}
                       {key.metadata_scope === undefined ? "" : ` · ${t("agentKeys.keyScoped", { tags: scopeTags(key.metadata_scope) })}`}
                     </span>
+                    {key.revealable === true && (
+                      <>
+                        {" "}
+                        <button
+                          type="button" className="button button-quiet button-small" disabled={busy || issued !== undefined}
+                          onClick={() => { void show(key.id) }}
+                        >
+                          {t("keys.show")}
+                        </button>
+                      </>
+                    )}
                   </li>
                 ))}
                 {chosen.keys.length === 0 && <li className="muted">{t("agentKeys.noKeys")}</li>}
@@ -292,6 +313,7 @@ export function AgentKeys({ api, session, account, accountTitle, manages, aside,
               onCreated={(key) => { setIssued(key); setKeyFor(undefined); void load() }} onCancel={() => { setKeyFor(undefined) }}
             />
           )}
+          {shown !== undefined && <ShownKey shown={shown} onHide={() => { setShown(undefined) }} />}
           {issued !== undefined && (
             <TokenReveal issued={issued} awaitingApproval={false}>
               <div className="row"><button type="button" className="button button-primary" onClick={() => { setIssued(undefined) }}>{t("common.done")}</button></div>

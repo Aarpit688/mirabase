@@ -50,7 +50,7 @@ export function TokenReveal({ issued, awaitingApproval, title, nextStep = false,
       {issued.token === undefined
         ? <p className="muted">{t("keys.tokenMissing")}</p>
         : <>
-          <p className="muted">{t("keys.tokenBody")}</p>
+          <p className="muted">{t(issued.revealable === true ? "keys.tokenBodyRevealable" : "keys.tokenBody")}</p>
           <CodeBlock code={issued.token} label={t("code.key")} wrap />
           {nextStep && (
             <>
@@ -62,6 +62,40 @@ export function TokenReveal({ issued, awaitingApproval, title, nextStep = false,
         </>}
       {awaitingApproval && <p className="note note-warning">{t("approval.pending")}</p>}
       {children}
+    </RevealPanel>
+  )
+}
+
+/** How long a key shown again stays on the page. */
+export const SHOWN_KEY_MS = 60_000
+
+/**
+ * A key shown again (`POST /v2/api-keys/{id}/reveal`). Like a new key's token it lives only in this component, and it
+ * hides itself after `hideAfterMs`: a page left open does not keep a key on screen.
+ */
+export function ShownKey({ shown, onHide, hideAfterMs = SHOWN_KEY_MS }: {
+  readonly shown: IssuedKey
+  readonly onHide: () => void
+  readonly hideAfterMs?: number
+}) {
+  const { t } = useI18n()
+  const hide = useRef(onHide)
+  hide.current = onHide
+  useEffect(() => {
+    const timer = setTimeout(() => { hide.current() }, hideAfterMs)
+    return () => { clearTimeout(timer) }
+  }, [shown.token, hideAfterMs])
+  return (
+    <RevealPanel title={t("keys.shownTitle", { name: shown.name })}>
+      {shown.token === undefined
+        ? <p className="muted">{t("keys.tokenMissing")}</p>
+        : <>
+          <p className="muted">{t("keys.shownBody")}</p>
+          <CodeBlock code={shown.token} label={t("code.key")} wrap />
+        </>}
+      <div className="row">
+        <button type="button" className="button button-primary" onClick={onHide}>{t("keys.hide")}</button>
+      </div>
     </RevealPanel>
   )
 }
@@ -79,6 +113,8 @@ export function newKeyInput(form: {
   readonly scope?: MetadataScope | undefined
   readonly expiry: string
   readonly expiryCap?: string | undefined
+  /** Shown only when issued: the key gets no copy to show again. */
+  readonly onceOnly?: boolean
 }): NewKey {
   const chosen = form.expiry === "" ? undefined : endOfLocalDay(form.expiry)
   const cap = form.expiryCap === undefined ? undefined : new Date(form.expiryCap).toISOString()
@@ -90,6 +126,7 @@ export function newKeyInput(form: {
     ...(form.spaceIds === undefined ? {} : { allowed_space_ids: form.spaceIds }),
     ...(form.scope === undefined ? {} : { metadata_scope: form.scope }),
     ...(expiresAt === undefined ? {} : { expires_at: expiresAt }),
+    ...(form.onceOnly === true ? { revealable: false } : {}),
   }
 }
 
@@ -107,7 +144,7 @@ export function narrowsKey(base: ApiKey, form: {
   return base.expires_at === undefined || new Date(form.expiresAt).getTime() < new Date(base.expires_at).getTime()
 }
 
-export function KeyForm({ api, principalId, spaces, base, heading, grantable, onCreated, onCancel }: {
+export function KeyForm({ api, principalId, spaces, base, heading, grantable, revealOffered = false, onCreated, onCancel }: {
   readonly api: Api
   readonly principalId: string
   readonly spaces: readonly Space[]
@@ -117,6 +154,8 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
   readonly heading?: { readonly title: string; readonly hint: string }
   /** The capabilities of the principal the key is for, when it is not the caller: only these are offered. */
   readonly grantable?: readonly Capability[] | undefined
+  /** The deployment keeps copies of keys to show them again: offer to issue this one without a copy. */
+  readonly revealOffered?: boolean
   readonly onCreated: (issued: IssuedKey) => void
   readonly onCancel: () => void
 }) {
@@ -141,6 +180,8 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
   const [scoped, setScoped] = useState(lockedScope !== undefined)
   const [scopeRows, setScopeRows] = useState<readonly ScopeRow[]>(() => [emptyScopeRow()])
   const [expiry, setExpiry] = useState(base?.expires_at === undefined ? "" : localDay(base.expires_at))
+  // A narrowed key keeps the choice of the key it replaces, as rotation does.
+  const [onceOnly, setOnceOnly] = useState(base?.reveal_unavailable === "opted_out")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const title = useRef<HTMLHeadingElement>(null)
@@ -168,6 +209,7 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
     principalId, name, capabilities, expiry, expiryCap: base?.expires_at,
     spaceIds: limited ? chosen : undefined,
     scope: lockedScope ?? (scoped && !scopeInvalid ? scopeOfRows(scopeRows) : undefined),
+    onceOnly: revealOffered && onceOnly,
   })
   const expiresAt = expiry === "" ? undefined : input().expires_at
   const unchanged = restricting && base !== undefined && !narrowsKey(base, {
@@ -294,6 +336,20 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, on
         )}
       </label>
       {checked && unchanged && <p className="field-error" role="alert">{t("keys.narrowUnchanged")}</p>}
+      {revealOffered && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={onceOnly}
+            aria-describedby="key-once-only-hint"
+            onChange={(event) => { setOnceOnly(event.target.checked) }}
+          />
+          <span>
+            {t("keys.onceOnly")}
+            <span className="muted small" id="key-once-only-hint"> {t("keys.onceOnlyHint")}</span>
+          </span>
+        </label>
+      )}
       <ErrorNote>{error}</ErrorNote>
       <div className="row">
         <button type="submit" className="button button-primary" disabled={busy}>{t("keys.create")}</button>

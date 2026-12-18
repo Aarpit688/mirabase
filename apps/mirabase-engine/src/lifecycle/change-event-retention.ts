@@ -5,6 +5,7 @@ import type { Engine } from "../engine.js"
 import { sweepExpiredBranches } from "./branch-retention.js"
 import { log } from "../observability/logger.js"
 import { sweepExpiredAccessEvents } from "./access-event-retention.js"
+import { sweepExpiredSealedTokens } from "./sealed-token-retention.js"
 import { sweepFinishedTreeJobs } from "../tree-jobs/store.js"
 import { sweepExportArtifacts } from "../tree-jobs/export-store.js"
 import { sweepWebhookDeliveries } from "../webhooks/store.js"
@@ -102,6 +103,10 @@ export async function sweepDeveloperRetention(engine: Engine, signal: AbortSigna
   if (expiredRuns > 0) log.info("job_runs.retention_swept", { deleted: expiredRuns, retention_days: historyDays })
   const expiredTraces = await isolatedStep("recall_traces.retention_failed", () => sweepExpiredRecallTraces(engine, { signal, retentionDays: historyDays }))
   if (expiredTraces > 0) log.info("recall_traces.retention_swept", { deleted: expiredTraces, retention_days: historyDays })
+  // The sealed copies of expired keys (`sealed-token-retention.ts`): revocation deletes a copy in its own statement,
+  // expiry has no statement of its own.
+  const sealedCopies = await isolatedStep("api_keys.sealed_token_sweep_failed", () => sweepExpiredSealedTokens(engine, { signal }))
+  if (sealedCopies > 0) log.info("api_keys.sealed_tokens_swept", { cleared: sealedCopies })
   const expiredChanges = await sweepExpiredChangeEvents(engine, { signal })
   if (expiredChanges > 0) log.info("change_events.retention_swept", { deleted: expiredChanges })
   const expiredProductEvents = await hosted?.retention.sweepProductEvents(engine, { signal }) ?? 0

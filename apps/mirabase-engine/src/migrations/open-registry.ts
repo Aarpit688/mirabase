@@ -5,6 +5,7 @@
  * next one takes the next number. Rules: `README.md` in this directory.
  */
 import { AGENT_COORDINATION_MIGRATION } from "./core-agent-coordination.js"
+import { API_KEY_REVEAL_MIGRATION } from "./core-api-key-reveal.js"
 import { CORE_BASELINE_MIGRATION } from "./core-baseline.js"
 import { BRANCH_NODE_OCCURRED_AT_MIGRATION } from "./core-branch-node-occurred-at.js"
 import { CAPTURE_SIZE_COLUMNS_MIGRATION } from "./core-capture-size-columns.js"
@@ -45,6 +46,7 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
   AGENT_COORDINATION_MIGRATION,
   KNOWLEDGE_ONTOLOGY_MIGRATION,
   VERSION_WRITER_MIGRATION,
+  API_KEY_REVEAL_MIGRATION,
 ]
 
 /** The open-source build adds nothing to the general schema. */

@@ -422,6 +422,10 @@ namespace MirabaseDev {
         status: #[403],
         description: "With prepaid tokens on: an API key with a token limit cannot issue or rotate API keys. Use the console or a key without a token limit."
       },
+      recent_sign_in_required: #{
+        status: #[403],
+        description: "Showing an API key again needs a recent sign-in on this deployment. Sign in to the console again, then retry."
+      },
       console_session_required: #{
         status: #[403],
         description: "This operation accepts a console session only, not an API key: do it in the console."
@@ -675,6 +679,10 @@ namespace MirabaseDev {
         status: #[409],
         description: "A key cannot rotate itself."
       },
+      key_not_revealable: #{
+        status: #[409],
+        description: "The key cannot be shown again: it was issued with `revealable: false`, before this deployment kept keys for showing again, or under a seal key that is no longer configured. `reveal_unavailable` on the key says which. Rotate it to get a key that can be shown again, unless it opted out."
+      },
       owner_membership_immutable: #{
         status: #[409],
         description: "The owner's membership cannot change."
@@ -795,6 +803,11 @@ namespace MirabaseDev {
         status: #[422],
         description: "The import is not a tar or gzip-compressed tar."
       },
+      key_reveal_limit_reached: #{
+        status: #[429],
+        description: "API keys were shown again too often: at most 10 times per hour by one principal and 30 times per hour in one account.",
+        retry_after: "Seconds until the oldest counted reveal is an hour old."
+      },
       rate_limited: #{
         status: #[429],
         description: "Request rate, concurrency or hourly task record limit reached.",
@@ -863,6 +876,10 @@ namespace MirabaseDev {
       webhooks_unavailable: #{
         status: #[503],
         description: "This deployment does not have the feature enabled, and retrying does not help."
+      },
+      key_reveal_unavailable: #{
+        status: #[503],
+        description: "This deployment does not keep API keys for showing again, and retrying does not help."
       },
       answer_not_configured: #{
         status: #[503],
@@ -945,6 +962,10 @@ namespace MirabaseDev {
         job_in_flight: "wait_and_retry",
         key_token_limit_reached: "raise_key_limit",
         key_token_limited: "use_console",
+        key_not_revealable: "rotate_key",
+        key_reveal_limit_reached: "wait_and_retry",
+        key_reveal_unavailable: "feature_not_enabled",
+        recent_sign_in_required: "sign_in_again",
         token_limit_frozen: "check_identifier",
         login_code_throttled: "wait_and_retry",
         login_throttled: "wait_and_retry",

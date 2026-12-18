@@ -3,7 +3,7 @@ import { z } from "zod"
 import type { Transaction } from "@mirabase/database"
 
 import { guardTenantLifecycleWrite } from "../db/tenant-lifecycle-fence.js"
-import { requireHostedPorts } from "../hosted-seam/ports.js"
+import { assertRecentSignInForKeyReveal, keyRevealSeam, requireHostedPorts } from "../hosted-seam/ports.js"
 import type { DeveloperApiLimits } from "../developer-api/config.js"
 import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
@@ -19,6 +19,17 @@ import {
 import { unauthorized } from "../access/auth/errors.js"
 import { auditGovernanceAttempt, recordGovernanceEvent } from "../access/access-events.js"
 import { assertNotSpaceBoundKey } from "./delegation-bounds.js"
+import {
+  assertCredentialMayShowKeys,
+  assertSealedCopyUsable,
+  keyNotRevealable,
+  keyRevealUnavailable,
+  openSealedToken,
+  REVEAL_UNAVAILABLE_REASONS,
+  revealUnavailableReason,
+  takeKeyReveal,
+} from "./api-key-reveal.js"
+import type { ApiKeySealRing } from "../security/api-key-seal.js"
 import { metadataScopeView, StoredMetadataScopeSchema, type MetadataScopeGroups } from "../entries/entry-metadata.js"
 import { beginOptionalIdempotentCommand, completeOptionalIdempotentCommand } from "../requests/idempotency.js"
 import { scopeEngine, selectVisibleSpaceIds, selectSpaceIdsVisibleToPrincipal } from "../access/tenant-scope.js"
@@ -51,6 +62,12 @@ export type IssueApiKeyInput = {
   readonly metadataScope?: MetadataScopeGroups
   /** Passed to PostgreSQL as is; never parsed as a JS Date. */
   readonly expiresAt?: string
+  /**
+   * Whether the key can be shown again (`POST /v2/api-keys/{id}/reveal`). Absent: yes when the deployment keeps sealed
+   * copies (`MIRABASE_API_KEY_SEAL_KEYS`), no otherwise. `true` on a deployment that keeps none is a 503
+   * `key_reveal_unavailable`; `false` is recorded and kept by rotation.
+   */
+  readonly revealable?: boolean
 }
 
 /** Contains no secret, so it is safe in responses and in the idempotency ledger. */
@@ -71,11 +88,21 @@ export const ApiKeyViewSchema = z.object({
   /** The key that issued or rotated this key. Absent for keys issued by an OIDC session or the bootstrap command. */
   issued_by_key_id: z.string().optional(),
   created_at: z.string(),
+  /**
+   * Whether `POST /v2/api-keys/{id}/reveal` can show the key again. Optional only for records written to the idempotency
+   * ledger before it existed; every view built now has it.
+   */
+  revealable: z.boolean().optional(),
+  /** Why the key cannot be shown again (`api-key-reveal.ts`). Absent when it can. */
+  reveal_unavailable: z.enum(REVEAL_UNAVAILABLE_REASONS).optional(),
 }).strict()
 
 export type ApiKeyView = Readonly<z.infer<typeof ApiKeyViewSchema>>
 
-/** The plaintext token appears only here; the database stores a hash. Callers must not log it. */
+/**
+ * The plaintext token appears only here: in the response that issues or rotates a key, and in the response of a reveal.
+ * The database stores a hash, and with `MIRABASE_API_KEY_SEAL_KEYS` a sealed copy. Callers must not log it.
+ */
 export type IssuedApiKey = ApiKeyView & { readonly token: string }
 
 /**
@@ -84,7 +111,13 @@ export type IssuedApiKey = ApiKeyView & { readonly token: string }
  */
 export type ApiKeyReceipt = ApiKeyView & { readonly token?: string }
 
-function apiKeyView(row: ApiKeyRow): ApiKeyView {
+function apiKeyView(row: ApiKeyRow, ring: ApiKeySealRing | undefined): ApiKeyView {
+  const unavailable = revealUnavailableReason({
+    managed: isManagedKey(row),
+    live: row.revoked_text === null && row.expired !== true,
+    sealKid: row.token_seal_kid ?? null,
+    optedOut: row.reveal_opt_out === true,
+  }, ring)
   return {
     id: row.id,
     principal_id: row.principal_id,
@@ -99,6 +132,8 @@ function apiKeyView(row: ApiKeyRow): ApiKeyView {
     created_by: row.created_by,
     ...(row.issued_by_key_id === null ? {} : { issued_by_key_id: row.issued_by_key_id }),
     created_at: row.created_text,
+    revealable: unavailable === undefined,
+    ...(unavailable === undefined ? {} : { reveal_unavailable: unavailable }),
   }
 }
 
@@ -252,11 +287,14 @@ export async function insertApiKey(
     readonly tenantId: string
     readonly createdBy: string
     readonly issuedByKeyId?: string | undefined
+    /** Keeps a sealed copy of the token (`NewKey.seal`) unless `revealable` is false. */
+    readonly seal?: ApiKeySealRing | undefined
   },
 ): Promise<IssuedApiKey> {
-  const { row, token } = await insertKey(tx, input)
+  const { revealable, seal, ...rest } = input
+  const { row, token } = await insertKey(tx, { ...rest, seal, revealOptOut: revealable === false })
   if (token === undefined) throw new EngineError("internal_error", 500, "a static API key has a token")
-  return { ...apiKeyView(row), token }
+  return { ...apiKeyView(row, seal), token }
 }
 
 /** SQLSTATE codes for timestamps that pass zod but PostgreSQL rejects, such as an out-of-range offset or year. */
@@ -314,10 +352,13 @@ async function issueInTransaction(
     input: { principal_id: input.principalId, name: input.name, capabilities: capabilities.toSorted(),
       allowed_space_ids: allowedSpaceIds?.toSorted() ?? null, expires_at: input.expiresAt ?? null,
       // Omitted when there is no scope: existing idempotency records were hashed without it.
-      ...(input.metadataScope === undefined ? {} : { metadata_scope: input.metadataScope }) },
+      ...(input.metadataScope === undefined ? {} : { metadata_scope: input.metadataScope }),
+      // The same for `revealable`.
+      ...(input.revealable === undefined ? {} : { revealable: input.revealable }) },
     responseSchema: ApiKeyViewSchema,
   })
   if (decision?.kind === "replay") return decision.body
+  if (input.revealable === true && scoped.apiKeySeal === undefined) throw keyRevealUnavailable()
   // Prepaid tokens: a key with a token limit cannot issue keys, or it could issue itself one without a limit.
   if (limits?.prepaidBilling === true && issuer.api_key !== undefined) await requireHostedPorts("prepaid tokens (MIRABASE_DEVELOPER_BILLING)").billing.assertKeyMayIssueKeys(tx, issuer.tenant_id, issuer.api_key.key_id)
   // A key with a metadata scope cannot issue keys: there is no simple containment test to prove the new scope is not
@@ -367,6 +408,7 @@ async function issueInTransaction(
     ...input, tenantId: issuer.tenant_id, createdBy: issuer.principal_id, capabilities,
     issuedByKeyId: issuer.api_key?.key_id,
     ...(allowedSpaceIds === undefined ? {} : { allowedSpaceIds }),
+    seal: scoped.apiKeySeal,
   })
   await recordGovernanceEvent(tx, scoped, issuer, { action: "api_key.issue", resourceKind: "api_key", resourceId: issued.id })
   const { token, ...view } = issued
@@ -515,15 +557,17 @@ async function rotateInTransaction(
     // Do not remove: without it rotation would turn a key with a metadata scope into an unscoped one.
     metadataScope: current.metadata_scope === null ? null : StoredMetadataScopeSchema.parse(current.metadata_scope),
     expiresAt: current.expires_text,
+    revealOptOut: current.reveal_opt_out === true,
   }, {
     capabilities,
+    seal: scoped.apiKeySeal,
     createdBy: issuer.principal_id,
     issuedByKeyId: issuer.api_key?.key_id,
     carryLimit: prepaid,
     rebindWork: keyRotationRebindsWork(scoped.env),
     auditRevoke: true,
   })
-  const issued: IssuedApiKey = { ...apiKeyView(reissued.row), token: reissued.token }
+  const issued: IssuedApiKey = { ...apiKeyView(reissued.row, scoped.apiKeySeal), token: reissued.token }
   const { token, ...view } = issued
   await completeOptionalIdempotentCommand({ tx, decision, status: 200, body: view })
   return { ...view, token }
@@ -545,6 +589,77 @@ export async function rotateApiKey(
   return auditGovernanceAttempt(scoped, issuer, attempt, async () => {
     assertNotSpaceBoundKey(issuer, "rotate an API key")
     return scoped.db.transaction((tx) => rotateInTransaction(tx, scoped, issuer, keyId, idempotencyKey, limits))
+  })
+}
+
+export type RevealApiKeyOptions = {
+  readonly limits?: DeveloperApiLimits | undefined
+  /** The console session the request came in on, for the recent sign-in check. */
+  readonly consoleSessionId?: string | undefined
+}
+
+/**
+ * Shows a live key's token again, from the copy sealed when it was issued or rotated. The authority is rotation's: the
+ * same issuer, on the same key, could rotate it and read the new token. On top of that it needs a person
+ * (`assertCredentialMayShowKeys`): a console session or an OIDC sign-in, or on a deployment without either the root key
+ * the operator was given. A rotation is visible, because the old key stops working, and a reveal is not, so an agent's
+ * key, which can often rotate keys, cannot show them.
+ *
+ * Refused as well: a request made with an MCP connection or a delegated token, a key restricted to Spaces, and (with
+ * prepaid tokens) a key with a token limit. The recent sign-in check of the deployment runs next (`hosted-seam/ports.ts`
+ * `keyReveal`; none in the open build, required in the hosted build), then the hourly limits (`takeKeyReveal`). Every
+ * reveal is audited `api_key.reveal`, and denied attempts too.
+ */
+export async function revealApiKey(
+  engine: Engine,
+  issuer: AuthContext,
+  keyId: string,
+  options: RevealApiKeyOptions = {},
+): Promise<IssuedApiKey> {
+  const scoped = scopeEngine(engine, issuer)
+  // Checked before the audit wrapper: on a deployment without the feature nothing is attempted, and a 503 would be
+  // recorded as a failed attempt naming whatever id the caller sent. A hosted build that keeps sealed copies but has no
+  // recent sign-in check refuses too, rather than show keys on a long-lived session alone.
+  const ring = scoped.apiKeySeal
+  const seam = keyRevealSeam()
+  if (ring === undefined || (seam.hosted && seam.check === undefined)) throw keyRevealUnavailable()
+  const attempt = { action: "api_key.reveal", resourceKind: "api_key", resourceId: keyId } as const
+  return auditGovernanceAttempt(scoped, issuer, attempt, async () => {
+    if (issuer.api_key?.oauth !== undefined || issuer.delegation !== undefined) {
+      throw forbiddenIssue("An MCP connection or a delegated token cannot show API keys")
+    }
+    assertNotSpaceBoundKey(issuer, "show an API key")
+    return scoped.db.transaction(async (tx) => {
+      await guardTenantLifecycleWrite(tx, issuer.tenant_id)
+      const { current, grantable, keyNarrowed, target } = await lockKeyGovernance(tx, issuer, "show API keys", keyId)
+      await assertCredentialMayShowKeys(tx, scoped.env, issuer)
+      if (current === undefined || target === undefined) throw new EngineError("not_found", 404, "API key not found", "key_id")
+      if (!current.live) {
+        throw new EngineError("api_key_not_live", 409, "A revoked or expired API key cannot be shown again", "key_id")
+      }
+      if (isManagedKey(current)) {
+        throw new EngineError("managed_key", 409, "This key belongs to an MCP connection: it has no token to show. Manage the connection in the console", "key_id")
+      }
+      if (options.limits?.prepaidBilling === true && issuer.api_key !== undefined) {
+        await requireHostedPorts("prepaid tokens (MIRABASE_DEVELOPER_BILLING)").billing.assertKeyMayIssueKeys(tx, issuer.tenant_id, issuer.api_key.key_id)
+      }
+      assertActsForItself(keyNarrowed, issuer, current.principal_id)
+      // The token acts as the key's principal, as a rotated key would.
+      await assertPrincipalAuthority(tx, issuer, target, "act_as")
+      assertKeyWithinReach(effectiveCapabilities(current, target), grantable)
+      if (current.reveal_opt_out === true) throw keyNotRevealable("opted_out")
+      assertSealedCopyUsable(current, ring)
+      await assertRecentSignInForKeyReveal(tx, {
+        tenantId: issuer.tenant_id,
+        principalId: issuer.principal_id,
+        keyId: issuer.api_key?.key_id,
+        consoleSessionId: options.consoleSessionId,
+      })
+      await takeKeyReveal(tx, issuer)
+      const token = await openSealedToken(tx, ring, { tenantId: issuer.tenant_id, keyId })
+      await recordGovernanceEvent(tx, scoped, issuer, attempt)
+      return { ...apiKeyView(current, ring), token }
+    })
   })
 }
 
@@ -582,7 +697,7 @@ async function selectApiKey(engine: Engine, auth: AuthContext, keyId: string): P
     `SELECT ${API_KEY_VIEW_COLUMNS} FROM api_keys WHERE tenant = $1 AND id = $2`,
     [auth.tenant_id, keyId],
   )).rows[0]
-  return row === undefined ? undefined : apiKeyView(row)
+  return row === undefined ? undefined : apiKeyView(row, engine.apiKeySeal)
 }
 
 export async function readApiKey(engine: Engine, auth: AuthContext, keyId: string): Promise<ApiKeyView> {
@@ -606,7 +721,7 @@ export async function listApiKeys(engine: Engine, auth: AuthContext, query: ApiK
   const page = rows.slice(0, query.limit)
   const last = page.at(-1)
   return {
-    data: page.map(apiKeyView),
+    data: page.map((row) => apiKeyView(row, engine.apiKeySeal)),
     ...(rows.length > query.limit && last !== undefined ? { next_cursor: last.id } : {}),
   }
 }

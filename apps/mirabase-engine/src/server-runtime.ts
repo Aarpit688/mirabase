@@ -82,7 +82,7 @@ import { sweepBillingStep, sweepDeveloperRetention } from "./lifecycle/change-ev
 import { historyRetentionDays } from "./lifecycle/history-retention.js"
 import { storageReconcileMode } from "./lifecycle/storage-usage.js"
 import { planPolicy } from "./hosted-seam/plan-policy.js"
-import { assertHostedPortsInstalled, hostedPorts } from "./hosted-seam/ports.js"
+import { assertHostedKeyRevealReady, assertHostedPortsInstalled, hostedPorts } from "./hosted-seam/ports.js"
 import { reportStartupFailure } from "./bootstrap/startup-failure.js"
 import { treeJobWorkerOptions } from "./cloud-api/tree-jobs/index.js"
 import { prepareQdrantCollectionsAtStartup } from "./search-projection/qdrant/startup.js"
@@ -97,7 +97,7 @@ import { createProcessShutdown } from "./bootstrap/process-shutdown.js"
 import { createHttpDrain, resolveHttpDrainMs, shutdownDrainStep } from "./bootstrap/http-drain.js"
 import { resolveListenPort } from "./bootstrap/listen-port.js"
 import { configureSharedLimits, createSharedLimitStore, resolveSharedLimitsEnabled } from "./cloud-api/shared-limits.js"
-import { developerApiEnabled, developerBillingEnabled, resolveDeveloperLimits } from "./developer-api/config.js"
+import { developerApiEnabled, developerBillingEnabled, resolveApiKeySealRing, resolveDeveloperLimits } from "./developer-api/config.js"
 import { resolveWorkerLanes } from "./jobs/worker-connections.js"
 
 /**
@@ -128,7 +128,10 @@ export async function runEngineServer(
   options: { readonly weakSecrets?: "refuse" | "warn"; readonly hostedEntry?: string } = {},
 ): Promise<void> {
   try {
-    if (options.hostedEntry !== undefined) assertHostedPortsInstalled(options.hostedEntry)
+    if (options.hostedEntry !== undefined) {
+      assertHostedPortsInstalled(options.hostedEntry)
+      assertHostedKeyRevealReady(options.hostedEntry, resolveApiKeySealRing(process.env) !== undefined)
+    }
     await startEngineServer(createAppForServer, options.weakSecrets === undefined ? {} : { weakSecrets: options.weakSecrets })
   } catch (error) {
     reportStartupFailure(error)

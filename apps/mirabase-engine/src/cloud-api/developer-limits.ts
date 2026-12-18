@@ -5,6 +5,7 @@ import { errorBody } from "../contract.js"
 import { consoleRequestsPerMinute, tenantRequestsPerMinute, type DeveloperApiLimits } from "../developer-api/config.js"
 import { EngineError, rateLimitedError } from "../engine-error.js"
 import { IngestBacklogError } from "./usage-counters.js"
+import { KeyRevealLimitError } from "./api-key-reveal.js"
 import { isPrepaidPlan, planLimits, type TenantPlanCache } from "../developer-api/plans.js"
 import { rateLimitKindOf, TASK_RECORD_LIMIT_MESSAGE_PREFIX } from "./developer-remediation.js"
 import { authContentNarrowed } from "../access/space-access.js"
@@ -532,6 +533,7 @@ function retryAfterOf(error: unknown, auth: AuthContext): number | undefined {
   // value; other codes use the table above.
   if (error instanceof IngestBacklogError) return authContentNarrowed(auth) ? error.forNarrowedCaller().retryAfterSeconds : error.retryAfterSeconds
   if (error instanceof TaskRecordLimitError) return error.retryAfterSeconds
+  if (error instanceof KeyRevealLimitError) return error.retryAfterSeconds
   return error instanceof EngineError ? RETRY_AFTER_SECONDS[error.code] : undefined
 }
 

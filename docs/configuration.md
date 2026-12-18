@@ -405,7 +405,7 @@ name and prints each line it added; `./scripts/self-host.sh upgrade-env` does on
 line that names a layer is never changed, whatever its value, and a line you commented out is not added back. Run
 `./scripts/self-host.sh models` again to add the layer that calls the chat model.
 
-`GET /.well-known/mirabase` lists what a deployment runs in `features` (`experience`, `knowledge_map`,
+`GET /.well-known/mirabase` lists what a deployment runs in `features` (`experience`, `key_reveal`, `knowledge_map`,
 `knowledge_topics`, `memory_dreaming`, `memory_linking`, `memory_profile`); the console reads that list to decide which
 pages and panels to show. The Tasks page is listed only when task records are on; the Knowledge page is always listed
 and, with the layer off, names the setting to change.

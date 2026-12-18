@@ -736,6 +736,14 @@ class Keys(Resource):
         """Revoke the key and issue a replacement at once. A key cannot rotate itself."""
         return self._ops.api_keys_rotate(key_id=key_id, options=options)
 
+    def reveal(self, key_id: str, *, options: RequestOptions | None = None) -> types.RevealedApiKey:
+        """Return a live key's token again, to add the same key to another client.
+
+        Only for keys with ``revealable`` true; every call is audited and counts against an hourly limit.
+        Keep the token out of logs.
+        """
+        return self._ops.api_keys_reveal(key_id=key_id, options=options)
+
 
 class Principals(Resource):
     @lazy
