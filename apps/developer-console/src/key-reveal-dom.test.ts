@@ -251,3 +251,12 @@ test("a deployment that says it keeps copies offers the option for its very firs
   await click(buttonIn(host, "New key"))
   assert.match(textOf(host.querySelector("form.panel:not(.agent-connect)")), /Show this key only when it is issued/u)
 })
+
+test("the setup dialog's key: the New key form's capabilities, never Manage Spaces, and it expires in 90 days", async () => {
+  const panels = await server.ssrLoadModule("/src/pages/KeyPanels.tsx") as typeof import("./pages/KeyPanels.tsx")
+  const key = panels.setupKey("prn_1", "First key", new Date("2026-12-19T10:00:00Z"))
+  assert.deepEqual(key.grant_capabilities, panels.FORM_CAPABILITIES)
+  assert.ok(!key.grant_capabilities.includes("knowledge:manage"))
+  assert.equal(key.expires_at, "2027-03-19T10:00:00.000Z")
+  assert.equal(key.name, "First key")
+})

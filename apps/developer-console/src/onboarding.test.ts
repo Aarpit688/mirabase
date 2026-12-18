@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
-  GUIDE_STEPS, guideProgressOf, guideTargetOf, nextGuideStep, nextStep, progressOf, startStepOf, STEPS,
+  GUIDE_STEPS, guideOpenOf, guideProgressOf, guideTargetOf, quickstartKey, QUICKSTART_KEY_DAYS, nextGuideStep, nextStep, progressOf, startStepOf, STEPS,
   type Milestone, type OnboardingState,
 } from "./onboarding.ts"
 
@@ -64,6 +64,29 @@ test("a step leads to the place that does it: the host picker, the lines to say 
   assert.equal(guideTargetOf("add", { connected: false, holdsContent: false }), '[data-module="connect"]')
   assert.equal(guideTargetOf("ask", { connected: true, holdsContent: true }), '[data-module="ask"] input')
   assert.equal(guideTargetOf("ask", { connected: true, holdsContent: false }), ".try-saying")
+})
+
+test("the checklist's connect step brings the connect panel into view, never the setup dialog's key steps", () => {
+  const where = { connected: false, holdsContent: false }
+  for (const fromEmptyPage of [false, true]) {
+    for (const dialogWrite of [false, true]) {
+      assert.deepEqual(guideOpenOf("connect", { ...where, fromEmptyPage, dialogWrite }), { kind: "scroll", selector: '[data-module="connect"]' })
+    }
+  }
+  // Once connected, the same step still lands on the connect panel (a second tool).
+  assert.deepEqual(guideOpenOf("connect", { connected: true, holdsContent: true, fromEmptyPage: false, dialogWrite: true }), { kind: "scroll", selector: '[data-module="connect"]' })
+  // Adding content from an empty page, where the console cannot upload, is the dialog's write step.
+  assert.deepEqual(guideOpenOf("add", { ...where, fromEmptyPage: true, dialogWrite: true }), { kind: "dialog", step: "write" })
+  assert.deepEqual(guideOpenOf("add", { connected: true, holdsContent: false, fromEmptyPage: false, dialogWrite: true }), { kind: "scroll", selector: ".try-saying" })
+  assert.deepEqual(guideOpenOf("ask", { connected: true, holdsContent: true, fromEmptyPage: false, dialogWrite: true }), { kind: "scroll", selector: '[data-module="ask"] input' })
+})
+
+test("the Quickstart key reads, answers and writes, never manages Spaces or confirms memories, and expires in 90 days", () => {
+  const now = new Date("2026-12-19T10:00:00Z")
+  const key = quickstartKey("prn_1", now)
+  assert.deepEqual(key.grant_capabilities, ["knowledge:read", "knowledge:answer", "knowledge:write"])
+  assert.equal(QUICKSTART_KEY_DAYS, 90)
+  assert.equal(key.expires_at, "2027-03-19T10:00:00.000Z")
 })
 
 test("an account that connected through OAuth and never made a key completes connect and is not told to create a key", () => {

@@ -3,21 +3,35 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { CAPABILITIES, type Api, type ApiKey, type Capability, type IssuedKey, type NewKey, type Space } from "../api.ts"
 import { lookup, useI18n } from "../i18n.ts"
 import { draftIsValid, type MetadataScope } from "../metadata-scope.ts"
+import { QUICKSTART_KEY_DAYS } from "../onboarding.ts"
 import { NextLink } from "../modules/kit/AppLink.tsx"
 import { CodeBlock, ErrorNote, formatTimestamp, RevealPanel, useErrorText } from "../ui.tsx"
 import { emptyScopeRow, NAME_MARK, Named, scopeDraft, ScopeFields, scopeOfRows, ScopeSummary, type ScopeRow } from "./KeyScope.tsx"
-
-/**
- * The Quickstart's and the setup dialog's key: every capability, so that a first key can try every part of the API
- * without a 403 that does not say the key was narrowed.
- */
-export const DEFAULT_CAPABILITIES: readonly Capability[] = CAPABILITIES
 
 /**
  * What the New API key form ticks: everything except Manage Spaces, which deletes Spaces and changes their members. A
  * key pasted into an app or an agent should not do that unless someone ticks it.
  */
 export const FORM_CAPABILITIES: readonly Capability[] = CAPABILITIES.filter((capability) => capability !== "knowledge:manage")
+
+/**
+ * The setup dialog's key (an edition that has one): what the New API key form ticks, never Manage Spaces. Quickstart's
+ * key is narrower still (`quickstartKey` in `onboarding.ts`: read, answer and write).
+ */
+export const DEFAULT_CAPABILITIES: readonly Capability[] = FORM_CAPABILITIES
+
+/**
+ * The key a setup dialog creates: `DEFAULT_CAPABILITIES`, and it expires after the Quickstart key's 90 days, so each
+ * pass through setup does not leave a key that works forever.
+ */
+export function setupKey(actorId: string, name: string, now: Date = new Date()): NewKey {
+  return {
+    actor_id: actorId,
+    name,
+    grant_capabilities: DEFAULT_CAPABILITIES,
+    expires_at: new Date(now.getTime() + QUICKSTART_KEY_DAYS * 86_400_000).toISOString(),
+  }
+}
 
 /** The day a moment falls on in the browser's time zone, as a date input holds it (`2027-01-31`). */
 export function localDay(value: string): string {

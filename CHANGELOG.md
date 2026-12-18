@@ -75,6 +75,11 @@ Template for each release. Keep the headings in this order and leave out the emp
   polls the memory's processing (a memory is found once it is indexed, usually a few seconds after the write);
   for messages it is the service's `Prefer: wait`, rounded up to whole seconds and capped at 10. The write is
   committed either way; a sentence's result has `searchable`, false when the time ran out. Without the option nothing changes. The SDK quick starts use it.
+- Console: the Spaces table shows how many files each Space holds and how much it stores; a figure that cannot be
+  read is a dash, never zero.
+- Console: a sentence in English and Chinese for every error code it can receive (uploads, folders, proposals,
+  memories, answers, token limits, sign-in), each with the next step. A test compares the engine's error codes with
+  the console's sentences, so a new code needs a sentence or a reason why the console cannot receive it.
 
 ### Changed
 
@@ -124,6 +129,16 @@ Template for each release. Keep the headings in this order and leave out the emp
   files search already finds while follow-up processing such as memory extraction still runs, with the memory lane's
   own estimate, which for a large import can be hours while the rest becomes searchable in minutes. The status line's
   estimate now says it is the time until every file is searchable, and the Overview step adds the memory estimate too.
+- Console: the agent prompts run one pinned installer, `npx -y @mirabase/mcp@0.11.5 install`, instead of whatever
+  npm's `latest` is, so the `--auth` they pass is always understood. CI checks that npm serves the pinned version and
+  that its installer takes `--auth`; [Releasing](docs/releasing.md#every-release) says when to move it.
+- Console: the get-started checklist's "Connect an agent" brings the connect panel below it into view (OAuth first,
+  or a key for this agent alone), on the tool a `?start=<tool>` link named, instead of opening the setup dialog's
+  key steps. Once an agent is connected, the same step brings the panel back for the next one.
+- Console: a refusal for a missing capability or role says to ask an administrator, and "requires an API key" says
+  where to create one.
+- Console: the first key a setup dialog creates (in an edition that has one) no longer gets Manage Spaces: it gets
+  the New API key form's capabilities, and `setupKey` gives it the Quickstart key's 90-day expiry.
 
 ### Fixed
 
@@ -142,6 +157,8 @@ Template for each release. Keep the headings in this order and leave out the emp
   generates only the `vscode:` one. docs/mcp.md says that a sign-in for `/mcp/lean` or `/mcp/full` needs that address
   as the OAuth `resource`. docs/releasing.md has the step that moves the npm dist-tag `next` off old release
   candidates after a final version.
+- Console: "Connect an agent" no longer offers "Writes need review" where the console has no Reviews page to accept
+  the agent's proposals.
 
 ### Security
 

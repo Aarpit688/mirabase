@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ENTRY = 'src/main.tsx'
 const EDITION = 'src/edition/local.tsx'
 /** Project files that are not reached by an import. */
-const PROJECT = ['index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.local.json', 'vite.config.ts', 'scripts/local-files.mjs']
+const PROJECT = ['index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.local.json', 'vite.config.ts', 'scripts/local-files.mjs', 'scripts/check-installer-pin.mjs']
 /** Files of the hosted console's static host in public/: its header and redirect rules and the sign-in picture. */
 const HOSTED_PUBLIC = new Set(['public/_headers', 'public/_redirects', 'public/signin-art.webp'])
 /** A test file that holds this text is a test of the hosted edition and is not part of the local one. */

@@ -6,10 +6,12 @@ import { permissionsFor } from "../deletion.ts"
 import { lookup, useI18n } from "../i18n.ts"
 import { NextLink } from "../modules/kit/AppLink.tsx"
 import { navigateTo } from "../nav.ts"
+import { formatBytes } from "../snippets.ts"
+import { useSpaceFigures } from "../space-figures.ts"
 import { loadSpaces, setCurrentSpace } from "../space-store.ts"
 import { SpaceAccess } from "./SpaceAccess.tsx"
 import { NAME_MARK, Named } from "./KeyScope.tsx"
-import { ActionsHeader, CopyButton, ErrorNote, formatDate, formatTimestamp, ListFooter, PageHeader, PagePending, StateBlock, useErrorText, usePagedList } from "../ui.tsx"
+import { ActionsHeader, CopyButton, ErrorNote, formatDate, formatTimestamp, ListFooter, PageHeader, PagePending, Skeleton, StateBlock, useErrorText, usePagedList } from "../ui.tsx"
 
 /** The default Space first, then by name. */
 export function sortSpaces(spaces: readonly Space[]): readonly Space[] {
@@ -109,6 +111,12 @@ export function Spaces({ api, session }: {
   /** 删成功了：那一行要消失，焦点交给正文，不回到它的按钮。 */
   const removed = useRef(false)
   const spaces = useMemo(() => sortSpaces(list.items), [list.items])
+  // What each Space holds: its files and its storage, read once per list (`space-figures.ts`).
+  const spaceIds = useMemo(() => spaces.map((space) => space.id), [spaces])
+  const figures = useSpaceFigures(api, spaceIds)
+  const figure = (value: number | undefined, format: (n: number) => string) => figures === undefined
+    ? <Skeleton width={48} height={14} />
+    : value === undefined ? <span className="muted" title={t("spaces.figureUnknown")}>—</span> : format(value)
 
   /** The other pages' Space picker (`space-store.ts`) keeps a copy: read it again after every change. */
   const refreshStore = () => { loadSpaces(api, { force: true }).catch(() => undefined) }
@@ -227,6 +235,8 @@ export function Spaces({ api, session }: {
               <tr>
                 <th>{t("common.name")}</th>
                 <th>{t("spaces.role")}</th>
+                <th className="num">{t("spaces.files")}</th>
+                <th className="num">{t("spaces.storage")}</th>
                 <th>{t("common.created")}</th>
                 <ActionsHeader />
               </tr>
@@ -243,6 +253,8 @@ export function Spaces({ api, session }: {
                       {space.description !== undefined && <div className="muted small prose">{space.description}</div>}
                     </td>
                     <td className="cell-badge">{lookup(language, `spaces.role.${space.access_role}`, space.access_role)}</td>
+                    <td className="num nowrap" data-label={t("spaces.files")}>{figure(figures?.get(space.id)?.files, (n) => n.toLocaleString("en-US"))}</td>
+                    <td className="num nowrap" data-label={t("spaces.storage")}>{figure(figures?.get(space.id)?.storageBytes, formatBytes)}</td>
                     <td className="nowrap" data-label={t("common.created")}>
                       <time dateTime={space.created_at} title={formatTimestamp(space.created_at, language)}>{formatDate(space.created_at, language)}</time>
                     </td>

@@ -224,6 +224,28 @@ export function startStepOf(wanted: string, next: GuideStep | undefined): GuideS
   return next ?? "connect"
 }
 
+/**
+ * What opening a step of the guide does on the Overview. Every step brings the block that does it into view
+ * (`guideTargetOf`); connecting an AI tool is the connect panel there (OAuth first, or a key for this agent alone), never
+ * the setup dialog, whose key-based steps are the long way round. The one exception: adding content from an empty page
+ * (`/?start=add`) where the console cannot upload opens the dialog's write step (`dialogWrite`), the way to put the
+ * first file in with a key.
+ */
+export type GuideOpen =
+  | { readonly kind: "dialog"; readonly step: OnboardingStep }
+  | { readonly kind: "scroll"; readonly selector: string }
+
+export function guideOpenOf(step: GuideStep, input: {
+  readonly fromEmptyPage: boolean
+  /** The edition's setup dialog can write the first file (the console cannot upload). */
+  readonly dialogWrite: boolean
+  readonly connected: boolean
+  readonly holdsContent: boolean
+}): GuideOpen {
+  if (step === "add" && input.fromEmptyPage && input.dialogWrite) return { kind: "dialog", step: "write" }
+  return { kind: "scroll", selector: guideTargetOf(step, input) }
+}
+
 /** Where a step of the guide is done on the Overview: a CSS selector for the block to bring into view. */
 export function guideTargetOf(step: GuideStep, seen: { readonly connected: boolean; readonly holdsContent: boolean }): string {
   const connect = '[data-module="connect"]'

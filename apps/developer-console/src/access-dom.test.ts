@@ -669,3 +669,42 @@ test("Spaces: Edit details sends only what changed", async () => {
   assert.deepEqual(changes, [["spc_1", { description: "Team rules" }]])
   assert.equal(host.querySelector("form"), null)
 })
+
+test("Spaces: each row says how many files the Space holds and how much it stores; what cannot be read is a dash, not zero", async () => {
+  const spaces = [SPACE, { ...TEAM_SPACE, id: "spc_3", name: "Alpha" }]
+  const asked: string[] = []
+  const api = {
+    ...accessEngine().api,
+    listSpaces: async () => ({ data: spaces }),
+    usage: async () => ({
+      data: [
+        { space_id: "spc_1", metric: "writes", window_start: "2026-12-01T00:00:00Z", used: 7 },
+        { space_id: "spc_1", metric: "storage_bytes", window_start: "1970-01-01T00:00:00Z", used: 3 * 1024 * 1024 },
+      ],
+    }),
+    spaceProcessing: async (id: string) => {
+      asked.push(id)
+      if (id === "spc_3") throw new Error("not readable")
+      return { counts: { queued: 1, processing: 0, searchable: 2, ready: 1_200, failed: 3 } }
+    },
+  }
+  const host = await mount(Spaces, { api, session: { role: "owner" } })
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0) }) })
+  const headers = [...host.querySelectorAll("thead th")].map((cell) => cell.textContent)
+  assert.deepEqual(headers.slice(0, 4), ["Name", "Your role", "Files", "Storage"])
+  const row = (name: string) => [...host.querySelectorAll("tbody tr")].find((each) => each.querySelector(".space-open")?.textContent === name) as unknown as HTMLElement
+  const cells = (name: string) => [...row(name).querySelectorAll("td.num")].map((cell) => cell.textContent)
+  assert.deepEqual(cells("Handbook"), ["1,206", "3.0 MiB"])
+  // Its file count could not be read: a dash. Usage was read to the end and has no figure for it: it stores nothing.
+  assert.deepEqual(cells("Alpha"), ["—", "0 B"])
+  assert.deepEqual(asked.sort(), ["spc_1", "spc_3"])
+})
+
+test("Spaces: storage is a dash when usage cannot be read, and for a Space missing from a usage list that was cut short", async () => {
+  const { storageOf } = await server.ssrLoadModule("/src/space-figures.ts") as typeof import("./space-figures.ts")
+  const read = { bySpace: new Map([["spc_1", 2048]]), complete: false }
+  assert.equal(storageOf(read, "spc_1"), 2048)
+  assert.equal(storageOf(read, "spc_3"), undefined)
+  assert.equal(storageOf({ ...read, complete: true }, "spc_3"), 0)
+  assert.equal(storageOf(undefined, "spc_1"), undefined)
+})

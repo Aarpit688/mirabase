@@ -22,8 +22,16 @@
 
 export type AgentPromptKind = "install" | "oauth" | "key"
 
+/**
+ * The version of `@mirabase/mcp` the prompts run. Pinned, so a prompt copied today runs an installer that has every
+ * flag it passes (`--auth` arrived in 0.11.5; `npx` of the bare name runs whatever `latest` is, which lagged behind once).
+ * Set it to a final version only once npm has it: after each release, in the change that pins the release's image
+ * (docs/releasing.md, "Every release", step 4). CI checks that npm serves this version and that its installer takes
+ * `--auth` (`scripts/check-installer-pin.mjs`).
+ */
+export const INSTALLER_VERSION = "0.11.5"
 /** The installer's command: the package's only binary, run through npx (`integrations/mcp`). */
-export const INSTALL_COMMAND = "npx -y @mirabase/mcp install"
+export const INSTALL_COMMAND = `npx -y @mirabase/mcp@${INSTALLER_VERSION} install`
 /** The clients the installer can set up (`HOSTS` in `integrations/mcp`), by the console's client id. */
 const INSTALL_HOSTS: ReadonlySet<string> = new Set(["claude-code", "codex", "cursor", "windsurf", "vscode"])
 /** The API origin the installer uses when it is given none. */

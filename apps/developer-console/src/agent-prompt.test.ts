@@ -1,10 +1,12 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { agentMcpUrl, agentPrompt, FIRST_USE_EN, FIRST_USE_ZH } from "./agent-prompt.ts"
+import { agentMcpUrl, agentPrompt, FIRST_USE_EN, FIRST_USE_ZH, INSTALL_COMMAND, INSTALLER_VERSION } from "./agent-prompt.ts"
 
 const API = "https://api.mirabase.io"
 const TOKEN = "mb_live_TESTONLY_not_a_real_key"
+/** The installer as the prompts run it: pinned to one version (`INSTALLER_VERSION`). */
+const NPX = `npx -y @mirabase/mcp@${INSTALLER_VERSION} install`
 
 /** Whether a list holds this exact item: a whole-element comparison, never a substring check. */
 function hasItem(items: readonly string[], item: string): boolean {
@@ -86,7 +88,7 @@ test("the installer prompt: the interactive command, the choice of OAuth or an A
   const { installCommand } = await import("./agent-prompt.ts")
   for (const language of ["en", "zh"] as const) {
     const prompt = agentPrompt("install", { apiUrl: API, language })
-    assert.ok(prompt.includes("npx -y @mirabase/mcp install"), language)
+    assert.ok(prompt.includes(NPX), language)
     assert.ok(prompt.includes("OAuth"), language)
     assert.ok(prompt.includes("API Key") || prompt.includes("API key"), language)
     assert.ok(!prompt.includes("mb_live_"), language)
@@ -96,21 +98,21 @@ test("the installer prompt: the interactive command, the choice of OAuth or an A
   assert.match(agentPrompt("install", { apiUrl: API, language: "en" }), /Ask me how you should sign in/u)
   const chosen = agentPrompt("install", { apiUrl: API, language: "en", client: "cursor", method: "oauth" })
   assert.doesNotMatch(chosen, /Ask me how you should sign in/u)
-  assert.match(chosen, /npx -y @mirabase\/mcp install --auth oauth --host cursor/u)
-  assert.equal(installCommand("http://127.0.0.1:4010/", "claude"), "npx -y @mirabase/mcp install --api-url http://127.0.0.1:4010", "a client the installer does not know is left out")
-  assert.equal(installCommand(API, "codex", "key"), "npx -y @mirabase/mcp install --auth key --host codex")
+  assert.ok(chosen.includes(`${NPX} --auth oauth --host cursor`))
+  assert.equal(installCommand("http://127.0.0.1:4010/", "claude"), `${NPX} --api-url http://127.0.0.1:4010`, "a client the installer does not know is left out")
+  assert.equal(installCommand(API, "codex", "key"), `${NPX} --auth key --host codex`)
 })
 
 test("the installer prompt passes the choice as --auth, adds --yes only for OAuth, and hands the key command to the person", () => {
   for (const language of ["en", "zh"] as const) {
     const asks = agentPrompt("install", { apiUrl: API, language })
-    assert.ok(asks.includes("npx -y @mirabase/mcp install --auth oauth"), language)
-    assert.ok(asks.includes("npx -y @mirabase/mcp install --auth key"), language)
+    assert.ok(asks.includes(`${NPX} --auth oauth`), language)
+    assert.ok(asks.includes(`${NPX} --auth key`), language)
     assert.ok(asks.includes("--yes"), language)
     const keyLine = asks.split("\n").find((line) => line.includes("--auth key")) ?? ""
     assert.ok(!keyLine.includes("--yes"), `${language}: the key line does not tell the agent to write on its own`)
     const chosen = agentPrompt("install", { apiUrl: API, language, method: "oauth" })
-    assert.ok(chosen.includes("npx -y @mirabase/mcp install --auth oauth"), language)
+    assert.ok(chosen.includes(`${NPX} --auth oauth`), language)
     assert.ok(chosen.includes("--yes"), language)
     assert.ok(!chosen.includes("--auth key"), language)
   }
@@ -125,5 +127,17 @@ test("the installer prompt after OAuth was chosen says nothing about keys or hea
     assert.match(last, /mira\.whoami/u, language)
     const number = last.split(".")[0]
     assert.ok(prompt.includes(language === "en" ? `pick up at step ${number}` : `从第 ${number} 步接着做`), language)
+  }
+})
+
+test("the prompts run one pinned installer, an exact final version (CI checks that npm has it and that it takes --auth)", () => {
+  assert.match(INSTALLER_VERSION, /^\d+\.\d+\.\d+$/u, "an exact final version, never a range, a tag or a release candidate")
+  assert.equal(INSTALL_COMMAND, NPX)
+  for (const language of ["en", "zh"] as const) {
+    for (const prompt of [agentPrompt("install", { apiUrl: API, language }), agentPrompt("install", { apiUrl: API, language, client: "codex", method: "oauth" })]) {
+      const runs = prompt.match(/@mirabase\/mcp(@[^\s`]*)?/gu) ?? []
+      assert.ok(runs.length > 0, language)
+      assert.ok(runs.every((each) => each === `@mirabase/mcp@${INSTALLER_VERSION}`), `${language}: ${runs.join(", ")}`)
+    }
   }
 })

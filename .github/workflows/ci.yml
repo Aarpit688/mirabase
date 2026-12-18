@@ -227,6 +227,11 @@ jobs:
       - name: Console type check and tests
         working-directory: apps/developer-console
         run: npm ci && npm run typecheck && npm test
+      # The installer version the console's agent prompts run (`INSTALLER_VERSION` in src/agent-prompt.ts): npm serves
+      # it, and its installer takes the --auth the prompts pass.
+      - name: Console's pinned installer is on npm
+        working-directory: apps/developer-console
+        run: node scripts/check-installer-pin.mjs
       - name: Console bundle
         working-directory: clients/mirabase-cli
         run: node scripts/build-console.mjs --no-install

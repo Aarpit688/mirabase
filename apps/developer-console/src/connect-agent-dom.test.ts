@@ -201,6 +201,21 @@ test("an engine that cannot make a console key's writes wait for review: the cho
   assert.ok(![...host.querySelectorAll(".agent-connect-key label")].some((label) => /Writes need review/u.test(label.textContent ?? "")))
 })
 
+test("a console without a Reviews page does not offer \"Writes need review\"; one with it does", async () => {
+  const accessOf = (host: HTMLElement) => [...host.querySelectorAll(".agent-connect-key fieldset:last-of-type label")].map((label) => label.querySelector("span")?.firstChild?.textContent)
+  const without = await mount(cloudProps([], { reviews: false }))
+  await click(tile(without, /^Cursor/u))
+  await click(byText(without, /^API key/u))
+  assert.deepEqual(accessOf(without), ["Read-only", "Read and write", "Read, write and confirm memories"])
+  act(() => { root?.unmount() })
+  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+  // The default follows the edition: the local one has Reviews.
+  const local = await mount(cloudProps([]))
+  await click(tile(local, /^Cursor/u))
+  await click(byText(local, /^API key/u))
+  assert.ok(accessOf(local).includes("Writes need review"))
+})
+
 test("Chinese: the steps and the method names", async () => {
   const host = await mount(cloudProps([]), "zh")
   await click(tile(host, /^Codex/u))

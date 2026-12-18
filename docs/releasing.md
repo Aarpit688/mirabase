@@ -247,6 +247,11 @@ A release published while the repository has immutable releases on also carries 
    each README says why it names an older version than the release (`pin-image.sh` moves only the engine's Docker Hub
    lines, not this one): when the line moves to `X.Y.Z`, delete that sentence in all seven; when it stays behind, check
    that it still names the newest version Docker Hub has.
+   **Final versions:** once npm serves `@mirabase/mcp@X.Y.Z`, set `INSTALLER_VERSION` in
+   `apps/developer-console/src/agent-prompt.ts` to `X.Y.Z` in the same follow-up change (or one of its own, if the
+   image is late). The console's agent prompts run that exact installer; CI fails while npm does not serve it or its
+   installer does not take `--auth` (`node apps/developer-console/scripts/check-installer-pin.mjs`), so never set it
+   in step 1.
 5. Copy the three SDK files from the GitHub release to the website (`public/sdk/`, byte for byte) and append the lines
    shown in the run summary to its `SHA256SUMS`.
 6. **Final versions:** tag the plugin repository, `mirabase/skills`, with the same `vX.Y.Z` at the commit whose

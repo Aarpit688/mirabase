@@ -579,55 +579,73 @@ const FILE = {
 const READY = { queued: 0, processing: 0, searchable: 0, ready: 1, failed: 0 }
 const AGENT_KEY = { id: "key_agent", name: "cursor", prefix: "mb_agent", capabilities: ["knowledge:read", "knowledge:write"], created_at: "2026-12-01T00:00:00Z" }
 
-test("an edition that supplies its own onboarding dialog gets ?start=<tool>: the dialog opens on its connect step with the tool", async () => {
+test("an edition that supplies its own onboarding dialog gets ?start=<tool>: the connect panel under the checklist opens on the tool, not the dialog", async () => {
   routes = {
     "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones: {} }),
   }
   history.replaceState(null, "", "/?start=claude")
   const loaded = await load()
-  const seen: { step: unknown; tool: unknown }[] = []
   function Dialog(props: Props) {
-    seen.push({ step: props["step"], tool: props["initialTool"] })
-    return createElement("div", { "data-fake-onboarding": String(props["step"]), "data-tool": String(props["initialTool"] ?? "") })
+    return createElement("div", { "data-fake-onboarding": String(props["step"]) })
   }
   const writable = loaded.edition as { Onboarding: unknown }
   writable.Onboarding = Dialog
   try {
     const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
     const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
-    await until("the edition's dialog", () => host.querySelector("[data-fake-onboarding]") !== null)
-    const dialog = host.querySelector("[data-fake-onboarding]") as unknown as HTMLElement
-    assert.equal(dialog.getAttribute("data-fake-onboarding"), "agent")
-    assert.equal(dialog.getAttribute("data-tool"), "claude")
+    await until("the connect panel on the tool", () => host.querySelector('.agent-connect[data-client="claude"]') !== null)
+    assert.ok(host.querySelector(".onboard"), "the checklist")
+    assert.equal(host.querySelector("[data-fake-onboarding]"), null, "the setup dialog stays closed")
     assert.equal(location.search, "")
   } finally {
     writable.Onboarding = undefined
   }
 })
 
-test("the checklist's connect row opens an edition's dialog on its connect step, without a tool", async () => {
+test("the checklist's connect row brings the connect panel into view and focuses it, without the setup dialog; once connected it brings the panel back", async () => {
+  let milestones: Record<string, string> = {}
   routes = {
-    "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones: {} }),
+    "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones }),
   }
   history.replaceState(null, "", "/")
   const loaded = await load()
   function Dialog(props: Props) {
-    return createElement("div", { "data-fake-onboarding": String(props["step"]), "data-tool": String(props["initialTool"] ?? "") })
+    return createElement("div", { "data-fake-onboarding": String(props["step"]) })
   }
   const writable = loaded.edition as { Onboarding: unknown }
   writable.Onboarding = Dialog
+  const connectRow = (host: HTMLElement) => [...host.querySelectorAll(".onboard button")].find((button) => button.classList.contains("onboard-head") && /Connect an agent/u.test(button.textContent ?? "")) as unknown as HTMLElement | undefined
   try {
     const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
     const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
     await until("the checklist", () => host.querySelector(".onboard") !== null)
-    assert.equal(host.querySelector("[data-fake-onboarding]"), null)
-    const row = [...host.querySelectorAll(".onboard button")].find((button) => button.classList.contains("onboard-head") && /Connect an agent/u.test(button.textContent ?? "")) as unknown as HTMLElement | undefined
+    const row = connectRow(host)
     assert.ok(row, "the connect row")
     await act(async () => { row.click() })
-    const dialog = host.querySelector("[data-fake-onboarding]") as unknown as HTMLElement
-    assert.ok(dialog, "the dialog opened")
-    assert.equal(dialog.getAttribute("data-fake-onboarding"), "agent")
-    assert.equal(dialog.getAttribute("data-tool"), "")
+    assert.equal(host.querySelector("[data-fake-onboarding]"), null, "the setup dialog stays closed")
+    const panel = host.querySelector('[data-module="connect"]') as unknown as HTMLElement
+    assert.ok(panel, "the connect panel")
+    assert.ok(panel.contains(document.activeElement as unknown as Node), `focus is in the connect panel: ${String(document.activeElement?.outerHTML).slice(0, 120)}`)
+
+    // Connected, with content: the panel is gone from the page until the step is opened again (a second tool).
+    act(() => { root?.unmount() })
+    document.body.innerHTML = '<div id="root"></div>'
+    milestones = { first_mcp_connection: "2026-12-18T00:00:00Z", first_write: "2026-12-18T00:00:00Z" }
+    routes = {
+      ...routes,
+      "GET /v2/entries": () => json(200, { data: [FILE] }),
+      [`GET /v2/spaces/${SPACE}/processing`]: () => json(200, { space_id: SPACE, counts: READY, memory: { pending: 0 }, failures: [] }),
+    }
+    const again = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
+    await until("the checklist", () => again.querySelector(".onboard") !== null)
+    assert.equal(again.querySelector('[data-module="connect"]'), null)
+    const shown = again.querySelector('.onboard button[aria-controls="onboard-steps"]') as unknown as HTMLElement | null
+    if (shown !== null) await act(async () => { shown.click() })
+    const done = connectRow(again)
+    assert.ok(done, "the connect row")
+    await act(async () => { done.click() })
+    assert.ok(again.querySelector('[data-module="connect"]'), "the connect panel is back")
+    assert.equal(again.querySelector("[data-fake-onboarding]"), null)
   } finally {
     writable.Onboarding = undefined
   }

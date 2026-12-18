@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react"
 
+import { edition } from "#edition"
 import { agentPrompt } from "../../agent-prompt.ts"
 import type { Space } from "../../api.ts"
 import {
@@ -38,6 +39,12 @@ export type ConnectAgentProps = {
   readonly awaitingApproval?: boolean | undefined
   /** `false`: the flow sits under a heading that already says "Connect an agent" (Quickstart's step 4). */
   readonly heading?: boolean | undefined
+  /**
+   * Whether the console has a page where a person accepts or rejects an agent's proposals. Without one, "Writes need
+   * review" is not offered: the agent's writes would wait for an approval nobody can give here. Default: whether the
+   * edition has `/reviews`, as on Space access and Agent keys.
+   */
+  readonly reviews?: boolean | undefined
 }
 
 const PROMPT_CLIENTS: ReadonlySet<ConnectClientId> = new Set(["claude-code", "codex", "cursor", "vscode", "windsurf", "other"])
@@ -54,6 +61,7 @@ const PROMPT_CLIENTS: ReadonlySet<ConnectClientId> = new Set(["claude-code", "co
  */
 export function ConnectAgent(props: ConnectAgentProps) {
   const { apiUrl, mode, signIn, allowKey, spaces, currentSpaceId, issue, onIssued, initialClient, loadKeyNames, awaitingApproval = false, heading = true } = props
+  const reviews = props.reviews ?? edition.hasRoute("/reviews")
   const { t, language } = useI18n()
   const errorText = useErrorText()
   const id = useId()
@@ -201,7 +209,7 @@ export function ConnectAgent(props: ConnectAgentProps) {
             {/* Drawn once the Spaces and the names in use are known, so nothing in it changes after it appears. */}
             {spaces === undefined || existing === undefined ? <PagePending rows={2} /> : (
             <KeyForm
-              key={client.id} client={client} spaces={spaces} currentSpaceId={currentSpaceId} taken={[...existing, ...taken]}
+              key={client.id} client={client} spaces={spaces} currentSpaceId={currentSpaceId} taken={[...existing, ...taken]} reviews={reviews}
               onIssue={async (request) => {
                 setError("")
                 try {
@@ -268,12 +276,14 @@ function OAuthSetup({ client, apiUrl }: { readonly client: ConnectClient; readon
  * The key form for one agent: its name (offered from the client and the day), the Spaces (all, or the ones ticked, with
  * a search field when there are many) and the access. `onIssue` answers `true` when the key was made, `"review"` when
  * the engine cannot make writes wait for review (that choice is then taken away), `false` on any other failure.
+ * `reviews` false: the console has no Reviews page, so "Writes need review" is not offered at all.
  */
-function KeyForm({ client, spaces, currentSpaceId, taken, onIssue }: {
+function KeyForm({ client, spaces, currentSpaceId, taken, reviews, onIssue }: {
   readonly client: ConnectClient
   readonly spaces: readonly Space[]
   readonly currentSpaceId: string | undefined
   readonly taken: readonly string[]
+  readonly reviews: boolean
   readonly onIssue: (request: AgentKeyRequest) => Promise<boolean | "review">
 }) {
   const { t } = useI18n()
@@ -291,7 +301,7 @@ function KeyForm({ client, spaces, currentSpaceId, taken, onIssue }: {
   const chosen: readonly string[] = everySpace ? all.map((space) => space.id) : picked ?? (first === undefined ? [] : [first])
   const tooMany = chosen.length > MAX_KEY_SPACES
   const shown = filterSpaces(all, query)
-  const roles = AGENT_ROLES.filter((item) => !(noReview && item === "editor_review"))
+  const roles = AGENT_ROLES.filter((item) => item !== "editor_review" || (reviews && !noReview))
   const ready = name.trim() !== "" && chosen.length > 0 && !tooMany && !busy
   const toggle = (spaceId: string) => { setPicked(chosen.includes(spaceId) ? chosen.filter((item) => item !== spaceId) : [...chosen, spaceId]) }
 

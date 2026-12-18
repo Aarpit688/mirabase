@@ -10,7 +10,7 @@ import { browserStorage } from "../mcp-toolsets.ts"
 import { parseConnectClient, type ConnectClientId } from "../connect-clients.ts"
 import { useFirstContentNote } from "../first-content.ts"
 import {
-  GUIDE_STEPS, guideProgressOf, guideTargetOf, nextGuideStep, progressOf, reachedAt, startStepOf, watchMilestone, type GuideStep, type OnboardingStep,
+  GUIDE_STEPS, guideOpenOf, guideProgressOf, nextGuideStep, progressOf, reachedAt, startStepOf, watchMilestone, type GuideStep, type OnboardingStep,
 } from "../onboarding.ts"
 import { activityFeed, indexStatusOf, nextActionOf, pendingStateOf, type IndexStatus, type NextAction } from "../overview-model.ts"
 import { factsOf, total } from "../processing.ts"
@@ -76,7 +76,13 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   const guided = manages && Wizard !== undefined
   const onboarding = useOnboarding(api, guided)
   const [wizard, setWizard] = useState<OnboardingStep | undefined>(undefined)
-  const [wizardTool, setWizardTool] = useState<ConnectClientId | undefined>(undefined)
+  // The connect panel the checklist's first step brings into view: a tool named by `?start=<tool>`, and whether it was
+  // asked for (it then shows even once an agent is connected and the Space holds content).
+  const [connectInitial, setConnectInitial] = useState<ConnectClientId | undefined>(undefined)
+  const [connectWanted, setConnectWanted] = useState(false)
+  // The block a step of the guide brings into view once it is drawn, and whether its first button takes focus (the
+  // connect panel; an input such as the question box always does); `n` makes asking twice scroll twice.
+  const [focusRequest, setFocusRequest] = useState<{ readonly selector: string; readonly firstButton: boolean; readonly n: number } | undefined>(undefined)
 
   // 处理进度：一进来就问服务端要总数（看板只加载了前 300 个），还在处理时接着轮询。
   // An empty Space of someone who can add content is waiting for its first one: read it slowly (visible tab only) so it
@@ -183,25 +189,31 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   // 能上传的版本（本地 `mirabase web`）空 Space 链到文件页去上传；Cloud 的会话写不了文件（见引擎的 `session-gate.ts`），
   // “添加来源”打开用 Key 写第一个文件的那一步。普通成员没有引导。
   const addSource = guided && Wizard !== undefined ? () => { setWizard("write") } : undefined
-  // A step of the guide: bring the block that does it into view (the host picker, the lines to say to the AI tool, the
-  // question box). Adding content from an empty page (`/?start=add`) opens the dialog's write step instead: this
-  // edition's console cannot upload, and that step is the way to put the first file in with a key. Where the edition
-  // supplies its own onboarding dialog, connecting a tool happens there: its connect step opens, on the tool if one was named.
+  // A step of the guide (`guideOpenOf`): bring the block that does it into view (the connect panel, the lines to say to
+  // the AI tool, the question box) and focus the question box or the connect panel's first button. Connecting a tool is the connect panel under the
+  // checklist, on the tool if one was named, with OAuth first: never the setup dialog's key steps. Adding content from
+  // an empty page (`/?start=add`) opens the dialog's write step instead: this edition's console cannot upload, and that
+  // step is the way to put the first file in with a key.
   const openGuideStep = (step: GuideStep, fromEmptyPage = false, tool?: ConnectClientId) => {
-    if (step === "add" && fromEmptyPage && addSource !== undefined) { addSource(); return }
-    if (step === "connect" && guided) {
-      setWizardTool(tool)
-      setWizard("agent")
-      return
+    const open = guideOpenOf(step, { fromEmptyPage, dialogWrite: addSource !== undefined, connected: guideProgress.connect, holdsContent })
+    if (open.kind === "dialog") { setWizard(open.step); return }
+    if (step === "connect") {
+      if (tool !== undefined) setConnectInitial(tool)
+      setConnectWanted(true)
     }
-    const target = document.querySelector<HTMLElement>(guideTargetOf(step, { connected: guideProgress.connect, holdsContent }))
-    target?.scrollIntoView({ block: "center" })
-    if (target?.matches("input") === true) target.focus()
+    setFocusRequest((now) => ({ selector: open.selector, firstButton: step === "connect", n: (now?.n ?? 0) + 1 }))
   }
+  // After the render that draws it (the connect panel may appear only now).
+  useEffect(() => {
+    if (focusRequest === undefined) return
+    const target = document.querySelector<HTMLElement>(focusRequest.selector)
+    target?.scrollIntoView({ block: "center" })
+    const control = target?.matches("input") === true ? target : focusRequest.firstButton ? target?.querySelector<HTMLElement>("button") : undefined
+    control?.focus({ preventScroll: true })
+  }, [focusRequest])
   // `/?start`, `/?start=<step>` and `/?start=<tile>` (from an empty page or the sign-up) open what they name, once. The
   // address is cleaned for everyone, including a Member, who has no guide. Without a guide, a tile named there is a
   // connect intent: the host picker shows on that tool even in a Space with content and a tool connected already.
-  const [connectInitial, setConnectInitial] = useState<ConnectClientId | undefined>(undefined)
   useEffect(() => {
     if (!shown) return
     const wanted = new URLSearchParams(location.search).get("start")
@@ -233,7 +245,7 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   const keyNames = useMemo(() => new Map(board.keys.map((key) => [key.id, key.name])), [board.keys])
 
   const context: OverviewContext = {
-    api, session, demo, board, manages, loading, failed, noSpace, empty, hasData, shown, accountShown, guided, connectInitial,
+    api, session, demo, board, manages, loading, failed, noSpace, empty, hasData, shown, accountShown, guided, connectInitial, connectWanted,
     guide: {
       progress: guideProgress, upNext: guideNext, doneCount: guideDone, hidden,
       // The processing line under "Write a file", once the Space holds files.
@@ -290,8 +302,8 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
         <Wizard
           api={api} session={session} board={board} onboarding={onboarding} progress={progress} processing={processing}
           lit={[files > 0, facts.searchable.n > 0, board.memoryTally.n > 0, requests.state === "ready" && requests.total.n > 0]}
-          step={wizard} onStep={setWizard} initialTool={wizardTool}
-          onClose={() => { setWizard(undefined); setWizardTool(undefined); onboarding.reload() }}
+          step={wizard} onStep={setWizard}
+          onClose={() => { setWizard(undefined); onboarding.reload() }}
         />
       )}
     </div>

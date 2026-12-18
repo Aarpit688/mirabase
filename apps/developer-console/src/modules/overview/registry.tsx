@@ -50,6 +50,8 @@ export type OverviewContext = {
   readonly guided: boolean
   /** A tile of the host picker that `?start=<tile>` named (an Owner's or Admin's connect intent). */
   readonly connectInitial: ConnectClientId | undefined
+  /** The guide's connect step was opened: the connect panel shows even once an agent is connected. */
+  readonly connectWanted: boolean
   /** The get-started guide: a team Owner or Admin has it (a Member has no setup steps). */
   readonly guide: {
     readonly progress: GuideProgress
@@ -153,9 +155,10 @@ export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleD
       )
       : <ChecklistModule guide={undefined} upNext={undefined} doneCount={0} empty={c.empty} onStep={undefined} onHide={c.guide.onHide} />,
   },
-  // Step 1 of the guide, under the checklist: the connect flow, with OAuth or a key for the agent.
+  // Step 1 of the guide, under the checklist: the connect flow, with OAuth or a key for the agent. The checklist's
+  // connect step brings it into view (and back, for a second tool once one is connected).
   connect: {
-    shown: (c) => c.accountShown && hasSpace(c) && c.guided && (c.empty || !c.guide.progress.connect),
+    shown: (c) => c.accountShown && hasSpace(c) && c.guided && (c.empty || !c.guide.progress.connect || c.connectWanted || c.connectInitial !== undefined),
     render: (c) => (
       <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} initialClient={c.connectInitial} />
     ),
