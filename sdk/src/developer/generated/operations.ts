@@ -1,5 +1,5 @@
 // Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-// spec sha256 36c815af14a3526cfe3d110d6f908c9ca3f73795714389f293fa10ced6f64c3e
+// spec sha256 e41e03eeaae775495e5026529a0152b517277d7f1580ea73b76cef5fdc5846a1
 // overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 import type { RawResponse, RequestOptions, SendOperation } from "../http.js";
 import type { components, operations as Ops } from "./schema.js";
@@ -642,6 +642,7 @@ export type VersionEditKind = components["schemas"]["DevVersionEditKind"];
 export type VersionKind = components["schemas"]["DevVersionKind"];
 export type VersionStatus = components["schemas"]["DevVersionStatus"];
 export type VersionWriter = components["schemas"]["DevVersionWriter"];
+export type VersionWrittenBy = components["schemas"]["DevVersionWrittenBy"];
 export type Webhook = components["schemas"]["DevWebhook"];
 export type WebhookDelivery = components["schemas"]["DevWebhookDelivery"];
 export type WebhookDisabledReason = components["schemas"]["DevWebhookDisabledReason"];

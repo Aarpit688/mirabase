@@ -17,7 +17,7 @@ import type { AuthContext } from "../access/auth/index.js"
 import { withSpaceWriteSlot, type DeveloperLimiter } from "./developer-limits.js"
 import { branchOccurredAt, EntryAttributeFields, type EntryAttributes } from "./entry-attributes.js"
 import {
-  assertWriteRoom, commitUploadedFile, FILE_SOURCE_TYPE, FileWriteSchema, preflightFileWrite,
+  assertWriteRoom, commitUploadedFile, FILE_SOURCE_TYPE, FileWriteSchema, preflightFileWrite, writtenVersionFacts,
   type FileCommit, type FilePreconditions, type FileTarget,
 } from "./file-write.js"
 import { parseIdempotencyKey } from "../requests/idempotency-key.js"
@@ -293,6 +293,8 @@ async function replayCompletion(engine: Engine, auth: AuthContext, record: Uploa
   const previous = created ? parents?.[0] : undefined
   return FileWriteSchema.parse({
     entry, version_id: receipt.versionId, ...(previous === undefined ? {} : { previous_version_id: previous }), version_created: created,
+    // As the first completion said it (`commitLocked`): how, by whom and on what base the version was written.
+    ...(created ? await writtenVersionFacts(engine.db, auth, receipt.versionId) : {}),
   })
 }
 

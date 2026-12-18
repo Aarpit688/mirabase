@@ -1682,7 +1682,7 @@ namespace MirabaseDev {
             maximum: 365,
           },
           message: #{
-            description: "merge: recorded on each written version.",
+            description: "merge: one line, at most 120 characters, recorded on each written version.",
             type: "string",
           },
           paths: #{
@@ -1783,7 +1783,7 @@ namespace MirabaseDev {
             description: "approve, reject or withdraw.",
           },
           message: #{
-            description: "approve: recorded on new version.",
+            description: "approve: one line, at most 120 characters, recorded on new version.",
             type: "string",
           },
           idempotency_key: #{
@@ -2503,6 +2503,14 @@ namespace MirabaseDev {
           },
           if_match: #{
             description: "For kind file: version_id from mira_read; replaces only that version (else 412).",
+            type: "string",
+          },
+          base_version_id: #{
+            description: "For kind file, instead of if_match: the version_id you read. Not enforced; the reply flags a newer file.",
+            type: "string",
+          },
+          message: #{
+            description: "For kind file: why, one line, kept with the version.",
             type: "string",
           },
         },

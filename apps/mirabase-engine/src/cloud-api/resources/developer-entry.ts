@@ -7,6 +7,8 @@ import { EngineError } from "../../engine-error.js"
 import { isPendingVersionStatus, PENDING_VERSION_STATUSES } from "../../fresh-text/buffer.js"
 import { utcTimestampText } from "../../lifecycle/llm-usage-events.js"
 import { readVersionEdits, VersionEditSchema, type VersionEdit } from "../../entries/version-edit.js"
+import { readVersionWriters, VersionWrittenBySchema, type VersionWriterFacts } from "../../entries/version-writer.js"
+import { seesWriters } from "../lineage.js"
 import type { AuthContext } from "../../access/auth/index.js"
 import { labelsMetadata } from "../../entries/entry-metadata.js"
 import { forAudience, readMemoryProcessing, type DistillAvailability } from "../memory-processing.js"
@@ -379,6 +381,11 @@ export const DeveloperVersionSchema = z.object({
   created_at: z.string(),
   /** How the bytes were written (`entries/version-edit.ts`); absent for versions written before it was recorded. */
   edit: VersionEditSchema.optional(),
+  /** Who wrote it (`entries/version-writer.ts`); null for versions written before writers were recorded. */
+  written_by: VersionWrittenBySchema.nullable(),
+  /** The version the writer said it read; `stale_base` when that was not the version this one replaced. */
+  base_version_id: z.string().optional(),
+  stale_base: z.literal(true).optional(),
 }).strict()
 
 export type DeveloperVersion = Readonly<z.infer<typeof DeveloperVersionSchema>>
@@ -386,7 +393,7 @@ export type DeveloperVersion = Readonly<z.infer<typeof DeveloperVersionSchema>>
 /**
  * `actor_ref` is empty for versions written by a person; only agent versions record a principal (`versionAuthorship`).
  */
-export function developerVersion(version: Version, edit?: VersionEdit): DeveloperVersion {
+export function developerVersion(version: Version, edit: VersionEdit | undefined, writer: VersionWriterFacts | undefined): DeveloperVersion {
   const parent = version.parent_version_ids?.[0]
   return {
     id: version.version_id,
@@ -397,13 +404,20 @@ export function developerVersion(version: Version, edit?: VersionEdit): Develope
     ...(version.actor_kind === "agent" && version.actor_ref !== undefined ? { author_principal_id: version.actor_ref } : {}),
     created_at: version.created_at,
     ...(edit === undefined ? {} : { edit }),
+    written_by: null,
+    ...writer,
   }
 }
 
-/** A page of visible versions with each one's `edit`, read in one statement. */
-export async function developerVersions(queryable: Queryable, versions: readonly Version[]): Promise<readonly DeveloperVersion[]> {
-  const edits = await readVersionEdits(queryable, versions.map((version) => version.version_id))
-  return versions.map((version) => developerVersion(version, edits.get(version.version_id)))
+/**
+ * A page of visible versions with each one's `edit` and writer, read in two statements. Anyone who reads the Space sees
+ * the writer's name; key, client and client version only an admin (`seesWriters`).
+ */
+export async function developerVersions(queryable: Queryable, auth: AuthContext, versions: readonly Version[]): Promise<readonly DeveloperVersion[]> {
+  const ids = versions.map((version) => version.version_id)
+  const edits = await readVersionEdits(queryable, ids)
+  const writers = await readVersionWriters(queryable, ids, { admin: seesWriters(auth) })
+  return versions.map((version) => developerVersion(version, edits.get(version.version_id), writers.get(version.version_id)))
 }
 
 /**

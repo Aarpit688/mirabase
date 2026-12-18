@@ -6,6 +6,7 @@ import { MAP_MAX_TOKENS } from "../../knowledge/model.js"
 import { CONTEXT_PURPOSES, CONTEXT_SOURCES, CONTEXT_TIERS } from "../../recall/context-router/plan.js"
 import { hasCapability, type AuthContext, type Capability } from "../../access/auth/index.js"
 import { MetadataSchema, RetrievalFilterSchema } from "../../entries/entry-metadata.js"
+import { VersionMessageArgumentSchema } from "../../entries/version-writer.js"
 import { redactContentSecrets } from "../content-secrets.js"
 import { FilePatchRequestSchema } from "../file-edits.js"
 import type { CloudApiLanes } from "../lanes.js"
@@ -831,7 +832,7 @@ const BRANCHES_CHANGE = z.object({
   from: Id.optional().describe("open: source branch instead of main."),
   checkpoint_id: Id.optional().describe("open: starting checkpoint; rollback: target checkpoint."),
   ttl_days: z.number().int().min(1).max(365).optional().describe("open: idle days before branch expires."),
-  message: z.string().min(1).max(1000).optional().describe("merge: recorded on each written version."),
+  message: VersionMessageArgumentSchema.optional().describe("merge: one line, at most 120 characters, recorded on each written version."),
   paths: z.array(FilePath).min(1).max(1000).optional().describe("merge: only these paths; omit for whole branch."),
   on_conflict: z.enum(["abort", "keep_main", "keep_branch"]).optional().describe("merge: for paths main changed meanwhile. Default abort."),
   idempotency_key: z.string().min(1).max(256).optional().describe("Required for merge; reuse only to retry."),
@@ -1415,7 +1416,7 @@ export const DEVELOPER_MCP_TOOLS: readonly DeveloperMcpTool[] = [
     input: z.object({
       proposal_id: Id.describe("id from mira.proposals."),
       decision: z.enum(["approve", "reject", "withdraw"]).describe("approve, reject or withdraw."),
-      message: z.string().min(1).max(1000).optional().describe("approve: recorded on new version."),
+      message: VersionMessageArgumentSchema.optional().describe("approve: one line, at most 120 characters, recorded on new version."),
       idempotency_key: IdempotencyKey,
     }).strict(),
     run: (context, input) => forward(context, {

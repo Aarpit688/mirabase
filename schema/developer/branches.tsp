@@ -177,9 +177,13 @@ namespace MirabaseDev {
    * them, `keep_branch` overwrites main. There is no content merge.
    */
   model DevMergeRequest {
-    /** 1 to 1000 characters. Recorded as the message of every version the merge writes to main. */
+    /**
+     * One line of 1 to 120 characters, recorded as the message of every version the merge writes to main. Stored
+     * normalized (NFC, each run of spaces one space, trimmed); invisible characters only where the text needs them,
+     * else 422.
+     */
     @minLength(1)
-    @maxLength(1000)
+    @maxLength(120)
     message: string;
 
     /** Merge only these paths, 1 to 1000 of them; a directory brings everything under it. Omit it to merge the whole branch. */

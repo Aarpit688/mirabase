@@ -40,6 +40,7 @@ import { readFileCard } from "./file-card.js"
 import { cancelDeveloperJob } from "../job-cancel.js"
 import { assertOnlyQuery, parseDeveloperPage, queryError, singleQuery } from "./developer-page.js"
 import { metadataMatchLabels } from "../../entries/entry-metadata.js"
+import { VersionMessageSchema } from "../../entries/version-writer.js"
 import { entryNotFound, listVisibleVersions, readEntryProcessing, readVisibleEntry, readVisibleVersion } from "../../entries/entry-store.js"
 import { updateVersionMetadata } from "../version-message.js"
 import { requireVisibleSpace } from "./developer-space-routes.js"
@@ -58,11 +59,8 @@ const PurgeTrashRequestSchema = z.object({ delete_batch_id: z.string().min(1).ma
  * Processing status and jobs belong to the read path, as in `/v1`: writing through one replica and polling another is a
  * normal topology.
  */
-const VERSION_MESSAGE_MAX_CODE_POINTS = 120
-
-const VersionMessageRequestSchema = z.object({
-  message: z.string().refine((value) => [...value].length <= VERSION_MESSAGE_MAX_CODE_POINTS, "message is too long"),
-}).strict()
+/** The owner's note on a version: checked and normalized as every version message is (`entries/version-writer.ts`). */
+const VersionMessageRequestSchema = z.object({ message: VersionMessageSchema }).strict()
 
 function entryIdOf(context: Context<CloudHonoEnv>): string {
   return parseCloudResourceId(context.req.param("entry_id") ?? "", "entry_id")
@@ -219,7 +217,7 @@ function registerEntryReads(
     const { limit, cursor } = parseDeveloperPage(context.req.queries())
     const page = await listVisibleVersions(engine.db, auth, entryIdOf(context), { limit, ...(cursor === undefined ? {} : { cursor }) })
     return context.json({
-      data: await developerVersions(engine.db, page.data),
+      data: await developerVersions(engine.db, auth, page.data),
       ...(page.next_cursor === undefined ? {} : { next_cursor: page.next_cursor }),
     })
   })
@@ -229,7 +227,7 @@ function registerEntryReads(
     requireCapability(auth, "knowledge:read")
     const version = await readVisibleVersion(engine.db, auth, entryIdOf(context), versionIdOf(context))
     if (version === undefined) throw versionNotFound()
-    return context.json((await developerVersions(engine.db, [version]))[0])
+    return context.json((await developerVersions(engine.db, auth, [version]))[0])
   })
 
   app.get("/v2/entries/:entry_id/diff", async (context) => {
@@ -362,7 +360,7 @@ function registerEntryWrites(
     const versionId = versionIdOf(context)
     const version = await withSpaceWriteSlot(commands.limiter, auth, visible.spaceId, () => retryWhileRowBusy(() =>
       updateVersionMetadata(engine, auth, entryId, versionId, input, (work) => inWriteRoot(engine, auth, { entryId, spaceId: visible.spaceId }, work))))
-    return context.json((await developerVersions(engine.db, [version]))[0])
+    return context.json((await developerVersions(engine.db, auth, [version]))[0])
   })
 
   app.post("/v2/entries/:entry_id/revert", async (context) => {

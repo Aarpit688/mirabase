@@ -9,7 +9,8 @@ import { availableLeanMcpTools, leanMcpInstructions } from "./lean-tools.js"
 // The resident cost of the developer MCP: tool definitions are resent with every tool listing and the instructions on
 // every connection, so an agent pays them on every turn. These budgets fail when a change makes them grow; raise one
 // only on purpose, with the new number in the commit message; the commit history of this file has the earlier figures.
-// Last measured (cl100k): every toolset 8,921 tokens, core 4,480, core+history 7,023, core+memory 5,241, lean 2,160.
+// Last measured (cl100k): every toolset 8,921 tokens, core 4,480, core+history 7,023, core+memory 5,241,
+// lean 2,252 (2,195 before mira_save took `message` and `base_version_id` for a file's version).
 // Instructions (agent guide, `agent-guide.ts`): lean 259, full 743 with the knowledge layer on (777 at the largest
 // toolset subset). They grew from 220 and 600 on purpose: both now say what Mirabase is, that only `hint` fields are
 // guidance, when to look in Mirabase (from before this conversation), one save policy, and the shared citation rule.
@@ -49,7 +50,7 @@ describe("resident token budget of the developer MCP", () => {
   })
 
   test("the lean list and both sets of instructions stay small", async () => {
-    expect(tokens(availableLeanMcpTools(AGENT, LANES, LATEST))).toBeLessThanOrEqual(2_200)
+    expect(tokens(availableLeanMcpTools(AGENT, LANES, LATEST))).toBeLessThanOrEqual(2_260)
     expect(tokens(leanMcpInstructions(AGENT))).toBeLessThanOrEqual(PRESENT_INSTRUCTIONS.lean)
     expect(tokens(await developerMcpInstructions(LANES, FEATURES)(AGENT))).toBeLessThanOrEqual(PRESENT_INSTRUCTIONS.full)
   })

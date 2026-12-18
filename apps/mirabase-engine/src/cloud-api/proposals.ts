@@ -1,5 +1,5 @@
 import type { Queryable, Transaction } from "@mirabase/database"
-import { versionEditOf, type VersionEdit } from "../entries/version-edit.js"
+import { editProvenance, versionEditOf, type VersionEdit } from "../entries/version-edit.js"
 import { z } from "zod"
 
 import { authWriteIdentity } from "../authority/write-authority.js"
@@ -113,11 +113,14 @@ export async function submitProposal(
     readonly prepared: PreparedVersion
     /** How the proposed bytes were written over the base (`version-edit.ts`). */
     readonly edit?: VersionEdit
+    /** The proposer's change message and the version it said it read (`entries/version-writer.ts`). */
+    readonly writer?: { readonly message?: string; readonly declaredBaseVersionId?: string }
   },
 ): Promise<ProposalReceipt> {
   const created = await createChangeProposal(tx, scoped, {
     entryId: input.entry.id, baseVersionId: input.baseVersionId, title: input.title, prepared: input.prepared, actor: input.policy.actor,
     ...(input.edit === undefined ? {} : { edit: input.edit }),
+    ...input.writer,
     // A proposal is written only where the author's direct write is refused (`proposalBoundary`), and such a writer's
     // documents are candidates (`document-review.ts`); recorded so that acceptance can read it (`acceptedReview`).
     documentReview: "candidate",
@@ -429,17 +432,19 @@ async function approveLocked(
   const { actor: _actor, checkbox_only: _checkbox, proposal: _proposal, ...provenance } = replayProvenance(replay.provenance)
   // The proposal was computed against the base, which acceptance requires to still be the latest version: the record of
   // how the proposed bytes were written holds for the accepted version too.
-  const edit = versionEditOf(replay.provenance["edit"])
+  const edit = versionEditOf(replay.provenance["edit"], replay.provenance["edit_lines"])
   await writePreparedVersion(tx, scoped, {
     entryId: entry.id, version: replay.prepared, sourceReplayVersionId: proposal.proposed_version_id,
     provenance: {
-      ...provenance, ...(edit === undefined ? {} : { edit }),
+      ...provenance, ...(edit === undefined ? {} : editProvenance(edit)),
       updated_from: latest, operation: "replace", accepted_proposal_id: proposal.id, written_at: new Date().toISOString(),
       documentReview: acceptedReview(replay.provenance, input.reviewerReview),
     },
     authorship: { kind: proposal.actor_kind, ref: proposal.actor_ref },
+    // The proposer wrote the content: its connection, name, message and base, not the reviewer's request.
+    writerOfVersionId: proposal.proposed_version_id,
   })
-  // `message_by` is the closed set `user`/`pi`; the message is written by the reviewer, not the agent.
+  // A reviewer's message replaces the proposer's, as the reviewer's note (`message_by` is the closed set `user`/`pi`).
   if (message !== undefined) await tx.query("UPDATE versions SET message = $1, message_by = 'user' WHERE id = $2", [message, replay.prepared.id])
   await enqueuePreparedVersion(tx, { tenant: auth.tenant_id, entryId: entry.id, prepared: replay.prepared })
   return replay.prepared.id

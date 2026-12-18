@@ -243,6 +243,7 @@ type VersionRow = {
   readonly restored_from: string | null
   readonly updated_from: string | null
   readonly edit: unknown
+  readonly edit_lines: unknown
   readonly version_count: number
   readonly first_written_at: string
 }
@@ -258,7 +259,7 @@ async function readVersions(db: Queryable, auth: AuthContext, entryId: string): 
             ver.client, ver.client_name, ver.client_version,
             vcap.provenance ->> 'sessionId' AS session_id, vcap.provenance -> 'lineage' ->> 'kind' AS lineage_kind,
             vcap.provenance ->> 'accepted_proposal_id' AS proposal_id, ver.restored_from,
-            vcap.provenance ->> 'updated_from' AS updated_from, vcap.provenance -> 'edit' AS edit,
+            vcap.provenance ->> 'updated_from' AS updated_from, vcap.provenance -> 'edit' AS edit, vcap.provenance -> 'edit_lines' AS edit_lines,
             (count(*) OVER ())::int AS version_count, ${utcTimestampText("(min(ver.created_at) OVER ())")} AS first_written_at
        ${scope.from}
        JOIN versions AS ver ON ver.entry_id = e.id
@@ -286,7 +287,7 @@ function storedVersion(row: VersionRow, own: Own, all: boolean): DossierVersion 
   const attributed = all || (row.key_principal_id !== null && row.key_principal_id === own.principalId
     && (own.keyId === undefined || row.key_id === own.keyId))
   const agent = row.actor_kind === "agent" ? row.actor_ref : null
-  const edit = versionEditOf(row.edit)
+  const edit = versionEditOf(row.edit, row.edit_lines)
   return {
     version_id: row.version_id, written_at: row.written_at, operation: operationOf(row),
     ...(edit === undefined ? {} : { edit }),

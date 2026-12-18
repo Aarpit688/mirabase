@@ -7,7 +7,10 @@ import { TREE_SPACE } from "./tree-test-support.js"
 // `…/files/versions`, a version by id, lineage, and the dossier's `stored_by`). Recorded at write time in
 // `captures.provenance.edit` (`entries/version-edit.ts`), so a version written before has none and reads as unknown.
 
-type Edit = { readonly kind: string; readonly edits?: number; readonly bytes_changed?: number; readonly size_bytes?: number; readonly previous_size_bytes?: number }
+type Edit = {
+  readonly kind: string; readonly edits?: number; readonly bytes_changed?: number; readonly size_bytes?: number; readonly previous_size_bytes?: number
+  readonly lines_added?: number; readonly lines_removed?: number
+}
 type Version = { readonly id: string; readonly edit?: Edit }
 type LineageVersion = { readonly version_id: string; readonly kind: string; readonly edit?: Edit }
 
@@ -45,11 +48,12 @@ describe("edit on versions", () => {
 
     const versions = await versionsOf(created.entry.id)
     const edits = new Map(versions.map((version) => [version.id, version.edit]))
-    expect(edits.get(created.version_id)).toEqual({ kind: "create", size_bytes: bytes(first), bytes_changed: bytes(first) })
-    expect(edits.get(rewritten.version_id)).toEqual({ kind: "rewrite", size_bytes: bytes(second), previous_size_bytes: bytes(first) })
+    // A text file also records the lines a diff against the previous version adds and removes.
+    expect(edits.get(created.version_id)).toEqual({ kind: "create", size_bytes: bytes(first), bytes_changed: bytes(first), lines_added: 4, lines_removed: 0 })
+    expect(edits.get(rewritten.version_id)).toEqual({ kind: "rewrite", size_bytes: bytes(second), previous_size_bytes: bytes(first), lines_added: 2, lines_removed: 1 })
     expect(edits.get(patched.version_id)).toEqual({
       kind: "patch", edits: 2, size_bytes: bytes(third), previous_size_bytes: bytes(second),
-      bytes_changed: bytes("Monday") + bytes("Tuesday") + bytes("Ana") + bytes("Bo"),
+      bytes_changed: bytes("Monday") + bytes("Tuesday") + bytes("Ana") + bytes("Bo"), lines_added: 2, lines_removed: 2,
     })
     expect(edits.get(reverted.latest_version_id)).toEqual({ kind: "rewrite", size_bytes: bytes(first), previous_size_bytes: bytes(third) })
 
@@ -60,6 +64,8 @@ describe("edit on versions", () => {
     expect(one.edit).toEqual(edits.get(patched.version_id))
     const lineage = await lineageOf(created.entry.id)
     expect(lineage.map((version) => [version.kind, version.edit?.kind])).toEqual([["revert", "rewrite"], ["edit", "patch"], ["edit", "rewrite"], ["create", "create"]])
+    // The whole record, line counts included.
+    expect(new Map(lineage.map((version) => [version.version_id, version.edit]))).toEqual(edits)
     const dossier = await ok<{ stored_by: { data: readonly { version_id: string; edit?: Edit }[] } }>(await knowledge.request(
       `/v2/entries/${created.entry.id}/dossier`, { headers: { authorization: `Bearer ${world.owner.token}` } },
     ))
@@ -88,7 +94,7 @@ describe("edit on versions", () => {
     const receipt = await propose(world, "/theirs.md", "agent text\n")
     await ok(await decide(world, receipt.proposal_id, "approve", world.owner.token))
     const [accepted] = await versionsOf(base.entry.id)
-    expect(accepted?.edit).toEqual({ kind: "rewrite", size_bytes: bytes("agent text\n"), previous_size_bytes: bytes("human text\n") })
+    expect(accepted?.edit).toEqual({ kind: "rewrite", size_bytes: bytes("agent text\n"), previous_size_bytes: bytes("human text\n"), lines_added: 1, lines_removed: 1 })
     expect((await lineageOf(base.entry.id))[0]).toMatchObject({ kind: "proposal_accept", edit: { kind: "rewrite" } })
   })
 

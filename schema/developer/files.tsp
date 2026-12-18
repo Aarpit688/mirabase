@@ -110,6 +110,18 @@ namespace MirabaseDev {
     /** False when the content was unchanged, so no version was created. */
     version_created: boolean;
 
+    /** When a version was created: how its bytes were written, as `edit` of the version. */
+    edit?: DevVersionEdit;
+
+    /** When a version was created: who wrote it, as `written_by` of the version. */
+    written_by?: DevVersionWrittenBy | null;
+
+    /** When a version was created: the version the write said it read, as on the version. */
+    base_version_id?: DevId;
+
+    /** When a version was created and `base_version_id` was not the version it replaced. */
+    stale_base?: true;
+
     /**
      * The processing status of `version_id`, read when this response was built. Poll its `status_url`, or send
      * `Prefer: wait`, to follow it.
@@ -734,6 +746,22 @@ namespace MirabaseDev {
        */
       @query memory_exclude?: boolean,
 
+      /**
+       * Why you changed the file, one line of 1 to 120 characters, stored with the version as its `message`. Stored
+       * normalized (NFC, each run of spaces one space, trimmed); invisible characters only where the text needs them,
+       * else 422. A write that becomes a proposal keeps it for the approved version, unless the reviewer writes one.
+       * Main only: with `branch` it returns 422.
+       */
+      @query @minLength(1) @maxLength(120) message?: string,
+
+      /**
+       * The version you read before writing, when you do not send `If-Match`. Recorded on the new version, never
+       * enforced: if the file has changed since, the write still succeeds and reports `stale_base: true`. It must be a
+       * version of this file, else 422. With an `If-Match` naming another version it returns 422. Main only: with
+       * `branch` it returns 422.
+       */
+      @query base_version_id?: DevId,
+
       @header contentType?: string,
       @body body: bytes,
       ...DevFilePutHeaders,
@@ -760,6 +788,14 @@ namespace MirabaseDev {
        * can tell which conversation changed the file and look it up. Main only: with `branch` it returns 422.
        */
       @query @minLength(1) @maxLength(256) session_id?: string,
+
+      /**
+       * Why you changed the file, one line of 1 to 120 characters, stored with the version as its `message`. Stored
+       * normalized (NFC, each run of spaces one space, trimmed); invisible characters only where the text needs them,
+       * else 422. A write that becomes a proposal keeps it for the approved version, unless the reviewer writes one.
+       * Main only: with `branch` it returns 422.
+       */
+      @query @minLength(1) @maxLength(120) message?: string,
       @body body: DevFilePatchRequest,
       ...DevFilePatchHeaders,
     ):

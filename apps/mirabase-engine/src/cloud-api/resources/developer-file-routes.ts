@@ -21,8 +21,9 @@ import type { ObjectStore } from "../../object-store/index.js"
 import { contentUrlResponse, parseContentUrlQuery, refuseHead, signContentUrl } from "./developer-content-url.js"
 import {
   deleteFile, FILE_PUT_MAX_BYTES, fileBytesDigest, fileWriteStatus, isProposal, parseMediaType, patchFile, putFile,
-  type FileCommit, type FileLedger,
+  type FileCommit, type FileLedger, type FilePreconditions,
 } from "../file-write.js"
+import { parseVersionMessage } from "../../entries/version-writer.js"
 import { authenticateCloudRequest, parseCloudInput, readCloudBytes, readCloudJson, type CloudHonoEnv } from "../http.js"
 import { applyPreferWait, applyPreferWaitStatus, parseHandlingPreferences, parseLenientWait, parsePreferences, type RequestedWaitTarget } from "../prefer-wait.js"
 import { withWriteStatus, writeStatusesOf } from "../write-status-response.js"
@@ -610,7 +611,7 @@ function registerFileReads(app: Hono<CloudHonoEnv>, engine: Engine, authServices
     const { limit, cursor } = parseDeveloperPage(pageQuery)
     const page = await listVisibleVersions(engine.db, auth, entry.id, { limit, ...(cursor === undefined ? {} : { cursor }) })
     return context.json({
-      data: await developerVersions(engine.db, page.data),
+      data: await developerVersions(engine.db, auth, page.data),
       ...(page.next_cursor === undefined ? {} : { next_cursor: page.next_cursor }),
     })
   })
@@ -689,11 +690,41 @@ function sessionInput(sessionId: string | undefined): { readonly sessionId?: str
   return sessionId === undefined ? {} : { sessionId }
 }
 
+const VERSION_ID = /^[A-Za-z0-9._:-]{1,128}$/
+
+/** What a write says about itself (`entries/version-writer.ts`): its change message and the base version it read. */
+type WriterInput = { readonly message?: string; readonly baseVersionId?: string }
+
+/**
+ * `?message=` (both `PUT` and `PATCH`) and `?base_version_id=` (`PUT` only): main only, as `session_id`. The base is
+ * `If-Match` when it names a version, else `base_version_id`; both naming different versions is a mistake, not a
+ * choice. The base is recorded, never checked: `If-Match` is the precondition that refuses.
+ */
+function writerOf(raw: RawQuery, preconditions: FilePreconditions): WriterInput {
+  const message = parseVersionMessage(single(raw, "message"), "message")
+  const declared = single(raw, "base_version_id")
+  if (declared !== undefined && !VERSION_ID.test(declared)) throw validationError("base_version_id is not a version id", "base_version_id")
+  const ifMatch = preconditions.ifMatch === "*" ? undefined : preconditions.ifMatch
+  if (declared !== undefined && ifMatch !== undefined && declared !== ifMatch) {
+    throw validationError("base_version_id names another version than If-Match; send one of them", "base_version_id")
+  }
+  const baseVersionId = ifMatch ?? declared
+  return { ...(message === undefined ? {} : { message }), ...(baseVersionId === undefined ? {} : { baseVersionId }) }
+}
+
+/** The same, in the idempotency key's input: a retry with another message or base is another request. */
+function writerLedgerInput(writer: WriterInput): Readonly<Record<string, string>> {
+  return {
+    ...(writer.message === undefined ? {} : { message: writer.message }),
+    ...(writer.baseVersionId === undefined ? {} : { base_version_id: writer.baseVersionId }),
+  }
+}
+
 /**
  * Query parameters `PUT` accepts on main. A branch write has no entry or version and accepts only `path`, `branch`,
  * `mode` and `occurred_at` (kept on the branch node, landed on the entry by the merge).
  */
-const PUT_MAIN_QUERY = ["path", "session_id", "occurred_at", "metadata", "memory_exclude"]
+const PUT_MAIN_QUERY = ["path", "session_id", "occurred_at", "metadata", "memory_exclude", "message", "base_version_id"]
 const PUT_BRANCH_QUERY = ["path", "branch", "mode", "occurred_at"]
 
 /**
@@ -795,13 +826,14 @@ function registerFileWrites(
       }))
       return context.json(write, branchWriteStatus(write), { etag: write.etag })
     }
+    const writer = writerOf(raw, preconditions)
     const write = await withSpaceWriteSlot(limiter, auth, spaceId, () => putFile(engine, auth, limits, {
       spaceId, path, field: "path", preconditions, bytes, mediaType, sha256, proposal, ...sessionInput(sessionId),
-      ...attributesInput(attributes),
+      ...attributesInput(attributes), ...writer,
       ledger: ledger(context, "v2:files:put", {
         space_id: spaceId, path: pathKey(path), sha256, media_type: mediaType, ...preconditions, ...handlingInput(proposal),
         ...(sessionId === undefined ? {} : { session_id: sessionId }),
-        ...attributesLedgerInput(attributes),
+        ...attributesLedgerInput(attributes), ...writerLedgerInput(writer),
       }),
     }))
     return fileWriteResponse(context, engine, auth, { spaceId, write, seconds, waitFor })
@@ -843,7 +875,7 @@ function registerFileWrites(
     const spaceId = developerSpaceId(context)
     const raw = context.req.queries()
     const branchId = await branchQuery(engine, auth, spaceId, raw)
-    assertOnlyQuery(raw, branchId === undefined ? ["path", "session_id"] : ["path", "branch"])
+    assertOnlyQuery(raw, branchId === undefined ? ["path", "session_id", "message"] : ["path", "branch"])
     const path = requiredPath(raw, virtualFileOptions(engine))
     const sessionId = sessionOf(raw)
     const { edits } = parseCloudInput(FilePatchRequestSchema, body)
@@ -856,11 +888,12 @@ function registerFileWrites(
       }))
       return context.json(write, 200, { etag: write.etag })
     }
+    const writer = writerOf(raw, preconditions)
     const write = await withSpaceWriteSlot(limiter, auth, spaceId, () => patchFile(engine, auth, limits, {
-      spaceId, path, field: "path", preconditions, edits, proposal, ...sessionInput(sessionId),
+      spaceId, path, field: "path", preconditions, edits, proposal, ...sessionInput(sessionId), ...writer,
       ledger: ledger(context, "v2:files:patch", {
         space_id: spaceId, path: pathKey(path), edits, ...preconditions, ...handlingInput(proposal),
-        ...(sessionId === undefined ? {} : { session_id: sessionId }),
+        ...(sessionId === undefined ? {} : { session_id: sessionId }), ...writerLedgerInput(writer),
       }),
     }))
     return fileWriteResponse(context, engine, auth, { spaceId, write, seconds, waitFor })

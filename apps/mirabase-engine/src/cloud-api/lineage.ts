@@ -182,6 +182,7 @@ type VersionRow = {
   readonly parent_title: string | null
   readonly same_bytes: boolean
   readonly edit: unknown
+  readonly edit_lines: unknown
 }
 
 /**
@@ -202,7 +203,7 @@ function versionKind(row: VersionRow): Pick<LineageVersion, "kind" | "proposal_i
 }
 
 /** Whether the caller sees who wrote each version: the same rule as the request log (`developer-request-log-routes.ts`). */
-function seesWriters(auth: AuthContext): boolean {
+export function seesWriters(auth: AuthContext): boolean {
   return auth.roles.includes(TENANT_ADMIN_ROLE) && auth.capabilities.includes("knowledge:manage") && !authContentNarrowed(auth)
 }
 
@@ -217,7 +218,7 @@ function writtenBy(row: VersionRow): Pick<LineageVersion, "written_by"> {
 }
 
 function lineageVersion(row: VersionRow, writers: boolean): LineageVersion {
-  const edit = versionEditOf(row.edit)
+  const edit = versionEditOf(row.edit, row.edit_lines)
   return {
     version_id: row.version_id,
     parent_version_ids: row.parent_version_ids,
@@ -276,7 +277,7 @@ async function listLineageVersions(
             vcap.provenance ->> 'sessionId' AS session_id,
             vcap.provenance ->> 'updated_from' AS updated_from,
             vcap.provenance ->> 'title' AS title,
-            pcap.provenance ->> 'title' AS parent_title, vcap.provenance -> 'edit' AS edit,
+            pcap.provenance ->> 'title' AS parent_title, vcap.provenance -> 'edit' AS edit, vcap.provenance -> 'edit_lines' AS edit_lines,
             COALESCE(
               (ver.original_sha256 IS NOT NULL AND ver.original_sha256 = pver.original_sha256)
               OR (pcap.id IS NOT NULL AND COALESCE(vcap.object_ref, vcap.l0_path) = COALESCE(pcap.object_ref, pcap.l0_path)),

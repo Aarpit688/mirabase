@@ -36,7 +36,7 @@ export async function prepareVersionReplay(db: Queryable, entryId: string, versi
  */
 export function replayProvenance(provenance: Readonly<Record<string, unknown>>): Record<string, unknown> {
   // The session is dropped too: the replayed version was not written by that session. So is the record of how the
-  // source's bytes were written (`edit`): each replay says how its own bytes came to be.
-  const { lineage: _lineage, accepted_proposal_id: _acceptedProposal, sessionId: _session, edit: _edit, ...rest } = provenance
+  // source's bytes were written (`edit`, and its line counts `edit_lines`): each replay says how its own bytes came to be.
+  const { lineage: _lineage, accepted_proposal_id: _acceptedProposal, sessionId: _session, edit: _edit, edit_lines: _lines, ...rest } = provenance
   return rest
 }

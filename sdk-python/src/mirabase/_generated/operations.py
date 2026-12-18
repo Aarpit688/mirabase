@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 36c815af14a3526cfe3d110d6f908c9ca3f73795714389f293fa10ced6f64c3e
+# spec sha256 e41e03eeaae775495e5026529a0152b517277d7f1580ea73b76cef5fdc5846a1
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -612,12 +612,12 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Files_lineage"], path_params={"space_id": space_id}, query={"path": path, "cursor": cursor, "limit": limit}, headers={}, options=options)
 
-    def files_patch(self, *, space_id: types.SpaceRef, path: types.Path, body: types.FilePatchRequest, branch: types.BranchRef | None = None, session_id: str | None = None, idempotency_key: types.IdempotencyKey | None = None, if_match: str | None = None, prefer: str | None = None, options: RequestOptions | None = None) -> types.FileWrite | types.BranchFileWrite | types.ProposalReceipt:
+    def files_patch(self, *, space_id: types.SpaceRef, path: types.Path, body: types.FilePatchRequest, branch: types.BranchRef | None = None, session_id: str | None = None, message: str | None = None, idempotency_key: types.IdempotencyKey | None = None, if_match: str | None = None, prefer: str | None = None, options: RequestOptions | None = None) -> types.FileWrite | types.BranchFileWrite | types.ProposalReceipt:
         """Apply text edits. An `old_text` that matches nowhere returns 422 `edit_no_match`, and one that matches more than once without `replace_all` returns 422 `edit_ambiguous`; neither creates a version. `Prefer: handling=proposal` works as on `PUT`: the edits apply to the latest version and the whole result is proposed. Needs `knowledge:write`.
         
         `PATCH /v2/spaces/{space_id}/files`
         """
-        return self._send(OPERATIONS["Files_patch"], path_params={"space_id": space_id}, query={"path": path, "branch": branch, "session_id": session_id}, headers={"Idempotency-Key": idempotency_key, "If-Match": if_match, "Prefer": prefer}, body=body, options=options)
+        return self._send(OPERATIONS["Files_patch"], path_params={"space_id": space_id}, query={"path": path, "branch": branch, "session_id": session_id, "message": message}, headers={"Idempotency-Key": idempotency_key, "If-Match": if_match, "Prefer": prefer}, body=body, options=options)
 
     def files_read(self, *, space_id: types.SpaceRef, path: types.Path, branch: types.BranchRef | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | None = None, view: types.FileView | None = None, version: types.Id | None = None, offset: int | None = None, max_chars: int | None = None, range: str | None = None, if_range: str | None = None, if_none_match: str | None = None, options: RequestOptions | None = None) -> RawResponse:
         """`view=raw` (default) returns bytes, `meta` the Entry, the rest a content view. `version` picks an older version,
@@ -674,7 +674,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Files_versions"], path_params={"space_id": space_id}, query={"path": path, "cursor": cursor, "limit": limit}, headers={}, options=options)
 
-    def files_write(self, *, space_id: types.SpaceRef, path: types.Path, body: bytes, branch: types.BranchRef | None = None, mode: Literal["644", "755"] | None = None, session_id: str | None = None, occurred_at: str | None = None, metadata: str | None = None, memory_exclude: bool | None = None, idempotency_key: types.IdempotencyKey | None = None, if_match: str | None = None, prefer: str | None = None, if_none_match: str | None = None, content_type: str | None = None, options: RequestOptions | None = None) -> types.FileWrite | types.BranchFileWrite | types.ProposalReceipt:
+    def files_write(self, *, space_id: types.SpaceRef, path: types.Path, body: bytes, branch: types.BranchRef | None = None, mode: Literal["644", "755"] | None = None, session_id: str | None = None, occurred_at: str | None = None, metadata: str | None = None, memory_exclude: bool | None = None, message: str | None = None, base_version_id: types.Id | None = None, idempotency_key: types.IdempotencyKey | None = None, if_match: str | None = None, prefer: str | None = None, if_none_match: str | None = None, content_type: str | None = None, options: RequestOptions | None = None) -> types.FileWrite | types.BranchFileWrite | types.ProposalReceipt:
         """Create or replace a file, at most 16 MiB. Returns 201 on create and 200 on update, both committed and readable.
         Without `If-Match`, the last write wins. The same bytes and media type return 200 with `version_created: false`.
         An Agent changing a file it does not own needs `write_mode: direct`, or the request returns 403
@@ -690,7 +690,7 @@ class DeveloperOperations:
         
         `PUT /v2/spaces/{space_id}/files`
         """
-        return self._send(OPERATIONS["Files_write"], path_params={"space_id": space_id}, query={"path": path, "branch": branch, "mode": mode, "session_id": session_id, "occurred_at": occurred_at, "metadata": metadata, "memory_exclude": memory_exclude}, headers={"Idempotency-Key": idempotency_key, "If-Match": if_match, "Prefer": prefer, "If-None-Match": if_none_match}, body=body, content_type=content_type, options=options)
+        return self._send(OPERATIONS["Files_write"], path_params={"space_id": space_id}, query={"path": path, "branch": branch, "mode": mode, "session_id": session_id, "occurred_at": occurred_at, "metadata": metadata, "memory_exclude": memory_exclude, "message": message, "base_version_id": base_version_id}, headers={"Idempotency-Key": idempotency_key, "If-Match": if_match, "Prefer": prefer, "If-None-Match": if_none_match}, body=body, content_type=content_type, options=options)
 
     def forget_requests_list(self, *, cursor: types.Cursor | None = None, limit: int | None = None, space_id: types.SpaceRef | None = None, options: RequestOptions | None = None) -> types.Page[types.ForgetRequest]:
         """List the requests to forget that are in effect, newest first, each with the memories it retired. Users make them in conversations; on deployments that only record them (`MIRABASE_MEMORY_DIRECTIVES=report`) `memories` is always empty. A memory whose Entry you cannot see is left out. Needs `knowledge:read`.

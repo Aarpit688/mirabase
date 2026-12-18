@@ -73,6 +73,9 @@ describe("PUT", () => {
       },
       version_id: write.version_id,
       version_created: true,
+      // How the version was written and by whom, as the versions list says (`version-writer.test.ts`).
+      edit: { kind: "create", size_bytes: 8, bytes_changed: 8, lines_added: 1, lines_removed: 0 },
+      written_by: expect.objectContaining({ writer_name: expect.any(String) }),
       // The current processing status of this version, read live for every response.
       status: expect.objectContaining({ version_id: write.version_id, entry_id: write.entry.id, terminal: false }),
     })

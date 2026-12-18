@@ -28,6 +28,7 @@ import { targetPath, TreeJobReceiptSchema, type TreeJobReceipt } from "./tree-op
 import { assertIngestCapacity, assertTenantUsageRoom } from "./usage-counters.js"
 import { snapshotIdByName, snapshotNotFound, isSnapshotId, readSnapshot } from "../snapshots/store.js"
 import { requestViaMcp } from "./document-review.js"
+import { writerConnectionId } from "../entries/version-writer.js"
 
 /**
  * Space export and import: the requests that create jobs and the download of export artifacts. Execution is in
@@ -119,6 +120,7 @@ export async function createExport(
     if (sizing.tooLarge) throw exportTooLarge()
     const jobId = await insertTreeJob(tx, {
       tenantId: auth.tenant_id, spaceId, kind: "export", principalId: auth.principal_id, keyId: auth.api_key?.key_id, viaMcp: requestViaMcp(auth),
+      connectionId: writerConnectionId(auth),
       request: { op: "export", ...(snapshotId === undefined ? {} : { snapshot_id: snapshotId }), ...(request.path === undefined ? {} : { path: request.path }) },
       totalCount: sizing.fileCount,
     })
@@ -190,6 +192,7 @@ export async function createImport(
     if (limits.prepaidBilling === true) await assertTenantUsageRoom(tx, limits, { tenantId: auth.tenant_id, metric: "writes", amount: 1 })
     const jobId = await insertTreeJob(tx, {
       tenantId: auth.tenant_id, spaceId, kind: "import", principalId: auth.principal_id, keyId: auth.api_key?.key_id, viaMcp: requestViaMcp(auth),
+      connectionId: writerConnectionId(auth),
       request: {
         op: "import", source_entry_id: entry.id, source_version_id: entry.latest_version_id, path: base.display, on_conflict: onConflict,
       },

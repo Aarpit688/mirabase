@@ -118,6 +118,26 @@ test("requires Idempotency-Key; the same key replays the receipt without writing
   expect((await branches.merge(branch.id, { message: "other" }, { "idempotency-key": "merge-once" })).status).toBe(409)
 })
 
+test("the message is a version message: hidden text and more than 120 characters are 422 on message before anything is written; it is stored normalized", async () => {
+  const branch = await branches.create("message")
+  await branches.write(branch.id, "/a.md", "x")
+  const versions = (await fixture.admin.query("SELECT 1 FROM versions")).rows.length
+  for (const bad of [
+    `Fix typo 😀${"\uFE00".repeat(20)}`, `Fix typo ${"\uFE00\u{E0100}".repeat(8)}`, "Step 1\uFE0F", "Thanks 👍\u{1F3FD}\uFE0F",
+    `Fix${"\u200D\u200C".repeat(16)}`, "x".repeat(121), "字".repeat(1000), "two\nlines", "\u00A0\u2800",
+  ]) {
+    const refused = await branches.merge(branch.id, { message: bad })
+    expect(refused.status, JSON.stringify(bad)).toBe(422)
+    expect(await errorOf(refused), JSON.stringify(bad)).toMatchObject({ code: "validation_error", field: "message" })
+  }
+  expect((await fixture.admin.query("SELECT 1 FROM versions")).rows).toHaveLength(versions)
+  expect((await files.get("/a.md")).status).toBe(404)
+
+  const body = await merged(await branches.merge(branch.id, { message: "Ship\u00A0\u00A0the\u2009draft\u2800now" }))
+  const stored = await fixture.admin.query<{ message: string }>("SELECT message FROM versions WHERE id = $1", [body.merged_items[0]?.version_id])
+  expect(stored.rows[0]).toEqual({ message: "Ship the draft now" })
+})
+
 test("paths merges only those paths and the branch stays alive; merged paths leave the branch and do not conflict with themselves next time", async () => {
   const branch = await branches.create("partial")
   await branches.write(branch.id, "/one.md", "1")

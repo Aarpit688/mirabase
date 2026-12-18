@@ -11,7 +11,14 @@ import { log } from "../observability/logger.js"
 import { captureOriginOf, readCaptureBytes, type CaptureOriginRow } from "../entries/capture-origin.js"
 import { updateEntryWithAuthority } from "../entries/entries.js"
 import { createEntryWithAuthority, type ConversationReview, type VersionLineage } from "../entries/entry-create.js"
-import { createEdit, rewriteEdit, versionSizeBytes, type VersionEdit } from "../entries/version-edit.js"
+import {
+  capturedSize, createEdit, readVersionEdits, rewriteEdit, VersionEditSchema, versionSizeBytes, withLineChanges, type VersionEdit,
+  type VersionLineChanges,
+} from "../entries/version-edit.js"
+import { readVersionWriters, VersionWrittenBySchema } from "../entries/version-writer.js"
+import { lineChanges } from "../branches/unified-diff.js"
+import { seesWriters } from "./lineage.js"
+import { readTextOriginal } from "./text-original.js"
 import { documentReview } from "./document-review.js"
 import type { EntryRow } from "../entries/entry-state.js"
 import { discardPreparedVersion, prepareVersion, type BytesCaptureInput, type ObjectCaptureInput, type PreparedVersion } from "../entries/entry-version.js"
@@ -70,11 +77,20 @@ export const FILE_SOURCE_TYPE = "file"
  */
 export const FILE_PUT_MAX_BYTES = 16 * 1024 * 1024
 
+/**
+ * The receipt of a file write. When a version was written it also says how (`edit`), who wrote it (`written_by`) and on
+ * what base (`base_version_id`, `stale_base`), as the versions list does (`entries/version-writer.ts`); a receipt stored
+ * before these were added replays without them.
+ */
 export const FileWriteSchema = z.object({
   entry: DeveloperEntrySchema,
   version_id: z.string(),
   previous_version_id: z.string().optional(),
   version_created: z.boolean(),
+  edit: VersionEditSchema.optional(),
+  written_by: VersionWrittenBySchema.nullable().optional(),
+  base_version_id: z.string().optional(),
+  stale_base: z.literal(true).optional(),
 }).strict()
 
 export type FileWrite = Readonly<z.infer<typeof FileWriteSchema>>
@@ -153,6 +169,13 @@ export type FileTarget = {
    * `on_conflict: overwrite`, where the caller asked to overwrite explicitly.
    */
   readonly ifMatchExempt?: true
+  /** The writer's change message, already validated (`parseVersionMessage`); stored with `message_by` NULL. */
+  readonly message?: string
+  /**
+   * The version the writer said it read: `If-Match` when it names a version, else `base_version_id`. Recorded on the
+   * new version, never enforced (`entries/version-writer.ts`).
+   */
+  readonly baseVersionId?: string
 }
 
 /**
@@ -280,7 +303,12 @@ type VersionPlan = FileTarget & {
   /** The source branch, recorded by a branch merge. */
   readonly lineage?: VersionLineage
   /** `PATCH files`: what the edits changed (`version-edit.ts`). Absent for a whole-file write. */
-  readonly patch?: { readonly edits: number; readonly bytesChanged: number }
+  readonly patch?: { readonly edits: number; readonly bytesChanged: number; readonly lines: VersionLineChanges }
+  /**
+   * A whole-file write: its line counts, measured before the Space lock against the version that was latest when the
+   * write was checked (`measureBeforeLock`). Used only if that version is still the one replaced.
+   */
+  readonly measuredLines?: { readonly againstVersionId: string; readonly lines: VersionLineChanges }
 }
 
 /** Size of the original a plan writes: the request bytes, or the declared length of an upload. */
@@ -288,15 +316,80 @@ function planSize(capture: BytesCaptureInput | ObjectCaptureInput): number {
   return capture.kind === "bytes" ? capture.body.byteLength : capture.contentLength
 }
 
+/** The new text of a plan when it is a text file of at most `PATCH_TEXT_MAX_BYTES`; uploads are not read. */
+function planText(scoped: Engine, plan: VersionPlan): string | undefined {
+  const { capture } = plan
+  if (capture.kind !== "bytes" || capture.body.byteLength > PATCH_TEXT_MAX_BYTES) return undefined
+  if (classifyFile(capture.fileName, capture.mediaType, scoped.env) !== "text") return undefined
+  return decodeEditableText(capture.body)
+}
+
+/** The text of a stored version, on the same terms as `planText`. */
+async function versionText(db: Queryable, scoped: Engine, tenant: string, versionId: string, fileName: string): Promise<string | undefined> {
+  const row = (await db.query<CaptureOriginRow & { readonly kind: string; readonly meta: Readonly<Record<string, unknown>> }>(
+    "SELECT l0_path, object_ref, kind, meta FROM captures WHERE version_id = $1", [versionId],
+  )).rows[0]
+  if (row === undefined) return undefined
+  const size = capturedSize(row.meta)
+  if (size !== undefined && size > PATCH_TEXT_MAX_BYTES) return undefined
+  const declared = typeof row.meta["filename"] === "string" ? row.meta["filename"] : fileName
+  const mediaType = baselineMediaType({ versionId, origin: row, kind: row.kind, meta: row.meta })
+  const read = await readTextOriginal(scoped, tenant, captureOriginOf(row), { fileName: declared, mediaType }, PATCH_TEXT_MAX_BYTES)
+  return read.kind === "text" ? read.text : undefined
+}
+
+/**
+ * Lines `plan` adds and removes against the stored text of `previousVersionId`, for text on both sides, the previous
+ * original read back at most `PATCH_TEXT_MAX_BYTES`. A failed read is logged and leaves the counts out: they describe
+ * the write, they never decide it.
+ */
+async function linesAgainst(db: Queryable, scoped: Engine, tenant: string, plan: VersionPlan, previousVersionId: string, after: string): Promise<VersionLineChanges> {
+  try {
+    const before = await versionText(db, scoped, tenant, previousVersionId, plan.capture.fileName)
+    return before === undefined ? undefined : lineChanges(before, after)
+  } catch (error) {
+    log.warn("file_write.line_count_failed", { version_id: previousVersionId }, error)
+    return undefined
+  }
+}
+
+/**
+ * Lines a whole-file write adds and removes against `previousVersionId` (none: a create). Counted before the lock when
+ * the version replaced is the one measured then (`measureBeforeLock`); otherwise, such as when another write came in
+ * between, or in a single-pass write or an import, the previous original is read here, under the Space lock.
+ */
+async function measureLines(
+  tx: Transaction, scoped: Engine, tenant: string, plan: VersionPlan, previousVersionId: string | null | undefined,
+): Promise<VersionLineChanges> {
+  const after = planText(scoped, plan)
+  if (after === undefined) return undefined
+  if (previousVersionId === null || previousVersionId === undefined) return lineChanges("", after)
+  if (plan.measuredLines?.againstVersionId === previousVersionId) return plan.measuredLines.lines
+  return linesAgainst(tx, scoped, tenant, plan, previousVersionId, after)
+}
+
+/**
+ * A whole-file write of text over `latestVersionId`, the version the check pass found: measures its line counts now,
+ * outside the Space lock, so the locked write does not wait on reading the previous original from the object store.
+ */
+async function measureBeforeLock(scoped: Engine, tenant: string, plan: VersionPlan, latestVersionId: string | undefined): Promise<VersionPlan> {
+  if (plan.patch !== undefined || latestVersionId === undefined) return plan
+  const after = planText(scoped, plan)
+  if (after === undefined) return plan
+  return { ...plan, measuredLines: { againstVersionId: latestVersionId, lines: await linesAgainst(scoped.db, scoped, tenant, plan, latestVersionId, after) } }
+}
+
 /** How this plan writes over `previousVersionId` (`version-edit.ts`): the patch it carries, or a whole rewrite. */
-async function planEdit(tx: Transaction, plan: VersionPlan, previousVersionId: string | null | undefined): Promise<VersionEdit> {
+async function planEdit(
+  tx: Transaction, scoped: Engine, tenant: string, plan: VersionPlan, previousVersionId: string | null | undefined,
+): Promise<VersionEdit> {
   const size = planSize(plan.capture)
-  if (plan.patch === undefined) return rewriteEdit(tx, size, previousVersionId)
+  if (plan.patch === undefined) return withLineChanges(await rewriteEdit(tx, size, previousVersionId), await measureLines(tx, scoped, tenant, plan, previousVersionId))
   const previous = await versionSizeBytes(tx, previousVersionId)
-  return {
+  return withLineChanges({
     kind: "patch", edits: plan.patch.edits, bytes_changed: plan.patch.bytesChanged, size_bytes: size,
     ...(previous === undefined ? {} : { previous_size_bytes: previous }),
-  }
+  }, plan.patch.lines)
 }
 
 function bytesPlan(target: FileTarget, file: { readonly bytes: Uint8Array; readonly sha256: string; readonly mediaType: string }) {
@@ -360,17 +453,23 @@ type WriteContext = {
 function authorMetadata(
   plan: VersionPlan,
   review: ConversationReview,
-): { readonly authorRef?: string; readonly lineage?: VersionLineage; readonly sessionId?: string; readonly documentReview: ConversationReview } {
+): {
+  readonly authorRef?: string; readonly lineage?: VersionLineage; readonly sessionId?: string; readonly documentReview: ConversationReview
+  readonly message?: string; readonly declaredBaseVersionId?: string
+} {
   return {
     documentReview: review,
     ...(plan.authorRef === undefined ? {} : { authorRef: plan.authorRef }),
     ...(plan.lineage === undefined ? {} : { lineage: plan.lineage }),
     ...(plan.sessionId === undefined ? {} : { sessionId: plan.sessionId }),
+    ...(plan.message === undefined ? {} : { message: plan.message }),
+    ...(plan.baseVersionId === undefined ? {} : { declaredBaseVersionId: plan.baseVersionId }),
   }
 }
 
 async function createFile(context: WriteContext, writer: PathWriter): Promise<string> {
   const { tx, scoped, plan, policy, prepared, review } = context
+  const edit = withLineChanges(createEdit(planSize(plan.capture)), await measureLines(tx, scoped, context.auth.tenant_id, plan, undefined))
   const receipt = await createEntryWithAuthority(engineInTransaction(scoped, tx), {
     request: {
       input: plan.capture,
@@ -381,7 +480,7 @@ async function createFile(context: WriteContext, writer: PathWriter): Promise<st
       options: { dedupe: false },
     },
     metadata: {
-      title: plan.path.names.at(-1) ?? "", operation: "create", edit: createEdit(planSize(plan.capture)), ...authorMetadata(plan, review),
+      title: plan.path.names.at(-1) ?? "", operation: "create", edit, ...authorMetadata(plan, review),
     },
     actor: policy.actor, authorization: KNOWLEDGE_APPEND_AUTHORIZATION, preparedVersion: prepared, pathIdentity: true,
   })
@@ -406,12 +505,12 @@ async function createFile(context: WriteContext, writer: PathWriter): Promise<st
  * version cannot change and is passed as the baseline directly.
  */
 async function appendVersion(context: WriteContext, entry: EntryRow): Promise<void> {
-  const { tx, scoped, plan, policy, prepared, review } = context
+  const { tx, scoped, plan, policy, prepared, review, auth } = context
   const updated = await updateEntryWithAuthority(engineInTransaction(scoped, tx), {
     actor: policy.actor, entryId: entry.id, declaredSpaceId: plan.spaceId,
     authorization: KNOWLEDGE_APPEND_AUTHORIZATION, preparedVersion: prepared, agentDirectWrite: true,
     metadata: {
-      title: plan.path.names.at(-1) ?? "", operation: "replace", edit: await planEdit(tx, plan, entry.latest_version_id),
+      title: plan.path.names.at(-1) ?? "", operation: "replace", edit: await planEdit(tx, scoped, auth.tenant_id, plan, entry.latest_version_id),
       ...authorMetadata(plan, review),
     },
     request: {
@@ -465,7 +564,15 @@ export async function applyPreparedFile(input: PreparedFileWrite): Promise<strin
  * Thrown when the first pass reaches the point of writing: the transaction rolls back and the original is prepared
  * outside it.
  */
-const PREPARATION_REQUIRED = Symbol("file-write-preparation")
+/**
+ * Thrown by the check pass when a write is needed and no original is prepared. Carries the version that was latest
+ * then, so the line counts can be measured before the write pass takes the lock (`measureBeforeLock`).
+ */
+class PreparationRequired extends Error {
+  constructor(readonly latestVersionId: string | undefined) {
+    super("file-write-preparation")
+  }
+}
 
 async function commitVersion(
   scoped: Engine,
@@ -513,9 +620,21 @@ async function assertTaskRecordAuthor(tx: Transaction, scoped: Engine, auth: Aut
 }
 
 /**
+ * The base a write declares must be a version of the file it writes, or `stale_base` would flag a version that has
+ * nothing to do with it. Recorded, still not enforced: an older version of the file is accepted. A new file has none.
+ */
+async function assertDeclaredBase(tx: Transaction, plan: VersionPlan, entry: EntryRow | undefined): Promise<void> {
+  if (plan.baseVersionId === undefined) return
+  const found = entry === undefined ? [] : (await tx.query(
+    "SELECT 1 FROM versions WHERE id = $1 AND entry_id = $2", [plan.baseVersionId, entry.id],
+  )).rows
+  if (found.length === 0) throw new EngineError("validation_error", 422, "base_version_id is not a version of this file", "base_version_id")
+}
+
+/**
  * The in-transaction part of `commitVersion`. Import calls it per file inside its own chunk transaction: checks, quota
  * and change events are the same as for `PUT`, only the transaction belongs to the caller. Throws
- * `PREPARATION_REQUIRED` (recognized by `isPreparationRequired`) when a write is needed and no original is prepared.
+ * `PreparationRequired` (recognized by `isPreparationRequired`) when a write is needed and no original is prepared.
  */
 async function commitLocked(
   tx: Transaction,
@@ -534,6 +653,7 @@ async function commitLocked(
   const { policy, writer, decision, entry, stale } = locked
   const latest = entry?.latest_version_id ?? undefined
   if (plan.baselineVersionId !== undefined && latest !== plan.baselineVersionId) throw baselineMoved(latest)
+  await assertDeclaredBase(tx, plan, entry)
   const { attributes } = plan
   let body: FileCommit
   if (entry !== undefined && latest !== undefined && await isSameFile(tx, entry, plan)) {
@@ -544,17 +664,21 @@ async function commitLocked(
   } else if (locked.asProposal && entry !== undefined && latest !== undefined) {
     // The limit is also checked before the bytes are prepared: when full, no original should be stored first.
     await assertProposalRoom(tx, { tenantId: auth.tenant_id, spaceId: plan.spaceId, author: proposalAuthor(policy), adding: 1 })
-    if (prepared === undefined) throw PREPARATION_REQUIRED
+    if (prepared === undefined) throw new PreparationRequired(latest)
     // The bytes are in the object store, so this counts one `writes` and the bytes of the version, like a direct write.
     const usage = { tenantId: auth.tenant_id, spaceId: plan.spaceId }
     await chargeSpaceUsage(tx, limits, { ...usage, metric: "writes", amount: 1 })
     await chargeSpaceUsage(tx, limits, { ...usage, metric: "storage_bytes", amount: plan.byteLength })
     body = await submitProposal(tx, scoped, auth, {
       policy, spaceId: plan.spaceId, entry, baseVersionId: latest, title: plan.path.names.at(-1) ?? "", prepared,
-      edit: await planEdit(tx, plan, latest),
+      edit: await planEdit(tx, scoped, auth.tenant_id, plan, latest),
+      writer: {
+        ...(plan.message === undefined ? {} : { message: plan.message }),
+        ...(plan.baseVersionId === undefined ? {} : { declaredBaseVersionId: plan.baseVersionId }),
+      },
     })
   } else {
-    if (prepared === undefined) throw PREPARATION_REQUIRED
+    if (prepared === undefined) throw new PreparationRequired(latest)
     const usage = { tenantId: auth.tenant_id, spaceId: plan.spaceId }
     await chargeSpaceUsage(tx, limits, { ...usage, metric: "writes", amount: 1 })
     await chargeSpaceUsage(tx, limits, { ...usage, metric: "storage_bytes", amount: plan.byteLength })
@@ -575,6 +699,7 @@ async function commitLocked(
     body = {
       entry: await requireDeveloperEntry(tx, auth, entryId), version_id: prepared.id,
       ...(latest === undefined ? {} : { previous_version_id: latest }), version_created: true,
+      ...await writtenVersionFacts(tx, auth, prepared.id),
     }
   }
   await plan.onCommit?.(tx, isProposal(body)
@@ -584,8 +709,18 @@ async function commitLocked(
   return body
 }
 
+/**
+ * What the receipt of a new version says about it: read back as the versions list reads it. Also used by the replay of
+ * an upload's completion (`file-upload.ts`), so both receipts say the same.
+ */
+export async function writtenVersionFacts(db: Queryable, auth: AuthContext, versionId: string): Promise<Pick<FileWrite, "edit" | "written_by" | "base_version_id" | "stale_base">> {
+  const edit = (await readVersionEdits(db, [versionId])).get(versionId)
+  const writers = await readVersionWriters(db, [versionId], { admin: seesWriters(auth) })
+  return { ...(edit === undefined ? {} : { edit }), ...writers.get(versionId) }
+}
+
 export function isPreparationRequired(error: unknown): boolean {
-  return error === PREPARATION_REQUIRED
+  return error instanceof PreparationRequired
 }
 
 export type ImportedFile = {
@@ -612,7 +747,7 @@ function importedFilePlan(file: ImportedFile): VersionPlan {
 /**
  * Stores one imported file. The caller holds the chunk transaction (write authority, then Space, then job row); this
  * uses the same `commitLocked` as `PUT`.
- * Without `prepared` it only checks and throws `PREPARATION_REQUIRED` if a write is needed. The fresh buffer is
+ * Without `prepared` it only checks and throws `PreparationRequired` if a write is needed. The fresh buffer is
  * computed from the bytes as for `PUT`.
  */
 export function commitImportedFile(
@@ -744,13 +879,16 @@ export async function putFile(
 }
 
 async function writePlan(scoped: Engine, auth: AuthContext, limits: DeveloperApiLimits, plan: VersionPlan): Promise<FileCommit> {
+  let latestVersionId: string | undefined
   try {
     return await timePhase("write.check", () => commitVersion(scoped, auth, limits, plan))
   } catch (error) {
-    if (error !== PREPARATION_REQUIRED) throw error
+    if (!(error instanceof PreparationRequired)) throw error
+    latestVersionId = error.latestVersionId
   }
   await timePhase("write.room", () => assertWriteRoom(scoped.db, auth, limits, plan.byteLength))
-  return commitPrepared(scoped, auth, limits, plan)
+  const measured = await timePhase("write.lines", () => measureBeforeLock(scoped, auth.tenant_id, plan, latestVersionId))
+  return commitPrepared(scoped, auth, limits, measured)
 }
 
 export type UploadedFileCommand = FileTarget & {
@@ -891,7 +1029,8 @@ async function patchFileOnce(
     const plan: VersionPlan = {
       ...bytesPlan(command, { bytes: edited, sha256: hashBytes(edited), mediaType: baselineMediaType(baseline) }),
       baselineVersionId: baseline.versionId,
-      patch: { edits: applied.replacements, bytesChanged: applied.bytesChanged },
+      // Counted here, outside the lock, from the two texts already in memory.
+      patch: { edits: applied.replacements, bytesChanged: applied.bytesChanged, lines: lineChanges(text, applied.text) },
     }
     await assertWriteRoom(scoped.db, auth, limits, plan.byteLength)
     try {

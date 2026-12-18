@@ -35,6 +35,7 @@ import { DeveloperEntrySchema, requireDeveloperEntry, type DeveloperEntry } from
 import { outsideShrinking, runShrinkingRequest } from "../hosted-seam/ports.js"
 import { assertIngestCapacity, assertTenantUsageRoom, chargeSpaceUsage } from "./usage-counters.js"
 import { requestViaMcp } from "./document-review.js"
+import { writerConnectionId } from "../entries/version-writer.js"
 import { captureSizeSql } from "../entries/original-size.js"
 
 const PathSchema = z.string().min(1)
@@ -683,7 +684,7 @@ async function enqueueTreeOperation(context: EnqueueContext, operation: AsyncCan
   const deleteRoot = operation.op === "delete" ? (await requireNode(writer, operation.path, operation.field)).id : undefined
   return insertTreeJob(tx, {
     tenantId: auth.tenant_id, spaceId, kind: operation.op, principalId: auth.principal_id, keyId: auth.api_key?.key_id,
-    request: jobRequestOf(operation), totalCount: total, viaMcp: requestViaMcp(auth),
+    connectionId: writerConnectionId(auth), request: jobRequestOf(operation), totalCount: total, viaMcp: requestViaMcp(auth),
     ...(deleteRoot === undefined ? {} : { result: { delete_batch_id: newId("dlb") }, cursor: JSON.stringify({ root: deleteRoot }) }),
     ...(operation.op === "copy" ? { result: { copies: 0 } } : {}),
   })

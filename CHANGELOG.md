@@ -36,7 +36,59 @@ of 412 and 428 answers enter them).
 
 Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledge (entities with their names, identity keys and mentions; the owner's identity decisions; claims with their evidence; table mappings; ontology tasks; a per-Space daily token counter). It changes no existing table and is backward compatible: a rolling upgrade works, and `node dist/migrate.js` runs it. Nothing stores data in these tables unless typed knowledge is turned on; existing entity ids keep working unchanged.
 
+Core migration 17 `version-writer` adds four nullable columns to `versions` (`principal_id`, `connection_id`,
+`writer_name`, `base_version_id`) and one to `tree_jobs` (`connection_id`). It is backward compatible: a rolling upgrade
+works (`migrate-rolling.js`, the Helm pre-upgrade job), and `node dist/migrate.js` runs it too. It changes no constraint:
+a change message goes into the existing `versions.message`, with `message_by` left NULL. Nothing is backfilled:
+versions written before it, and versions written by an engine from before it during a rollout, read as "writer not
+recorded".
+
 ### Added
+- Who wrote each version, on what base, and why. Every new version written through `/v2` (file and entry writes,
+  ingest, tree operations and their jobs) and the MCP tools records its principal, the connection it came through (the
+  MCP OAuth grant, else the delegation grant, else the key) and the name of the connection's key, frozen at write time.
+  The name is only ever a key's name, never what the client says about itself (the MCP client name of
+  `Mcp-Session-Id` stays an admin-only `client_name`): a person writing in a session, or a delegation, has no name. A
+  tree job keeps the connection of the request that started it, and an approved proposal keeps its proposer's writer,
+  message (with who wrote it: an owner's note on the held version stays the owner's) and base instead of the
+  reviewer's. The versions lists (`GET /v2/entries/{id}/versions`,
+  `GET /v2/spaces/{id}/files/versions`) and the file write receipt, the replay of an upload's completion included, carry
+  `written_by`: `writer_name` and an OAuth or delegation `connection_id` for anyone who reads the Space; `key_id`,
+  `client`, `client_name` and `client_version` for a tenant admin only, by the request log's rule. Lineage and the
+  source dossier do not show `writer_name` to readers yet. Versions written before show `written_by: null`.
+- `PUT` and `PATCH /v2/spaces/{id}/files` take `?message=`, stored as the version's message. A version message must not
+  carry text or instructions that a person reading it cannot see but a model can read, so it is normalized, then
+  checked, and the normalized text is stored: NFC, and every run of space characters (the no-break, thin, hair, em,
+  ideographic and Ogham spaces and the others, and the blank Braille cell U+2800, anywhere in the text) becomes one
+  plain space, then the ends are trimmed. What remains must be one line of 1 to 120 characters, without control or
+  line-separator characters, private use, unassigned or noncharacter code points, or U+FFFC and U+FFFD, and must not
+  start with a combining mark or stack more than four on one character. Invisible characters (format and
+  default-ignorable characters, variation selectors, tag characters, skin tones and the keycap mark) are refused except
+  where text needs them: a zero-width joiner between two emoji or after a virama in a Brahmic script; a zero-width
+  non-joiner between two letters of a script that uses it (Arabic and Persian, Syriac, Thaana, N'Ko, Hebrew, the Indic
+  and other Brahmic scripts); VS15 or VS16 once right after an emoji pictograph (not a regional indicator or a skin
+  tone), and on a digit, `#` or `*` only VS16 followed by the keycap mark U+20E3; a skin tone after an emoji that takes
+  one; the England, Scotland and Wales flags; at most two soft hyphens, each between two letters; and at most two
+  direction marks (LRM, RLM, ALM) in all. A message that shows nothing once those are left aside is refused.
+  `mira_save` checks `message` by the same rule before it writes. A write that becomes a proposal keeps it for the
+  approved version unless the reviewer writes one. Accepted, and documented rather than chased: a channel of about one
+  bit per word gap or per letter that any text has (the choice of words, a non-joiner where a script uses one, one
+  optional selector, soft hyphen or mark), a few dozen bits in 120 characters.
+  `PUT` takes `?base_version_id=`, the version the writer read, which must be a version of that file (else 422);
+  `If-Match` naming a version counts as the base too. The base is recorded, never enforced: when it is not the version
+  the write replaced, the version and the receipt say `stale_base: true`. An `If-Match` and a `base_version_id` naming
+  different versions return 422.
+- `edit` of a version records `lines_added` and `lines_removed` when `PUT` or `PATCH files` (also `files/batch`,
+  `mira_save` and a tree import) writes a text file of at most 1 MiB on both sides, and on the approval of such a
+  proposal, counted on the server from a line diff (no model call). Uploads, reverts, entry and ingest writes record no
+  line counts, nor does a change too scattered to count within the diff budget; binary and larger files keep their
+  sizes only. The previous text is read before the write takes the Space lock. The counts are stored beside the edit
+  record (`provenance.edit_lines`), not in it, so an engine of the previous release still reads the record during a
+  rolling upgrade. A revert that such an engine runs in that window shows the line counts of the version it restores.
+- `mira_save` on `/mcp/lean` takes `message` and `base_version_id` for kind `file`. Its reply names the new version,
+  the version it replaced, the base, `+added/-removed` lines and the writer, and says plainly when the save replaced a
+  version the agent had not read; `structuredContent` carries `previous_version_id`, `base_version_id`, `stale_base`,
+  `edit` and `written_by`. `mira_history` lists each version's writer and line counts, or "writer not recorded".
 
 - Agent guidance on the MCP surfaces (`/mcp/lean`, `/mcp/full`, and `/mcp` where it serves them). One guide in the
   engine (`docs/agent-guide.json` is its JSON export, checked by a test) now writes the handshake, so the lean and the
@@ -133,6 +185,17 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Changed
 
+- A branch merge's `message` (`POST /v2/spaces/{id}/branches/{branch}/merge`, `mira.branches.change` action `merge`), a
+  reviewer's approval message (`POST /v2/proposals/{id}/approve`, `mira.proposals.review`) and the owner's note on a
+  version (`PATCH /v2/entries/{id}/versions/{version_id}/message`) follow the version message rule of `?message=`: they
+  are normalized and checked the same way, and the normalized text is stored. An empty message, or one that is only
+  spaces, is now 422 on approval and on the owner's note too. The merge message is 1 to 120 characters, as the version
+  column holds (it was documented as up to 1000).
+- The lean MCP tool list grew on purpose from about 2,195 to about 2,250 tokens (budget 2,260) for `mira_save`'s
+  `message` and `base_version_id`. A `mira_history` version line now reads `- <id> <time> by <writer>, +a/-b lines,
+  based on <version>: <message>`; the message used to follow the time after a space.
+- The README no longer says every version records who wrote it, or that activity groups changes by agent: versions
+  record their writer from this release on, and activity groups by principal.
 - The MCP instruction budgets grew on purpose: the lean handshake from 220 to about 260 tokens and the full one from
   about 600 to about 750 (`token-budget.test.ts` states the limits). The text now carries the guide's first line, the
   recall condition, the save policy and the short citation rule. `mira.conversation.ingest` is described as something
@@ -220,6 +283,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- A branch merge whose `message` was over 120 characters failed with a database error once it reached the version; it is
+  now 422 `validation_error` on `message` before anything is written, as is an approval message or an owner's note that
+  breaks the version message rule. The MCP merge and review tools refuse such a message before they send it.
 - Developer console: `/?start=<tool>` (for example from a page that asks you to connect a second AI tool) opens the host
   picker on that tool even when the Space has content and a tool is connected already; it used to be dropped. A tool
   named after the picker was drawn now opens its tile.

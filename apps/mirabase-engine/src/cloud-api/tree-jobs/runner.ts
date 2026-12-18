@@ -134,6 +134,7 @@ async function runJob(
   job: LeasedTreeJob,
   input: { readonly drivers: Readonly<Record<TreeJobKind, JobDriver>>; readonly limits: DeveloperApiLimits; readonly hooks: TreeJobHooks | undefined; readonly signal: AbortSignal | undefined },
 ): Promise<void> {
+  const connectionId = job.connection_id ?? job.key_id
   try {
     // The key and principal that started the job: every chunk's charges (prepaid tokens, key limits), its
     // model calls and the ingest jobs it enqueues are theirs, as if the request had done the work itself.
@@ -142,6 +143,9 @@ async function runJob(
         tenant: job.tenant,
         principalId: job.principal_id,
         ...(job.key_id === null ? {} : { apiKeyId: job.key_id }),
+        // The versions it writes name the connection of the request that started it, as that request's own writes do;
+        // a job from an engine from before the column names its key.
+        ...(connectionId === null ? {} : { connectionId }),
         spaceId: job.space_id,
         // A job started through MCP keeps that fact: `documentReview` makes its documents candidates,
         // as the synchronous request would have.

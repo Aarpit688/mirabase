@@ -14,6 +14,7 @@ import { assertEmbedderReadyForEntry, assertEmbedderReadyForWrite } from "./embe
 import {
   inputHash,
   versionMetadataProvenance,
+  versionWriterOfMetadata,
   type DurableWriteLedger,
   type VersionWriteMetadata,
 } from "./entry-create.js"
@@ -403,6 +404,7 @@ async function writeEntryUpdate(
         version: prepared,
         ...(checkboxOnly ? { sourceReplayVersionId: baseVersionId } : {}),
         authorship: versionAuthorship(authority?.actor, metadata?.authorRef),
+        ...versionWriterOfMetadata(metadata),
         ...(metadata?.sources === undefined ? {} : { sources: metadata.sources }),
         ...(authority === undefined ? {} : { sourceActor: authority.actor }),
         provenance: {
@@ -415,7 +417,8 @@ async function writeEntryUpdate(
           written_at: new Date().toISOString(),
         },
       })
-      if (checkboxOnly) await tx.query("UPDATE versions SET message = '勾选待办' WHERE id = $1", [prepared.id])
+      // A task check is labelled as one, unless the writer sent its own message (`version-writer.ts`).
+      if (checkboxOnly && metadata?.message === undefined) await tx.query("UPDATE versions SET message = '勾选待办' WHERE id = $1", [prepared.id])
       await enqueuePreparedVersion(tx, { tenant: engine.tenant, entryId, prepared })
       // The ledger write-back runs after enqueueing: it looks up the parse job by version.
       await ledger?.(tx, { entryId, versionId: prepared.id, versionCreated: true })

@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 36c815af14a3526cfe3d110d6f908c9ca3f73795714389f293fa10ced6f64c3e
+# spec sha256 e41e03eeaae775495e5026529a0152b517277d7f1580ea73b76cef5fdc5846a1
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -1691,6 +1691,10 @@ class FileWrite(TypedDict):
     version_id: Required[Id]
     previous_version_id: NotRequired[Id]
     version_created: Required[bool]
+    edit: NotRequired[VersionEdit]
+    written_by: NotRequired[VersionWrittenBy | None]
+    base_version_id: NotRequired[Id]
+    stale_base: NotRequired[Literal[True]]
     status: NotRequired[WriteStatus]
 
 
@@ -3995,6 +3999,9 @@ class Version(TypedDict):
     author_principal_id: NotRequired[Id]
     created_at: Required[str]
     edit: NotRequired[VersionEdit]
+    written_by: Required[VersionWrittenBy | None]
+    base_version_id: NotRequired[Id]
+    stale_base: NotRequired[Literal[True]]
 
 
 class VersionDiff(TypedDict):
@@ -4017,6 +4024,8 @@ class VersionEdit(TypedDict):
     bytes_changed: NotRequired[int]
     size_bytes: NotRequired[int]
     previous_size_bytes: NotRequired[int]
+    lines_added: NotRequired[int]
+    lines_removed: NotRequired[int]
 
 
 VersionEditKind: TypeAlias = Literal["create", "patch", "rewrite"]
@@ -4029,6 +4038,19 @@ VersionStatus: TypeAlias = Literal["accepted", "processing", "published", "no_re
 
 
 class VersionWriter(TypedDict):
+    key_id: NotRequired[Id]
+    client: NotRequired[str]
+    client_name: NotRequired[str]
+    client_version: NotRequired[str]
+
+
+class VersionWrittenBy(TypedDict):
+    """Who wrote a version. Everyone who can read the Space sees `writer_name` and the id of an OAuth or delegation
+    connection. The key, the client and its version are shown only to a `tenant_admin` with `knowledge:manage` and a
+    key without Space or metadata restrictions, as in the request log.
+    """
+    writer_name: Required[str | None]
+    connection_id: NotRequired[Id]
     key_id: NotRequired[Id]
     client: NotRequired[str]
     client_name: NotRequired[str]

@@ -4,6 +4,7 @@ import { z } from "zod"
 import type { DeveloperApiLimits } from "../../developer-api/config.js"
 import type { Engine } from "../../engine.js"
 import { EngineError } from "../../engine-error.js"
+import { VersionMessageSchema } from "../../entries/version-writer.js"
 import { recordAccessEvent } from "../../access/access-events.js"
 import { requireCapability, type AuthServices } from "../../access/auth/index.js"
 import { parseCloudResourceId } from "../../requests/cloud-resource-input.js"
@@ -22,11 +23,8 @@ import { requireVisibleSpace } from "./developer-space-routes.js"
  * proposal. Approve and reject require a reviewer; withdraw requires the author. A by-id write first reads the proposal
  * without a lock to find the Space, and takes that Space's write slot only after visibility passes.
  */
-const MESSAGE_MAX_CODE_POINTS = 120
-
-const ApproveRequestSchema = z.object({
-  message: z.string().refine((value) => [...value].length <= MESSAGE_MAX_CODE_POINTS, "message is too long").optional(),
-}).strict()
+/** The reviewer's message becomes the approved version's: checked and normalized as every version message is. */
+const ApproveRequestSchema = z.object({ message: VersionMessageSchema.optional() }).strict()
 
 const EmptyRequestSchema = z.object({}).strict()
 

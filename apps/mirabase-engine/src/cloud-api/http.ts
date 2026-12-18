@@ -20,6 +20,7 @@ import { assertMetadataScopeRoute } from "./key-metadata-scope.js"
 import { assertOperatorReaderRoute } from "./operator-reader.js"
 import type { RequestLogState } from "./request-logs/middleware.js"
 import type { RequestBilling, RequestOperation } from "./request-charge.js"
+import { writerConnectionId } from "../entries/version-writer.js"
 
 export type CloudHonoEnv = {
   // `cloudAuth` is resolved and attached by the tenant scope middleware (`tenant-middleware.ts`), so the route need not
@@ -548,10 +549,12 @@ export function noteCloudAttribution(
   try {
     const path = context.req.path ?? ""
     const route = handlerRouteOf(context)
+    const connectionId = writerConnectionId(auth)
     noteRequestAttribution({
       tenant: auth.tenant_id,
       principalId: auth.principal_id,
       ...(auth.api_key === undefined ? {} : { apiKeyId: auth.api_key.key_id }),
+      ...(connectionId === undefined ? {} : { connectionId }),
       ...(route === undefined ? {} : { route }),
       metered: options.metered !== false && (path.startsWith("/v2/") || (isDeveloperMcpTransportPath(path) && auth.api_key !== undefined)),
     })

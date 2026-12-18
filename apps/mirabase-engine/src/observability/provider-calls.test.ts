@@ -11,7 +11,9 @@ import {
   estimateTokensFromChars,
   jobAttributionColumns,
   noteRequestAttribution,
+  noteRequestClient,
   runWithRequestAttribution,
+  writerAttributionColumns,
   type RequestAttribution,
   parseClientHeader,
   providerOfUrl,
@@ -105,6 +107,27 @@ test("cost attribution: a request opens a slot that auth fills with key, princip
     return captureProviderCallContext().apiKeyId
   })))
   expect([a, b]).toEqual(["key_a", "key_b"])
+})
+
+test("writer attribution: a version row takes the principal and the connection of its request, never the client name it declares", async () => {
+  const slot: RequestAttribution = {}
+  const columns = await runWithRequestAttribution(slot, async () => {
+    noteRequestAttribution({ tenant: "tenant-a", apiKeyId: "key_1", principalId: "prn_1", connectionId: "ogr_1" })
+    noteRequestClient({ client: "mcp", name: "claude-ai", version: "1.2.0" })
+    await Promise.resolve()
+    return writerAttributionColumns()
+  })
+  // The client name is the caller's own claim (`Mcp-Session-Id`), so it is no writer name (`entries/version-writer.ts`).
+  expect(columns).toEqual(["prn_1", "ogr_1"])
+  expect(slot).toMatchObject({ connectionId: "ogr_1" })
+
+  // A connection id is stored, so one that does not look like an id is dropped, as for the key.
+  const hostile: RequestAttribution = {}
+  runWithRequestAttribution(hostile, () => noteRequestAttribution({ connectionId: "ogr 1; drop" }))
+  expect(hostile).toEqual({})
+
+  // No request behind the write (a startup task, an operator command): nothing is recorded.
+  expect(writerAttributionColumns()).toEqual([null, null])
 })
 
 test("elapsed time is rounded to whole milliseconds and never negative", () => {

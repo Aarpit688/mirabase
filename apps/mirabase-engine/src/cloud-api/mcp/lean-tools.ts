@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { hasCapability, type AuthContext, type Capability } from "../../access/auth/index.js"
 import { RetrievalFilterSchema, MetadataSchema } from "../../entries/entry-metadata.js"
+import { VersionMessageArgumentSchema } from "../../entries/version-writer.js"
 import { AGENT_NOTE_SESSION_PREFIX } from "../conversation-batch.js"
 import type { CloudApiLanes } from "../lanes.js"
 import {
@@ -389,6 +390,10 @@ const SAVE = z.object({
   metadata: MetadataSchema.optional().describe(`For kind note: labels to filter by later, such as {"customer": "acme"}. ${RESERVED_METADATA_KEYS_NOTE}`),
   wait: z.enum(["searchable", "processed"]).optional().describe("Hold the reply up to 10 seconds until the content is searchable, or fully processed. The save is committed either way."),
   if_match: z.string().min(1).max(256).optional().describe("For kind file: version_id from mira_read; replaces only that version (else 412)."),
+  base_version_id: z.string().min(1).max(128).optional().describe("For kind file, instead of if_match: the version_id you read. Not enforced; the reply flags a newer file."),
+  // Checked by the server's own rule (`versionMessageProblem`, on the normalized text), so a message the server would
+  // refuse is refused here.
+  message: VersionMessageArgumentSchema.optional().describe("For kind file: why, one line, kept with the version."),
 }).strict()
 
 /** `if_match` as an If-Match header: an etag as given (quoted, weak or `*`), a bare version id quoted. */
@@ -413,7 +418,55 @@ function statusOf(body: Record<string, unknown>): unknown {
   return body["status"] ?? record(record(body["entry"])?.["knowledge"]) ?? record(body["knowledge"])
 }
 
+/** A stored name as one line of data: it cannot carry a hint or a line break. */
+function storedName(value: string): string {
+  return oneLine(escapeHintLines(value))
+}
+
+/** The lines a version added and removed, when they were measured (text files). */
+function linesOf(edit: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  if (typeof edit?.["lines_added"] !== "number" || typeof edit["lines_removed"] !== "number") return undefined
+  return `+${String(edit["lines_added"])}/-${String(edit["lines_removed"])} lines`
+}
+
+/** What a new version changed: lines for text, else sizes; nothing when the server did not say. */
+function changeOf(edit: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  const lines = linesOf(edit)
+  if (lines !== undefined) return lines
+  if (typeof edit?.["size_bytes"] !== "number") return undefined
+  const size = String(edit["size_bytes"])
+  return typeof edit["previous_size_bytes"] === "number" ? `${String(edit["previous_size_bytes"])} → ${size} bytes` : `${size} bytes`
+}
+
+/**
+ * The receipt of a file save: the new version, the version it replaced, the base the agent read, what changed and who
+ * wrote it (`entries/version-writer.ts`), then a plain warning when the base was not the latest version.
+ */
+function fileSavedText(structured: Readonly<Record<string, unknown>>): string {
+  const state = text(record(structured["status"])?.["state"])
+  const status = state === undefined ? "" : `; status ${state}`
+  const head = `Saved as file at ${String(structured["path"])}`
+  const version = String(structured["version_id"])
+  if (structured["version_created"] === false) return `${head}: unchanged, still version ${version}${status}.`
+  const previous = text(structured["previous_version_id"])
+  const base = text(structured["base_version_id"])
+  const change = changeOf(record(structured["edit"]))
+  const writer = structured["written_by"]
+  const name = record(writer)?.["writer_name"]
+  const facts = [
+    `version ${version}`,
+    ...(previous === undefined ? [] : [`replacing ${previous}`, base === undefined ? "no base version given" : `based on ${base}`]),
+    ...(change === undefined ? [] : [change]),
+    ...(writer === null ? ["writer not recorded"] : record(writer) === undefined ? [] : [typeof name === "string" ? `written by ${storedName(name)}` : "writer not named"]),
+  ]
+  const stale = structured["stale_base"] === true && base !== undefined && previous !== undefined
+    ? ` ${base} was not the latest version: this save replaced ${previous}, which you had not read. Compare them with mira_history action diff.`
+    : ""
+  return `${head}: ${facts.join(", ")}${status}.${stale}`
+}
+
 function savedText(structured: Readonly<Record<string, unknown>>): string {
+  if (structured["saved_as"] === "file") return fileSavedText(structured)
   const status = record(structured["status"])
   const state = text(status?.["state"])
   const memory = structured["memory_state"]
@@ -434,11 +487,19 @@ async function save(context: DeveloperToolContext, input: z.output<typeof SAVE>)
   if (input.memory_kind !== undefined && input.kind !== "memory") return invalidCombination(context, "mira_save", "memory_kind", "only for kind memory")
   if (input.metadata !== undefined && input.kind !== "note") return invalidCombination(context, "mira_save", "metadata", "only for kind note")
   if (input.if_match !== undefined && input.kind !== "file") return invalidCombination(context, "mira_save", "if_match", "only for kind file")
+  if (input.base_version_id !== undefined && input.kind !== "file") return invalidCombination(context, "mira_save", "base_version_id", "only for kind file")
+  if (input.base_version_id !== undefined && input.if_match !== undefined) return invalidCombination(context, "mira_save", "base_version_id", "send if_match or base_version_id, not both")
+  if (input.message !== undefined && input.kind !== "file") return invalidCombination(context, "mira_save", "message", "only for kind file")
   const content = input.content ?? ""
   const space = input.space ?? "default"
   if (input.kind === "file") {
+    const query = new URLSearchParams({
+      path: input.path ?? "",
+      ...(input.message === undefined ? {} : { message: input.message }),
+      ...(input.base_version_id === undefined ? {} : { base_version_id: input.base_version_id }),
+    })
     const result = await call(context, {
-      method: "PUT", path: `${spacePath(input.space, "files")}?path=${encodeURIComponent(input.path ?? "")}`, body: content,
+      method: "PUT", path: `${spacePath(input.space, "files")}?${query}`, body: content,
       // As in the full list: a write that would be 403 `proposal_required` becomes a proposal for a reviewer.
       headers: {
         "content-type": "text/markdown", prefer: [PROPOSAL_PREFERENCE, ...waitPreference(input.wait)].join(", "),
@@ -456,7 +517,9 @@ async function save(context: DeveloperToolContext, input: z.output<typeof SAVE>)
     const entry = record(result.body["entry"])
     return saved(context, {
       saved_as: "file", path: input.path, entry_id: entry?.["id"], version_id: result.body["version_id"],
-      version_created: result.body["version_created"], status: statusOf(result.body),
+      version_created: result.body["version_created"], previous_version_id: result.body["previous_version_id"],
+      base_version_id: result.body["base_version_id"], stale_base: result.body["stale_base"], edit: result.body["edit"],
+      written_by: result.body["written_by"], status: statusOf(result.body),
     })
   }
   if (input.kind === "memory" && hasCapability(context.auth, "memory:confirm")) {
@@ -612,6 +675,25 @@ function oneLine(value: string): string {
 
 const ARRAY_OF_OBJECTS = { type: "array", items: OBJECT } as const
 
+/**
+ * One version in mira_history: when, who wrote it (`entries/version-writer.ts`), what changed, the base it was written
+ * on and its message. A version from before writers were recorded says so instead of guessing.
+ */
+function versionLine(version: Readonly<Record<string, unknown>>): string {
+  const writer = version["written_by"]
+  const name = record(writer)?.["writer_name"]
+  const who = writer === null ? ", writer not recorded"
+    : record(writer) === undefined ? "" : ` by ${typeof name === "string" ? storedName(name) : "an unnamed writer"}`
+  const lines = linesOf(record(version["edit"]))
+  const base = text(version["base_version_id"])
+  const facts = [
+    ...(lines === undefined ? [] : [lines]),
+    ...(base === undefined ? [] : [`based on ${base}${version["stale_base"] === true ? ", an older version" : ""}`]),
+  ]
+  const message = typeof version["message"] === "string" ? `: ${storedName(version["message"])}` : ""
+  return `- ${String(version["id"])} ${String(version["created_at"] ?? "")}${who}${facts.length === 0 ? "" : `, ${facts.join(", ")}`}${message}`
+}
+
 const HISTORY = z.object({
   path: z.string().min(1).max(4096).describe("Absolute path of the file, such as /notes/plan.md."),
   action: z.enum(["versions", "diff", "revert"]).optional().describe("versions (default) lists them; diff compares two; revert brings one back as a new version."),
@@ -636,7 +718,7 @@ async function history(context: DeveloperToolContext, input: z.output<typeof HIS
     const meta = await call(context, { method: "GET", path: files("files", { path: input.path, view: "meta" }) })
     if (!meta.ok) return meta
     const etag = text(record(meta.body["file"])?.["etag"])
-    const lines = versions.map((version) => `- ${String(version["id"])} ${String(version["created_at"] ?? "")}${typeof version["message"] === "string" ? ` ${escapeHintLines(version["message"])}` : ""}`)
+    const lines = versions.map(versionLine)
     return {
       ok: true,
       text: versions.length === 0 ? "No versions." : [`Versions of ${escapeHintLines(input.path)}, newest first${etag === undefined ? "" : ` (etag ${etag})`}:`, ...lines].join("\n"),

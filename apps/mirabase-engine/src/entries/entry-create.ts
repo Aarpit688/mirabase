@@ -1,5 +1,5 @@
 import { authorizeGeneratedSources, sameGeneratedSources, type GeneratedSource } from "./generated-sources.js"
-import type { VersionEdit } from "./version-edit.js"
+import { editProvenance, type VersionEdit } from "./version-edit.js"
 import { beginIdempotentCommand, completeIdempotentCommand } from "../requests/idempotency.js"
 import { engineInTransaction } from "../access/tenant-scope.js"
 import { updateEntryWithAuthority } from "./entries.js"
@@ -150,14 +150,30 @@ export type VersionWriteMetadata = AgentMemoryMetadata & {
    * stage embeds them (`memory/applicability-cue-embeddings.ts`). Other callers never write this key.
    */
   readonly appliesWhen?: readonly string[]
+  /**
+   * `/v2` file writes: the writer's change message and the base version it said it read (`version-writer.ts`). Stored
+   * on the version row (`message`, `base_version_id`), not in provenance.
+   */
+  readonly message?: string
+  readonly declaredBaseVersionId?: string
+}
+
+/** The writer's message and declared base (`VersionWriteMetadata`), as `writePreparedVersion` takes them. */
+export function versionWriterOfMetadata(
+  metadata: VersionWriteMetadata | undefined,
+): { readonly message?: string; readonly baseVersionId?: string } {
+  return {
+    ...(metadata?.message === undefined ? {} : { message: metadata.message }),
+    ...(metadata?.declaredBaseVersionId === undefined ? {} : { baseVersionId: metadata.declaredBaseVersionId }),
+  }
 }
 
 export function versionMetadataProvenance(
   metadata: VersionWriteMetadata | undefined,
-): Pick<VersionWriteMetadata, "title" | "operation" | "reason" | "actor" | "duplicateResolution" | "conversationReview" | "conversationRoles" | "conversationAuthor" | "conversationDirectives" | "conversationWriter" | "memoryInstructions" | "memoryOutputLanguage" | "memoryFactKind" | "appliesWhen" | "lineage" | "sessionId" | "documentReview" | "edit"> {
+): Pick<VersionWriteMetadata, "title" | "operation" | "reason" | "actor" | "duplicateResolution" | "conversationReview" | "conversationRoles" | "conversationAuthor" | "conversationDirectives" | "conversationWriter" | "memoryInstructions" | "memoryOutputLanguage" | "memoryFactKind" | "appliesWhen" | "lineage" | "sessionId" | "documentReview"> & Partial<ReturnType<typeof editProvenance>> {
   if (metadata === undefined) return {}
   return {
-    ...(metadata.edit === undefined ? {} : { edit: metadata.edit }),
+    ...(metadata.edit === undefined ? {} : editProvenance(metadata.edit)),
     ...(metadata.lineage === undefined ? {} : { lineage: metadata.lineage }),
     ...(metadata.sessionId === undefined ? {} : { sessionId: metadata.sessionId }),
     ...(metadata.conversationReview === undefined ? {} : { conversationReview: metadata.conversationReview }),
@@ -532,7 +548,7 @@ async function writeDurableEntry(engine: Engine, operation: EntryWriteOperation)
       await writePreparedVersion(tx, engine, { entryId, version: prepared, provenance,
         ...(operation.metadata?.sources === undefined ? {} : { sources: operation.metadata.sources }),
         ...(actor === undefined ? {} : { sourceActor: actor }),
-        authorship: versionAuthorship(actor, operation.metadata?.authorRef) })
+        authorship: versionAuthorship(actor, operation.metadata?.authorRef), ...versionWriterOfMetadata(operation.metadata) })
       if (dedupe.embedded !== undefined) {
         await storeEmbeddingHandoff(tx, { tenant: engine.tenant, versionId: prepared.id, model: engine.embedder.model, embedded: dedupe.embedded })
       }

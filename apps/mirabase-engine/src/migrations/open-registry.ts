@@ -15,6 +15,7 @@ import { FACT_LIFECYCLE_COLUMNS_MIGRATION } from "./core-fact-lifecycle-columns.
 import { HISTORY_RETENTION_MIGRATION } from "./core-history-retention.js"
 import { JOB_RUN_RETENTION_MIGRATION } from "./core-job-run-retention.js"
 import { KNOWLEDGE_ONTOLOGY_MIGRATION } from "./core-knowledge-ontology.js"
+import { VERSION_WRITER_MIGRATION } from "./core-version-writer.js"
 import { MEMORY_TRANSITIONS_MIGRATION } from "./core-memory-transitions.js"
 import { MEMORY_CUE_EMBEDDINGS_MIGRATION } from "./core-memory-cue-embeddings.js"
 import { PATH_NODE_ENTRY_SPACE_MIGRATION } from "./core-path-node-entry-space.js"
@@ -43,6 +44,7 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
   MEMORY_TRANSITIONS_MIGRATION,
   AGENT_COORDINATION_MIGRATION,
   KNOWLEDGE_ONTOLOGY_MIGRATION,
+  VERSION_WRITER_MIGRATION,
 ]
 
 /** The open-source build adds nothing to the general schema. */

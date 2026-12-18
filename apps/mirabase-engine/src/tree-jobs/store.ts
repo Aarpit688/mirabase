@@ -126,6 +126,12 @@ export type TreeJobRow = {
   readonly status: "queued" | "running" | "succeeded" | "failed"
   readonly principal_id: string
   readonly key_id: string | null
+  /**
+   * The connection of the request that started the job (migration `version-writer`): an MCP OAuth or delegation grant,
+   * or the key. NULL for a job started by an engine from before it, or in a session; the versions the job writes then
+   * name the key, if any (`cloud-api/tree-jobs/runner.ts`).
+   */
+  readonly connection_id: string | null
   readonly branch_id: string | null
   readonly request: unknown
   /** The request that created the job came through MCP (see `jobColumns`). */
@@ -148,7 +154,7 @@ export type TreeJobRow = {
 function jobColumns(alias?: string): string {
   const q = (column: string) => alias === undefined ? column : `${alias}.${column}`
   return [
-    "tenant", "id", "space_id", "kind", "status", "principal_id", "key_id", "branch_id",
+    "tenant", "id", "space_id", "kind", "status", "principal_id", "key_id", "connection_id", "branch_id",
   ].map(q).join(", ")
     + `, ${q("request")} - 'via_mcp' AS request, COALESCE((${q("request")} ->> 'via_mcp') = 'true', FALSE) AS via_mcp, `
     + ["phase", "cursor", "done_count", "total_count", "result", "attempts", "lease_token"].map(q).join(", ")
@@ -163,6 +169,8 @@ export type NewTreeJob = {
   readonly kind: TreeJobKind
   readonly principalId: string
   readonly keyId: string | undefined
+  /** The connection the creating request came through (`entries/version-writer.ts`, `writerConnectionId`). */
+  readonly connectionId?: string | undefined
   readonly branchId?: string
   readonly request: TreeJobRequest | MergeJobRequest
   readonly totalCount: number | undefined
@@ -203,12 +211,13 @@ export async function insertTreeJob(tx: Transaction, job: NewTreeJob): Promise<s
   if (job.branchId !== undefined) await assertNoMergeInProgress(tx, job.tenantId, job.branchId)
   const id = newId("tjb")
   await tx.query(
-    `INSERT INTO tree_jobs (tenant, id, space_id, kind, principal_id, key_id, branch_id, request, total_count, result, request_id, trace_id, cursor)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12, $13)`,
+    `INSERT INTO tree_jobs (tenant, id, space_id, kind, principal_id, key_id, branch_id, request, total_count, result, request_id, trace_id, cursor,
+       connection_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12, $13, $14)`,
     [
       job.tenantId, id, job.spaceId, job.kind, job.principalId, job.keyId ?? null, job.branchId ?? null,
       JSON.stringify(job.viaMcp === true ? { ...job.request, via_mcp: true } : job.request), job.totalCount ?? null, job.result === undefined ? null : JSON.stringify(job.result),
-      job.requestId ?? null, job.traceId ?? null, job.cursor ?? null,
+      job.requestId ?? null, job.traceId ?? null, job.cursor ?? null, job.connectionId ?? null,
     ],
   )
   return id
