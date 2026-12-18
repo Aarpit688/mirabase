@@ -9,11 +9,11 @@
  * system (sign-in, billing, connected apps) are not in this build. Who may use this engine is on Members (`/team`,
  * `pages/Members.tsx`), which reads the engine's principals.
  */
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { ApiError, createApi, type Api, type Session } from "../api.ts"
 import { useI18n } from "../i18n.ts"
-import { AgentKeys } from "../pages/AgentKeys.tsx"
+import { ConnectedAgents } from "../pages/ConnectedAgents.tsx"
 import { LocalAgentConnect } from "../pages/LocalAgentConnect.tsx"
 import { LocalAgentHosts } from "../pages/LocalAgentHosts.tsx"
 import { Members } from "../pages/Members.tsx"
@@ -102,18 +102,28 @@ function usePageFilter(_api: Api, session: Session): PageFilter {
 }
 
 /**
- * Connected agents here: the agents that use API keys (`pages/AgentKeys.tsx`), the form that connects one, and what is
- * configured on this computer. The MCP sign-in section of Mirabase Cloud is not part of this build, so no `/v2/oauth`
- * request is ever made.
+ * Connected agents here: the agents that use API keys, by Space (`pages/ConnectedAgents.tsx`), beside what is configured
+ * on this computer, and the form that connects one. The MCP sign-in of Mirabase Cloud is not part of this build, so no
+ * `/v2/oauth` request is ever made. The page's how-to names "Connect another agent", which brings the form into view.
  */
 function LocalConnections({ api, session }: Pick<EditionPageProps, "api" | "session">) {
   const { t } = useI18n()
   const [issuedAt, setIssuedAt] = useState(0)
+  const connect = useRef<HTMLDivElement>(null)
+  const toConnect = () => {
+    connect.current?.scrollIntoView?.({ block: "start" })
+    connect.current?.querySelector<HTMLElement>("button, a, input, select")?.focus({ preventScroll: true })
+  }
   return (
     <>
       <PageHeader route="/connections" subtitle={t("page.connections.purposeLocal")} />
-      <AgentKeys key={issuedAt} api={api} session={session} account={localPage.apiUrl.replace(/^https?:\/\//u, "")} manages aside={<LocalAgentHosts />} />
-      <LocalAgentConnect api={api} session={session} allowKey onIssued={() => { setIssuedAt(Date.now()) }} />
+      <ConnectedAgents
+        key={issuedAt} api={api} session={session} manages signIn={false}
+        account={localPage.apiUrl.replace(/^https?:\/\//u, "")} aside={<LocalAgentHosts />} onConnect={toConnect}
+      />
+      <div ref={connect} id="connect-agent">
+        <LocalAgentConnect api={api} session={session} allowKey onIssued={() => { setIssuedAt(Date.now()) }} />
+      </div>
     </>
   )
 }

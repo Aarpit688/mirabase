@@ -1,11 +1,13 @@
-// Connected agents that use API keys: the join (agents-model.ts) and the requests of each action (access-api.ts).
+// Connected agents: the join of API key agents and MCP connections into one list (agents-model.ts) and the requests of
+// each action (access-api.ts).
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import { createAccessApi, isRefused, type AccessKey, type Principal, type SpaceMember } from "./access-api.ts"
 import {
-  accessOf, addSpaceStep, agentKeyName, allowWritesPlan, buildAgents, canAllowWrites, disconnectPlan, groupBoxes, keysLimitSpaces,
-  needsWriteKey, newKeyBase, olderConnections, readAgents, readOnlyPlan, reviewPlan, runSteps, sortConnections, type Agent,
+  accessOf, addSpaceStep, agentKeyName, agentKeyParts, agentOfConnection, agentOfKeyAgent, allowWritesPlan, buildAgents, canAllowWrites,
+  disconnectPlan, finishAgents, groupBoxes, groupBySpace, keyAgentName, keysLimitSpaces, needsWriteKey, newKeyBase, olderConnections,
+  readAgents, readOnlyPlan, reviewPlan, runSteps, sortConnections, writeSummary, type Agent, type ConnectedAgent,
 } from "./agents-model.ts"
 import type { McpConnection, Space } from "./api.ts"
 
@@ -357,3 +359,103 @@ test("groupBoxes: same key, one box with a count; at most the limit, the rest co
   assert.equal(grouped.members.get("c"), "a")
 })
 
+
+// ---- One list of every connected agent ----
+
+const SPACE_IDS = new Set(["col_a", "col_b", "col_c"])
+const ctx = { writesEnabled: true, session: OWNER, spaceIds: SPACE_IDS }
+
+test("an MCP connection as an agent: its access and reason from accessOf, deleted Spaces left out, the older one marked", () => {
+  const all = agentOfConnection(mcp("a", { scopes: ["mcp:read"], last_used_at: "2026-12-11T00:00:00Z" }), { ...ctx, older: new Set(["a"]) })
+  assert.equal(all.id, "mcp:a")
+  assert.equal(all.kind, "oauth")
+  assert.equal(all.access, "read_only")
+  assert.equal(all.reason, "not_granted")
+  assert.equal(all.spaces, "all")
+  assert.equal(all.reach, "all", "one's own grant of every Space reaches every Space")
+  assert.equal(all.older, true)
+  assert.equal(all.last_used_at, "2026-12-11T00:00:00Z")
+  assert.equal(all.verified, false)
+  const one = agentOfConnection(mcp("b", { spaces: ["col_b", "col_gone"] }), ctx)
+  assert.deepEqual(one.spaces, ["col_b"], "a Space that no longer exists is not reached")
+  assert.equal(one.access, "read_write")
+  assert.equal(one.last_used_at, undefined, "never used stays never used: no fall back to the date it connected")
+  assert.equal(agentOfConnection(mcp("c", { status: "revoked", revoked_at: "2026-12-09T00:00:00Z" }), ctx).access, "revoked")
+  assert.equal(agentOfConnection(mcp("d"), { ...ctx, writesEnabled: false }).reason, "account_off")
+})
+
+test("another person's grant of every Space reaches that person's Spaces, where they are known", () => {
+  const theirs = mcp("a", { principal_id: "prn_chen" })
+  assert.equal(agentOfConnection(theirs, ctx).reach, "all", "unknown memberships: drawn to All Spaces")
+  const known = agentOfConnection(theirs, { ...ctx, memberSpaces: new Map([["prn_chen", ["col_b"]]]) })
+  assert.equal(known.spaces, "all")
+  assert.deepEqual(known.reach, ["col_b"])
+  assert.deepEqual(agentOfConnection(theirs, { ...ctx, memberSpaces: new Map() }).reach, [], "a member of no Space reaches none")
+})
+
+test("an API key agent as an agent: Spaces it reaches, access in one word, who issued its key", () => {
+  const built = buildAgents({ principals: PRINCIPALS, keys: KEYS, spaces: SPACES, members: new Map(Object.entries(MEMBERS)), lastRequests: new Map() })
+  const coder = built.find((item) => item.principal_id === "prn_a")
+  const reader = built.find((item) => item.principal_id === "prn_b")
+  const a = agentOfKeyAgent(coder!)
+  assert.equal(a.id, "key:prn_a")
+  assert.equal(a.kind, "key")
+  assert.equal(a.access, "read_write", "one Space takes direct writes")
+  assert.equal(agentOfKeyAgent({ ...coder!, review: true }).access, "review")
+  assert.equal(a.connected_by, "prn_owner")
+  assert.deepEqual(a.reach, a.spaces)
+  const b = agentOfKeyAgent(reader!)
+  assert.equal(b.access, "read_only")
+  // Where principals cannot be read, a key without a Space limit reaches the Spaces its principal is a member of.
+  const keyed = buildAgents({ principals: undefined, keys: [key("key_9", "prn_a", { name: "Agent · cursor · 2026-12-15" })], spaces: SPACES, members: new Map(), lastRequests: new Map() })
+  const members = new Map<string, readonly SpaceMember[]>([["col_a", [{ principal_id: "prn_a", role: "editor", write_mode: "direct" }]], ["col_b", []]])
+  assert.deepEqual(agentOfKeyAgent(keyed[0]!, members).reach, ["col_a"])
+  assert.equal(agentOfKeyAgent(keyed[0]!).reach, "all")
+})
+
+const agent = (id: string, extra: Partial<ConnectedAgent> = {}): ConnectedAgent => ({
+  id, kind: "oauth", name: "Cursor", principal_id: "prn_owner", connected_by: "prn_owner", status: "active", access: "read_only",
+  spaces: "all", reach: "all", created_at: "2026-12-01T00:00:00Z", twin: false, older: false, ...extra,
+})
+
+test("finishAgents: two active agents of one name are twins, whatever the case; active first, by last use", () => {
+  const out = finishAgents([
+    agent("mcp:old", { created_at: "2026-12-11T00:00:00Z", last_used_at: "2026-12-11T10:00:00Z" }),
+    agent("mcp:new", { name: "cursor", created_at: "2026-12-16T00:00:00Z" }),
+    agent("key:x", { kind: "key", name: "Claude Code", last_used_at: "2026-12-17T00:00:00Z" }),
+    agent("mcp:gone", { status: "revoked", access: "revoked", revoked_at: "2026-12-10T00:00:00Z" }),
+  ])
+  assert.deepEqual(out.map((item) => item.id), ["key:x", "mcp:old", "mcp:new", "mcp:gone"])
+  assert.deepEqual(out.map((item) => item.twin), [false, true, true, false], "a revoked agent of the same name does not make a twin")
+})
+
+test("groupBySpace: every-Space agents first, then each Space in the account's order, then none; Spaces nobody reaches named", () => {
+  const spaces = [{ id: "col_a" }, { id: "col_b" }, { id: "col_c" }]
+  const { groups, empty } = groupBySpace([
+    agent("mcp:all"),
+    agent("key:two", { kind: "key", reach: ["col_b", "col_a"], spaces: ["col_b", "col_a"] }),
+    agent("mcp:none", { reach: [], spaces: "all", principal_id: "prn_chen" }),
+    agent("mcp:gone", { status: "revoked", reach: ["col_c"], spaces: ["col_c"] }),
+  ], spaces)
+  assert.deepEqual(groups.map((group) => [group.id, group.agents.map((item) => item.id)]), [
+    ["all", ["mcp:all"]], ["col_a", ["key:two"]], ["col_b", ["key:two"]], ["none", ["mcp:none"]],
+  ])
+  assert.deepEqual(empty, ["col_c"], "a revoked agent reaches nothing")
+})
+
+test("writeSummary counts MCP connections that can write, and those that were connected without write access", () => {
+  assert.deepEqual(writeSummary([
+    agent("mcp:a", { access: "read_write" }), agent("mcp:b", { reason: "not_granted" }), agent("mcp:c", { reason: "account_off" }),
+    agent("key:d", { kind: "key", access: "read_write" }), agent("mcp:e", { status: "revoked", access: "revoked" }),
+  ]), { total: 3, writable: 1, notGranted: 1 })
+})
+
+test("a key Connect an agent issued is shown by its client's name; any other key keeps its own", () => {
+  assert.deepEqual(agentKeyParts("Agent · cursor · 2026-12-18"), { client: "cursor", day: "2026-12-18" })
+  assert.deepEqual(agentKeyParts("Agent · claude-code · 2026-12-18 (2)"), { client: "claude-code", day: "2026-12-18", number: 2 })
+  assert.equal(agentKeyParts("coder"), undefined)
+  assert.equal(keyAgentName("Agent · cursor · 2026-12-18", "en"), "Cursor")
+  assert.equal(keyAgentName("Agent · claude-code · 2026-12-18 (2)", "en"), "Claude Code (2)")
+  assert.equal(keyAgentName("Agent · unknown-tool · 2026-12-18", "en"), "Agent · unknown-tool · 2026-12-18")
+  assert.equal(keyAgentName("coder", "zh"), "coder")
+})

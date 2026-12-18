@@ -141,7 +141,7 @@ A key that leaked may have issued others and acted with them: [Troubleshooting, 
 
 ### See and change what an agent reaches
 
-The console's **Connected agents** page shows every agent that has an API key, on a self-hosted engine (`mirabase web`, [the console](sdks.md#the-console)) and on Mirabase Cloud. Each agent is a box around the engine or account; a solid line means it can write, a dashed line means it only reads. Select an agent to see:
+The console's **Connected agents** page shows every agent that has an API key, on a self-hosted engine (`mirabase web`, [the console](sdks.md#the-console)) and on Mirabase Cloud, where it also shows the agents connected by sign-in. The diagram draws the account, each of its Spaces, and every active agent joined to the Spaces it reaches; an agent granted every Space is joined once, to **All Spaces**. A solid line means the agent can write, a dash-dot line that its writes need review, a dotted line that it only reads. Select a Space to see the agents that reach it. Two agents with the same name carry the date each one connected. Below the diagram, a table lists the agents by Space, with how each signs in (OAuth or API key), its access and when it was last used. Revoked agents are listed behind **Show revoked agents**. Select an agent to see:
 
 - **Spaces**, each with the agent's role (`viewer` or `editor`) and write mode (writes apply directly, or wait for review).
 - **Keys**, each with the Spaces it is limited to, and whether it is revoked.

@@ -7,7 +7,7 @@ import { translator, type MessageKey } from "./i18n.ts"
 import { canReprocess, canReprocessCode, failureReasonText, fileStateOf, processingSummaryText } from "./processing.ts"
 import { ALIASES, knownRoute, routeEntry, routeOf, ROUTES } from "./routes.ts"
 import { formatBytes } from "./snippets.ts"
-import { AGE_DAYS_MAX, formatAge, formatDate, formatDateTime, formatLogTime, formatMonth, formatTimestamp, formatUtcDay } from "./time.ts"
+import { AGE_DAYS_MAX, formatAge, formatDate, formatDateTime, formatLogTime, formatMonth, formatShortDate, formatTimestamp, formatUtcDay } from "./time.ts"
 
 const en = translator("en")
 const zh = translator("zh")
@@ -55,6 +55,9 @@ test("dates: one style, 24-hour, the year only when it is not this year, seconds
   assert.equal(formatUtcDay("2026-12-17", "en"), "Dec 17")
   assert.equal(formatUtcDay("2026-12-17", "zh"), "12月17日")
   assert.equal(formatMonth("2026-12", "en"), "December 2026")
+  assert.equal(formatShortDate(earlier, "en", now), "Nov 19")
+  assert.equal(formatShortDate(earlier, "zh", now), "11月19日")
+  assert.equal(formatShortDate(new Date(2025, 0, 2), "en", now), "Jan 2, 2025")
 })
 
 test("ages are written in full, and after 60 days they are a date", () => {

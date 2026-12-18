@@ -6,6 +6,7 @@
  * |-------------------|---------------------------------------|---------------------------------|-----------------------------|
  * | `formatDate`      | dates in tables and text              | Nov 1, 2026                     | 2026年11月1日               |
  * | `formatDateTime`  | times in tables and cards             | Nov 19, 16:12 (year if not now) | 11月19日 16:12              |
+ * | `formatShortDate` | a date beside a name in a diagram     | Nov 19 (year if not now)        | 11月19日                    |
  * | `formatTimestamp` | tooltips, detail panels               | Dec 17, 2026, 13:03:35 GMT+8    | 2026年12月17日 13:03:35 GMT+8 |
  * | `formatLogTime`   | request log rows                      | 13:03:35 today, else Dec 16, 21:56:44 |                       |
  * | `formatAge`       | relative ages written in full         | 3 minutes ago (after 60 days: the date) |                     |
@@ -38,6 +39,12 @@ export function formatDateTime(value: DateLike, language: string, now: Date = ne
     ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
     month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   })
+}
+
+/** Month and day, the year only when it is not the current year: a date beside a name, where room is short. */
+export function formatShortDate(value: DateLike, language: string, now: Date = new Date()): string {
+  const date = toDate(value)
+  return date.toLocaleDateString(locale(language), { ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }), month: "short", day: "numeric" })
 }
 
 /**

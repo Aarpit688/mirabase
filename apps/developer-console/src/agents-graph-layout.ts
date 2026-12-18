@@ -2,13 +2,12 @@
  * Where the Connected agents diagram puts its boxes (`agents-graph.tsx`). Pure geometry, in CSS pixels of the drawing's
  * own width, so text stays at its real size and nothing is scaled.
  *
- * The account sits in the middle; active agents stand in one column on each side of it (one column, to its right, when
- * the drawing is narrow). In two columns each edge is a straight line from its own port on the account's side to the
- * middle of the agent's facing side; ports keep the agents' top-to-bottom order, so edges never cross each other, and
- * every edge stays in the empty band between the account and its column, so no edge passes over a box. In one column a
- * tall stack would squeeze those lines into a fan, so they hang off a vertical bus instead: one neutral line from the
- * account down the band, and one short horizontal edge from the bus to each agent. Revoked agents sit apart below a rule,
- * in rows, without edges.
+ * `layoutSpaceMap` is the usual drawing: account, Spaces, agents in three columns (below). `layoutAgents` is the one
+ * used when the Spaces could not be read: the account sits in the middle; agents stand in one column on each side of it
+ * (one column, to its right, when the drawing is narrow). In two columns each edge is a straight line from its own port
+ * on the account's side to the middle of the agent's facing side; ports keep the agents' top-to-bottom order, so edges
+ * never cross each other, and every edge stays in the empty band between the account and its column. In one column the
+ * lines hang off a vertical bus instead.
  */
 
 export type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -121,9 +120,9 @@ export function layoutAgents(width: number, active: readonly string[], revoked: 
 
 /** A Space of the account, in the order the account lists them. */
 export type SpaceRef = { readonly id: string; readonly name: string }
-/** A Space box; `more` counts the Spaces folded into the last box when there are too many to draw. */
+/** A box in the Spaces column; `more` counts the Spaces folded into the last box when there are too many to draw. */
 export type PlacedSpace = Box & { readonly id: string; readonly more?: number }
-/** A line from a Space to an agent that can reach it, keyed by both. */
+/** A line from a Space box to an agent that can reach it, keyed by both. */
 export type SpaceLink = Edge & { readonly space: string; readonly agent: string }
 export type SpaceMapLayout = {
   readonly width: number
@@ -132,20 +131,27 @@ export type SpaceMapLayout = {
   readonly account?: Box
   /** The baseline of the account caption in a narrow drawing. */
   readonly captionY?: number
+  /** The Spaces column: "All Spaces" first when an agent reaches every Space, then the Spaces, then the folded rest. */
   readonly spaces: readonly PlacedSpace[]
   readonly agents: readonly PlacedAgent[]
   /** Account to Space, one per Space box (wide drawings only). */
   readonly trunks: readonly Edge[]
   readonly links: readonly SpaceLink[]
-  readonly revokedRule?: { readonly y: number; readonly labelY: number }
 }
 
-/** Space boxes drawn at most; beyond it the last box stands for the rest. */
-export const MAX_SPACE_NODES = 8
+/** Space boxes drawn at most before the rest fold into one box (which unfolds them when selected). */
+export const MAX_SPACE_NODES = 12
 /** The id of the box that stands for the folded Spaces. */
 export const MORE_SPACES = "\u0000more"
+/**
+ * The id of the box that stands for every Space of the account, including Spaces created later. An agent granted every
+ * Space is joined to it once, instead of to each Space: with several such agents, one line each to every Space would
+ * hide the lines that say something.
+ */
+export const ALL_SPACES = "\u0000all"
 const ACCOUNT_W_MIN = 140
-const ACCOUNT_W_MAX = 200
+/** The account box grows up to this width to show the account's name whole; a longer name wraps onto a second line. */
+const ACCOUNT_W_MAX = 280
 const SPACE_W = 180
 const TRUNK_BAND = 48
 const LINK_BAND_MIN = 96
@@ -159,44 +165,62 @@ export function spaceMapWide(width: number): boolean {
   return width >= ACCOUNT_W_MIN + TRUNK_BAND + SPACE_W + LINK_BAND_MIN + MIN_NODE_W
 }
 
+/**
+ * The width the account box may take in a drawing `width` pixels wide: up to `ACCOUNT_W_MAX`, never so wide that the
+ * agents fall below their minimum width. 0 in a narrow drawing, where the account is a caption.
+ */
+export function accountRoom(width: number): number {
+  const w = Math.max(280, Math.floor(width))
+  return spaceMapWide(w) ? Math.max(ACCOUNT_W_MIN, Math.min(ACCOUNT_W_MAX, w - TRUNK_BAND - SPACE_W - LINK_BAND_MIN - MIN_NODE_W)) : 0
+}
+
 /** Points spread evenly down one side of a box, one per line, in the order given. */
 function ports(box: Box, count: number): number[] {
   const room = box.h - 2 * PORT_INSET
   return Array.from({ length: count }, (_unused, index) => Math.round(box.y + PORT_INSET + (room * (index + 1)) / (count + 1)))
 }
 
+export type SpaceMapOptions = {
+  /** The width the account's name needs; the box grows towards it up to `accountRoom`. */
+  readonly accountFit?: number
+  /** The account box's height (it grows with a wrapped name and a note). */
+  readonly accountH?: number
+  /** Space boxes drawn before the rest fold into one box; `Infinity` draws them all. */
+  readonly maxSpaces?: number
+}
+
 /**
- * The Space map: the account, its Spaces, and the agents, each agent joined to every Space it can reach ("all" reaches
- * every Space). Columns run left to right: account, Spaces, agents; in a narrow drawing the account is a caption above
- * the Spaces. Agents are ordered by the average position of their Spaces, so lines cross as little as they can. Every
- * line stays in the band between two columns, so no line passes over a box. More than `MAX_SPACE_NODES` Spaces fold
- * into a last box that stands for the rest (Spaces with agents are kept first). Revoked agents sit below a rule, as in
- * `layoutAgents`.
+ * The Space map: the account, its Spaces, and the active agents, each agent joined to every Space it can reach.
+ * Columns run left to right: account, Spaces, agents; in a narrow drawing the account is a caption above the Spaces.
+ * An agent that reaches every Space is joined once, to the "All Spaces" box at the top of the Spaces column
+ * (`ALL_SPACES`). Agents are ordered by the average position of their Spaces, so lines cross as little as they can.
+ * Every line stays in the band between two columns, so no line passes over a box. More than `maxSpaces` Spaces fold
+ * into a last box that stands for the rest (Spaces with agents are kept first). Revoked agents are not drawn: the page
+ * lists them apart.
  */
 export function layoutSpaceMap(
   width: number,
   spaces: readonly string[],
   active: readonly { readonly id: string; readonly spaces: "all" | readonly string[] }[],
-  revoked: readonly string[],
-  accountFit = 0,
-  accountH = CENTER_H,
+  options: SpaceMapOptions = {},
 ): SpaceMapLayout {
   const w = Math.max(280, Math.floor(width))
   const wide = spaceMapWide(w)
+  const accountH = options.accountH ?? CENTER_H
+  const max = Math.max(1, options.maxSpaces ?? MAX_SPACE_NODES)
   const used = new Set<string>()
-  for (const agent of active) {
-    if (agent.spaces === "all") spaces.forEach((id) => used.add(id))
-    else agent.spaces.forEach((id) => used.add(id))
-  }
+  for (const agent of active) if (agent.spaces !== "all") agent.spaces.forEach((id) => used.add(id))
+  const everySpace = active.some((agent) => agent.spaces === "all")
   // Keep the Spaces that have agents first when some must fold, otherwise the account's own order.
   const known = new Set(spaces)
-  const ordered = spaces.length > MAX_SPACE_NODES ? [...spaces.filter((id) => used.has(id)), ...spaces.filter((id) => !used.has(id))] : [...spaces]
-  const shown = ordered.length > MAX_SPACE_NODES ? ordered.slice(0, MAX_SPACE_NODES - 1) : ordered
+  const ordered = spaces.length > max ? [...spaces.filter((id) => used.has(id)), ...spaces.filter((id) => !used.has(id))] : [...spaces]
+  const shown = ordered.length > max ? ordered.slice(0, max - 1) : ordered
   const folded = ordered.length - shown.length
-  const nodeIds = folded > 0 ? [...shown, MORE_SPACES] : shown
+  const nodeIds = [...(everySpace ? [ALL_SPACES] : []), ...shown, ...(folded > 0 ? [MORE_SPACES] : [])]
   const nodeOf = new Map<string, string>(ordered.map((id) => [id, shown.includes(id) ? id : MORE_SPACES]))
-  const targets = (agent: { readonly spaces: "all" | readonly string[] }) =>
-    [...new Set((agent.spaces === "all" ? spaces : agent.spaces.filter((id) => known.has(id))).map((id) => nodeOf.get(id) ?? MORE_SPACES))]
+  const targets = (agent: { readonly spaces: "all" | readonly string[] }) => agent.spaces === "all"
+    ? [ALL_SPACES]
+    : [...new Set(agent.spaces.filter((id) => known.has(id)).map((id) => nodeOf.get(id) ?? MORE_SPACES))]
   const rank = new Map(nodeIds.map((id, index) => [id, index]))
   const centre = (agent: { readonly spaces: "all" | readonly string[] }) => {
     const hits = targets(agent).map((id) => rank.get(id) ?? 0)
@@ -206,9 +230,7 @@ export function layoutSpaceMap(
     .sort((a, b) => a.at - b.at || a.index - b.index).map(({ agent }) => agent)
 
   // The account box grows to fit its name, never so far that the agents fall below their minimum width.
-  const accountW = wide
-    ? Math.max(ACCOUNT_W_MIN, Math.min(Math.ceil(accountFit), ACCOUNT_W_MAX, w - TRUNK_BAND - SPACE_W - LINK_BAND_MIN - MIN_NODE_W))
-    : 0
+  const accountW = wide ? Math.max(ACCOUNT_W_MIN, Math.min(Math.ceil(options.accountFit ?? 0), accountRoom(w))) : 0
   const spaceW = wide ? SPACE_W : Math.max(112, Math.floor((w - LINK_BAND_NARROW) * 0.42))
   const agentW = wide
     ? Math.min(MAX_NODE_W, w - accountW - TRUNK_BAND - spaceW - LINK_BAND_MIN)
@@ -263,24 +285,9 @@ export function layoutSpaceMap(
     })
   }
 
-  let height = top + graphH + PAD
-  let revokedRule: SpaceMapLayout["revokedRule"]
-  const placed: PlacedAgent[] = [...placedAgents]
-  if (revoked.length > 0) {
-    const ruleY = top + graphH + REVOKED_GAP
-    revokedRule = { y: ruleY, labelY: ruleY + 16 }
-    const cellW = Math.min(MAX_NODE_W, w)
-    const perRow = Math.max(1, Math.floor((w + COLUMN_GAP) / (cellW + COLUMN_GAP)))
-    const first = ruleY + REVOKED_LABEL
-    revoked.forEach((id, index) => {
-      placed.push({ id, side: "revoked", x: (index % perRow) * (cellW + COLUMN_GAP), y: first + Math.floor(index / perRow) * PITCH, w: cellW, h: NODE_H })
-    })
-    height = first + Math.ceil(revoked.length / perRow) * PITCH - ROW_GAP + PAD
-  }
   return {
-    width: w, height, spaces: placedSpaces, agents: placed, trunks, links,
+    width: w, height: top + graphH + PAD, spaces: placedSpaces, agents: placedAgents, trunks, links,
     ...(account === undefined ? { captionY: PAD + 16 } : { account }),
-    ...(revokedRule === undefined ? {} : { revokedRule }),
   }
 }
 
@@ -309,4 +316,37 @@ export function fitText(text: string, room: number, size: number): string {
     out += char
   }
   return `${out.trimEnd()}…`
+}
+
+/**
+ * Breaks `text` into at most `lines` lines of the monospace label font that each fit in `room` pixels, preferring a
+ * break after "@", ".", "-", "_" or a space (an email breaks before its domain). The last line is cut with "…" only
+ * when the text does not fit in all of them.
+ */
+export function wrapText(text: string, room: number, size: number, lines = 2): readonly string[] {
+  const out: string[] = []
+  let rest = text
+  while (rest !== "" && out.length < lines - 1) {
+    if (textWidth(rest, size) <= room) break
+    const chars = [...rest]
+    let fits = 0
+    let used = 0
+    for (const char of chars) {
+      if ((used + cells(char)) * size * 0.6 > room) break
+      used += cells(char)
+      fits += 1
+    }
+    if (fits === 0) break
+    // The last good break inside what fits; a break that would leave less than a third of the line falls back to a cut.
+    let cut = fits
+    for (let index = fits - 1; index >= Math.ceil(fits / 3); index -= 1) {
+      const char = chars[index]
+      if (char === " " || char === "." || char === "-" || char === "_") { cut = index + 1; break }
+      if (char === "@") { cut = index; break }
+    }
+    out.push(chars.slice(0, cut).join("").trimEnd())
+    rest = chars.slice(cut).join("").trimStart()
+  }
+  if (rest !== "") out.push(fitText(rest, room, size))
+  return out
 }

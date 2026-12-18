@@ -1,6 +1,8 @@
 /**
- * Connected agents that use API keys: who they are, which Spaces they reach, and what they may do there. Pure joins
- * and plans; the requests are in `access-api.ts` and the page in `pages/AgentKeys.tsx`.
+ * Connected agents: MCP sign-in connections and agents that use API keys, joined into one list (`ConnectedAgent`, at
+ * the end of this file) for the Connected agents page (`pages/ConnectedAgents.tsx`). First, the agents that use API
+ * keys: who they are, which Spaces they reach, and what they may do there. Pure joins and plans; the requests are in
+ * `access-api.ts` and an agent's details in `pages/AgentKeys.tsx`.
  *
  * An agent is an Agent principal (`kind: "agent"`). It has no name of its own, so it carries the name of its newest
  * key that is not revoked. What it reaches is decided in three places, and the page shows all three as one answer:
@@ -17,12 +19,14 @@
  * the key's own list, and the only action is to revoke it.
  */
 import type { ApiKey, Capability, McpConnection, Session, Space } from "./api.ts"
+import { connectClient, parseConnectClient } from "./connect-clients.ts"
+import type { Language } from "./i18n.ts"
 import type { MetadataScope } from "./metadata-scope.ts"
 import type { AccessApi, AccessKey, LastRequest, MemberRole, Principal, SpaceMember, WriteMode } from "./access-api.ts"
 
 /**
- * The prefix of a static API key's token. Keys of MCP sign-in connections carry the prefix `mcp_oauth` instead; they
- * are drawn in the other diagram and left out here.
+ * The prefix of a static API key's token. Keys of MCP sign-in connections carry the prefix `mcp_oauth` instead; the
+ * page lists them as MCP connections (`agentOfConnection`), so they are left out here and never counted twice.
  */
 const STATIC_KEY_PREFIX = "mb_live_"
 /**
@@ -45,6 +49,29 @@ export function agentKeyName(day: string, client?: string): string {
 /** A name for a key issued for an agent: the name as given when it already carries the mark, else with it in front. */
 export function markedAgentKeyName(name: string): string {
   return isAgentKeyName(name) ? name : `${AGENT_KEY_NAME_PREFIX}${name}`
+}
+
+/**
+ * The parts of a key name `agentKeyName` made ("Agent · cursor · 2026-12-18", or "… (2)" when the name was taken):
+ * the client's id, the day and the number. `undefined` for any other name, which is shown as it was given.
+ */
+export function agentKeyParts(name: string): { readonly client: string; readonly day: string; readonly number?: number } | undefined {
+  const found = /^Agent · ([a-z][a-z0-9-]*) · (\d{4}-\d{2}-\d{2})(?: \((\d+)\))?$/u.exec(name)
+  if (found === null) return undefined
+  return { client: found[1] ?? "", day: found[2] ?? "", ...(found[3] === undefined ? {} : { number: Number(found[3]) }) }
+}
+
+/**
+ * The name an API key agent is shown under. A key "Connect an agent" issued ("Agent · cursor · 2026-12-18") is shown by
+ * its client's name ("Cursor"), as an MCP connection is; the day it was issued is its connected date, which tells two
+ * agents of one client apart. Any other key keeps the name it was given.
+ */
+export function keyAgentName(name: string, language: Language): string {
+  const parts = agentKeyParts(name)
+  const client = parseConnectClient(parts?.client)
+  if (parts === undefined || client === undefined) return name
+  const label = connectClient(client).name[language]
+  return parts.number === undefined ? label : `${label} (${String(parts.number)})`
 }
 
 /** Whether a key was issued for an agent by "Copy prompt with key". */
@@ -620,4 +647,175 @@ export function groupBoxes<T extends { readonly id: string }>(
     return { first: group[0]!, count: group.length }
   })
   return { boxes: all.slice(0, limit), members, hidden: Math.max(0, all.length - limit) }
+}
+
+// ---- Every connected agent, whatever connects it ----
+
+/** How an agent signs in: an MCP sign-in connection (OAuth) or its own API key. */
+export type AgentKind = "oauth" | "key"
+
+/** What an agent may do right now, in one word for the diagram, the table and the details. */
+export type AgentAccess = "read_write" | "review" | "read_only" | "revoked"
+
+/**
+ * One connected agent on the Connected agents page: an MCP sign-in connection or an agent that uses API keys, in one
+ * shape, so both are drawn in one diagram and listed in one table.
+ *
+ * - `spaces` is what it was granted: `"all"` (every Space, including new ones) or the ids of the Spaces it reaches.
+ * - `reach` is what the diagram joins it to. It differs from `spaces` only for an `"all"` grant that is known to reach
+ *   fewer Spaces: another person's MCP connection reaches that person's Spaces, and an API key without a Space limit
+ *   reaches the Spaces its principal is a member of.
+ * - `twin`: another active agent has the same name, so the page adds the date it connected to tell them apart.
+ * - `older`: an MCP connection the same agent and person made again later (`olderConnections`).
+ */
+export type ConnectedAgent = {
+  /** `mcp:<connection id>` or `key:<agent id>`. */
+  readonly id: string
+  readonly kind: AgentKind
+  readonly name: string
+  readonly principal_id: string
+  /** Who connected it: the person who signed in (MCP), or who issued its newest key. */
+  readonly connected_by: string
+  readonly status: "active" | "revoked"
+  readonly access: AgentAccess
+  /** Why an active MCP connection is read-only. */
+  readonly reason?: ReadOnlyReason
+  readonly spaces: "all" | readonly string[]
+  readonly reach: "all" | readonly string[]
+  readonly created_at: string
+  readonly last_used_at?: string
+  readonly revoked_at?: string
+  readonly twin: boolean
+  readonly older: boolean
+  /** Whether the name was confirmed (MCP connections only; an agent with a key is named by whoever issued the key). */
+  readonly verified?: boolean
+}
+
+/** The id of the agent an MCP connection stands for on the page. */
+export const connectionAgentId = (connection: Pick<McpConnection, "id">) => `mcp:${connection.id}`
+/** The id of the agent an API key agent stands for on the page. */
+export const keyAgentId = (agent: Pick<Agent, "id">) => `key:${agent.id}`
+
+export type ConnectionContext = {
+  readonly writesEnabled: boolean
+  readonly session: Pick<Session, "principal_id" | "role">
+  /** The ids of the account's Spaces; a granted Space that is not among them was deleted and is left out. */
+  readonly spaceIds?: ReadonlySet<string> | undefined
+  /** The Spaces each person is a member of, where that was read: what another person's "all" grant reaches. */
+  readonly memberSpaces?: ReadonlyMap<string, readonly string[]> | undefined
+  /** Ids of the connections that are older than another of the same agent and person (`olderConnections`). */
+  readonly older?: ReadonlySet<string> | undefined
+}
+
+const accessWord = (state: ConnectionAccess["state"]): AgentAccess => (state === "read_write" ? "read_write" : state)
+
+/** One MCP connection as a connected agent; its access comes from `accessOf`, so every view of it agrees. */
+export function agentOfConnection(connection: McpConnection, context: ConnectionContext): ConnectedAgent {
+  const access = accessOf(connection, context.writesEnabled, context.session)
+  const spaces: "all" | readonly string[] = connection.spaces === "all" || context.spaceIds === undefined
+    ? connection.spaces
+    : connection.spaces.filter((id) => context.spaceIds?.has(id) === true)
+  const own = connection.principal_id === context.session.principal_id
+  const reach = spaces === "all" && !own && context.memberSpaces !== undefined
+    ? context.memberSpaces.get(connection.principal_id) ?? []
+    : spaces
+  return {
+    id: connectionAgentId(connection), kind: "oauth", name: connection.client.name, principal_id: connection.principal_id,
+    connected_by: connection.principal_id,
+    status: connection.status, access: accessWord(access.state), ...(access.reason === undefined ? {} : { reason: access.reason }),
+    spaces, reach, created_at: connection.created_at,
+    ...(connection.last_used_at === undefined ? {} : { last_used_at: connection.last_used_at }),
+    ...(connection.revoked_at === undefined ? {} : { revoked_at: connection.revoked_at }),
+    twin: false, older: context.older?.has(connection.id) === true, verified: connection.client.verified,
+  }
+}
+
+/**
+ * One API key agent as a connected agent. Its Spaces are the ones it reaches (a Space with a mismatch between key and
+ * membership is not reached and shows only in its details). Where the members of the Spaces were read and the agent
+ * holds no Space limit but is no tenant admin (`spaces` is then a list) nothing changes; where principals could not be
+ * read, a key without a Space limit reaches the Spaces its principal is a member of (`members`).
+ */
+export function agentOfKeyAgent(agent: Agent, members?: ReadonlyMap<string, readonly SpaceMember[]>): ConnectedAgent {
+  const spaces: "all" | readonly string[] = agent.spaces === "all"
+    ? "all"
+    : agent.spaces.filter((space) => space.issue === undefined).map((space) => space.id)
+  const memberOf = spaces === "all" && !agent.manageable && members !== undefined && members.size > 0
+    ? [...members].filter(([, list]) => list.some((member) => member.principal_id === agent.principal_id)).map(([id]) => id)
+    : undefined
+  const revokedAt = agent.status === "revoked" ? agent.keys.flatMap((key) => key.revoked_at ?? []).toSorted().at(-1) : undefined
+  return {
+    id: keyAgentId(agent), kind: "key", name: agent.name, principal_id: agent.principal_id,
+    connected_by: (agent.keys.find((key) => key.revoked_at === undefined) ?? agent.keys[0])?.created_by ?? "", status: agent.status,
+    access: agent.status !== "active" ? "revoked" : !agent.writes ? "read_only" : agent.review ? "review" : "read_write",
+    spaces, reach: memberOf === undefined || memberOf.length === 0 ? spaces : memberOf, created_at: agent.created_at,
+    ...(agent.last_used_at === undefined ? {} : { last_used_at: agent.last_used_at }),
+    ...(revokedAt === undefined ? {} : { revoked_at: revokedAt }),
+    twin: false, older: false,
+  }
+}
+
+/**
+ * Marks the active agents whose name another active agent shares (`twin`), ignoring case: two "Cursor" connections
+ * are told apart by the date each connected. Active agents come first, the one used most recently first (never used:
+ * newest first), then revoked ones, most recently revoked first.
+ */
+export function finishAgents(agents: readonly ConnectedAgent[]): readonly ConnectedAgent[] {
+  const counts = new Map<string, number>()
+  for (const agent of agents) {
+    if (agent.status !== "active") continue
+    const key = agent.name.toLowerCase()
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return agents
+    .map((agent) => (agent.status === "active" && (counts.get(agent.name.toLowerCase()) ?? 0) > 1 ? { ...agent, twin: true } : agent))
+    .toSorted((a, b) => {
+      if (a.status !== b.status) return a.status === "active" ? -1 : 1
+      if (a.status !== "active") return (b.revoked_at ?? "").localeCompare(a.revoked_at ?? "") || b.created_at.localeCompare(a.created_at)
+      return (b.last_used_at ?? "").localeCompare(a.last_used_at ?? "") || b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id)
+    })
+}
+
+/** A group of the table: every Space (`"all"`), one Space, or no Space at all. */
+export type SpaceGroup = {
+  readonly id: string
+  readonly kind: "all" | "space" | "none"
+  readonly agents: readonly ConnectedAgent[]
+}
+
+/**
+ * The active agents by the Space they reach, in the account's order of Spaces: first the agents that reach every
+ * Space, then one group per Space that some agent reaches (an agent with several Spaces is in each of their groups),
+ * then the agents that reach none. `empty` lists the Spaces that no agent reaches by name (an agent granted every
+ * Space still reaches them: the page says so). A Space the agents reach that is not in `spaces` (not read) is left out
+ * of the groups.
+ */
+export function groupBySpace(
+  agents: readonly ConnectedAgent[], spaces: readonly { readonly id: string }[],
+): { readonly groups: readonly SpaceGroup[]; readonly empty: readonly string[] } {
+  const active = agents.filter((agent) => agent.status === "active")
+  const all = active.filter((agent) => agent.reach === "all")
+  const listed = active.filter((agent): agent is ConnectedAgent & { readonly reach: readonly string[] } => agent.reach !== "all")
+  const known = new Set(spaces.map((space) => space.id))
+  const groups: SpaceGroup[] = []
+  if (all.length > 0) groups.push({ id: "all", kind: "all", agents: all })
+  const empty: string[] = []
+  for (const space of spaces) {
+    const here = listed.filter((agent) => agent.reach.includes(space.id))
+    if (here.length === 0) empty.push(space.id)
+    else groups.push({ id: space.id, kind: "space", agents: here })
+  }
+  const none = listed.filter((agent) => !agent.reach.some((id) => known.has(id)))
+  if (none.length > 0) groups.push({ id: "none", kind: "none", agents: none })
+  return { groups, empty }
+}
+
+/** How many active MCP connections can write, and how many cannot because write access was not granted. */
+export function writeSummary(agents: readonly ConnectedAgent[]): { readonly total: number; readonly writable: number; readonly notGranted: number } {
+  const connections = agents.filter((agent) => agent.kind === "oauth" && agent.status === "active")
+  return {
+    total: connections.length,
+    writable: connections.filter((agent) => agent.access === "read_write" || agent.access === "review").length,
+    notGranted: connections.filter((agent) => agent.reason === "not_granted").length,
+  }
 }

@@ -1838,8 +1838,9 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* 带 Key 的提示词是句子：按词折行，只有 Key 这种长串才在任意处断。 */
 .agent-connect .code-wrap pre { word-break: normal; overflow-wrap: anywhere; }
 
-/* 已连接的 Agent：关系图（agents-graph.tsx）。账号居中，Agent 在两侧，实线可写、虚线只读，已撤销的在虚线下另列。
-   选中的那一个只加粗描边，不填色；没有渐变和阴影。 */
+/* Connected agents: the diagram (agents-graph.tsx). Account, its Spaces, the active agents; a solid line writes, a
+   dash-dot one writes under review, a dotted one only reads. The selected box is outlined, never filled; no gradients
+   or shadows. Revoked agents are not drawn (the page lists them behind a link). */
 .agents-graph { width: 100%; }
 .ag-svg { display: block; overflow: visible; font-family: var(--mono); }
 .ag-box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
@@ -1873,18 +1874,11 @@ th.num .th-sort { flex-direction: row-reverse; }
 .ag-node.is-selected .ag-box { stroke: var(--ink); stroke-width: 2; }
 .ag-node:focus-visible .ag-box { stroke: var(--accent-fill); stroke-width: 2; }
 @media (hover: hover) and (pointer: fine) { .ag-node:hover .ag-box { stroke: var(--ink); } }
-.ag-badge rect { fill: none; stroke: var(--line-strong); }
-.ag-badge text { fill: var(--muted); font-size: 10.5px; font-weight: 500; letter-spacing: 0.02em; }
-.ag-node.is-revoked .ag-box { fill: transparent; stroke-dasharray: 3 3; }
-.ag-node.is-revoked .ag-name { fill: var(--muted); font-weight: 400; }
-.ag-node.is-revoked.is-selected .ag-box { stroke: var(--ink); stroke-dasharray: none; }
-.ag-rule line { stroke: var(--line-strong); stroke-dasharray: 4 3; }
 .ag-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--muted); font: 0.6875rem/1.5 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
 .ag-legend li { display: inline-flex; align-items: center; }
 .ag-swatch { width: 20px; height: 0; margin-right: 8px; border-top: 1px solid var(--muted); }
 .ag-swatch.is-read { border-top-style: dotted; }
 .ag-swatch.is-review { height: 1px; border-top: 0; background: repeating-linear-gradient(90deg, var(--muted) 0 8px, transparent 8px 11px, var(--muted) 11px 12px, transparent 12px 15px); }
-.ag-swatch.is-revoked { width: 12px; height: 8px; border: 1px dashed var(--muted); }
 .ag-hint { margin-top: 8px; }
 .ag-detail { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--ink); background: var(--surface); font-size: 0.8125rem; line-height: 1.6; }
 .ag-detail header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -1958,7 +1952,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .split-main.is-dropping { position: relative; outline: 1px dashed var(--ink); outline-offset: 4px; }
 .drop-hint { position: sticky; top: 0; z-index: 5; margin: 0; padding: 8px 12px; border: 1px solid var(--ink); background: var(--bg); font: 500 0.75rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.03em; pointer-events: none; }
 
-/* Connected agents that use API keys (pages/AgentKeys.tsx): the diagram beside what is configured on this computer,
+/* Connected agents (pages/ConnectedAgents.tsx, pages/AgentKeys.tsx): the diagram beside what is configured on this computer,
    and the lists of the detail panel. */
 .ak-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 24px; align-items: start; }
 @media (max-width: 900px) { .ak-split { grid-template-columns: minmax(0, 1fr); } }
@@ -2012,9 +2006,7 @@ a.kn-stat { text-decoration: none; }
 .kn-map-error { align-items: center; }
 .kn-fact-sources { cursor: help; }
 
-/* agents: Connected agents (pages/Connections.tsx, pages/AgentKeys.tsx) */
-.ag-legend-bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin-top: 4px; }
-.ag-legend-bar .ag-hint { margin-top: 0; }
+/* agents: Connected agents (pages/ConnectedAgents.tsx, pages/AgentKeys.tsx) */
 .ag-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ag-section > .section-title { margin-top: 0; }
 .ag-writes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px dashed var(--line-strong); }
@@ -2040,6 +2032,22 @@ a.kn-stat { text-decoration: none; }
 .ag-tech dl { margin-top: 6px; }
 .ag-tech dd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ak-problems { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+/* Connected agents by Space (pages/ConnectedAgents.tsx): the one-line how-to, the group row of each Space in the table,
+   the date that tells two agents of one name apart, and the placeholder that holds the diagram's place. */
+.ag-howto { margin: 0; }
+.ag-by-space tr.ag-group th {
+  padding: 16px 12px 6px; border-bottom: 1px dashed var(--line-strong); font: 500 0.6875rem/1.5 var(--mono);
+  letter-spacing: 0.02em; text-align: left; text-transform: uppercase;
+}
+.ag-by-space tbody:first-of-type tr.ag-group th { padding-top: 10px; }
+.ag-twin { white-space: nowrap; }
+.ag-note { fill: var(--muted); font-weight: 400; }
+.ag-pending { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 720px) {
+  .table-cards .ag-by-space tr.ag-group { display: block; padding: 8px 0 0; border-bottom: 0; }
+  .table-cards .ag-by-space tr.ag-group th { display: block; padding: 0 0 6px; }
+  .table-cards .ag-by-space tbody { gap: 0; }
+}
 @media (max-width: 720px) { .ag-name-cell { max-width: 100%; } .table-cards .ag-table tr.is-selected { padding-inline: 12px; } }
 
 /* context: Context page tabs, Inspect context form and result, composition rows, Tasks table */

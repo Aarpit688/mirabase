@@ -1,4 +1,4 @@
-// The Connected agents page of the local edition (edition/local.tsx, pages/AgentKeys.tsx), rendered and clicked
+// The Connected agents page of the local edition (edition/local.tsx, pages/ConnectedAgents.tsx, pages/AgentKeys.tsx), rendered and clicked
 // against a stand-in engine through the edition's real transport.
 import assert from "node:assert/strict"
 import { after, before, beforeEach, test } from "node:test"
@@ -170,7 +170,11 @@ test("the local edition lists /connections and draws it without one request to t
   const label = agentNode(host)?.getAttribute("aria-label") ?? ""
   assert.match(label, /coder/u)
   assert.match(label, /Writes need review/u)
-  assert.match(label, /2 Spaces/u)
+  assert.match(label, /API key/u)
+  assert.match(label, /Product, Research/u, "the box names the Spaces it reaches")
+  const spaces = [...host.querySelectorAll(".ag-space")].map((item) => item.getAttribute("aria-label"))
+  assert.deepEqual(spaces, ["Space Product: 1 agent", "Space Research: 1 agent"], "every Space of the account is drawn with its agents")
+  assert.match(host.querySelector(".ag-howto")?.textContent ?? "", /Connect another agent/u)
   const hosts = host.querySelector(".ak-hosts")
   assert.match(hosts?.textContent ?? "", /Configured on this computer/u)
   assert.match(hosts?.textContent ?? "", /Claude Code\s*Configured/u)
@@ -232,13 +236,18 @@ test("disconnect revokes the key and removes the memberships; the one that faile
   const alert = host.querySelector('[role="alert"]')?.textContent ?? ""
   assert.match(alert, /Some changes were not applied/u)
   assert.match(alert, /Remove from Research: This Space is busy/u)
-  assert.equal(host.querySelector('.ag-node[role="button"] ')?.getAttribute("aria-label")?.includes("Revoked"), true)
+  assert.equal(agentNode(host), null, "a revoked agent is not drawn in the diagram")
+  const revealed = [...host.querySelectorAll(".ag-revoked button")].find((item) => /Show 1 revoked agent/u.test(item.textContent ?? ""))
+  assert.ok(revealed, "the revoked agent is behind one link")
+  await click(revealed)
+  assert.match(host.querySelector('table[aria-label="Revoked agents"]')?.textContent ?? "", /coder\s*API key/u)
 })
 
 test("Chinese: the page and the section are named", async () => {
   const host = await mount("zh")
   assert.equal(host.querySelector("h1")?.textContent, "已连接的 Agent")
-  assert.match(host.textContent ?? "", /使用 API Key 的 Agent/u)
+  assert.match(host.textContent ?? "", /按 Space 查看 Agent/u)
+  assert.match(agentNode(host)?.getAttribute("aria-label") ?? "", /Product、Research/u)
   assert.match(host.textContent ?? "", /本机配置/u)
 })
 
@@ -354,20 +363,32 @@ test("the key with write access for a key limited to no Space says so and sends 
   assert.match(form.textContent ?? "", /Select at least one Space/u)
 })
 
-test("a section that lists keys says so from its first frame: the line and the link do not change when the read lands", async () => {
+test("where principals cannot be read, each key is one agent: its details offer revoking and name the API keys page", async () => {
   principalsRefused = true
-  const { AgentKeys } = await server.ssrLoadModule("/src/pages/AgentKeys.tsx") as { AgentKeys: ComponentType<Props> }
+  keyFields = { name: "Agent · cursor · 2026-12-06", principal_id: "prn_owner" }
+  const host = await mount()
+  const label = agentNode(host)?.getAttribute("aria-label") ?? ""
+  assert.match(label, /^Cursor: /u, "a key Connect an agent issued is named by its client")
+  await click(agentNode(host))
+  const detail = host.querySelector(".ag-detail")?.textContent ?? ""
+  assert.match(detail, /Revoking access revokes this key\.\s*Manage in API keys/u)
+  assert.equal(button(host, "Set read-only"), undefined, "a key alone cannot be made read-only here")
+  assert.ok(button(host, "Revoke access"))
+})
+
+test("the page is drawn once: a placeholder until every read settles, then the diagram, never a section after it", async () => {
   const host = document.getElementById("root") as unknown as HTMLElement
   root = createRoot(host)
   const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
-  const props = { api: edition.createApi(() => undefined), session: { principal_id: "prn_owner" }, account: "Acme", manages: true, legend: false, keyMode: true }
+  const props = { api: edition.createApi(() => undefined), route: "/connections", session: { principal_id: "prn_owner" }, features: new Set<string>(), navigate: () => undefined }
   act(() => {
-    root?.render(createElement(context.Provider, { value: { language: "en", t: i18n.translator("en"), toggle: () => undefined } }, createElement(AgentKeys, props)))
+    root?.render(createElement(context.Provider, { value: { language: "en", t: i18n.translator("en"), toggle: () => undefined } }, createElement(edition.Page, props)))
   })
-  const line = () => host.querySelector("#agent-keys-title + p")?.textContent ?? ""
-  const first = line()
-  assert.match(first, /Manage in API keys/u)
+  assert.equal(host.querySelector(".ag-section")?.getAttribute("aria-busy"), "true")
+  assert.ok(host.querySelector(".ag-pending"), "the diagram's place is held")
+  assert.equal(host.querySelector(".agents-graph"), null)
   await settle()
-  assert.ok(host.querySelector(".ag-section .ag-node, .ag-section svg") !== null || !/aria-busy="true"/u.test(host.innerHTML), "the read landed")
-  assert.equal(line(), first)
+  assert.equal(host.querySelector(".ag-pending"), null)
+  assert.ok(host.querySelector(".agents-graph svg"))
+  assert.ok(host.querySelector("table.ag-by-space"))
 })
