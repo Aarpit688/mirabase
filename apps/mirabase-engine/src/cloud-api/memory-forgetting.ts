@@ -11,6 +11,7 @@ import { directivesStillCovering, keepWithdrawnAtUserRequest, withdrawnAtUserReq
 import { CANDIDATE_REVIEW_STATE, DISTILLED_FACT_ID_PREFIX, entryIdOfDistilledFact } from "../consolidation/entry-distillation.js"
 import { factsFoldedInto, isClosedReviewState } from "../consolidation/fact-links.js"
 import { isPrivateMemoryScope, lockSuppressionScopeExclusive, suppressionScopes } from "../consolidation/fact-suppressions.js"
+import { recordMemoryEvents } from "../change-feed/feed.js"
 import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
 import { deleteEntryInTransaction, prepareRestoreEntry, requeueCancelledCleanup, restoreEntryInTransaction } from "../entries/entries.js"
@@ -253,6 +254,9 @@ async function bringBackFacts(
   })
   const partition = attributePartition(input.entry)
   await settleAttributeRevisions(inTx, restorable.map((fact) => fact.id), partition === undefined ? false : { ...partition, contended: "wait" })
+  // Memory events (`change-feed/feed.ts`): what comes back is updated, candidates and closed memories included, whose
+  // fact row never changed.
+  recordMemoryEvents(tx, [...restorable, ...released].map((fact) => fact.id), "memory_updated")
   return { back: [...restorable, ...released].map((fact) => fact.id), kept }
 }
 

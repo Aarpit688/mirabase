@@ -1,3 +1,4 @@
+import { notMemoryChangeOpSql } from "../../change-feed/feed.js"
 import type { Engine } from "../../engine.js"
 import { chunkHoldsByteCondition } from "../../memory/provenance-chunks.js"
 import { SKILL_FILE_KEY, SKILLS_KEY, SYSTEM_ROOT_KEY } from "../../paths/normalize.js"
@@ -128,7 +129,7 @@ export async function recentChangeCandidates(engine: Engine, filter: CandidateFi
          SELECT event.entry_id, event.op, event.created_at, event.seq
            FROM space_change_events event
           WHERE event.tenant = $1 AND event.space_id = space.id
-            AND event.created_at > clock_timestamp() - interval '${CHANGE_WINDOW}'
+            AND event.created_at > clock_timestamp() - interval '${CHANGE_WINDOW}' AND ${notMemoryChangeOpSql("event")}
           ORDER BY event.seq DESC
           LIMIT $3
        ) AS recent

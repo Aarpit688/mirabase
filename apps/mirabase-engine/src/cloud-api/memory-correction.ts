@@ -5,6 +5,7 @@ import type { AccountMemory } from "../memory-store/contract.js"
 import { KNOWLEDGE_APPEND_AUTHORIZATION } from "../authority/tier-policy.js"
 import { isPrivateMemoryScope } from "../consolidation/fact-suppressions.js"
 import type { Engine } from "../engine.js"
+import { recordMemoryEvent } from "../change-feed/feed.js"
 import { EngineError } from "../engine-error.js"
 import type { AgentMemoryKind } from "../entries/agent-memory-policy.js"
 import { createEntryWithAuthority } from "../entries/entry-create.js"
@@ -271,6 +272,8 @@ async function correctMemoryEntry(
         "UPDATE entries SET superseded_by = $3, updated_at = now() WHERE tenant = $1 AND id = $2",
         [auth.tenant_id, entryId, body.id],
       )
+      // The memory it replaces is closed: a memory event (`change-feed/feed.ts`), as for a corrected fact.
+      recordMemoryEvent(tx, { entryId, memoryId: entryId, op: "memory_updated" })
       await scheduleProjectionRemoval(tx, inTx, { tenant: auth.tenant_id, entryIds: [entryId] })
       await recordGovernanceEvent(tx, scoped, auth, { action: "memory.correct", resourceKind: "memory", resourceId: entryId, spaceId })
       await completeOptionalIdempotentCommand({ tx, decision, status: 200, body })

@@ -1,5 +1,6 @@
 import type { Queryable, Transaction } from "@mirabase/database"
 
+import { notMemoryChangeOpSql } from "../change-feed/feed.js"
 import { EngineError } from "../engine-error.js"
 import type { CaptureOriginRow } from "../entries/capture-origin.js"
 import { newId } from "../ids.js"
@@ -143,6 +144,7 @@ export type BranchListRow = BranchRow & { readonly main_changed_paths: number }
 const MAIN_CHANGED_PATHS = `(
   SELECT count(DISTINCT COALESCE(event.path, event.entry_id))::int FROM space_change_events AS event
    WHERE event.tenant = b.tenant AND event.space_id = b.space_id AND event.seq > b.base_change_seq
+     AND ${notMemoryChangeOpSql("event")}
 ) AS main_changed_paths`
 
 export async function readBranchWithDrift(db: Queryable, scope: BranchScope, branchId: string): Promise<BranchListRow | undefined> {

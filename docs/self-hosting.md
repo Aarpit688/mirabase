@@ -721,7 +721,9 @@ mv .self-host/root-key.next.json .self-host/root-key.json
 ```
 
 The operator secret that protects `/metrics` (`MIRABASE_API_KEY` in `.self-host/engine.env`) is not a tenant key:
-replace the value in the file and run `docker compose up -d --wait`.
+replace the value in the file and run `docker compose up -d --wait`. It also keys the `memory_ref` of memory events,
+so a new value gives every memory a new `memory_ref` on the events written afterwards: a webhook receiver that stored
+memories by `memory_ref` no longer matches their later events.
 
 **A lost root key.** The database holds only a hash of each key. Whoever holds the owner database connection (the
 migration URL) can issue a new key for the tenant's administrator; the old one keeps working until you revoke it with
@@ -912,5 +914,7 @@ A starter installed with `scripts/install.sh` is not a Git clone. Run the instal
 **Files processed before the upgrade.** An upgrade does not reprocess stored files. When a release changes how a file type is read, files already stored keep the text and chunks they had until they are written again or reprocessed. 0.11.5 is one such release: the PDF parser (parser version 3 to 4) folds Kangxi radical and CJK radical supplement code points in a PDF's text layer to the unified ideographs (`⾦额` becomes `金额`) and takes the first line as the title when the metadata title is a file name. Search finds PDFs written before the upgrade by their old text. To redo one, `POST /v2/entries/{entry_id}/reprocess` (no body, or `{"reason":"reprocess"}`) creates a new version from the stored original and runs normal processing again, with any model calls and their costs; poll `GET /v2/entries/{entry_id}/processing` or `GET /v2/versions/{version_id}/status` for the result. Each release's changelog says which parsers moved, under "Changed".
 
 A release whose migrations are all marked compatible can be migrated while the previous version runs. Its changelog says so under "Migrations". Still stop the engine for the backup in step 3; then start the previous version again and run `node dist/migrate-rolling.js` instead of `migrate.js` in step 4.
+
+0.11.5 is not such a release: core migration 20 `memory-change-events` changes two CHECK constraints and is not backward compatible, so the upgrade to 0.11.5 is a stop-the-world upgrade. Keep every engine process stopped from step 3 until step 5; `node dist/migrate-rolling.js` refuses the release and changes nothing. With the Helm chart, add `--set migrations.upgradeMode=stopped` to that upgrade (see [Kubernetes](#kubernetes)); on [AWS](#aws), use the first form of the upgrade, with the desired counts at zero. An engine from before 0.11.5 refuses to start on the migrated database. The migration also builds an index on `space_change_events`, which reads that table once: allow for that in the downtime on a large change feed.
 
 Rolling back after migrations is not supported unless the release says so; restore the backup instead.

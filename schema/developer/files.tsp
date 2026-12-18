@@ -623,6 +623,13 @@ namespace MirabaseDev {
    * ended for `version_id` (`degraded`, `memory_count`), or `state` is `no_content`. `processing_failed`: processing
    * gave up (`state` `failed` or `discarded`, `error_code`). A version can be `processed` more than once, for example
    * when parked distillation runs later; apply them by `version_id`.
+   *
+   * Memory events, only where the deployment enables them (`MIRABASE_DEVELOPER_MEMORY_EVENTS`) and only when asked for:
+   * a memory of the Space, named by `memory_id`, changed. `memory_created`: a new memory, in effect or a candidate.
+   * `memory_confirmed`: a candidate confirmed by review. `memory_updated`: reworded, closed by a correction, a
+   * rejection or `valid_to`, retired when its source was distilled again without it or moved to another Space,
+   * suspended in the trash, or restored. `memory_forgotten`: forgotten at the user's request or erased for good. `entry_id` is the Entry the memory belongs to: the one it was distilled from, or
+   * a written memory's own. They carry ids and the kind only, never the memory's text; read it with the memories API.
    */
   union DevChangeOp {
     "create",
@@ -633,6 +640,10 @@ namespace MirabaseDev {
     "searchable",
     "processed",
     "processing_failed",
+    "memory_created",
+    "memory_updated",
+    "memory_confirmed",
+    "memory_forgotten",
   }
 
   /**
@@ -652,14 +663,24 @@ namespace MirabaseDev {
 
     /**
      * The `display_name` of `actor_principal_id`, or `null` when that principal has none. Present with
-     * `actor_principal_id` on `GET .../changes`; webhook deliveries do not carry it.
+     * `actor_principal_id` on `GET .../changes` and in webhook deliveries.
      */
     actor_display_name?: string | null;
+
+    /**
+     * The key or connection the change came through, by the rule of a version's `written_by`: `writer_name` (frozen
+     * when the change was written) for every reader; the key's `connection_id` and `key_id` only for an admin. A webhook
+     * uses the rule of its creator, read when each delivery is sent. Recorded when the change is made as the principal
+     * of the request behind it, by the request or by a job it queued. Absent when none was recorded: work the engine
+     * does on its own, a person signed in without a key, a change applied from an accepted proposal, or a change from
+     * before it was recorded. Not on the branch feed.
+     */
+    written_by?: DevChangeWrittenBy;
 
     /** When the change was committed. */
     created_at: utcDateTime;
 
-    /** Processing events only: `<space_id>:<seq>`, the same across webhook retries. */
+    /** Processing and memory events only: `<space_id>:<seq>`, the same across webhook retries. */
     event_id?: string;
 
     /** Processing events only: `searchable`, `processed`, `no_content`, `failed` or `discarded`. */
@@ -673,6 +694,40 @@ namespace MirabaseDev {
 
     /** `processing_failed` only: the stable failure code. */
     error_code?: string;
+
+    /**
+     * Memory events only: the memory's id, as `GET /v2/memories/{memory_id}` reads it. A distilled memory's id can hold a
+     * short slug of what it says, so it is removed from every event of a memory forgotten at the user's request
+     * (`DELETE /v2/memories/{memory_id}`, a request to forget made in a conversation) or erased for good (`?mode=erase`,
+     * purge, the lifecycle sweep), and its `memory_forgotten` has none. Restoring the memory, or undoing the request to
+     * forget, sends `memory_updated` with the id again.
+     */
+    memory_id?: string;
+
+    /**
+     * Memory events only: an opaque reference to the memory, the same on all of its events and kept after a forget or an
+     * erase. Use it to match a `memory_forgotten`, which has no `memory_id`. Stable while the engine's
+     * operator key is unchanged.
+     */
+    memory_ref?: string;
+
+    /**
+     * Memory events only, when known: the memory's kind, such as `experience` or `task` for a distilled memory, or
+     * `preference`, `decision` or `progress` for a written one.
+     */
+    memory_kind?: string;
+  }
+
+  /** Who wrote a change: `DevVersionWrittenBy` without the client, which a change does not record. */
+  model DevChangeWrittenBy {
+    /** The key's name when the change was written, or `null` for a connection without a key. */
+    writer_name: string | null;
+
+    /** The connection: an MCP OAuth or delegation grant, or, for an admin, the key. */
+    connection_id?: DevId;
+
+    /** Admins only: the key. */
+    key_id?: DevId;
   }
 
   /** One page of the change feed. It uses `cursor` rather than `next_cursor`. */
@@ -1254,14 +1309,22 @@ namespace MirabaseDev {
       limit?: int32 = 100,
 
       /**
-       * Only where the deployment enables processing events: a comma-separated list of the event kinds to return, such as
-       * `create,update,processed`. Without it the feed returns the five content kinds; processing events appear only
-       * when listed. Not with `branch`. Elsewhere this parameter returns 422 like any unknown one.
+       * Only where the deployment enables processing or memory events: a comma-separated list of the event kinds to
+       * return, such as `create,update,processed` or `memory_created,memory_forgotten`. Without it the feed returns the
+       * five content kinds; processing and memory events appear only when listed, and only those the deployment enables.
+       * Not with `branch`. Elsewhere this parameter returns 422 like any unknown one.
        */
       @query ops?: string,
 
       /** Main only: with `branch` any of them returns 422. Filtering comes after reading, as with `ops`. */
       ...DevChangeFilterQuery,
+
+      /**
+       * Only changes written through this connection, 1 to 256 characters: the `connection_id` the caller sees in
+       * `written_by`. That is a grant for every reader and a key only for an account admin, so a key's id from anyone
+       * else matches nothing. Combines with the filters above; main only, filtered after reading.
+       */
+      @query connection_id?: string,
 
       ...DevRequestHeaders,
     ):

@@ -91,9 +91,15 @@ export type WebhookWorld = {
   readonly answers: Map<string, readonly string[]>
 }
 
+type FixtureOptions = NonNullable<Parameters<typeof createApiKeyFixture>[0]>
+
 export async function openWebhookWorld(options: {
   readonly secrets?: boolean
   readonly engineEnv?: Readonly<Record<string, string>>
+  /** More fixture options, for tests that also process content (parsers, classifier). */
+  readonly fixture?: Pick<FixtureOptions, "parsers" | "classifier">
+  /** More engine overrides besides the webhook runtime (a scripted distiller). */
+  readonly engineOverrides?: Omit<NonNullable<FixtureOptions["engineOverrides"]>, "webhooks">
 } = {}): Promise<WebhookWorld> {
   const transport = stubTransport()
   const answers = new Map<string, readonly string[]>()
@@ -105,7 +111,8 @@ export async function openWebhookWorld(options: {
   const env = options.engineEnv ?? FILE_ENV
   const fixture = await createApiKeyFixture({
     engineEnv: env, searchIndex: new FakeSearchIndex(), entryCentroidIndex: new FakeEntryCentroidIndex(),
-    engineOverrides: { webhooks },
+    ...options.fixture,
+    engineOverrides: { ...options.engineOverrides, webhooks },
   })
   await fixture.admin.query("UPDATE principals SET roles = ARRAY['tenant_admin'] WHERE id = 'principal-alice'")
   await fixture.admin.query(

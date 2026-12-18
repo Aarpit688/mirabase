@@ -3,7 +3,8 @@ import { createHash } from "node:crypto"
 import type { Queryable } from "@mirabase/database"
 
 import { EngineError } from "../engine-error.js"
-import { CONTENT_CHANGE_OPS, PROCESSING_OPS, type ChangeOp, type ProcessingDetail } from "./feed.js"
+import { versionWriterFacts, type VersionWrittenBy } from "../entries/version-writer.js"
+import { CONTENT_CHANGE_OPS, MEMORY_OPS, PROCESSING_OPS, type ChangeDetail, type ChangeOp, type MemoryDetail, type ProcessingDetail } from "./feed.js"
 import { WAITER_RECHECK_MS, type ChangeWaiter } from "./waiters.js"
 
 export type ChangeScope = { readonly tenantId: string; readonly spaceId: string }
@@ -15,8 +16,15 @@ export type ChangeRow = {
   readonly path?: string
   readonly version_id?: string
   readonly actor_principal_id?: string
+  /**
+   * The key or connection the change came through and its name (migration `change-event-writer`), by the rule of the
+   * versions list (`entries/version-writer.ts`): the name for every reader, a key's id for admins only. Absent when
+   * nothing was recorded (a background job, a person signed in without a key, an event from before), and when the
+   * reader did not ask (`writers`).
+   */
+  readonly written_by?: VersionWrittenBy
   readonly created_at: string
-  /** Only on processing events: `<space_id>:<seq>`, for deduplicating webhook redeliveries. */
+  /** Only on processing and memory events: `<space_id>:<seq>`, for deduplicating webhook redeliveries. */
   readonly event_id?: string
   /** Only on processing events: `searchable`, `processed`, `no_content`, `failed` or `discarded`. */
   readonly state?: ProcessingDetail["state"]
@@ -29,11 +37,22 @@ export type ChangeRow = {
   readonly memory_count?: number
   /** Only on `processing_failed`: a stable error code. */
   readonly error_code?: string
+  /**
+   * Only on memory events: the memory's id, as `GET /v2/memories/{id}` reads it. Never its text, but a distilled
+   * memory's id can hold a slug the model made of it, so it is removed once the memory is forgotten or erased for good
+   * (`change-feed/feed.ts`, `MemoryDetail`).
+   */
+  readonly memory_id?: string
+  /** Only on memory events: an opaque reference to the memory, the same on all its events, kept after a forget or an erase. */
+  readonly memory_ref?: string
+  /** Only on memory events, when known: the memory's kind. */
+  readonly memory_kind?: string
 }
 
 /** Events read by default: the content operations. Processing events must be requested with `ops`. */
 export const DEFAULT_CHANGE_OPS: ReadonlySet<ChangeOp> = new Set(CONTENT_CHANGE_OPS)
 const PROCESSING_OP_SET: ReadonlySet<string> = new Set(PROCESSING_OPS)
+const MEMORY_OP_SET: ReadonlySet<string> = new Set(MEMORY_OPS)
 
 export type ChangePage = {
   readonly data: readonly ChangeRow[]
@@ -106,7 +125,10 @@ type StoredChange = {
   readonly actor_principal_id: string | null
   readonly created_at: string | null
   readonly session_id: string | null
-  readonly detail?: ProcessingDetail | null
+  readonly connection_id: string | null
+  readonly key_id: string | null
+  readonly writer_name: string | null
+  readonly detail?: ChangeDetail | null
 }
 
 // Times are read as text, not through a JS Date, which keeps only milliseconds. The head and the events come from one
@@ -118,7 +140,8 @@ type StoredChange = {
 const READ_CHANGES_SQL = `
   SELECT head.seq::text AS head, head.read_root, event.seq::text AS seq, event.op, event.entry_id, event.path,
          event.version_id, event.actor_principal_id, event.ancestor_ids, event.prior_ancestor_ids,
-         to_char(event.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at, event.session_id
+         to_char(event.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at, event.session_id,
+         event.connection_id, event.key_id, event.writer_name
     FROM (SELECT COALESCE((SELECT seq FROM space_change_heads WHERE tenant = $1 AND space_id = $2), 0) AS seq,
                  (SELECT acl.read_root_node_id FROM space_acl AS acl
                     JOIN collections AS space ON space.tenant = acl.tenant AND space.id = acl.space_id
@@ -136,10 +159,41 @@ const READ_CHANGES_WITH_DETAIL_SQL = READ_CHANGES_SQL.replace(
   "event.version_id, event.actor_principal_id, event.ancestor_ids, event.prior_ancestor_ids, event.detail,",
 )
 
-function toChange(row: StoredChange, spaceId: string): ChangeRow | undefined {
+/** Whose writers a read shows and how: absent, none (the branch feed, activity); `admin` adds key ids. */
+export type ChangeWriters = { readonly admin: boolean }
+
+function writtenByOf(row: StoredChange, writers: ChangeWriters | undefined): VersionWrittenBy | undefined {
+  if (writers === undefined || (row.connection_id === null && row.writer_name === null)) return undefined
+  return versionWriterFacts({
+    id: "", principal_id: null, connection_id: row.connection_id, writer_name: row.writer_name, key_id: row.key_id,
+    client: null, client_name: null, client_version: null, base_version_id: null, parent_version_id: null,
+  }, writers).written_by ?? undefined
+}
+
+function processingFields(detail: ProcessingDetail | undefined): Partial<ChangeRow> {
+  if (detail === undefined) return {}
+  return {
+    state: detail.state,
+    ...(detail.degraded === undefined ? {} : { degraded: detail.degraded }),
+    ...(detail.memory_count === undefined ? {} : { memory_count: detail.memory_count }),
+    ...(detail.error_code === undefined ? {} : { error_code: detail.error_code }),
+  }
+}
+
+function memoryFields(detail: MemoryDetail | undefined): Partial<ChangeRow> {
+  if (detail === undefined) return {}
+  return {
+    ...(detail.memory_id === undefined ? {} : { memory_id: detail.memory_id }),
+    ...(detail.memory_ref === undefined ? {} : { memory_ref: detail.memory_ref }),
+    ...(detail.memory_kind === undefined ? {} : { memory_kind: detail.memory_kind }),
+  }
+}
+
+function toChange(row: StoredChange, spaceId: string, writers: ChangeWriters | undefined): ChangeRow | undefined {
   if (row.seq === null || row.op === null || row.entry_id === null || row.created_at === null) return undefined
   const processing = PROCESSING_OP_SET.has(row.op)
-  const detail = processing ? row.detail ?? undefined : undefined
+  const memory = MEMORY_OP_SET.has(row.op)
+  const writtenBy = writtenByOf(row, writers)
   return {
     seq: Number(row.seq),
     op: row.op,
@@ -147,14 +201,11 @@ function toChange(row: StoredChange, spaceId: string): ChangeRow | undefined {
     ...(row.path === null ? {} : { path: row.path }),
     ...(row.version_id === null ? {} : { version_id: row.version_id }),
     ...(row.actor_principal_id === null ? {} : { actor_principal_id: row.actor_principal_id }),
+    ...(writtenBy === undefined ? {} : { written_by: writtenBy }),
     created_at: row.created_at,
-    ...(processing ? { event_id: `${spaceId}:${row.seq}` } : {}),
-    ...(detail === undefined ? {} : {
-      state: detail.state,
-      ...(detail.degraded === undefined ? {} : { degraded: detail.degraded }),
-      ...(detail.memory_count === undefined ? {} : { memory_count: detail.memory_count }),
-      ...(detail.error_code === undefined ? {} : { error_code: detail.error_code }),
-    }),
+    ...(processing || memory ? { event_id: `${spaceId}:${row.seq}` } : {}),
+    ...(processing ? processingFields((row.detail ?? undefined) as ProcessingDetail | undefined) : {}),
+    ...(memory ? memoryFields((row.detail ?? undefined) as MemoryDetail | undefined) : {}),
   }
 }
 
@@ -181,13 +232,26 @@ export type ChangeFilter = {
   readonly actorId?: string
   readonly excludeActor?: string
   readonly sessionId?: string
+  /**
+   * Only changes written through this connection (`connection_id` on `changes`), compared with the `connection_id` the
+   * caller may see in `written_by`: an OAuth or delegation grant for every reader, a key only for an admin. A key's id
+   * from anyone else matches nothing, so the filter tells a reader no more than `written_by` does.
+   */
+  readonly connectionId?: string
 }
 
-function matchesFilter(change: ChangeRow, row: StoredChange, filter: ChangeFilter | undefined): boolean {
+/** The connection of a row as `written_by` shows it to this reader (`entries/version-writer.ts`). */
+function visibleConnectionId(row: StoredChange, admin: boolean): string | null {
+  if (row.connection_id === null) return null
+  return admin || row.connection_id !== row.key_id ? row.connection_id : null
+}
+
+function matchesFilter(change: ChangeRow, row: StoredChange, filter: ChangeFilter | undefined, admin: boolean): boolean {
   if (filter === undefined) return true
   if (filter.actorId !== undefined && change.actor_principal_id !== filter.actorId) return false
   if (filter.excludeActor !== undefined && change.actor_principal_id === filter.excludeActor) return false
   if (filter.sessionId !== undefined && row.session_id !== filter.sessionId) return false
+  if (filter.connectionId !== undefined && visibleConnectionId(row, admin) !== filter.connectionId) return false
   return true
 }
 
@@ -210,6 +274,8 @@ export async function readScopedChanges(
   input: {
     readonly after: bigint; readonly limit: number; readonly principalId: string; readonly ops?: ReadonlySet<ChangeOp>
     readonly filter?: ChangeFilter
+    /** Adds `written_by` to each event that recorded a writer, by this rule. Absent: no `written_by`. */
+    readonly writers?: ChangeWriters
   },
 ): Promise<ScopedChangePage> {
   return readChangeWindow(db, scope, input)
@@ -221,13 +287,14 @@ async function readChangeWindow(
   input: {
     readonly after: bigint; readonly limit: number; readonly principalId: string | undefined; readonly ops?: ReadonlySet<ChangeOp>
     readonly filter?: ChangeFilter
+    readonly writers?: ChangeWriters
   },
 ): Promise<ScopedChangePage> {
   const { after, limit } = input
-  // Processing events go only to callers that request them. As with the read root, a page is read by raw sequence and
-  // filtered afterwards, so it may be shorter or empty.
+  // Processing and memory events go only to callers that request them. As with the read root, a page is read by raw
+  // sequence and filtered afterwards, so it may be shorter or empty.
   const ops = input.ops ?? DEFAULT_CHANGE_OPS
-  const withDetail = [...ops].some((op) => PROCESSING_OP_SET.has(op))
+  const withDetail = [...ops].some((op) => PROCESSING_OP_SET.has(op) || MEMORY_OP_SET.has(op))
   const rows = (await db.query<StoredChange>(
     withDetail ? READ_CHANGES_WITH_DETAIL_SQL : READ_CHANGES_SQL,
     [scope.tenantId, scope.spaceId, after.toString(), limit + 1, input.principalId ?? null],
@@ -239,12 +306,12 @@ async function readChangeWindow(
   let last = after
   let read = 0
   for (const row of rows) {
-    const change = toChange(row, scope.spaceId)
+    const change = toChange(row, scope.spaceId, input.writers)
     if (change === undefined || row.seq === null || BigInt(row.seq) !== last + 1n || read === limit) break
     read += 1
     last += 1n
     const visible = readRoot === null ? change : scopedChange(change, row, readRoot)
-    if (visible !== undefined && ops.has(visible.op) && matchesFilter(visible, row, input.filter)) data.push(visible)
+    if (visible !== undefined && ops.has(visible.op) && matchesFilter(visible, row, input.filter, input.writers?.admin === true)) data.push(visible)
   }
   if (read === 0 && after < head) throw cursorExpired()
   return { page: { data, cursor: changeCursor(scope, last), has_more: last < head }, last, rooted: readRoot !== null }
@@ -298,4 +365,28 @@ export async function waitForChanges<Page extends { readonly data: readonly unkn
   } finally {
     waiter.leave()
   }
+}
+
+/**
+ * Display names of these principals, read in one statement. Only ids the caller already sees on the events (or in the
+ * conflicts it may count) are looked up, so a name is shown exactly where its id is.
+ */
+export async function readDisplayNames(db: Queryable, tenant: string, ids: ReadonlySet<string>): Promise<ReadonlyMap<string, string | null>> {
+  if (ids.size === 0) return new Map()
+  const rows = (await db.query<{ readonly id: string; readonly display_name: string | null }>(
+    "SELECT id, display_name FROM principals WHERE tenant = $1 AND id = ANY($2::text[])",
+    [tenant, [...ids]],
+  )).rows
+  return new Map(rows.map((row) => [row.id, row.display_name]))
+}
+
+/** Adds `actor_display_name` to each event with an actor: null when the principal has no name. */
+export async function withActorNames<T extends { readonly actor_principal_id?: string }>(
+  db: Queryable, tenant: string, events: readonly T[],
+): Promise<readonly (T & { readonly actor_display_name?: string | null })[]> {
+  const ids = new Set(events.flatMap((event) => (event.actor_principal_id === undefined ? [] : [event.actor_principal_id])))
+  const names = await readDisplayNames(db, tenant, ids)
+  return events.map((event) => event.actor_principal_id === undefined ? event : {
+    ...event, actor_display_name: names.get(event.actor_principal_id) ?? null,
+  })
 }

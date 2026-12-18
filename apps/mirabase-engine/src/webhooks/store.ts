@@ -23,7 +23,12 @@ export const WEBHOOK_OPS = ["create", "update", "move", "delete", "restore"] as 
  * A default subscription still has the five ops above.
  */
 export const WEBHOOK_PROCESSING_OPS = ["searchable", "processed", "processing_failed"] as const
-export const WEBHOOK_ALL_OPS = [...WEBHOOK_OPS, ...WEBHOOK_PROCESSING_OPS] as const
+/**
+ * Memory events: available only with `MIRABASE_DEVELOPER_MEMORY_EVENTS=on`, and only when requested explicitly, like
+ * processing events (`change-feed/feed.ts`, `MEMORY_OPS`).
+ */
+export const WEBHOOK_MEMORY_OPS = ["memory_created", "memory_updated", "memory_confirmed", "memory_forgotten"] as const
+export const WEBHOOK_ALL_OPS = [...WEBHOOK_OPS, ...WEBHOOK_PROCESSING_OPS, ...WEBHOOK_MEMORY_OPS] as const
 export type WebhookOp = (typeof WEBHOOK_ALL_OPS)[number]
 
 export const WEBHOOK_DISABLED_REASONS = [

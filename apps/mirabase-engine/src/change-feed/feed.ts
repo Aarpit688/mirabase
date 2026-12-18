@@ -2,8 +2,10 @@ import { createHash, createHmac, randomBytes } from "node:crypto"
 
 import type { Db, Queryable, Transaction } from "@mirabase/database"
 
-import { developerApiEnabled, processingEventsEnabled } from "../developer-api/config.js"
+import { developerApiEnabled, memoryEventsEnabled, processingEventsEnabled } from "../developer-api/config.js"
 import type { EntryRow } from "../entries/entry-state.js"
+import { entryIdOfDistilledFact } from "../memory-model/distilled-facts.js"
+import { currentRequestAttribution } from "../observability/provider-calls.js"
 import { pathCanBeLinked } from "../paths/eligibility.js"
 import { notifyChangesCommitted } from "./committed.js"
 import { createChangeWaiterHub, type ChangeWaiterHub } from "./waiters.js"
@@ -24,7 +26,7 @@ import { createChangeWaiterHub, type ChangeWaiterHub } from "./waiters.js"
  * `openPathWriter` for path-only ones. The row lock on heads and the `FOR KEY SHARE` of the foreign key therefore come
  * after the Space lock, so purge, job rollback and `/v2` writes cannot form a cycle.
  */
-export type ChangeOp = "create" | "update" | "move" | "delete" | "restore" | ProcessingOp
+export type ChangeOp = "create" | "update" | "move" | "delete" | "restore" | ProcessingOp | MemoryOp
 
 /** The content operations. `GET .../changes` without `ops` and the default webhook subscription deliver only these. */
 export const CONTENT_CHANGE_OPS = ["create", "update", "move", "delete", "restore"] as const
@@ -50,6 +52,82 @@ export type ProcessingDetail = {
   readonly error_code?: string
 }
 
+/**
+ * Memory events (`MIRABASE_DEVELOPER_MEMORY_EVENTS`, off by default, core migration `memory-change-events`): a memory
+ * in the Space was created, updated, confirmed or forgotten. The memory is a distilled fact (`distill:<entry>:…`, its
+ * event on the entry it was distilled from) or a memory written into the Space (`POST /v2/memories`, its event on that
+ * memory's own entry). Account memories belong to no Space and have none.
+ *
+ * - `memory_created`: a new memory, in effect or a candidate waiting for review.
+ * - `memory_confirmed`: a candidate confirmed by review.
+ * - `memory_updated`: any other change to what the memory says or whether it is in effect: reworded, closed by a
+ *   correction or a rejection, retired when its source was distilled again without it, restored.
+ * - `memory_forgotten`: forgotten at the user's request (`DELETE /v2/memories/{id}`, a request to forget made in a
+ *   conversation) or erased for good.
+ *
+ * A transaction writes at most one memory event per memory, the strongest in the order above from last to first.
+ */
+export const MEMORY_OPS = ["memory_created", "memory_updated", "memory_confirmed", "memory_forgotten"] as const
+export type MemoryOp = (typeof MEMORY_OPS)[number]
+
+/**
+ * Facts carried by a memory event (`space_change_events.detail`): ids and the kind only, never the memory's text.
+ *
+ * A distilled memory's id ends with the id the model gave the fact, which can be a slug of its statement
+ * (`distill:<entry>:fact_<date>_<kind>_<slug>`). So the id is kept only while the memory is there to be read: erasing
+ * the memory for good (`DELETE /v2/memories/{id}?mode=erase`, purge, the lifecycle sweep) or forgetting it at the
+ * user's request (`DELETE /v2/memories/{id}`, a request to forget made in a conversation) removes `memory_id` from
+ * every event that names it (`eraseMemoryIdsOfChanges`, `eraseChangePathsOfEntry`, `recordForgottenAtUserRequest`), and
+ * the `memory_forgotten` is written without it. A restore or an undo writes `memory_updated` with the id again.
+ * `memory_ref` stays: an opaque digest of the id (`memoryRefSigner`), the same on every event of one memory, so a
+ * receiver can still tell which memory an event is about.
+ */
+export type MemoryDetail = {
+  /** Absent once the memory is erased for good, or forgotten and not restored since. */
+  readonly memory_id?: string
+  readonly memory_ref: string
+  /** The fact's kind (`experience`, `task`, …) or the written memory's kind (`preference`, `decision`, `progress`). */
+  readonly memory_kind?: string
+}
+
+/** A memory event as recorded during the transaction; `resolveEvents` turns it into a `MemoryDetail` at commit. */
+type MemoryDraftDetail = {
+  readonly memory_id: string
+  readonly memory_kind?: string
+  /**
+   * The memory is erased for good, or forgotten at the user's request, in this transaction: the event is written without
+   * `memory_id`.
+   */
+  readonly erased?: true
+}
+
+export type ChangeDetail = ProcessingDetail | MemoryDetail
+
+/** What one memory event replaces when a transaction records several for the same memory. */
+const MEMORY_OP_STRENGTH: Readonly<Record<MemoryOp, number>> = {
+  memory_updated: 1, memory_confirmed: 2, memory_created: 3, memory_forgotten: 4,
+}
+
+const MEMORY_OP_SET: ReadonlySet<string> = new Set(MEMORY_OPS)
+
+/** The memory event a content change of a memory written into the Space stands for. */
+const MEMORY_OP_OF_CONTENT: Readonly<Partial<Record<ChangeOp, MemoryOp>>> = {
+  create: "memory_created", update: "memory_updated", restore: "memory_updated", delete: "memory_forgotten",
+}
+
+/**
+ * SQL that leaves the memory events of `space_change_events` aliased as `alias` out: readers that look at what changed
+ * in files (recall's recent changes, a branch's drift from main) are not told about memories, which change without
+ * their file changing.
+ */
+export function notMemoryChangeOpSql(alias: string): string {
+  return `${alias}.op NOT IN (${MEMORY_OPS.map((op) => `'${op}'`).join(", ")})`
+}
+
+function memoryChangeOpSql(alias: string): string {
+  return `${alias}.op IN (${MEMORY_OPS.map((op) => `'${op}'`).join(", ")})`
+}
+
 export type ChangeDraft = {
   readonly entryId: string
   readonly op: ChangeOp
@@ -57,7 +135,7 @@ export type ChangeDraft = {
   readonly versionId?: string
   /** Only for a move across Spaces: the same entry is recorded once in each Space. */
   readonly spaceId?: string
-  readonly detail?: ProcessingDetail
+  readonly detail?: ProcessingDetail | MemoryDraftDetail
   /**
    * The caller's session the change came from (`session_id` on a `/v2` write, migration `agent-coordination`), so the
    * feed and the activity summary can be read per session. Only content writes that carry one set it.
@@ -80,10 +158,18 @@ export type ChangeEvent = {
   readonly ancestorIds?: readonly string[] | null
   /** Only for `move`: the ancestors before the move. */
   readonly priorAncestorIds?: readonly string[] | null
-  readonly detail?: ProcessingDetail
+  readonly detail?: ChangeDetail
   /** Caller text: erased with the path on purge. */
   readonly sessionId?: string | null
+  /**
+   * The connection the change came through (migration `change-event-writer`), as `versions` records it
+   * (`entries/version-writer.ts`): the OAuth or delegation grant, else the key. The writer's name is the key's, read
+   * when the event is written. Absent with no actor, and for a person signed in without a key.
+   */
+  readonly writer?: ChangeWriter
 }
+
+export type ChangeWriter = { readonly connectionId: string | null; readonly keyId: string | null }
 
 type OpenTransaction = {
   readonly drafts: ChangeDraft[]
@@ -109,7 +195,12 @@ type OpenTransaction = {
    * decide whether to write `processed`.
    */
   readonly finishedSteps: Map<string, string>
+  /** Whether memory events are on (`MIRABASE_DEVELOPER_MEMORY_EVENTS=on`). When off, none is recorded. */
+  readonly memory: boolean
+  /** `memory_ref` of a memory event (`MemoryDetail`). */
+  readonly memoryRef: MemoryRef
   actor: string | undefined
+  writer: ChangeWriter | undefined
 }
 
 const openTransactions = new WeakMap<object, OpenTransaction>()
@@ -221,7 +312,127 @@ async function processedDrafts(tx: Transaction, open: OpenTransaction): Promise<
  */
 export function attributeChanges(tx: Transaction, principalId: string): void {
   const open = openTransactions.get(tx)
-  if (open !== undefined) open.actor = principalId
+  if (open === undefined) return
+  open.actor = principalId
+  // The connection is the request's, and only when it acts as this principal: a job or a write on another principal's
+  // behalf records the actor without a writer.
+  const request = currentRequestAttribution()
+  const connectionId = request.connectionId ?? null
+  const keyId = request.apiKeyId ?? null
+  open.writer = request.principalId === principalId && (connectionId !== null || keyId !== null) ? { connectionId, keyId } : undefined
+}
+
+/** Whether this transaction records memory events: the change feed wraps it and the switch is on. */
+export function recordsMemoryEvents(tx: object): boolean {
+  return openTransactions.get(tx)?.memory === true
+}
+
+/**
+ * Records a memory event (`MEMORY_OPS`). `entryId` is the entry the event is written on: the source entry of a
+ * distilled fact, or a written memory's own entry. The kind is read at commit when not given. Does nothing when the
+ * switch is off or the handle is not registered. Takes any handle, so a caller holding only a `Queryable` that is the
+ * transaction can record.
+ */
+export function recordMemoryEvent(
+  tx: object,
+  input: {
+    readonly entryId: string; readonly memoryId: string; readonly op: MemoryOp; readonly memoryKind?: string
+    /**
+     * The memory is erased for good, or forgotten at the user's request, in this transaction (`MemoryDetail`): the event
+     * carries `memory_ref` only.
+     */
+    readonly erased?: boolean
+  },
+): void {
+  const open = openTransactions.get(tx)
+  if (open?.memory !== true) return
+  open.drafts.push({
+    entryId: input.entryId, op: input.op,
+    detail: {
+      memory_id: input.memoryId,
+      ...(input.memoryKind === undefined ? {} : { memory_kind: input.memoryKind }),
+      ...(input.erased === true ? { erased: true as const } : {}),
+    },
+  })
+}
+
+/**
+ * Records `op` for each of these memory ids: distilled facts on the entry they were distilled from, anything else on
+ * the entry of that id (a written memory). Ids that name neither are dropped at commit.
+ */
+export function recordMemoryEvents(
+  tx: object,
+  memoryIds: readonly string[],
+  op: MemoryOp,
+  kinds?: ReadonlyMap<string, string>,
+  options: { readonly erased?: boolean } = {},
+): void {
+  if (!recordsMemoryEvents(tx)) return
+  for (const memoryId of new Set(memoryIds)) {
+    const kind = kinds?.get(memoryId)
+    recordMemoryEvent(tx, {
+      entryId: entryIdOfDistilledFact(memoryId) ?? memoryId, memoryId, op,
+      ...(kind === undefined ? {} : { memoryKind: kind }), ...(options.erased === true ? { erased: true } : {}),
+    })
+  }
+}
+
+/** `memory_ref` of a memory event: an opaque digest of the memory's id in its tenant, stable for the engine's secret. */
+export type MemoryRef = (tenant: string, memoryId: string) => string
+
+const MEMORY_REF_HEX_LENGTH = 32
+
+function memoryRefSigner(secret: string): MemoryRef {
+  return (tenant, memoryId) => createHmac("sha256", secret)
+    .update(JSON.stringify(["mirabase.memory-ref/1", tenant, memoryId]), "utf8")
+    .digest("hex")
+    .slice(0, MEMORY_REF_HEX_LENGTH)
+}
+
+/**
+ * Removes `memory_id` from the stored events of these memories, which are being erased for good (`MemoryDetail`): the
+ * id can hold a slug of the memory's statement, and an erased memory leaves none of its text behind. `memory_ref` and
+ * the kind stay. Runs whether or not memory events are on now: events written while they were on keep their ids
+ * otherwise. Only distilled facts are named by events on another entry; a written memory's id is its entry's id. Read
+ * through `space_change_events_memory_ix` (core migration `memory-change-events`), which holds memory events only, so
+ * with memory events never on it is a probe of an empty index, not a scan of the feed.
+ */
+export async function eraseMemoryIdsOfChanges(tx: Queryable, tenantId: string, memoryIds: readonly string[]): Promise<void> {
+  await dropMemoryIds(tx, tenantId, [...new Set(memoryIds)].filter((id) => entryIdOfDistilledFact(id) !== undefined))
+}
+
+/**
+ * Removes `memory_id` from the stored events of these memories: a distilled fact's events are on the entry it was
+ * distilled from, a written memory's on its own entry (its id).
+ */
+async function dropMemoryIds(tx: Queryable, tenantId: string, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return
+  const entryIds = [...new Set(ids.map((id) => entryIdOfDistilledFact(id) ?? id))]
+  await tx.query(
+    `UPDATE space_change_events SET detail = detail - 'memory_id'
+      WHERE tenant = $1 AND entry_id = ANY($2::text[]) AND ${memoryChangeOpSql("space_change_events")}
+        AND detail->>'memory_id' = ANY($3::text[])`,
+    [tenantId, entryIds, ids],
+  )
+}
+
+/**
+ * A forget at the user's request (`DELETE /v2/memories/{id}` without erase, a request to forget made in a
+ * conversation), which the feed treats as an erase (`MemoryDetail`) until the memory comes back: `memory_forgotten`
+ * for `forgotten` carries `memory_ref` only, and `memory_id` leaves the stored events of `hidden` (every memory the
+ * forget hides, `forgotten` included), whether or not memory events are on now, as for an erase. A restore or an undo
+ * names the memory again (`memory_updated`). Sends nothing when the change feed does not wrap the transaction (the
+ * developer API is off).
+ */
+export async function recordForgottenAtUserRequest(
+  tx: Queryable,
+  tenantId: string,
+  forgotten: readonly string[],
+  hidden: readonly string[] = forgotten,
+): Promise<void> {
+  if (!openTransactions.has(tx)) return
+  recordMemoryEvents(tx, forgotten, "memory_forgotten", undefined, { erased: true })
+  await dropMemoryIds(tx, tenantId, [...new Set([...forgotten, ...hidden])])
 }
 
 /**
@@ -244,6 +455,8 @@ export const SPACE_CHANGE_CHANNEL = "mirabase_space_change"
 export type ChangeFeed = {
   readonly enabled: boolean
   readonly processingEvents: boolean
+  /** `MIRABASE_DEVELOPER_MEMORY_EVENTS=on`: memory events are written and can be read with `ops`. */
+  readonly memoryEvents: boolean
   readonly instrument: (db: Db) => Db
   readonly topic: (tenant: string, spaceId: string) => string
   readonly waiters: ChangeWaiterHub
@@ -255,6 +468,7 @@ type EntryFacts = {
   readonly collection_id: string | null
   readonly tier: EntryRow["tier"]
   readonly memory_scope: string | null
+  readonly memory_kind: string | null
   readonly source_type: string
   readonly latest_version_id: string | null
   readonly node_space_id: string | null
@@ -265,7 +479,7 @@ type EntryFacts = {
 // Paths and ancestor names are read in the same statement and reflect the state just before commit, so a `create`
 // recorded before `linkFile` still gets its path.
 const ENTRY_FACTS_SQL = `
-  SELECT e.id, e.tenant, e.collection_id, e.tier, e.memory_scope, e.source_type, e.latest_version_id,
+  SELECT e.id, e.tenant, e.collection_id, e.tier, e.memory_scope, e.memory_kind, e.source_type, e.latest_version_id,
          n.space_id AS node_space_id, n.ancestor_ids AS node_ancestor_ids,
          CASE WHEN n.id IS NULL THEN NULL ELSE '/' || array_to_string(ARRAY(
            SELECT ancestor.name
@@ -277,14 +491,104 @@ const ENTRY_FACTS_SQL = `
     LEFT JOIN path_nodes AS n ON n.entry_id = e.id
    WHERE e.id = ANY($1::text[])`
 
+function isMemoryDraftDetail(detail: ChangeDraft["detail"]): detail is MemoryDraftDetail {
+  return detail !== undefined && "memory_id" in detail
+}
+
+/**
+ * The drafts with memory events added for content changes of written memories, then one memory event per memory: the
+ * strongest (`MEMORY_OP_STRENGTH`), at the place of the first. Content and processing drafts keep their order. An
+ * erase in any of them makes the kept event an erase.
+ */
+function withMemoryEvents(open: OpenTransaction, facts: ReadonlyMap<string, EntryFacts>): readonly ChangeDraft[] {
+  if (!open.memory) return open.drafts
+  const out: ChangeDraft[] = []
+  const memory = new Map<string, number>()
+  const add = (draft: ChangeDraft & { readonly detail: MemoryDraftDetail }): void => {
+    const at = memory.get(draft.detail.memory_id)
+    const before = at === undefined ? undefined : out[at]
+    if (at === undefined || before === undefined || !isMemoryDraftDetail(before.detail)) {
+      memory.set(draft.detail.memory_id, out.length)
+      out.push(draft)
+      return
+    }
+    const prior = before.detail
+    const kept = MEMORY_OP_STRENGTH[draft.op as MemoryOp] > MEMORY_OP_STRENGTH[before.op as MemoryOp] ? draft : before
+    const keptDetail = kept === draft ? draft.detail : prior
+    const kind = keptDetail.memory_kind ?? prior.memory_kind ?? draft.detail.memory_kind
+    const erased = prior.erased === true || draft.detail.erased === true
+    out[at] = {
+      ...kept,
+      detail: { memory_id: draft.detail.memory_id, ...(kind === undefined ? {} : { memory_kind: kind }), ...(erased ? { erased: true as const } : {}) },
+    }
+  }
+  for (const draft of open.drafts) {
+    if (MEMORY_OP_SET.has(draft.op) && isMemoryDraftDetail(draft.detail)) {
+      add({ ...draft, detail: draft.detail })
+      continue
+    }
+    out.push(draft)
+    const entry = facts.get(draft.entryId)
+    const translated = MEMORY_OP_OF_CONTENT[draft.op]
+    if (translated !== undefined && entry?.memory_kind !== null && entry?.memory_kind !== undefined && draft.spaceId === undefined) {
+      add({ entryId: draft.entryId, op: translated, detail: { memory_id: draft.entryId, memory_kind: entry.memory_kind } })
+    }
+  }
+  return out
+}
+
+/** Kinds of the distilled facts named by memory events that did not give one; a fact erased since has none. */
+async function factKinds(tx: Transaction, drafts: readonly ChangeDraft[]): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(drafts.flatMap((draft) => isMemoryDraftDetail(draft.detail) && draft.detail.memory_kind === undefined
+    && draft.detail.memory_id !== draft.entryId ? [draft.detail.memory_id] : []))]
+  if (ids.length === 0) return new Map()
+  const rows = await tx.query<{ readonly id: string; readonly kind: string }>("SELECT id, kind FROM facts WHERE id = ANY($1::text[])", [ids])
+  return new Map(rows.rows.map((row) => [row.id, row.kind]))
+}
+
+/**
+ * A memory event's stored detail (`MemoryDetail`) with its kind filled in, or undefined when the event names no memory
+ * of the entry: an id that is its entry's own must be a written memory.
+ */
+function memoryDetailOf(
+  detail: MemoryDraftDetail, entry: EntryFacts, draft: ChangeDraft, kinds: ReadonlyMap<string, string>, memoryRef: MemoryRef,
+): MemoryDetail | undefined {
+  if (detail.memory_id === draft.entryId && entry.memory_kind === null) return undefined
+  const kind = detail.memory_kind ?? (detail.memory_id === draft.entryId ? entry.memory_kind ?? undefined : kinds.get(detail.memory_id))
+  return {
+    ...(detail.erased === true ? {} : { memory_id: detail.memory_id }),
+    memory_ref: memoryRef(entry.tenant, detail.memory_id),
+    ...(kind === undefined ? {} : { memory_kind: kind }),
+  }
+}
+
+/**
+ * The Space each entry left in this transaction, from the `delete` a move across Spaces records in the old Space
+ * (`entries/entry-space-move.ts`). The memories of a moved entry are retired in the same transaction; they belonged to
+ * the old Space, so their events are written there, not in the Space the entry moved to.
+ */
+function spacesLeft(drafts: readonly ChangeDraft[]): ReadonlyMap<string, string> {
+  const left = new Map<string, string>()
+  for (const draft of drafts) {
+    if (draft.op === "delete" && draft.spaceId !== undefined && !left.has(draft.entryId)) left.set(draft.entryId, draft.spaceId)
+  }
+  return left
+}
+
 async function resolveEvents(tx: Transaction, open: OpenTransaction): Promise<readonly ChangeEvent[]> {
   const ids = [...new Set(open.drafts.map((draft) => draft.entryId))]
   const facts = new Map((await tx.query<EntryFacts>(ENTRY_FACTS_SQL, [ids])).rows.map((row) => [row.id, row]))
-  return open.drafts.flatMap((draft): readonly ChangeEvent[] => {
+  const drafts = withMemoryEvents(open, facts)
+  const kinds = open.memory ? await factKinds(tx, drafts) : new Map<string, string>()
+  const left = open.memory ? spacesLeft(drafts) : new Map<string, string>()
+  return drafts.flatMap((draft): readonly ChangeEvent[] => {
     const entry = facts.get(draft.entryId)
     if (entry === undefined || !pathCanBeLinked(entry)) return []
-    const spaceId = draft.spaceId ?? entry.collection_id
+    const memoryDraft = isMemoryDraftDetail(draft.detail) ? draft.detail : undefined
+    const spaceId = draft.spaceId ?? (memoryDraft === undefined ? undefined : left.get(draft.entryId)) ?? entry.collection_id
     if (spaceId === null) return []
+    const detail = isMemoryDraftDetail(draft.detail) ? memoryDetailOf(draft.detail, entry, draft, kinds, open.memoryRef) : draft.detail
+    if (memoryDraft !== undefined && detail === undefined) return []
     const live = entry.node_space_id === spaceId
     const livePath = live ? entry.path : null
     return [{
@@ -297,8 +601,9 @@ async function resolveEvents(tx: Transaction, open: OpenTransaction): Promise<re
       actorPrincipalId: open.actor ?? null,
       ancestorIds: (live ? entry.node_ancestor_ids : null) ?? open.retiredAncestors.get(draft.entryId) ?? null,
       priorAncestorIds: draft.op === "move" ? open.priorAncestors.get(draft.entryId) ?? null : null,
-      ...(draft.detail === undefined ? {} : { detail: draft.detail }),
+      ...(detail === undefined ? {} : { detail }),
       ...(draft.sessionId === undefined ? {} : { sessionId: draft.sessionId }),
+      ...(open.actor === undefined || open.writer === undefined ? {} : { writer: open.writer }),
     }]
   })
 }
@@ -314,6 +619,12 @@ function bySpace(events: readonly ChangeEvent[]): readonly (readonly ChangeEvent
   // A transaction that spans several Spaces locks the heads rows in a fixed order.
   return [...groups.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, group]) => group)
 }
+
+/**
+ * The writer's display name: the key's name, frozen when the event is written, as for versions
+ * (`entries/entry-version.ts`). RLS keeps the lookup in the tenant; a delegation or a session has no key and no name.
+ */
+const WRITER_NAME_SQL = (keyParam: string): string => `(SELECT name FROM api_keys WHERE id = ${keyParam}::text)`
 
 /**
  * The row lock behind `seq + n` is held until commit, so sequence order equals commit order and a rollback leaves no
@@ -345,14 +656,15 @@ export async function appendChangeEvents(
          RETURNING seq
        ), written AS (
          INSERT INTO space_change_events
-           (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids, session_id)
+           (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids, session_id,
+            connection_id, key_id, writer_name)
          SELECT $1::text, $2::text, head.seq - $3::bigint + item.position, item.entry_id, item.op, item.path,
                 item.version_id, $9::text, clock_timestamp(),
                 CASE WHEN item.ancestors IS NULL THEN NULL
                      ELSE ARRAY(SELECT jsonb_array_elements_text(item.ancestors::jsonb)) END,
                 CASE WHEN item.prior IS NULL THEN NULL
                      ELSE ARRAY(SELECT jsonb_array_elements_text(item.prior::jsonb)) END,
-                item.session_id
+                item.session_id, $14::text, $15::text, ${WRITER_NAME_SQL("$15")}
            FROM head, unnest($4::text[], $5::text[], $6::text[], $7::text[], $11::text[], $12::text[], $13::text[])
              WITH ORDINALITY AS item(entry_id, op, path, version_id, ancestors, prior, session_id, position)
        )
@@ -371,6 +683,8 @@ export async function appendChangeEvents(
         group.map((event) => ancestorsJson(event.ancestorIds)),
         group.map((event) => ancestorsJson(event.priorAncestorIds)),
         group.map((event) => event.sessionId ?? null),
+        first.writer?.connectionId ?? null,
+        first.writer?.keyId ?? null,
       ],
     )
   }
@@ -387,14 +701,15 @@ async function appendWithDetail(tx: Transaction, group: readonly ChangeEvent[], 
        RETURNING seq
      ), written AS (
        INSERT INTO space_change_events
-         (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids, detail, session_id)
+         (tenant, space_id, seq, entry_id, op, path, version_id, actor_principal_id, created_at, ancestor_ids, prior_ancestor_ids, detail, session_id,
+          connection_id, key_id, writer_name)
        SELECT $1::text, $2::text, head.seq - $3::bigint + item.position, item.entry_id, item.op, item.path,
               item.version_id, $9::text, clock_timestamp(),
               CASE WHEN item.ancestors IS NULL THEN NULL
                    ELSE ARRAY(SELECT jsonb_array_elements_text(item.ancestors::jsonb)) END,
               CASE WHEN item.prior IS NULL THEN NULL
                    ELSE ARRAY(SELECT jsonb_array_elements_text(item.prior::jsonb)) END,
-              item.detail::jsonb, item.session_id
+              item.detail::jsonb, item.session_id, $15::text, $16::text, ${WRITER_NAME_SQL("$16")}
          FROM head, unnest($4::text[], $5::text[], $6::text[], $7::text[], $11::text[], $12::text[], $13::text[], $14::text[])
            WITH ORDINALITY AS item(entry_id, op, path, version_id, ancestors, prior, detail, session_id, position)
      )
@@ -412,6 +727,8 @@ async function appendWithDetail(tx: Transaction, group: readonly ChangeEvent[], 
       group.map((event) => ancestorsJson(event.priorAncestorIds)),
       group.map((event) => (event.detail === undefined ? null : JSON.stringify(event.detail))),
       group.map((event) => event.sessionId ?? null),
+      first.writer?.connectionId ?? null,
+      first.writer?.keyId ?? null,
     ],
   )
 }
@@ -438,17 +755,24 @@ async function notifySettled(tx: Transaction, entryIds: ReadonlySet<string>, top
 
 /**
  * A purge step. Events cannot be deleted, which would leave a gap, but the path and the caller's session id are user
- * text and must not remain.
+ * text and must not remain. Nor must the ids of the entry's memories, erased with it (`MemoryDetail`): every memory
+ * event on the entry loses `memory_id` and keeps `memory_ref`.
  */
 export async function eraseChangePathsOfEntry(tx: Queryable, tenantId: string, entryId: string): Promise<void> {
   await tx.query(
-    `UPDATE space_change_events SET path = NULL, session_id = NULL
-      WHERE tenant = $1 AND entry_id = $2 AND (path IS NOT NULL OR session_id IS NOT NULL)`,
+    `UPDATE space_change_events
+        SET path = NULL, session_id = NULL,
+            detail = CASE WHEN ${memoryChangeOpSql("space_change_events")} THEN detail - 'memory_id' ELSE detail END
+      WHERE tenant = $1 AND entry_id = $2
+        AND (path IS NOT NULL OR session_id IS NOT NULL OR (${memoryChangeOpSql("space_change_events")} AND detail->>'memory_id' IS NOT NULL))`,
     [tenantId, entryId],
   )
 }
 
-function instrumentDb(db: Db, topic: ChangeFeed["topic"], waiters: ChangeWaiterHub, processing: boolean): Db {
+function instrumentDb(
+  db: Db, topic: ChangeFeed["topic"], waiters: ChangeWaiterHub,
+  switches: { readonly processing: boolean; readonly memory: boolean; readonly memoryRef: MemoryRef },
+): Db {
   return {
     query: (sql, params) => db.query(sql, params),
     exec: (sql) => db.exec(sql),
@@ -459,7 +783,8 @@ function instrumentDb(db: Db, topic: ChangeFeed["topic"], waiters: ChangeWaiterH
       const result = await db.transaction(async (tx) => {
         const open: OpenTransaction = {
           drafts: [], retiredPaths: new Map(), retiredAncestors: new Map(), priorAncestors: new Map(), settled: new Set(),
-          processing, finishedSteps: new Map(), actor: undefined,
+          processing: switches.processing, memory: switches.memory, memoryRef: switches.memoryRef, finishedSteps: new Map(),
+          actor: undefined, writer: undefined,
         }
         openTransactions.set(tx, open)
         const outcome = await callback(tx)
@@ -480,13 +805,22 @@ function instrumentDb(db: Db, topic: ChangeFeed["topic"], waiters: ChangeWaiterH
 }
 
 /**
- * `MIRABASE_API_KEY` is required when the switch is on (`resolveDeveloperApiConfig`) and is the same on all replicas,
- * so it is the HMAC root. It stays in this closure and never enters `engine.env`. During rotation digests differ
- * between replicas and the Hub falls back to the 5-second recheck: slower, not wrong. It can be missing only in test
- * setups that bypass `resolveCloudRuntime`, which get a random in-process value.
+ * The key of the feed's digests (the Hub's topics, `memory_ref`): `MIRABASE_API_KEY`, which is required when the switch
+ * is on (`resolveDeveloperApiConfig`) and is the same on all replicas, so a memory's `memory_ref` stays the same across
+ * restarts and replicas. It stays in this closure and never enters `engine.env`.
+ *
+ * What a rotation does depends on the digest. Topics live only in memory: during a rotation they differ between
+ * replicas and the Hub falls back to the 5-second recheck, slower but not wrong. `memory_ref` is stored with each
+ * event: events written after the rotation carry a new `memory_ref` for the same memory, and during a rolling change
+ * replicas write different ones (`docs/environment-variables.json` says so to operators).
+ *
+ * It can be missing only in test setups that bypass `resolveCloudRuntime`, which get a random in-process value.
  */
-function topicSigner(env: Readonly<Record<string, string | undefined>>): ChangeFeed["topic"] {
-  const secret = env["MIRABASE_API_KEY"]?.trim() || randomBytes(32).toString("hex")
+function feedSecret(env: Readonly<Record<string, string | undefined>>): string {
+  return env["MIRABASE_API_KEY"]?.trim() || randomBytes(32).toString("hex")
+}
+
+function topicSigner(secret: string): ChangeFeed["topic"] {
   return (tenant, spaceId) => createHmac("sha256", secret)
     .update(JSON.stringify(["mirabase.space-change/1", tenant, spaceId]), "utf8")
     .digest("hex")
@@ -499,12 +833,18 @@ function disabledTopic(tenant: string, spaceId: string): string {
 export function createChangeFeed(env: Readonly<Record<string, string | undefined>>): ChangeFeed {
   const enabled = developerApiEnabled(env)
   const processingEvents = processingEventsEnabled(env)
-  const topic = enabled ? topicSigner(env) : disabledTopic
+  const memoryEvents = memoryEventsEnabled(env)
+  const secret = enabled ? feedSecret(env) : ""
+  const topic = enabled ? topicSigner(secret) : disabledTopic
+  const memoryRef = memoryRefSigner(secret)
   const waiters = createChangeWaiterHub()
   return {
     enabled,
     processingEvents,
-    instrument: enabled ? (db) => instrumentDb(db, topic, waiters, processingEvents) : (db) => db,
+    memoryEvents,
+    instrument: enabled
+      ? (db) => instrumentDb(db, topic, waiters, { processing: processingEvents, memory: memoryEvents, memoryRef })
+      : (db) => db,
     topic,
     waiters,
   }

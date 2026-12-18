@@ -24,6 +24,7 @@ import { dropForgotten, dropMemoryProvenance, forgottenOwnSql, readForgottenWith
 import { ingestFacts } from "../memory/facts.js"
 import { recordCandidateClosures, recordsMemoryTransitions } from "../memory/transitions.js"
 import type { Engine } from "../engine.js"
+import { eraseMemoryIdsOfChanges, recordMemoryEvents, recordsMemoryEvents } from "../change-feed/feed.js"
 import { EngineError } from "../engine-error.js"
 import { deleteEntryInTransaction } from "../entries/entries.js"
 import type { EntryRow } from "../entries/entry-state.js"
@@ -426,6 +427,13 @@ export async function dropFromLedger(tx: Transaction, tenant: string, copies: re
   )
 }
 
+async function recordErased(tx: Transaction, tenant: string, factIds: readonly string[]): Promise<void> {
+  const kinds = (await tx.query<{ readonly id: string; readonly kind: string }>(
+    "SELECT id, kind FROM facts WHERE tenant = $1 AND id = ANY($2::text[])", [tenant, factIds],
+  )).rows
+  recordMemoryEvents(tx, kinds.map((row) => row.id), "memory_forgotten", new Map(kinds.map((row) => [row.id, row.kind])), { erased: true })
+}
+
 /**
  * Physically deletes facts, with purge semantics: foreign keys remove claims, evidence edges, relations and embeddings;
  * quotes are collected explicitly, and `task_states` has no foreign key. Dreaming proposals containing these facts
@@ -433,7 +441,17 @@ export async function dropFromLedger(tx: Transaction, tenant: string, copies: re
  * facts at either end. All callers are on `/v2`: forget, forgetting the replacement of a correction, and undoing a
  * correction.
  */
-export async function eraseFacts(tx: Transaction, tenant: string, factIds: readonly string[]): Promise<void> {
+export async function eraseFacts(
+  tx: Transaction,
+  tenant: string,
+  factIds: readonly string[],
+  options: { readonly memoryEvents?: false } = {},
+): Promise<void> {
+  // Memory events (`change-feed/feed.ts`): erased for good is forgotten, written without the id. The kinds are read
+  // before the rows go. The lifecycle sweep passes `memoryEvents: false`: the tombstones it erases were out of effect
+  // long before. Either way the ids leave the events already written, which can hold a slug of the statement.
+  if (options.memoryEvents !== false && recordsMemoryEvents(tx)) await recordErased(tx, tenant, factIds)
+  await eraseMemoryIdsOfChanges(tx, tenant, factIds)
   await eraseProposalsOfFacts(tx, tenant, factIds)
   // Knowledge topics: members and generated topic text made from these facts (migration 0146).
   await eraseKnowledgeOfFacts(tx, tenant, factIds)
@@ -464,6 +482,15 @@ export function supersededStates(entryId: string): { readonly live: string; read
   return { live: `${SUPERSEDED_STATE_PREFIX}${entryId}`, candidate: `${SUPERSEDED_CANDIDATE_STATE_PREFIX}${entryId}` }
 }
 
+/** Memory events for the candidates `closeFacts` closes by a direct update (`ingestFacts` records the others). */
+async function recordClosedCandidates(tx: Transaction, tenant: string, factIds: readonly string[]): Promise<void> {
+  const candidates = (await tx.query<{ readonly id: string; readonly kind: string }>(
+    `SELECT id, kind FROM facts WHERE tenant = $1 AND id = ANY($2::text[]) AND review_state = '${CANDIDATE_REVIEW_STATE}'`,
+    [tenant, factIds],
+  )).rows
+  recordMemoryEvents(tx, candidates.map((row) => row.id), "memory_updated", new Map(candidates.map((row) => [row.id, row.kind])))
+}
+
 /**
  * Closes the claims through `ingestFacts`, then closes the validity interval: `valid_to` requires `valid_from`, which
  * distilled claims often lack. Candidates are already `deleted` and `tombstones` skips them, so their state is updated
@@ -481,6 +508,7 @@ export async function closeFacts(
   const retired = await tombstones(engine, factIds)
   await ingestFacts(engine, retired.map((fact) => ({ ...fact, reviewState: states.live })))
   if (recordsMemoryTransitions(engine)) await recordCandidateClosures(tx, engine.tenant, factIds, CANDIDATE_REVIEW_STATE, states.candidate)
+  if (recordsMemoryEvents(tx)) await recordClosedCandidates(tx, engine.tenant, factIds)
   await tx.query(
     `UPDATE facts SET review_state = $3 WHERE tenant = $1 AND id = ANY($2::text[]) AND review_state = '${CANDIDATE_REVIEW_STATE}'`,
     [engine.tenant, factIds, states.candidate],

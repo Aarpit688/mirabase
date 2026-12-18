@@ -1,13 +1,14 @@
 import type { Queryable } from "@mirabase/database"
 
 import type { ChangeOp } from "../../change-feed/feed.js"
-import { changeCursor, readScopedChanges, type ChangeRow } from "../../change-feed/read.js"
+import { changeCursor, readScopedChanges, withActorNames, type ChangeRow } from "../../change-feed/read.js"
 import { withEngineTenant, type Engine } from "../../engine.js"
 import { EngineError } from "../../engine-error.js"
 import { log } from "../../observability/logger.js"
 import { AuthBoundaryError, hasCapability, type AuthContext } from "../../access/auth/index.js"
 import { spaceAccessMode, spaceAccessPredicate } from "../../access/space-access.js"
 import { jobAuth } from "../tree-jobs/auth.js"
+import { seesWriters } from "../lineage.js"
 import { signWebhookPayload } from "../../webhooks/secret.js"
 import { recordWebhookOutcome, type LeasedWebhook, type WebhookDisabledReason, type WebhookOutcome } from "../../webhooks/store.js"
 import { resolveWebhookTarget } from "../../webhooks/target.js"
@@ -67,21 +68,23 @@ async function credentialProblem(db: Queryable, row: LeasedWebhook): Promise<{ r
 
 /**
  * Returns the events of this batch as the creator may see them: rewritten or dropped by read root with the change feed
- * rules (the same function as `GET .../changes`), then filtered by `ops`. Throws 410 `cursor_expired` when the cursor
- * is outside retention.
+ * rules (the same function as `GET .../changes`), then filtered by `ops`. Each event names its writer by the creator's
+ * rule (`seesWriters`: a key's id for an admin only), and its actor's display name, as `GET .../changes` does. Throws
+ * 410 `cursor_expired` when the cursor is outside retention.
  */
 export async function batchEvents(
   db: Queryable,
   row: Pick<LeasedWebhook, "tenant" | "space_id" | "ops" | "batch_first_seq" | "batch_last_seq">,
   principalId: string,
+  viewer: { readonly admin: boolean } = { admin: false },
 ): Promise<readonly ChangeRow[]> {
   const first = BigInt(row.batch_first_seq)
   const last = BigInt(row.batch_last_seq)
   const ops = new Set<ChangeOp>(row.ops)
   const { page } = await readScopedChanges(db, { tenantId: row.tenant, spaceId: row.space_id }, {
-    after: first - 1n, limit: Number(last - first + 1n), principalId, ops,
+    after: first - 1n, limit: Number(last - first + 1n), principalId, ops, writers: viewer,
   })
-  return page.data.filter((event) => ops.has(event.op))
+  return withActorNames(db, row.tenant, page.data.filter((event) => ops.has(event.op)))
 }
 
 function hostOf(url: string): string {
@@ -110,7 +113,7 @@ export async function deliverWebhook(
   }
   let events: readonly ChangeRow[]
   try {
-    events = await batchEvents(scoped.db, leased, identity.auth.principal_id)
+    events = await batchEvents(scoped.db, leased, identity.auth.principal_id, { admin: seesWriters(identity.auth) })
   } catch (error) {
     if (error instanceof EngineError && error.code === "cursor_expired") {
       log.info("webhook.disabled", { webhook_id: leased.id, reason: "cursor_expired" })

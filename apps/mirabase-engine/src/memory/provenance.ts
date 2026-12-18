@@ -2,6 +2,8 @@ import { createHash } from "node:crypto"
 
 import type { Queryable } from "@mirabase/database"
 
+import { recordForgottenAtUserRequest } from "../change-feed/feed.js"
+
 import { deleteUnreferencedObservations, observationIdSql, PROVENANCE_OBSERVATIONS_MARK } from "./observations.js"
 
 /**
@@ -980,6 +982,9 @@ export async function recordForgotten(
      ON CONFLICT (tenant, memory_id, related_memory_id, relation) DO NOTHING`,
     [tenant, forgetHolderId(memoryId), [...new Set([memoryId, ...relatedIds])], by === undefined ? FORGOTTEN_REASON : forgottenReason(by)],
   )
+  // Memory events (`change-feed/feed.ts`): every memory this forget hides is forgotten, named by `memory_ref` only, and
+  // its id leaves the events already written.
+  await recordForgottenAtUserRequest(db, tenant, [memoryId, ...relatedIds])
 }
 
 /** The ids hidden by the forget of `memoryId` (itself included), in id order. Empty when it was not forgotten. */

@@ -305,7 +305,7 @@ describe("flag off: change feed, webhook and Prefer are unchanged", () => {
     expect(detail.rows).toEqual([])
     const unknown = await send(w, "GET", `${SPACE}/changes?ops=processed`)
     expect(unknown.status).toBe(422)
-    expect(await unknown.json()).toMatchObject({ error: { code: "validation_error", field: "ops", message: "unknown query parameter \"ops\"; this route accepts: cursor, wait, limit, branch, actor_id, exclude_actor, session_id" } })
+    expect(await unknown.json()).toMatchObject({ error: { code: "validation_error", field: "ops", message: "unknown query parameter \"ops\"; this route accepts: cursor, wait, limit, branch, actor_id, exclude_actor, session_id, connection_id" } })
     expect((await send(w, "POST", `${SPACE}/webhooks`, { url: "https://x.example.com/in", ops: ["processed"] })).status).toBe(422)
   })
 })

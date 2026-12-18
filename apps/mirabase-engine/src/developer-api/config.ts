@@ -336,6 +336,8 @@ export function resolveDeveloperApiConfig(env: Env): DeveloperApiConfig | undefi
   answerDeadlineMs(env)
   answerBudgetTokens(env)
   contextDefaultRender(env)
+  // Read through `memoryEventsEnabled` by the change feed; an invalid value fails here, at startup.
+  resolveMemoryEvents(env)
   const memoryDreaming = resolveMemoryDreaming(env)
   const invalidGraphSwitch = invalidMemoryGraphSwitch(env)
   if (invalidGraphSwitch !== undefined) throw new DeveloperApiConfigurationError(`${invalidGraphSwitch} must be on or off`)
@@ -465,6 +467,24 @@ function resolveProcessingEvents(env: Env): boolean {
  */
 export function processingEventsEnabled(env: Env): boolean {
   return developerApiEnabled(env) && env[PROCESSING_EVENTS_ENV]?.trim() === "on"
+}
+
+export const MEMORY_EVENTS_ENV = "MIRABASE_DEVELOPER_MEMORY_EVENTS"
+
+/** The rule of `resolveProcessingEvents`: only the literals `on` and `off`; anything else fails at startup. */
+function resolveMemoryEvents(env: Env): boolean {
+  const value = env[MEMORY_EVENTS_ENV]?.trim()
+  if (value === undefined || value === "" || value === "off") return false
+  if (value !== "on") throw new DeveloperApiConfigurationError(`${MEMORY_EVENTS_ENV} must be on or off`)
+  return true
+}
+
+/**
+ * Runtime check for whether memory events (`memory_created`, `memory_updated`, `memory_confirmed`, `memory_forgotten`)
+ * are written to the change feed: the developer API and this switch must both be the literal `on`.
+ */
+export function memoryEventsEnabled(env: Env): boolean {
+  return developerApiEnabled(env) && env[MEMORY_EVENTS_ENV]?.trim() === "on"
 }
 
 export const DEVELOPER_SIGNUP_MODE_ENV = "MIRABASE_DEVELOPER_SIGNUP_MODE"

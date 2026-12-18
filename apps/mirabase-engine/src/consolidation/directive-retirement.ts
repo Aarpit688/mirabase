@@ -1,6 +1,7 @@
 import type { Queryable } from "@mirabase/database"
 
 import type { Engine } from "../engine.js"
+import { recordForgottenAtUserRequest } from "../change-feed/feed.js"
 import { AGENT_CONVERSATION_SOURCE_TYPE } from "../entries/source-types.js"
 import { directiveKeywords, directiveTime, keywordNeedle, keywordOccursIn, normalizedForDirectives, transcriptTimeAt } from "../memory/directive-keywords.js"
 import { ingestFacts } from "../memory/facts.js"
@@ -315,7 +316,13 @@ export async function applyUserDirectives(
     const before = await withdrawnAtUserRequest(engine.db, engine.tenant, [...standing, ...folded].map((fact) => fact.id))
     input.marked([...new Set([...standing, ...folded].map((fact) => fact.id))].filter((id) => !before.has(id)))
   }
+  // Memory events (`change-feed/feed.ts`): what this request retired, or newly withdrew, is forgotten at the user's
+  // request. A memory an earlier request already withdrew is covered again by every later run and is not news. Read
+  // before the withdrawal, and only with memory events on. Every covered memory's id leaves the events already
+  // written, with memory events on or off (one statement on the memory events' own index).
+  const newlyWithdrawn = engine.changeFeed.memoryEvents ? await notYetWithdrawn(engine, [...standing, ...folded]) : []
   await withdrawStanding(engine, [...standing, ...folded])
+  await recordForgottenOnRequest(engine, [...retired.map((fact) => fact.id), ...newlyWithdrawn], [...retired, ...standing, ...folded].map((fact) => fact.id))
   // Knowledge topics holding a fact this request retired or withdrew run again (migration 0146); the read path already
   // leaves those facts out and neutralises a name made from them.
   await markTopicsOfFactsStale(engine.db, engine.tenant, [...new Set([...retired, ...standing, ...folded].map((fact) => fact.id))])
@@ -330,6 +337,26 @@ export async function applyUserDirectives(
     }
   }
   return retired.map((fact) => fact.id)
+}
+
+async function notYetWithdrawn(engine: Engine, facts: readonly { readonly id: string }[]): Promise<readonly string[]> {
+  const ids = [...new Set(facts.map((fact) => fact.id))]
+  const before = await withdrawnAtUserRequest(engine.db, engine.tenant, ids)
+  return ids.filter((id) => !before.has(id))
+}
+
+/**
+ * Records `memory_forgotten` for `forgotten`, and takes the ids of every memory the request covers (`hidden`) off the
+ * events already written (`recordForgottenAtUserRequest`), in the caller's transaction. `applyUserDirectives` runs with
+ * an engine bound to the transaction that writes the distillation, the confirmation or the dreaming landing
+ * (`engineInTransaction`), so `transaction` here is that transaction, not a new one, and the event commits with the
+ * retirement or not at all, with the caller's actor and writer. Nothing without the change feed (developer API off).
+ */
+async function recordForgottenOnRequest(engine: Engine, forgotten: readonly string[], hidden: readonly string[]): Promise<void> {
+  if (hidden.length === 0 || !engine.changeFeed.enabled) return
+  await engine.db.transaction(async (tx) => {
+    await recordForgottenAtUserRequest(tx, engine.tenant, forgotten, hidden)
+  })
 }
 
 function isStanding(fact: { readonly status: string; readonly review_state: string | null }): boolean {

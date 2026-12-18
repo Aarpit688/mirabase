@@ -6,6 +6,7 @@ import { directivesStillCovering, FORGETS_RELATION, USER_REQUEST_REASON } from "
 import { isClosedReviewState } from "../consolidation/fact-links.js"
 import { FORGOTTEN_RELATION, releaseStandingProvenance, restoreWithdrawnProvenance, suspendWithdrawnProvenance } from "../memory/provenance.js"
 import { authContentNarrowed } from "../access/space-access.js"
+import { recordMemoryEvents } from "../change-feed/feed.js"
 import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
 import { directiveKeywords } from "../memory/directive-keywords.js"
@@ -327,6 +328,8 @@ export async function undoForgetRequest(
       closedIds: released.filter((fact) => isClosedReviewState(fact.review_state)).map((fact) => fact.id),
       candidateIds: released.filter((fact) => fact.review_state === CANDIDATE_REVIEW_STATE).map((fact) => fact.id),
     })
+    // Memory events (`change-feed/feed.ts`): what the undo brings back is updated, as for restoring a forgotten memory.
+    recordMemoryEvents(tx, [...restorable, ...released].map((fact) => fact.id), "memory_updated")
     await tx.query(
       "DELETE FROM memory_relations WHERE tenant = $1 AND memory_id = $2 AND relation = $3",
       [auth.tenant_id, requestId, FORGETS_RELATION],

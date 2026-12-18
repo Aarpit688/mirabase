@@ -31,7 +31,7 @@ export const MIRABASE_PUBLIC_SPEC_SHA256 =
  * digest in their headers). `/.well-known/mirabase` reports it on `cloud_developer` only.
  */
 export const MIRABASE_DEVELOPER_SPEC_SHA256 =
-  "7b19333c389568ce12db0f2b26c12eee23b19551db9ddc32f7da1b5ba1af1951" as const
+  "76343384c6a795c894fcc04d144698ffe6e567acd4479ead82d79381902a564a" as const
 
 /**
  * SHA-256 of the public Developer API document (`schema/tsp-output/developer/openapi.public.yaml`), the bytes
@@ -40,4 +40,4 @@ export const MIRABASE_DEVELOPER_SPEC_SHA256 =
  * digest above; `GET /v2/openapi.yaml` answers 503 while it does not match the file.
  */
 export const MIRABASE_DEVELOPER_PUBLIC_SPEC_SHA256 =
-  "c75a5762081499b947813e79c969edb61795922b6bdf0b87d545afa961425d09" as const
+  "f46bf7ce7ceec0fe4507ef50a0a1f10a81c1c5a50e978cb4d39febfa2247831d" as const

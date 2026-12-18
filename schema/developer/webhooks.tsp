@@ -98,10 +98,11 @@ namespace MirabaseDev {
     /**
      * The event kinds to deliver; defaults to the five content kinds. No repeats. The three processing kinds
      * (`searchable`, `processed`, `processing_failed`) are accepted only where the deployment enables processing events,
-     * and only when listed.
+     * the four memory kinds (`memory_created`, `memory_updated`, `memory_confirmed`, `memory_forgotten`) only where it
+     * enables memory events, and only when listed.
      */
     @minItems(1)
-    @maxItems(8)
+    @maxItems(12)
     ops?: DevChangeOp[];
 
     /** A note for people, at most 256 characters. */
@@ -117,9 +118,12 @@ namespace MirabaseDev {
     @maxLength(2048)
     url?: string;
 
-    /** The event kinds to send from now on. No repeats. The processing kinds need processing events enabled. */
+    /**
+     * The event kinds to send from now on. No repeats. The processing kinds need processing events enabled, the memory
+     * kinds memory events.
+     */
     @minItems(1)
-    @maxItems(8)
+    @maxItems(12)
     ops?: DevChangeOp[];
 
     /** `null` clears it. */

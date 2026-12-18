@@ -1,8 +1,8 @@
 import type { Hono } from "hono"
 
-import { CONTENT_CHANGE_OPS, PROCESSING_OPS, type ChangeOp } from "../../change-feed/feed.js"
+import { CONTENT_CHANGE_OPS, MEMORY_OPS, PROCESSING_OPS, type ChangeFeed, type ChangeOp } from "../../change-feed/feed.js"
 import {
-  latestChangeCursor, parseChangeCursor, readScopedChanges, recentChangeStart, waitForChanges,
+  latestChangeCursor, parseChangeCursor, readDisplayNames, readScopedChanges, recentChangeStart, waitForChanges, withActorNames,
   type ChangeFilter, type ChangePage, type ChangeRow, type ChangeScope,
 } from "../../change-feed/read.js"
 import { MAX_WAIT_SECONDS } from "../../change-feed/waiters.js"
@@ -14,6 +14,7 @@ import { unknownQueryParameter } from "../../requests/unknown-query.js"
 import { recordAccessEvent } from "../../access/access-events.js"
 import { requireCapability, type AuthContext, type AuthServices } from "../../access/auth/index.js"
 import { developerSpaceId } from "../developer-default-space.js"
+import { seesWriters } from "../lineage.js"
 import { authenticateCloudRequest, type CloudHonoEnv } from "../http.js"
 import { waiterOwner } from "../prefer-wait.js"
 import { recheckApiKey } from "../../access/tenant-scope.js"
@@ -44,6 +45,7 @@ function mainFeedReader(
     for (let pages = 1; ; pages += 1) {
       const { page, last } = await readScopedChanges(engine.db, scope, {
         after, limit, principalId: auth.principal_id, ...(ops === undefined ? {} : { ops }), ...(filter === undefined ? {} : { filter }),
+        writers: { admin: seesWriters(auth) },
       })
       after = last
       if (!waiting || page.data.length > 0 || !page.has_more || pages >= MAX_FILTERED_PAGES) return page
@@ -71,18 +73,22 @@ function integerParameter(value: string | undefined, field: string, range: { rea
   return parsed
 }
 
-const ALL_OPS: ReadonlySet<string> = new Set<string>([...CONTENT_CHANGE_OPS, ...PROCESSING_OPS])
+/** The operations `ops=` may name: the content operations, and the processing and memory events that are on. */
+export function readableChangeOps(feed: Pick<ChangeFeed, "processingEvents" | "memoryEvents">): readonly ChangeOp[] {
+  return [...CONTENT_CHANGE_OPS, ...(feed.processingEvents ? PROCESSING_OPS : []), ...(feed.memoryEvents ? MEMORY_OPS : [])]
+}
 
 /**
- * `ops=`: comma-separated list of operations to read. Accepted only when processing events are enabled; otherwise it is
- * a 422 like any unknown parameter. Absent means the original five operations.
+ * `ops=`: comma-separated list of operations to read. Accepted only when processing or memory events are enabled;
+ * otherwise it is a 422 like any unknown parameter. Absent means the original five operations.
  */
-function parseOps(value: string | undefined): ReadonlySet<ChangeOp> | undefined {
+function parseOps(value: string | undefined, readable: readonly ChangeOp[]): ReadonlySet<ChangeOp> | undefined {
   if (value === undefined) return undefined
+  const all: ReadonlySet<string> = new Set(readable)
   const ops = value.split(",").map((item) => item.trim())
-  const known = (op: string): op is ChangeOp => ALL_OPS.has(op)
+  const known = (op: string): op is ChangeOp => all.has(op)
   if (ops.length === 0 || ops.some((op) => !known(op)) || new Set(ops).size !== ops.length) {
-    throw validationError(`ops is a comma-separated list of distinct values from ${[...ALL_OPS].join(", ")}`, "ops")
+    throw validationError(`ops is a comma-separated list of distinct values from ${readable.join(", ")}`, "ops")
   }
   return new Set(ops.filter(known))
 }
@@ -121,14 +127,31 @@ export function parseChangeFilter(raw: Readonly<Record<string, readonly string[]
   }
 }
 
-function parseChangesQuery(raw: Readonly<Record<string, readonly string[]>>, auth: AuthContext, processingEvents = false) {
-  const allowed = [...(processingEvents ? ["cursor", "wait", "limit", "branch", "ops"] : ["cursor", "wait", "limit", "branch"]), ...FILTER_PARAMETERS]
+/**
+ * `connection_id` on `changes` only: the connection a change was written through, as `written_by` shows it to the
+ * caller (`change-feed/read.ts`, `ChangeFilter`). Not on `activity`, whose conflict counts come from the request log,
+ * which records no connection.
+ */
+function connectionParameter(raw: Readonly<Record<string, readonly string[]>>): string | undefined {
+  const value = single(raw, "connection_id")?.trim()
+  if (value === undefined) return undefined
+  if (value === "" || value.length > 256) throw validationError("connection_id is 1 to 256 characters", "connection_id")
+  return value
+}
+
+function parseChangesQuery(raw: Readonly<Record<string, readonly string[]>>, auth: AuthContext, feed: Pick<ChangeFeed, "processingEvents" | "memoryEvents">) {
+  const opsAccepted = feed.processingEvents || feed.memoryEvents
+  const allowed = [
+    ...(opsAccepted ? ["cursor", "wait", "limit", "branch", "ops"] : ["cursor", "wait", "limit", "branch"]), ...FILTER_PARAMETERS, "connection_id",
+  ]
   const unknown = Object.keys(raw).find((key) => !allowed.includes(key))
   if (unknown !== undefined) throw unknownQueryParameter(unknown, allowed)
   const cursor = single(raw, "cursor")
   if (cursor === "" || (cursor?.length ?? 0) > 1024) throw validationError("cursor is not valid", "cursor")
-  const ops = processingEvents ? parseOps(single(raw, "ops")) : undefined
-  const filter = parseChangeFilter(raw, auth)
+  const ops = opsAccepted ? parseOps(single(raw, "ops"), readableChangeOps(feed)) : undefined
+  const parsed = parseChangeFilter(raw, auth)
+  const connectionId = connectionParameter(raw)
+  const filter = connectionId === undefined ? parsed : { ...parsed, connectionId }
   return {
     cursor,
     ...(ops === undefined ? {} : { ops }),
@@ -194,30 +217,6 @@ type ActivityActor = {
   readonly conflicts?: number
   readonly files: readonly ActivityFile[]
   readonly files_truncated?: true
-}
-
-/**
- * Display names of these principals, read in one statement. Only ids the caller already sees on the events (or in the
- * conflicts it may count) are looked up, so a name is shown exactly where its id is.
- */
-async function readDisplayNames(db: Queryable, tenant: string, ids: ReadonlySet<string>): Promise<ReadonlyMap<string, string | null>> {
-  if (ids.size === 0) return new Map()
-  const rows = (await db.query<{ readonly id: string; readonly display_name: string | null }>(
-    "SELECT id, display_name FROM principals WHERE tenant = $1 AND id = ANY($2::text[])",
-    [tenant, [...ids]],
-  )).rows
-  return new Map(rows.map((row) => [row.id, row.display_name]))
-}
-
-/** Adds `actor_display_name` to each event with an actor: null when the principal has no name. */
-async function withActorNames<T extends { readonly actor_principal_id?: string }>(
-  db: Queryable, tenant: string, events: readonly T[],
-): Promise<readonly (T & { readonly actor_display_name?: string | null })[]> {
-  const ids = new Set(events.flatMap((event) => (event.actor_principal_id === undefined ? [] : [event.actor_principal_id])))
-  const names = await readDisplayNames(db, tenant, ids)
-  return events.map((event) => event.actor_principal_id === undefined ? event : {
-    ...event, actor_display_name: names.get(event.actor_principal_id) ?? null,
-  })
 }
 
 type ConflictCount = { readonly principal_id: string; readonly conflicts: number; readonly last_at: string }
@@ -355,12 +354,12 @@ export function registerDeveloperChangeRoutes(app: Hono<CloudHonoEnv>, engine: E
     const auth = await authenticateCloudRequest(context, authServices)
     requireCapability(auth, "knowledge:read")
     const spaceId = developerSpaceId(context)
-    const query = parseChangesQuery(context.req.queries(), auth, engine.changeFeed.processingEvents)
+    const query = parseChangesQuery(context.req.queries(), auth, engine.changeFeed)
     await requireVisibleSpace(engine, auth, spaceId)
     const scope = { tenantId: auth.tenant_id, spaceId }
     // Before the branch is resolved: the combination is refused whatever the branch is.
     if (query.filter !== undefined && Object.hasOwn(context.req.queries(), "branch")) {
-      const field = FILTER_PARAMETERS.find((key) => Object.hasOwn(context.req.queries(), key)) ?? "actor_id"
+      const field = [...FILTER_PARAMETERS, "connection_id"].find((key) => Object.hasOwn(context.req.queries(), key)) ?? "actor_id"
       throw validationError(`${field} applies to the main line only`, field)
     }
     const branchId = await branchQuery(engine, auth, spaceId, context.req.queries())

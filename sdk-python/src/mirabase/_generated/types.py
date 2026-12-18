@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 7b19333c389568ce12db0f2b26c12eee23b19551db9ddc32f7da1b5ba1af1951
+# spec sha256 76343384c6a795c894fcc04d144698ffe6e567acd4479ead82d79381902a564a
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -502,12 +502,16 @@ class Change(TypedDict):
     version_id: NotRequired[Id]
     actor_principal_id: NotRequired[Id]
     actor_display_name: NotRequired[str | None]
+    written_by: NotRequired[ChangeWrittenBy]
     created_at: Required[str]
     event_id: NotRequired[str]
     state: NotRequired[Literal["searchable", "processed", "no_content", "failed", "discarded"]]
     degraded: NotRequired[bool]
     memory_count: NotRequired[int]
     error_code: NotRequired[str]
+    memory_id: NotRequired[str]
+    memory_ref: NotRequired[str]
+    memory_kind: NotRequired[str]
 
 
 class ChangeFeed(TypedDict):
@@ -518,7 +522,15 @@ class ChangeFeed(TypedDict):
     has_more: Required[bool]
 
 
-ChangeOp: TypeAlias = Literal["create", "update", "move", "delete", "restore", "searchable", "processed", "processing_failed"]
+ChangeOp: TypeAlias = Literal["create", "update", "move", "delete", "restore", "searchable", "processed", "processing_failed", "memory_created", "memory_updated", "memory_confirmed", "memory_forgotten"]
+
+
+class ChangeWrittenBy(TypedDict):
+    """Who wrote a change: `DevVersionWrittenBy` without the client, which a change does not record.
+    """
+    writer_name: Required[str | None]
+    connection_id: NotRequired[Id]
+    key_id: NotRequired[Id]
 
 
 class Checkpoint(TypedDict):

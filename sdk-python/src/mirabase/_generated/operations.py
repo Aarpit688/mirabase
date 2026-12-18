@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-# spec sha256 7b19333c389568ce12db0f2b26c12eee23b19551db9ddc32f7da1b5ba1af1951
+# spec sha256 76343384c6a795c894fcc04d144698ffe6e567acd4479ead82d79381902a564a
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -393,12 +393,12 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Changes_activity"], path_params={"space_id": space_id}, query={"days": days, "actor_id": actor_id, "exclude_actor": exclude_actor, "session_id": session_id}, headers={}, options=options)
 
-    def changes_list(self, *, space_id: types.SpaceRef, branch: types.BranchRef | None = None, cursor: types.Cursor | None = None, wait: int | None = None, limit: int | None = None, ops: str | None = None, actor_id: str | None = None, exclude_actor: str | None = None, session_id: str | None = None, options: RequestOptions | None = None) -> types.ChangeFeed | types.BranchChangeFeed:
+    def changes_list(self, *, space_id: types.SpaceRef, branch: types.BranchRef | None = None, cursor: types.Cursor | None = None, wait: int | None = None, limit: int | None = None, ops: str | None = None, actor_id: str | None = None, exclude_actor: str | None = None, session_id: str | None = None, connection_id: str | None = None, options: RequestOptions | None = None) -> types.ChangeFeed | types.BranchChangeFeed:
         """Read the ordered change feed, kept for 90 days. An expired cursor returns 410 `cursor_expired`; use `tree` to resync. With `branch`, the response is `DevBranchChangeFeed` and takes that branch's own cursors from `tree?branch=`. For a member with a `read_root`, only events under it appear: a file moved in is `create`, and a file moved out is `delete` without `path`. A page reads at most `limit` events before filtering, so `data` can be shorter or empty while `has_more` is `true`; with `wait`, a page emptied by filtering keeps waiting. Needs `knowledge:read`.
         
         `GET /v2/spaces/{space_id}/changes`
         """
-        return self._send(OPERATIONS["Changes_list"], path_params={"space_id": space_id}, query={"branch": branch, "cursor": cursor, "wait": wait, "limit": limit, "ops": ops, "actor_id": actor_id, "exclude_actor": exclude_actor, "session_id": session_id}, headers={}, options=options)
+        return self._send(OPERATIONS["Changes_list"], path_params={"space_id": space_id}, query={"branch": branch, "cursor": cursor, "wait": wait, "limit": limit, "ops": ops, "actor_id": actor_id, "exclude_actor": exclude_actor, "session_id": session_id, "connection_id": connection_id}, headers={}, options=options)
 
     def discovery_llms(self, *, options: RequestOptions | None = None) -> str:
         """Machine-readable guide to this API, served without credentials.

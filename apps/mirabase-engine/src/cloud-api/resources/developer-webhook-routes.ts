@@ -9,8 +9,8 @@ import { developerSpaceId } from "../developer-default-space.js"
 import { withSpaceWriteSlot, type DeveloperLimiter } from "../developer-limits.js"
 import { authenticateCloudRequest, parseCloudInput, readCloudJson, type CloudHonoEnv } from "../http.js"
 import {
-  createWebhook, CreateWebhookRequestSchema, CreateWebhookWithProcessingRequestSchema, deleteWebhookCommand, developerDelivery, developerWebhook, rotateWebhookSecret,
-  updateWebhookCommand, UpdateWebhookRequestSchema, UpdateWebhookWithProcessingRequestSchema,
+  createWebhook, deleteWebhookCommand, developerDelivery, developerWebhook, rotateWebhookSecret, updateWebhookCommand,
+  webhookRequestSchemas,
 } from "../webhooks/commands.js"
 import {
   listCursor, listDeliveries, listWebhooks, parseListCursor, readWebhook, webhookNotFound, type WebhookRow,
@@ -106,9 +106,7 @@ function registerWebhookWrites(app: Hono<CloudHonoEnv>, engine: Engine, authServ
     // accepting a configuration that can never deliver.
     requireCapability(auth, "knowledge:read")
     const spaceId = developerSpaceId(context)
-    const input = engine.changeFeed.processingEvents
-      ? parseCloudInput(CreateWebhookWithProcessingRequestSchema, raw)
-      : parseCloudInput(CreateWebhookRequestSchema, raw)
+    const input = parseCloudInput(webhookRequestSchemas(engine.changeFeed).create, raw)
     // First check without a lock: visible but not owned is 403, the same response as for reads. `lockOwnedSpace` checks
     // again inside the transaction.
     await requireOwnedSpace(engine, auth, spaceId)
@@ -123,9 +121,7 @@ function registerWebhookWrites(app: Hono<CloudHonoEnv>, engine: Engine, authServ
     const auth = await authenticateCloudRequest(context, authServices, raw)
     requireCapability(auth, "knowledge:manage")
     const webhookId = webhookIdOf(context)
-    const input = engine.changeFeed.processingEvents
-      ? parseCloudInput(UpdateWebhookWithProcessingRequestSchema, raw)
-      : parseCloudInput(UpdateWebhookRequestSchema, raw)
+    const input = parseCloudInput(webhookRequestSchemas(engine.changeFeed).update, raw)
     // Reactivating has the same requirement as creating.
     if (input.status === "active") requireCapability(auth, "knowledge:read")
     const row = await requireOwnedWebhook(engine, auth, webhookId)

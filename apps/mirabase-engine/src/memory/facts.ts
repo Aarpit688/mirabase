@@ -2,7 +2,8 @@ import { entrySpacePredicate, type EntrySpaceFilter } from "../entries/entry-spa
 
 import type { Queryable } from "@mirabase/database"
 
-import { CANDIDATE_REVIEW_STATE } from "../memory-model/distilled-facts.js"
+import { recordMemoryEvent, recordsMemoryEvents, type MemoryOp } from "../change-feed/feed.js"
+import { CANDIDATE_REVIEW_STATE, DISTILLED_FACT_ID_PREFIX, entryIdOfDistilledFact } from "../memory-model/distilled-facts.js"
 import { syncFactLifecycle } from "../memory-model/fact-lifecycle.js"
 import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
@@ -99,6 +100,52 @@ async function keepHeldWithdrawn(db: Queryable, tenant: string, held: ReadonlyMa
   )
 }
 
+type StoredFact = { readonly id: string; readonly statement: string; readonly status: string; readonly review_state: string | null }
+
+/**
+ * Before facts are written, when the transaction records memory events (`change-feed/feed.ts`): the distilled facts of
+ * the batch as they are stored now. Sends no statement otherwise, so the statements of this writer stay as they were
+ * with the switch off.
+ */
+async function storedFacts(tx: Queryable, tenant: string, facts: readonly MemoryFactInput[]): Promise<ReadonlyMap<string, StoredFact> | undefined> {
+  if (!recordsMemoryEvents(tx)) return undefined
+  const ids = [...new Set(facts.map((fact) => fact.id).filter((id) => id.startsWith(DISTILLED_FACT_ID_PREFIX)))]
+  if (ids.length === 0) return new Map()
+  const rows = await tx.query<StoredFact>(
+    "SELECT id, statement, status, review_state FROM facts WHERE tenant = $1 AND id = ANY($2::text[])", [tenant, ids],
+  )
+  return new Map(rows.rows.map((row) => [row.id, row]))
+}
+
+/**
+ * The memory event of one write of a fact: a new fact in effect or a candidate is created; a candidate put in effect as
+ * confirmed is confirmed; any other change of wording, status or review state is an update. Rewriting a fact as it is
+ * records nothing. A forget is recorded where it happens (`recordForgotten`), and outranks this update.
+ */
+function memoryEventOf(before: StoredFact | undefined, fact: MemoryFactInput): MemoryOp | undefined {
+  const status = fact.status ?? "active"
+  const reviewState = fact.reviewState ?? null
+  const candidate = status === "deleted" && reviewState === CANDIDATE_REVIEW_STATE
+  if (before === undefined) return status !== "deleted" || candidate ? "memory_created" : undefined
+  if (before.statement === fact.statement && before.status === status && before.review_state === reviewState) return undefined
+  const wasCandidate = before.status === "deleted" && before.review_state === CANDIDATE_REVIEW_STATE
+  if (wasCandidate && status !== "deleted" && reviewState === "confirmed") return "memory_confirmed"
+  // A tombstone written again as a tombstone with another reason is not news to a reader of memories.
+  if (before.status === "deleted" && !wasCandidate && status === "deleted" && !candidate) return undefined
+  return "memory_updated"
+}
+
+function recordFactEvents(tx: Queryable, stored: ReadonlyMap<string, StoredFact> | undefined, written: readonly MemoryFactInput[]): void {
+  if (stored === undefined) return
+  // The write keeps the last of a duplicate id, and so does the event.
+  for (const fact of new Map(written.map((item) => [item.id, item])).values()) {
+    const entryId = entryIdOfDistilledFact(fact.id)
+    if (entryId === undefined) continue
+    const op = memoryEventOf(stored.get(fact.id), fact)
+    if (op !== undefined) recordMemoryEvent(tx, { entryId, memoryId: fact.id, op, memoryKind: fact.kind ?? "summary" })
+  }
+}
+
 export async function ingestFacts(
   engine: Engine,
   facts: readonly MemoryFactCandidate[],
@@ -142,6 +189,8 @@ export async function ingestFacts(
       : valid.map((fact): MemoryFactInput => held.has(fact.id) && fact.status !== "deleted" ? { ...fact, status: "deleted" } : fact)
     // What each existing fact was before this write, for reads at a moment (`memory/transitions.ts`).
     if (recordsMemoryTransitions(engine)) await recordFactTransitions(tx, engine.tenant, written)
+    // And for memory events (`change-feed/feed.ts`), when they are on.
+    const stored = await storedFacts(tx, engine.tenant, written)
     for (const fact of written) {
       await tx.query(
         `INSERT INTO facts (id, tenant, kind, statement, status, review_state, valid_from, sources)
@@ -176,6 +225,7 @@ export async function ingestFacts(
       })
     }
     await keepHeldWithdrawn(tx, engine.tenant, held)
+    recordFactEvents(tx, stored, written)
   })
   return valid.length
 }

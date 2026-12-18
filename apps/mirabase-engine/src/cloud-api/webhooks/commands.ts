@@ -17,7 +17,8 @@ import type { WebhookSecretBox } from "../../webhooks/secret.js"
 import { generateWebhookSecret } from "../../webhooks/secret.js"
 import {
   countWebhooks, deleteWebhook, insertWebhook, lockWebhook, MAX_WEBHOOKS_PER_SPACE, replaceWebhookSecret, updateWebhook,
-  WEBHOOK_ALL_OPS, WEBHOOK_DISABLED_REASONS, WEBHOOK_OPS, webhookNotFound, type DeliveryRow, type WebhookOp, type WebhookRow,
+  WEBHOOK_ALL_OPS, WEBHOOK_DISABLED_REASONS, WEBHOOK_MEMORY_OPS, WEBHOOK_OPS, WEBHOOK_PROCESSING_OPS, webhookNotFound,
+  type DeliveryRow, type WebhookOp, type WebhookRow,
 } from "../../webhooks/store.js"
 import { parseWebhookUrl } from "../../webhooks/target.js"
 
@@ -30,17 +31,19 @@ import { parseWebhookUrl } from "../../webhooks/target.js"
  * secret is replaced with `rotate-secret`.
  */
 
-const OpSchema = z.enum(WEBHOOK_OPS)
+/** `ops` accepting these values. Typed as any list of ops, so a narrowed schema has the same type as the widest. */
+function opsSchemaOf(allowed: readonly [WebhookOp, ...WebhookOp[]]): z.ZodType<WebhookOp[]> {
+  return z.array(z.enum(allowed)).min(1).max(allowed.length)
+    .refine((ops) => new Set(ops).size === ops.length, "ops cannot repeat")
+}
 
-const OpsSchema = z.array(OpSchema).min(1).max(WEBHOOK_OPS.length)
-  .refine((ops) => new Set(ops).size === ops.length, "ops cannot repeat")
+const OpsSchema = opsSchemaOf(WEBHOOK_OPS)
 
 /**
- * With processing events on, three more ops are accepted, eight at most. With them off the schema above is used and
- * responses are unchanged.
+ * With processing events on, three more ops are accepted; with memory events on, four more. With both off the schema
+ * above is used and responses are unchanged. This one, with every op, is the widest shape the commands take.
  */
-const ProcessingOpsSchema = z.array(z.enum(WEBHOOK_ALL_OPS)).min(1).max(WEBHOOK_ALL_OPS.length)
-  .refine((ops) => new Set(ops).size === ops.length, "ops cannot repeat")
+const AllOpsSchema = opsSchemaOf(WEBHOOK_ALL_OPS)
 
 const DescriptionSchema = z.string().max(256).regex(/^[^\p{Cc}]*$/u, "description cannot contain control characters")
 
@@ -59,16 +62,48 @@ export const UpdateWebhookRequestSchema = z.object({
   reset_cursor: z.literal(true).optional(),
 }).strict().refine((input) => Object.keys(input).length > 0, "nothing to change")
 
-/** Request bodies when processing events are on: only `ops` accepts three more values. */
-export const CreateWebhookWithProcessingRequestSchema = CreateWebhookRequestSchema.extend({ ops: ProcessingOpsSchema.optional() }).strict()
+function updateSchemaWith(ops: typeof AllOpsSchema) {
+  return z.object({
+    url: z.string().min(1).max(4096).optional(),
+    ops: ops.optional(),
+    description: DescriptionSchema.nullable().optional(),
+    status: z.enum(["active", "disabled"]).optional(),
+    reset_cursor: z.literal(true).optional(),
+  }).strict().refine((input) => Object.keys(input).length > 0, "nothing to change")
+}
 
-export const UpdateWebhookWithProcessingRequestSchema = z.object({
-  url: z.string().min(1).max(4096).optional(),
-  ops: ProcessingOpsSchema.optional(),
-  description: DescriptionSchema.nullable().optional(),
-  status: z.enum(["active", "disabled"]).optional(),
-  reset_cursor: z.literal(true).optional(),
-}).strict().refine((input) => Object.keys(input).length > 0, "nothing to change")
+/** Request bodies with every event switch on: only `ops` accepts more values. The commands take this shape. */
+export const CreateWebhookWithEventsRequestSchema = CreateWebhookRequestSchema.extend({ ops: AllOpsSchema.optional() }).strict()
+
+export const UpdateWebhookWithEventsRequestSchema = updateSchemaWith(AllOpsSchema)
+
+type WebhookRequestSchemas = {
+  readonly create: z.ZodType<z.infer<typeof CreateWebhookWithEventsRequestSchema>>
+  readonly update: z.ZodType<z.infer<typeof UpdateWebhookWithEventsRequestSchema>>
+}
+
+const requestSchemas = new Map<string, WebhookRequestSchemas>()
+
+/**
+ * The request bodies this engine accepts: `ops` names the content operations, plus processing events and memory events
+ * when their switches are on. Built once per combination.
+ */
+export function webhookRequestSchemas(feed: { readonly processingEvents: boolean; readonly memoryEvents: boolean }): WebhookRequestSchemas {
+  const key = `${String(feed.processingEvents)}:${String(feed.memoryEvents)}`
+  const known = requestSchemas.get(key)
+  if (known !== undefined) return known
+  const built: WebhookRequestSchemas = !feed.processingEvents && !feed.memoryEvents
+    ? { create: CreateWebhookRequestSchema, update: UpdateWebhookRequestSchema }
+    : (() => {
+      // Narrowed to the ops this engine accepts.
+      const ops = opsSchemaOf([
+        ...WEBHOOK_OPS, ...(feed.processingEvents ? WEBHOOK_PROCESSING_OPS : []), ...(feed.memoryEvents ? WEBHOOK_MEMORY_OPS : []),
+      ])
+      return { create: CreateWebhookRequestSchema.extend({ ops: ops.optional() }).strict(), update: updateSchemaWith(ops) }
+    })()
+  requestSchemas.set(key, built)
+  return built
+}
 
 export const DeveloperWebhookSchema = z.object({
   id: z.string(),
@@ -173,7 +208,7 @@ export async function createWebhook(
   auth: AuthContext,
   command: {
     readonly spaceId: string
-    readonly input: z.infer<typeof CreateWebhookWithProcessingRequestSchema>
+    readonly input: z.infer<typeof CreateWebhookWithEventsRequestSchema>
     readonly idempotencyKey: string | undefined
   },
 ): Promise<CreatedWebhook> {
@@ -221,7 +256,7 @@ export async function updateWebhookCommand(
   command: {
     readonly spaceId: string
     readonly webhookId: string
-    readonly input: z.infer<typeof UpdateWebhookWithProcessingRequestSchema>
+    readonly input: z.infer<typeof UpdateWebhookWithEventsRequestSchema>
     readonly idempotencyKey: string | undefined
   },
 ): Promise<DeveloperWebhook> {

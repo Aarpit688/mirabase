@@ -19,6 +19,7 @@ import { assertPathlessWrite } from "../paths/write-root.js"
 import { hashParts } from "../processing/lineage-hash.js"
 import { releaseSupersededBy } from "../ingest/stage-relate.js"
 import { ingestFacts } from "../memory/facts.js"
+import { recordMemoryEvent, recordMemoryEvents } from "../change-feed/feed.js"
 import { directiveMode } from "../memory/capability-switches.js"
 import { applyUserDirectives, keepWithdrawnAtUserRequest, withdrawnAtUserRequest } from "../consolidation/directive-retirement.js"
 import type { MemoryFactInput } from "../memory-model/facts.js"
@@ -295,6 +296,8 @@ async function updateFact(
       [auth.tenant_id, factId, request.valid_to],
     )
     if (closed.rows.length === 0) throw invalidField("valid_to must be after valid_from", "valid_to")
+    // Whether the memory is in effect changed: a memory event (`change-feed/feed.ts`).
+    recordMemoryEvent(tx, { entryId, memoryId: factId, op: "memory_updated" })
     await recordGovernanceEvent(tx, scoped, auth, { action: "memory.update", resourceKind: "memory", resourceId: factId, spaceId })
     return readDeveloperMemory(engine, auth, factId, tx)
   }))
@@ -527,6 +530,8 @@ async function undoEntryMemory(
       "SELECT id FROM entries WHERE tenant = $1 AND superseded_by = $2 AND deleted = FALSE ORDER BY id", [auth.tenant_id, entryId],
     )).rows.map((row) => row.id)
     await releaseSupersededBy(tx, inTx, { tenant: auth.tenant_id, entryId })
+    // The older wordings are in effect again: a memory event each (`change-feed/feed.ts`).
+    recordMemoryEvents(tx, prior, "memory_updated")
     await purgeMemoryEntry(tx, inTx, auth, entry)
     await recordGovernanceEvent(tx, scoped, auth, { action: "memory.undo", resourceKind: "memory", resourceId: entryId, spaceId })
     const restored: DeveloperMemory[] = []

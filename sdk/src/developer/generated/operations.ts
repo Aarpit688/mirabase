@@ -1,5 +1,5 @@
 // Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
-// spec sha256 7b19333c389568ce12db0f2b26c12eee23b19551db9ddc32f7da1b5ba1af1951
+// spec sha256 76343384c6a795c894fcc04d144698ffe6e567acd4479ead82d79381902a564a
 // overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 import type { RawResponse, RequestOptions, SendOperation } from "../http.js";
 import type { components, operations as Ops } from "./schema.js";
@@ -229,6 +229,7 @@ export type Capability = components["schemas"]["DevCapability"];
 export type Change = components["schemas"]["DevChange"];
 export type ChangeFeed = components["schemas"]["DevChangeFeed"];
 export type ChangeOp = components["schemas"]["DevChangeOp"];
+export type ChangeWrittenBy = components["schemas"]["DevChangeWrittenBy"];
 export type Checkpoint = components["schemas"]["DevCheckpoint"];
 export type CheckpointGit = components["schemas"]["DevCheckpointGit"];
 export type CompleteUploadRequest = components["schemas"]["DevCompleteUploadRequest"];

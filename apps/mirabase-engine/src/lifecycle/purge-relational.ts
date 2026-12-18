@@ -16,7 +16,7 @@ import type { PurgeIdentity } from "./purge-candidates.js"
 import { retireAccountMemoryForEntry } from "../memory-store/deletion.js"
 import { eraseEntrySuppressions } from "../memory/suppression-scopes.js"
 import { deleteEntryInTransaction } from "../entries/entries.js"
-import { eraseChangePathsOfEntry } from "../change-feed/feed.js"
+import { eraseChangePathsOfEntry, eraseMemoryIdsOfChanges, recordMemoryEvents, recordsMemoryEvents } from "../change-feed/feed.js"
 import { eraseFreshTextOfEntry } from "../fresh-text/buffer.js"
 import { erasePathsOfEntry } from "../paths/store.js"
 import { eraseSnapshotFilesOfEntry } from "../snapshots/store.js"
@@ -112,6 +112,22 @@ type DeleteEntryOptions = { readonly developerApi: boolean }
  * quote shows that the other entry states the fact independently. Both branches are limited to the purge's tenant (the
  * lineage ids are only ever this tenant's; before x1 that branch relied on row-level security alone).
  */
+/**
+ * Memory events (`change-feed/feed.ts`): the memories erased with the entry are forgotten, and their ids leave the
+ * events already written (a distilled memory's id can hold a slug of its statement). The kinds are read before the rows
+ * go, only when memory events are on.
+ */
+async function forgetErasedMemories(tx: Transaction, tenant: string, factIds: readonly string[]): Promise<void> {
+  if (factIds.length === 0) return
+  if (recordsMemoryEvents(tx)) {
+    const kinds = (await tx.query<{ readonly id: string; readonly kind: string }>(
+      "SELECT id, kind FROM facts WHERE tenant = $1 AND id = ANY($2::text[])", [tenant, [...factIds]],
+    )).rows
+    recordMemoryEvents(tx, factIds, "memory_forgotten", new Map(kinds.map((row) => [row.id, row.kind])), { erased: true })
+  }
+  await eraseMemoryIdsOfChanges(tx, tenant, factIds)
+}
+
 async function factsOfPurgedEntry(
   tx: Transaction,
   purge: PurgeIdentity,
@@ -177,6 +193,8 @@ async function deleteEntryScopedRows(
     [artifactIds],
   )
   const facts = await factsOfPurgedEntry(tx, purge, factIds)
+  // The change feed exists on the open API line only; the App line's purge sends the statements it always did.
+  if (options.developerApi) await forgetErasedMemories(tx, purge.tenant, facts.erased)
   // Task states everywhere; on the open API line also links, dreaming marks, served counters, dormancy vetoes and the
   // digests on dreaming actions (the App line never writes those tables, so its purge sends the statement it always did).
   if (options.developerApi) await eraseFactDerivatives(tx, purge.tenant, facts.erased)

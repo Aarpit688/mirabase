@@ -590,7 +590,7 @@
       "tier": "advanced"
     },
     "MIRABASE_API_KEY": {
-      "description": "Operator bearer key protecting `/metrics`; required when `MIRABASE_DEVELOPER_API` is on. Not the same secret as a tenant API key.",
+      "description": "Operator bearer key protecting `/metrics`; required when `MIRABASE_DEVELOPER_API` is on. Not the same secret as a tenant API key. It also keys the change feed's digests: the `memory_ref` of memory events and the topics that wake waiting readers. Set the same value on every replica. Changing it changes the `memory_ref` of events written afterwards, so a receiver that stored memories by `memory_ref` no longer matches their later events; change-feed cursors are not affected.",
       "tier": "required"
     },
     "MIRABASE_API_KEY_SEAL_KEYS": {
@@ -1007,6 +1007,11 @@
     "MIRABASE_DEVELOPER_IMPORT_MAX_BYTES": {
       "description": "Maximum size in bytes of one Developer API import archive; positive integer, default is 1 GiB.",
       "default": "1073741824",
+      "tier": "advanced"
+    },
+    "MIRABASE_DEVELOPER_MEMORY_EVENTS": {
+      "description": "Developer API memory events (`on`/`off`, default off; read only while `MIRABASE_DEVELOPER_API=on`): the change feed and webhooks can carry `memory_created`, `memory_updated`, `memory_confirmed` and `memory_forgotten` when asked for (`ops`), with the memory's id and kind and never its text. Off keeps the feed and webhooks unchanged.",
+      "default": "off",
       "tier": "advanced"
     },
     "MIRABASE_DEVELOPER_PROCESSING_EVENTS": {

@@ -29,6 +29,10 @@ None.
 
 ### Migrations
 
+This release needs a stop-the-world upgrade: core migration 20 `memory-change-events` is not backward compatible
+(see below), so `node dist/migrate-rolling.js` refuses it. Stop every engine process, run `node dist/migrate.js`, then
+start the new version. Every other migration of the release is backward compatible.
+
 Core migration 15 `agent-coordination`, backward compatible (a rolling upgrade can run it): three nullable columns
 (`principals.display_name`, `collections.require_if_match_for_agents`, `space_change_events.session_id`) and two
 partial indexes on the request log built concurrently (`api_request_logs_412_ix`, `api_request_logs_428_ix`; only rows
@@ -47,6 +51,19 @@ Core migration 18 `api-key-reveal` adds three nullable columns to `api_keys` (`t
 `reveal_opt_out`) and one partial index on `access_events` built concurrently (`access_events_key_reveal_ix`; only
 allowed `api_key.reveal` events enter it). It is backward compatible: an engine of the previous release ignores the
 columns. Nothing is backfilled, so keys issued before it cannot be shown again.
+
+Core migration 19 `change-event-writer` adds three nullable columns to `space_change_events` (`connection_id`,
+`key_id`, `writer_name`). It is backward compatible and backfills nothing: events written before it, or by an engine
+from before it during a rollout, carry no `written_by`.
+
+Core migration 20 `memory-change-events` is not backward compatible and needs a stop-the-world upgrade (stop every
+engine, run `node dist/migrate.js`, start the new version): it drops and re-adds two CHECK constraints so that
+`space_change_events.op` and `webhooks.ops` accept the four memory events (`webhooks.ops` holds up to 12 values). Both
+are added `NOT VALID`, so no table is scanned for them. It also creates the partial index
+`space_change_events_memory_ix` on the memory events of an entry, so taking an erased or forgotten memory's id off its
+events reads that index instead of the tenant's whole change feed, with memory events on or off; building it reads
+`space_change_events` once, which takes longer the larger the change feed is. An engine from before it refuses to start
+on the migrated database.
 
 ### Added
 - `npx @mirabase/mcp install` asks how agents sign in. In a terminal it asks which applications to connect (the ones
@@ -85,6 +102,29 @@ columns. Nothing is backfilled, so keys issued before it cannot be shown again.
   machine. `GET /.well-known/mirabase` lists `key_reveal` in `features` when the deployment keeps copies. New error codes: `key_reveal_unavailable` (503),
   `key_not_revealable` (409), `key_reveal_limit_reached` (429), `recent_sign_in_required` (403, for deployments that
   require a recent sign-in before a key is shown). SDKs: `keys.reveal(keyId)`.
+- The change feed and webhook deliveries name the connection each change came through: `written_by` on
+  `GET /v2/spaces/{id}/changes` and on webhook events, by the rule of a version's `written_by` (`writer_name`, frozen
+  when the change is written, for every reader; the key's `connection_id` and `key_id` for a tenant admin only; a
+  webhook uses its creator's rule, read when each delivery is sent). Recorded when the change is made as the
+  principal of the request behind it, by the request or a job it queued; absent for work the engine does on its own,
+  people signed in without a key, changes applied from an accepted proposal, the branch feed and events from before.
+  Webhook events now also carry `actor_display_name`, as `changes` does. `actor_id` and `exclude_actor` are unchanged
+  and still filter by principal; the new `connection_id` parameter of `changes` keeps the changes written through one
+  connection, as `written_by` shows it to the caller (a key's id matches only for an account admin).
+- Memory events, off by default (`MIRABASE_DEVELOPER_MEMORY_EVENTS=on`): `memory_created`, `memory_updated`,
+  `memory_confirmed` and `memory_forgotten` on the change feed and in webhooks, only when asked for with `ops`. Each
+  carries `event_id`, `memory_id`, `memory_ref` and `memory_kind` with the `entry_id` and `path` of the Entry the
+  memory belongs to, never the memory's text. Forgetting a memory (`DELETE /v2/memories/{id}`, a request to forget
+  made in a conversation, an erase, a purge of its file) emits `memory_forgotten`; restoring one, closing its
+  `valid_to`, trashing or restoring its file, or moving the file to another Space (an event in the Space it left)
+  emits `memory_updated`. A distilled memory's id can hold a slug of its text, so forgetting a memory
+  (`DELETE /v2/memories/{id}`, a request to forget made in a conversation) or erasing it for good removes `memory_id`
+  from all its events and sends its `memory_forgotten` without it; restoring it, or undoing the request to forget,
+  sends `memory_updated` with the id again. `memory_ref`, an opaque reference kept on every event of the memory, still
+  matches them. It is keyed by the operator key `MIRABASE_API_KEY`: changing that key changes the `memory_ref` of
+  events written afterwards, so set the same value on every replica and expect receivers that stored memories by
+  `memory_ref` not to match their later events after a change. Memories private to an agent, account memories and memories made by consolidation emit none; pinning is not an
+  event. Recall's recent changes and a branch's `main_changed_paths` leave memory events out.
 - Who wrote each version, on what base, and why. Every new version written through `/v2` (file and entry writes,
   ingest, tree operations and their jobs) and the MCP tools records its principal, the connection it came through (the
   MCP OAuth grant, else the delegation grant, else the key) and the name of the connection's key, frozen at write time.

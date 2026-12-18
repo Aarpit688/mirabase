@@ -102,7 +102,7 @@ async function sweepDeadTombstones(
           ORDER BY f.id FOR UPDATE SKIP LOCKED`,
         [tenant, ids, policy.tombstoneRetentionSeconds],
       )).rows.map((row) => row.id)
-      if (dead.length > 0) await eraseFacts(tx, tenant, dead)
+      if (dead.length > 0) await eraseFacts(tx, tenant, dead, { memoryEvents: false })
       // Rows whose fact was already deleted by a path that predates this table, and that still have no live source.
       const gone = (await tx.query<{ readonly id: string }>(
         `SELECT due.id FROM unnest($2::text[]) AS due (id)
