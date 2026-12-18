@@ -230,6 +230,11 @@ jobs:
       - name: Console bundle
         working-directory: clients/mirabase-cli
         run: node scripts/build-console.mjs --no-install
+      # The script the console's first screen loads (the entry and its static imports) stays within its budget; pages
+      # are lazy chunks (scripts/bundle-budget.mjs).
+      - name: Console first-screen budget
+        working-directory: apps/developer-console
+        run: node scripts/bundle-budget.mjs dist-local
       - name: gofmt
         working-directory: clients/mirabase-cli
         run: test -z "$(gofmt -l .)"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { createApi, SNAPSHOT_BATCH } from "./api.ts"
+import { batchSize, createApi, SNAPSHOT_BATCH } from "./api.ts"
 import { translator } from "./i18n.ts"
 import {
   addSample, estimateEta, factsOf, fromEntries, fromSpaceSummary, pendingNote, processingComplete, processingStatus,
@@ -153,10 +153,10 @@ function pagedBackend(count: number, memories = 0) {
 }
 
 test("翻页：看板一次读 300 个并留下游标，加载更多从游标接着读，读完就没有游标了；Space 没有 300 的上限", async () => {
-  const { api, urls } = pagedBackend(450, 120)
+  const { api, urls } = pagedBackend(450, 80)
   const snapshot = await api.snapshot("spc")
   assert.equal(snapshot.entries.length, 300)
-  assert.equal(snapshot.memories.length, 120)
+  assert.equal(snapshot.memories.length, 80)
   assert.equal(snapshot.more.entries, "300")
   assert.equal(snapshot.more.memories, undefined)
   assert.equal(snapshot.truncated, true)
@@ -165,6 +165,28 @@ test("翻页：看板一次读 300 个并留下游标，加载更多从游标接
   assert.equal(rest.next, undefined)
   assert.ok(urls.includes("/v2/entries?space_id=spc&limit=100&cursor=300"))
   assert.equal(appendUnique(snapshot.entries, rest.items).length, 450)
+})
+
+test("memories: the board reads one page (100), never a page only to count them; Load more reads the next one page", async () => {
+  const { api, urls } = pagedBackend(10, 250)
+  assert.equal(batchSize("memories"), 100)
+  assert.equal(batchSize("entries"), SNAPSHOT_BATCH)
+  const snapshot = await api.snapshot("spc")
+  assert.equal(snapshot.memories.length, 100)
+  assert.equal(snapshot.more.memories, "100")
+  assert.deepEqual(urls.filter((url) => url.startsWith("/v2/memories")), ["/v2/memories?space_id=spc&limit=100"])
+  const second = await api.more("memories", "spc", snapshot.more.memories!)
+  assert.equal(second.items.length, 100)
+  assert.equal(second.next, "200")
+  const third = await api.more("memories", "spc", second.next!)
+  assert.equal(third.items.length, 50)
+  assert.equal(third.next, undefined)
+  assert.deepEqual(urls.filter((url) => url.startsWith("/v2/memories")), [
+    "/v2/memories?space_id=spc&limit=100",
+    "/v2/memories?space_id=spc&limit=100&cursor=100",
+    "/v2/memories?space_id=spc&limit=100&cursor=200",
+  ])
+  assert.equal(zh("list.batch", { n: batchSize("memories") }), "列表一次加载 100 个，可继续加载。")
 })
 
 test("服务端搜索：带 q 和 state 打 /v2/entries，记忆带 q 打 /v2/memories，都按 100 一页", async () => {

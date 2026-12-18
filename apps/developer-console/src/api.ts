@@ -321,8 +321,22 @@ export type InvitationSummary = {
 export const SNAPSHOT_PAGES = 3
 export const SNAPSHOT_BATCH = SNAPSHOT_PAGES * 100
 
-/** 记忆没读完时，为了报条数接着往下数（不进看板），最多再数这么多页：一共数到一千条，再多写成“1,000+”。 */
-export const MEMORY_COUNT_PAGES = 7
+/**
+ * Memories are read one page (100) at a time: the first page draws the board, the next is read when the list is
+ * scrolled to its end or "Load more" is pressed. A page of memories costs the server far more than a page of files,
+ * and the board no longer reads further pages only to count them: a list not read to its end says "100+".
+ */
+export const MEMORY_PAGES = 1
+
+/** How many pages one read of a board list takes: one for memories, `SNAPSHOT_PAGES` for the file lists. */
+export function batchPages(kind: ListKind): number {
+  return kind === "memories" ? MEMORY_PAGES : SNAPSHOT_PAGES
+}
+
+/** How many items one read of a board list adds (`list.batch`). */
+export function batchSize(kind: ListKind): number {
+  return batchPages(kind) * 100
+}
 
 export type { ListKind } from "./space-data.ts"
 
@@ -829,8 +843,8 @@ export function createApi(
      */
     entries: async (spaceId: string, pages = PROGRESS_PAGES): Promise<{ readonly items: readonly Entry[]; readonly truncated: boolean }> =>
       await readPages<Entry>((cursor) => json(pageQuery(`/v2/entries?space_id=${encodeURIComponent(spaceId)}&limit=100`, cursor)), Math.min(pages, PROGRESS_PAGES)),
-    /** 从游标接着读看板的一份列表，再读一批（300 个）。不给游标就从头读一批。`pages` 改一次读几页。 */
-    more: async <K extends ListKind>(kind: K, spaceId: string, cursor?: string, pages = SNAPSHOT_PAGES): Promise<Batch<ListItem<K>>> =>
+    /** 从游标接着读看板的一份列表，再读一批（`batchPages`：记忆一页，文件三页）。不给游标就从头读一批。`pages` 改一次读几页。 */
+    more: async <K extends ListKind>(kind: K, spaceId: string, cursor?: string, pages = batchPages(kind)): Promise<Batch<ListItem<K>>> =>
       await readBatch<ListItem<K>>((from) => json(pageQuery(listPath(kind, spaceId), from)), cursor, pages),
     /** One file by id (`GET /v2/entries/{id}`): a deep link to a record the board has not loaded opens its card. */
     entry: (id: string) => json<Entry>(`/v2/entries/${encodeURIComponent(id)}`),
@@ -983,7 +997,7 @@ export function createApi(
      * 这三条是数据面的只读接口，登录会话要在服务端的白名单里才读得到；读不到时抛 `api_key_required`。
      */
     snapshot: async (spaceId: string): Promise<Snapshot> => {
-      const read = <K extends ListKind>(kind: K) => readBatch<ListItem<K>>((cursor) => json(pageQuery(listPath(kind, spaceId), cursor)))
+      const read = <K extends ListKind>(kind: K) => readBatch<ListItem<K>>((cursor) => json(pageQuery(listPath(kind, spaceId), cursor)), undefined, batchPages(kind))
       const [tree, entries, memories] = await Promise.all([read("tree"), read("entries"), read("memories")])
       const more = {
         ...(tree.next === undefined ? {} : { tree: tree.next }),

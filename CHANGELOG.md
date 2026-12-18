@@ -102,6 +102,19 @@ Template for each release. Keep the headings in this order and leave out the emp
   image of the Compose files, the chart or the AWS template is not published, when Docker Hub's `latest` is not the
   latest release, when an integration requires an SDK version that PyPI or npm does not serve yet, or when the engine
   image's Node is older than the newest Node 24 security release.
+- `GET /v2/memories` reads at most one page from each kind of memory before it merges them, so a page of a Space with
+  tens of thousands of memories no longer works out the details of every memory first. A page that still takes longer
+  than about five seconds returns 504 `deadline_exceeded` instead of holding a database connection for up to a minute;
+  narrow the list with `q`, `kind`, `status` or `entry_id`, or retry.
+- The console reads memories one page (100) at a time and reads the next page when the memory list is scrolled to its
+  end; it no longer reads up to seven further pages only to count them, so a Space whose list is not read to its end
+  shows its counts as a lower bound ("100+").
+- The console loads each page, and the Source chain drawer, when it is first opened: the script the first screen loads
+  went from 1,221 kB to 586 kB (363 kB to 181 kB compressed). CI fails when it grows past its budget
+  (`apps/developer-console/scripts/bundle-budget.mjs`). A page that cannot be read, for example in a tab opened before
+  the console was updated, shows a notice with a button that reloads the page instead of a blank console.
+- `mirabase web` lets the browser keep the console's content-hashed files (`/assets/`) for a year instead of reading
+  them again on every page load; the page itself is still never cached.
 
 ### Fixed
 

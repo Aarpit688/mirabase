@@ -114,6 +114,11 @@ type Loaded = {
   readonly createApi: typeof import("./api.ts").createApi
   readonly resetSpaceStore: () => void
 }
+const LAZY_MODULES = [
+  "DataView", "Keys", "Knowledge", "Logs", "Reviews", "Overview", "Context", "Quickstart", "Spaces", "Tasks", "Usage", "SourceChain",
+  "ConnectedAgents", "LocalAgentConnect", "Members", "Processing",
+].map((page) => `/src/pages/${page}.tsx`)
+
 async function load(): Promise<Loaded> {
   server.moduleGraph.invalidateAll()
   const i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
@@ -122,6 +127,9 @@ async function load(): Promise<Loaded> {
   const { createApi } = await server.ssrLoadModule("/src/api.ts") as typeof import("./api.ts")
   // The Overview draws the graph; its layout module is loaded on demand. Load it now so no import is left running.
   await server.ssrLoadModule("/src/graph-layout.ts")
+  // The console reads its pages and the Source chain drawer when first drawn (React.lazy): transformed here once, so a
+  // test waits for the page, not for the dev server to compile it.
+  for (const page of LAZY_MODULES) await server.ssrLoadModule(page)
   const { App } = await server.ssrLoadModule("/src/App.tsx") as { App: ComponentType }
   const { Usage } = await server.ssrLoadModule("/src/pages/Usage.tsx") as { Usage: ComponentType<Props> }
   const { Knowledge } = await server.ssrLoadModule("/src/pages/Knowledge.tsx") as { Knowledge: ComponentType<Props> }

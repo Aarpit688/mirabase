@@ -35,6 +35,12 @@ const (
 	// origin), and blob: for workers.
 	consoleCSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-src blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
+	// consoleHashedDir is where the console's build writes the files it names after their content (Vite's assets/), and
+	// consoleHashedCacheControl how long a browser may keep them: a year, without asking again. private: the console is
+	// served on this machine only.
+	consoleHashedDir          = "assets/"
+	consoleHashedCacheControl = "private, max-age=31536000, immutable"
+
 	consoleTokenMeta  = "mirabase-dashboard-token"
 	consoleAPIURLMeta = "mirabase-api-url"
 )
@@ -116,6 +122,11 @@ func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", ctype)
+	if strings.HasPrefix(name, consoleHashedDir) {
+		// The build names every file under assets/ after its content, so a name never changes meaning: the browser keeps
+		// it instead of asking again on every page load. The page itself, which names them, stays no-store.
+		w.Header().Set("Cache-Control", consoleHashedCacheControl)
+	}
 	_, _ = w.Write(data)
 }
 

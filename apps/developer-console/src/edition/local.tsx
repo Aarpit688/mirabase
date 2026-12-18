@@ -9,18 +9,25 @@
  * system (sign-in, billing, connected apps) are not in this build. Who may use this engine is on Members (`/team`,
  * `pages/Members.tsx`), which reads the engine's principals.
  */
-import { useCallback, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 
 import { ApiError, createApi, type Api, type Session } from "../api.ts"
 import { useI18n } from "../i18n.ts"
-import { ConnectedAgents } from "../pages/ConnectedAgents.tsx"
-import { LocalAgentConnect } from "../pages/LocalAgentConnect.tsx"
 import { LocalAgentHosts } from "../pages/LocalAgentHosts.tsx"
-import { Members } from "../pages/Members.tsx"
-import { Processing } from "../pages/Processing.tsx"
-import { BootShell, errorText, PageHeader, StateBlock, Topbar, usePageTitle } from "../ui.tsx"
+import { BootShell, errorText, PageHeader, Skeleton, StateBlock, Topbar, usePageTitle } from "../ui.tsx"
 import { localFetch, localPage, localRequest, localRole, type LocalStatus } from "./local-transport.ts"
-import type { ConsoleProps, Edition, EditionPageProps, PageFilter } from "./types.ts"
+import type { AgentConnectProps, ConsoleProps, Edition, EditionPageProps, PageFilter } from "./types.ts"
+
+// The edition's pages and its connect form are read when first drawn, like the shared pages (`App.tsx`).
+const ConnectedAgents = lazy(() => import("../pages/ConnectedAgents.tsx").then((module) => ({ default: module.ConnectedAgents })))
+const Members = lazy(() => import("../pages/Members.tsx").then((module) => ({ default: module.Members })))
+const Processing = lazy(() => import("../pages/Processing.tsx").then((module) => ({ default: module.Processing })))
+const LazyAgentConnect = lazy(() => import("../pages/LocalAgentConnect.tsx").then((module) => ({ default: module.LocalAgentConnect })))
+
+/** The connect form sits inside a page: while it is read, its place is held, and the page around it stays. */
+function LocalAgentConnect(props: AgentConnectProps) {
+  return <Suspense fallback={<Skeleton height={160} />}><LazyAgentConnect {...props} /></Suspense>
+}
 
 /**
  * The pages of this edition: every shared page (`App.tsx`), the members, the connected agents and the processing

@@ -109,6 +109,9 @@ before(async () => {
   server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent", optimizeDeps: { noDiscovery: true }, cacheDir: "node_modules/.vite/test-agent-keys-dom" })
   i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
   ;({ edition } = await server.ssrLoadModule("/src/edition/local.tsx") as { edition: typeof edition })
+  // The edition reads its pages when first drawn (React.lazy): transformed here once, so a test waits for the page,
+  // not for the dev server to compile it.
+  for (const page of ["ConnectedAgents", "LocalAgentConnect", "Members", "Processing"]) await server.ssrLoadModule(`/src/pages/${page}.tsx`)
 })
 after(async () => {
   await server.close()

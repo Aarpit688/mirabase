@@ -94,6 +94,19 @@ func TestConsoleServesOnlyItsOwnKindsOfFile(t *testing.T) {
 			t.Fatalf("GET %s: status=%d type=%q", target, rec.Code, rec.Header().Get("Content-Type"))
 		}
 	}
+	// Files named after their content are kept by the browser; the page that names them, and the files of public/
+	// (fonts, icons) that keep their names across builds, are not.
+	for target, want := range map[string]string{
+		"/assets/index-abc.js":  consoleHashedCacheControl,
+		"/assets/index-abc.css": consoleHashedCacheControl,
+		"/fonts/a.woff2":        "no-store",
+		"/":                     "no-store",
+		"/files":                "no-store",
+	} {
+		if got := request(srv, http.MethodGet, target, "", nil).Header().Get("Cache-Control"); got != want {
+			t.Fatalf("GET %s: Cache-Control = %q, want %q", target, got, want)
+		}
+	}
 	// A file that is missing, a kind the console does not have (a second page), and the classic dashboard's files.
 	for _, target := range []string{"/assets/missing.js", "/notes.html", "/assets/app.js", "/assets/styles.css"} {
 		if rec := request(srv, http.MethodGet, target, "", nil); rec.Code != http.StatusNotFound {

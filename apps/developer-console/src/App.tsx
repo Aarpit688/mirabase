@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { edition } from "#edition"
 import { isAwaitingApproval, managesTeam } from "./api.ts"
@@ -9,22 +9,29 @@ import { knownRoute, routeEntry, routeShown, ROUTES, WIDE, type RoutePath } from
 import { prefetchFeatures, prefetchMcpSignIn, useFeatures } from "./features.ts"
 import { useOpenReviewsLoader } from "./review-count.ts"
 import { bindSpaceStore, loadSpaces, spaceStoreOwner } from "./space-store.ts"
-import { DataView } from "./pages/DataView.tsx"
-import { Keys } from "./pages/Keys.tsx"
-import { Knowledge } from "./pages/Knowledge.tsx"
-import { Logs } from "./pages/Logs.tsx"
-import { Reviews } from "./pages/Reviews.tsx"
-import { Overview } from "./pages/Overview.tsx"
-import { Context } from "./pages/Context.tsx"
-import { Quickstart } from "./pages/Quickstart.tsx"
-import { ChainHost } from "./pages/SourceChain.tsx"
-import { Spaces } from "./pages/Spaces.tsx"
-import { Tasks } from "./pages/Tasks.tsx"
-import { Usage } from "./pages/Usage.tsx"
-import { PageHeader, Rich, StateBlock, Topbar, usePageTitle } from "./ui.tsx"
+import { PageHeader, PagePending, Rich, StateBlock, Topbar, usePageTitle } from "./ui.tsx"
 import { NextLink } from "./modules/kit/AppLink.tsx"
+import { PageBoundary } from "./page-boundary.tsx"
 import { CommandPalette } from "./shell/CommandPalette.tsx"
 import { NAV_TOGGLE_ID, Sidebar, SIDEBAR_ID, useNavShell } from "./shell/Sidebar.tsx"
+
+// Every page is its own chunk, read when it is first opened: the first screen (sign-in, or the page the address names)
+// does not wait for the graph, the Markdown renderer or the pages it does not show. `scripts/bundle-budget.mjs` keeps
+// the script the first screen needs under its budget. A chunk that cannot be read (a tab opened before an update, a
+// dropped connection) shows `PageBoundary` instead of a blank console.
+const DataView = lazy(() => import("./pages/DataView.tsx").then((module) => ({ default: module.DataView })))
+const Keys = lazy(() => import("./pages/Keys.tsx").then((module) => ({ default: module.Keys })))
+const Knowledge = lazy(() => import("./pages/Knowledge.tsx").then((module) => ({ default: module.Knowledge })))
+const Logs = lazy(() => import("./pages/Logs.tsx").then((module) => ({ default: module.Logs })))
+const Reviews = lazy(() => import("./pages/Reviews.tsx").then((module) => ({ default: module.Reviews })))
+const Overview = lazy(() => import("./pages/Overview.tsx").then((module) => ({ default: module.Overview })))
+const Context = lazy(() => import("./pages/Context.tsx").then((module) => ({ default: module.Context })))
+const Quickstart = lazy(() => import("./pages/Quickstart.tsx").then((module) => ({ default: module.Quickstart })))
+const Spaces = lazy(() => import("./pages/Spaces.tsx").then((module) => ({ default: module.Spaces })))
+const Tasks = lazy(() => import("./pages/Tasks.tsx").then((module) => ({ default: module.Tasks })))
+const Usage = lazy(() => import("./pages/Usage.tsx").then((module) => ({ default: module.Usage })))
+// The Source chain drawer holds the pages, so it is read with the first page, beside it.
+const ChainHost = lazy(() => import("./pages/SourceChain.tsx").then((module) => ({ default: module.ChainHost })))
 
 /**
  * The application every edition shares: the API client, the router, the shell (sidebar and pages) and the language.
@@ -177,25 +184,33 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
         {shell.mode === "drawer" && shell.open && <div className="nav-scrim" aria-hidden="true" onClick={shell.dismiss} />}
         <main className={route !== undefined && WIDE.has(route) ? "content content-wide" : "content"} id="main" tabIndex={-1} inert={shell.mode === "drawer" && shell.open}>
           {/* 换页时整块淡入一次；key 让它跟着路由重新进场。来源链抽屉在页里打开，换页时关上。 */}
+          <PageBoundary>
+          <Suspense fallback={<div className="page"><PagePending /></div>}>
           <ChainHost api={api} resetKey={pageKey}>
           <div className="page" key={pageKey}>
             {isAwaitingApproval(session) && <p className="note note-warning" role="status">{t("approval.pending")}</p>}
-            {route === "/" && <Overview api={api} session={session} demo={edition.demo} features={features} />}
-            {(route === "/files" || route === "/memory") && <DataView api={api} session={session} lens={route === "/files" ? "files" : "memory"} />}
-            {route === "/keys" && <Keys api={api} session={session} />}
-            {route === "/spaces" && <Spaces api={api} session={session} />}
-            {route === "/reviews" && <Reviews api={api} session={session} />}
-            {route === "/context" && <Context api={api} session={session} />}
-            {route === "/logs" && <Logs api={api} session={session} navigate={navigate} />}
-            {route === "/quickstart" && <Quickstart api={api} session={session} />}
-            {route === "/knowledge" && <Knowledge api={api} session={session} />}
-            {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
-            {/* Tasks waits for the feature list (`routeShown`): the page appears once the list says so, never before. */}
-            {route === "/tasks" && routeShown(route, features) && <Tasks api={api} />}
-            {route !== undefined && <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={onSignOut} onSession={onSession} onClosed={onClosed} />}
+            <PageBoundary>
+            <Suspense fallback={<PagePending />}>
+              {route === "/" && <Overview api={api} session={session} demo={edition.demo} features={features} />}
+              {(route === "/files" || route === "/memory") && <DataView api={api} session={session} lens={route === "/files" ? "files" : "memory"} />}
+              {route === "/keys" && <Keys api={api} session={session} />}
+              {route === "/spaces" && <Spaces api={api} session={session} />}
+              {route === "/reviews" && <Reviews api={api} session={session} />}
+              {route === "/context" && <Context api={api} session={session} />}
+              {route === "/logs" && <Logs api={api} session={session} navigate={navigate} />}
+              {route === "/quickstart" && <Quickstart api={api} session={session} />}
+              {route === "/knowledge" && <Knowledge api={api} session={session} />}
+              {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
+              {/* Tasks waits for the feature list (`routeShown`): the page appears once the list says so, never before. */}
+              {route === "/tasks" && routeShown(route, features) && <Tasks api={api} />}
+              {route !== undefined && <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={onSignOut} onSession={onSession} onClosed={onClosed} />}
+            </Suspense>
+            </PageBoundary>
             {blocked !== undefined && <BlockedPage state={blocked} label={current === undefined ? undefined : t(edition.navLabels?.[current] ?? routeEntry(current).label)} route={current} team={session.team_name} />}
           </div>
           </ChainHost>
+          </Suspense>
+          </PageBoundary>
         </main>
       </div>
       <CommandPalette

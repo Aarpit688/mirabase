@@ -16,6 +16,7 @@
     "build:local": "tsc --noEmit -p tsconfig.local.json && vite build --mode selfhost",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.local.json",
+    "budget": "node scripts/bundle-budget.mjs",
     "test": "node --test src/*.test.ts"
   },
   "dependencies": {

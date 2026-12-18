@@ -56,6 +56,9 @@ test("error sentences: the code's own sentence, a capability by its name, else t
   console.debug = () => undefined
   try {
     assert.equal(ui.errorText(error(429, "rate_limited"), "en"), i18n.translator("en")("error.rate_limited"))
+    // A list read the engine stopped at its time limit (504) says what to do about it, not "Something went wrong".
+    assert.equal(ui.errorText(error(504, "deadline_exceeded"), "en"), "This took too long. Narrow the search or try again.")
+    assert.equal(ui.errorText(error(504, "deadline_exceeded"), "zh"), "读取超时。请缩小搜索范围，或稍后重试。")
     assert.equal(ui.errorText(error(403, "forbidden", "key lacks knowledge:write"), "en"), "This action requires the Write files capability.")
     assert.equal(ui.errorText(error(403, "forbidden", "nope", "memory:confirm"), "en"), "This action requires the Confirm memories capability.")
     for (const [status, key] of [[400, "error.status.400"], [401, "error.status.401"], [404, "error.status.404"], [409, "error.status.409"], [413, "error.status.413"], [503, "error.status.5xx"]] as const) {

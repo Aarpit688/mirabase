@@ -827,6 +827,48 @@ function forgottenBranches(params: unknown[], auth: AuthContext, query: MemoryLi
 }
 
 /**
+ * Statement timeout of one page of the memory list. A page of a Space with tens of thousands of memories takes well
+ * under a second; one that runs this long has a bad plan or a starved database, and the request ends with 504
+ * `deadline_exceeded` instead of holding a connection (and the database) until the pool's own timeout. Never raises a
+ * lower timeout the deployment set.
+ */
+export const MEMORY_LIST_STATEMENT_TIMEOUT_MS = 5_000
+
+/** PostgreSQL's code for a statement cancelled by `statement_timeout`. */
+const QUERY_CANCELED = "57014"
+
+/**
+ * `read` in a transaction with the timeout above and without JIT, as the knowledge layer's Space-wide reads do
+ * (`bounded` in `knowledge-view.ts`): compiling these long statements costs more than running them. Both settings are
+ * local to the transaction and are put back after the read, so a caller that is already in a transaction keeps its own
+ * for what follows.
+ */
+export async function boundedListRead<T>(db: Engine["db"], read: (tx: Queryable) => Promise<T>, timeoutMs = MEMORY_LIST_STATEMENT_TIMEOUT_MS): Promise<T> {
+  try {
+    return await db.transaction(async (tx) => {
+      const before = (await tx.query<{ readonly timeout: string; readonly jit: string }>(
+        `SELECT s.timeout, s.jit,
+                set_config('statement_timeout', (CASE WHEN s.timeout::bigint = 0 THEN $1::bigint ELSE least(s.timeout::bigint, $1::bigint) END)::text, TRUE),
+                set_config('jit', 'off', TRUE)
+           FROM (SELECT max(setting) FILTER (WHERE name = 'statement_timeout') AS timeout, max(setting) FILTER (WHERE name = 'jit') AS jit
+                   FROM pg_settings WHERE name IN ('statement_timeout', 'jit')) AS s`,
+        [String(timeoutMs)],
+      )).rows[0]
+      const result = await read(tx)
+      if (before !== undefined) {
+        await tx.query("SELECT set_config('statement_timeout', $1, TRUE), set_config('jit', $2, TRUE)", [before.timeout, before.jit])
+      }
+      return result
+    })
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === QUERY_CANCELED) {
+      throw new EngineError("deadline_exceeded", 504, "the memory list took too long; narrow it with q, kind or status, or retry later")
+    }
+    throw error
+  }
+}
+
+/**
  * Lists only what holds now by default: candidates and confirmed. Rejected and superseded must be requested explicitly.
  * Forgotten memories are listed only under `status=forgotten` (`forgottenBranches`); erased ones are gone.
  *
@@ -853,7 +895,8 @@ export async function listDeveloperMemories(engine: Engine, auth: AuthContext, q
   // request held as a candidate (sent through an MCP tool call, `directive-guard.ts`) stays listed: it awaits review.
   else if (!forgotten) clauses.push(`NOT (kind = '${DIRECTIVE_KIND}' AND status = 'confirmed')`)
   // Case-insensitive literal containment. `strpos` instead of `ILIKE` so `%` and `_` from the caller are plain
-  // characters and need no escaping.
+  // characters and need no escaping. (No index serves either here: under row-level security only leakproof operators
+  // can be index conditions, and neither `strpos` nor `ILIKE` is one.)
   if (query.q !== undefined) clauses.push(`strpos(lower(text), lower($${params.push(query.q)})) > 0`)
   if (query.entryId !== undefined) {
     const entry = `$${params.push(query.entryId)}`
@@ -867,15 +910,21 @@ export async function listDeveloperMemories(engine: Engine, auth: AuthContext, q
     const cursor = parseCursor(query.cursor)
     clauses.push(`(created_at, id) < ($${params.push(cursor.createdAt)}::timestamptz, $${params.push(cursor.id)})`)
   }
-  // Without grouping `ctes` is empty and the statement is unchanged.
-  const rows = (await scopeEngine(engine, auth).db.query<OutputRow>(
+  // Each branch is filtered, ordered and cut to the page on its own before the branches are merged (keyset and LIMIT in
+  // every branch). The page of the union is the page of the union of the branches' pages, so the result is the same;
+  // what changes is that PostgreSQL works out the per-row subqueries of the columns (`supersedes`, the original kind of
+  // a memory entry) and the timestamp texts only for the `limit + 1` rows each branch hands on, not for every row of the
+  // Space.
+  const where = clauses.join(" AND ")
+  const limit = `$${params.push(query.limit + 1)}`
+  const arms = branches.map((branch) => `(SELECT * FROM (${branch}) AS arm WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ${limit})`)
+  const rows = await boundedListRead(scopeEngine(engine, auth).db, async (db) => (await db.query<OutputRow>(
     `WITH ${[cte, ...ctes].join(",\n")} SELECT ${forgotten ? FORGOTTEN_OUTPUT_COLUMNS : query.grouped === true ? GROUPED_OUTPUT_COLUMNS : OUTPUT_COLUMNS}
-       FROM (${branches.join("\nUNION ALL\n")}) AS memory
-      WHERE ${clauses.join(" AND ")}
+       FROM (${arms.join("\nUNION ALL\n")}) AS memory
       ORDER BY created_at DESC, id DESC
-      LIMIT $${params.push(query.limit + 1)}`,
+      LIMIT ${limit}`,
     params,
-  )).rows
+  )).rows)
   const page = rows.slice(0, query.limit)
   const last = page.at(-1)
   return {

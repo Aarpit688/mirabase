@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
 
-import { ApiError, MEMORY_COUNT_PAGES, type Api, type ApiKey, type ListKind, type OnboardingState, type Page, type Space } from "./api.ts"
+import { ApiError, type Api, type ApiKey, type ListKind, type OnboardingState, type Page, type Space } from "./api.ts"
 import { lookup, useI18n, type Language, type MessageKey } from "./i18n.ts"
 import { DataActionsContext, FileActions, useEntryProcessing, type Notice } from "./actions.tsx"
 import { knowledgeApi } from "./knowledge-api.ts"
@@ -48,13 +48,13 @@ export type Board = {
   readonly reload: () => void
   /** 处理进度轮询读到的新 Entry：只换这一份，目录树和记忆不动，也不进加载状态。规则见 `mergeEntries`。 */
   readonly mergeEntries: (entries: readonly Entry[], reachedEnd: boolean) => void
-  /** 接着读一份列表（再读 300 个）。读完了的列表没有“加载更多”。 */
+  /** 接着读一份列表（再读一批，`batchSize`：记忆 100 条，文件 300 个）。读完了的列表没有“加载更多”。 */
   readonly loadMore: (kind: ListKind) => void
   /** 正在接着读的那份列表。 */
   readonly loadingMore: ListKind | undefined
   /** 从头重读一批记忆，换掉最前面那一段：处理还在提炼时，记忆的条数跟着变。 */
   readonly refreshMemories: () => void
-  /** 生效中的记忆和待确认的有几条：记忆列表没读完时只是下限。 */
+  /** 生效中的记忆和待确认的有几条：记忆列表没读完时只是已加载的那些，写成下限（“100+”）。 */
   readonly memoryTally: Tally
   /**
    * The Memory page's own "In effect" and "Candidate" figures (`lifeStateOf`): the Overview chain shows these, so its
@@ -81,14 +81,12 @@ async function adminOnly<T>(load: Promise<Page<T>>): Promise<Page<T> | undefined
   }
 }
 
-type MemoryCount = { readonly live: number; readonly inEffect: number; readonly candidates: number; readonly exact: boolean }
-
 /**
  * What the board last read, kept for the tab. Overview, Files and Memory all
  * use this board; each used to read everything again when it opened, behind skeletons. Now a page opens on the last
  * copy for its Space and reads again behind it. Keyed by the store's account, so a different account never sees it.
  */
-type KeptBoard = { readonly snapshot: Snapshot; readonly memoryCount: MemoryCount | undefined }
+type KeptBoard = { readonly snapshot: Snapshot }
 const keptBoards = new Map<string, KeptBoard>()
 /** The account's own lists beside it: the live keys of the first page (`keysComplete`: that page was all of them) and recent events. */
 let keptExtras: { readonly owner: string; readonly events: readonly AuditEvent[]; readonly keys: readonly ApiKey[]; readonly keysComplete: boolean } | undefined
@@ -115,20 +113,7 @@ export function useBoard(api: Api): Board {
   const [error, setError] = useState("")
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined)
   const [denied, setDenied] = useState(false)
-  /** 记忆没读完时另外数出来的条数（`exact`：数到了末尾）。 */
-  const [memoryCount, setMemoryCount] = useState<MemoryCount | undefined>(() => kept?.memoryCount)
   const generation = useRef(0)
-
-  /** 记忆没读完：从 `cursor` 接着往下数，只为报条数（列表里还是已加载的那些，要看更多点“加载更多”）。 */
-  const countMemories = useCallback((spaceId: string, loaded: readonly Memory[], cursor: string | undefined, mine: number) => {
-    if (cursor === undefined) return
-    api.more("memories", spaceId, cursor, MEMORY_COUNT_PAGES).then((counted) => {
-      if (mine !== generation.current) return
-      const all = [...loaded, ...counted.items]
-      const states = lifeCounts(all)
-      setMemoryCount({ live: all.filter(isLiveMemory).length, inEffect: states.in_effect, candidates: states.candidate, exact: counted.next === undefined })
-    }, () => undefined)
-  }, [api])
 
   const load = useCallback(async (wanted: string | undefined, options: { readonly force?: boolean } = {}) => {
     generation.current += 1
@@ -139,7 +124,6 @@ export function useBoard(api: Api): Board {
     if (keptBefore !== undefined) {
       setSpaceId(target)
       setSnapshot(keptBefore.snapshot)
-      setMemoryCount(keptBefore.memoryCount)
     }
     setLoading(keptBefore === undefined)
     setError("")
@@ -171,9 +155,7 @@ export function useBoard(api: Api): Board {
         if (mine !== generation.current) return
         setSnapshot(next)
         setDenied(false)
-        setMemoryCount(undefined)
-        keptBoards.set(keptKey(space.id), { snapshot: next, memoryCount: undefined })
-        countMemories(space.id, next.memories, next.more.memories, mine)
+        keptBoards.set(keptKey(space.id), { snapshot: next })
       } catch (caught) {
         if (!(caught instanceof ApiError && caught.code === "api_key_required")) throw caught
         if (mine !== generation.current) return
@@ -188,13 +170,13 @@ export function useBoard(api: Api): Board {
     } finally {
       if (mine === generation.current) setLoading(false)
     }
-  }, [api, errorText, countMemories])
+  }, [api, errorText])
 
   useEffect(() => { void load(spaceId) }, [load])
-  // Keep what the page has now (polls, "load more", a fresh memory count) for the next page that opens this Space.
+  // Keep what the page has now (polls, "load more") for the next page that opens this Space.
   useEffect(() => {
-    if (spaceId !== undefined && !loading && !denied) keptBoards.set(keptKey(spaceId), { snapshot, memoryCount })
-  }, [spaceId, snapshot, memoryCount, loading, denied])
+    if (spaceId !== undefined && !loading && !denied) keptBoards.set(keptKey(spaceId), { snapshot })
+  }, [spaceId, snapshot, loading, denied])
   const merge = useCallback((entries: readonly Entry[], reachedEnd: boolean) => {
     setSnapshot((current) => {
       // 轮询读到了列表末尾：看板里就是全部 Entry，不再有“加载更多”。
@@ -236,8 +218,6 @@ export function useBoard(api: Api): Board {
     const mine = generation.current
     api.more("memories", spaceId).then((batch) => {
       if (mine !== generation.current) return
-      if (batch.next === undefined) setMemoryCount(undefined)
-      else countMemories(spaceId, batch.items, batch.next, mine)
       setSnapshot((current) => {
         const reachedEnd = batch.next === undefined
         const more = { ...current.more }
@@ -247,7 +227,7 @@ export function useBoard(api: Api): Board {
         return { ...current, memories: mergeEntries(current.memories, batch.items, reachedEnd), more, truncated: Object.keys(more).length > 0 }
       })
     }, () => undefined)
-  }, [api, spaceId, countMemories])
+  }, [api, spaceId])
 
   const stats = useMemo(() => statsOf(snapshot), [snapshot])
   const states = useMemo(() => lifeCounts(snapshot.memories), [snapshot])
@@ -263,7 +243,6 @@ export function useBoard(api: Api): Board {
         // not taken, and had to be made again).
         setSpaceId(id)
         setSnapshot(EMPTY_SNAPSHOT)
-        setMemoryCount(undefined)
         setDenied(false)
       }
       void load(id)
@@ -284,10 +263,11 @@ export function useBoard(api: Api): Board {
     loadMore,
     loadingMore,
     refreshMemories,
-    // 读完了就数已加载的；没读完就用另外数出来的（数到末尾是总数，数不完是下限）。
-    memoryTally: memoriesComplete || memoryCount === undefined ? tallyOf(stats.memories, memoriesComplete) : tallyOf(memoryCount.live, memoryCount.exact),
-    inEffectTally: memoriesComplete || memoryCount === undefined ? tallyOf(states.in_effect, memoriesComplete) : tallyOf(memoryCount.inEffect, memoryCount.exact),
-    candidateTally: memoriesComplete || memoryCount === undefined ? tallyOf(states.candidate, memoriesComplete) : tallyOf(memoryCount.candidates, memoryCount.exact),
+    // What is loaded: the total once the list is read to its end, a lower bound ("100+") before. The board does not read
+    // further pages only to count them (each is a full list query on the server); the next page is read on scroll.
+    memoryTally: tallyOf(stats.memories, memoriesComplete),
+    inEffectTally: tallyOf(states.in_effect, memoriesComplete),
+    candidateTally: tallyOf(states.candidate, memoriesComplete),
   }
 }
 

@@ -4,7 +4,7 @@ import { edition } from "#edition"
 import { SpaceNotice } from "../space-notice.tsx"
 import { spaceStoreOwner, useSpaces } from "../space-store.ts"
 import { ConfirmPanel, DataActionsContext, NoticeBar, ProgressNote, useCapabilities, type Notice } from "../actions.tsx"
-import { ApiError, managesTeam, SNAPSHOT_BATCH, type Api, type ListKind, type Session } from "../api.ts"
+import { ApiError, batchSize, managesTeam, type Api, type ListKind, type Session } from "../api.ts"
 import {
   BoardNotice, cardFloats, Detail, kindLabel, LIFE_HINT, LIFE_LABEL, memoryNeighbours, StateMeter, StatusChip, useBoard, type Board, type Selection,
 } from "../board.tsx"
@@ -610,18 +610,39 @@ export function FilesEmpty({ denied, nonFile, manages = true }: { readonly denie
   )
 }
 
-/** 列表下面一行：写明这是全部还是已加载的部分，没加载完时给“加载更多”。 */
-export function ListFoot({ text, note, board, kind }: { readonly text: string; readonly note?: string | undefined; readonly board: Board; readonly kind: ListKind }) {
+/**
+ * 列表下面一行：写明这是全部还是已加载的部分，没加载完时给“加载更多”。
+ *
+ * `auto`: the next batch is also read when this line scrolls into view (the memory list). Only a change to "in view"
+ * reads: a line that stays in view after a batch arrived (a short list) does not read again by itself, so the list
+ * never pages through the whole Space unasked; "Load more" stays for the rest, and after a failed read.
+ */
+export function ListFoot({ text, note, board, kind, auto = false }: {
+  readonly text: string; readonly note?: string | undefined; readonly board: Board; readonly kind: ListKind; readonly auto?: boolean
+}) {
   const { t } = useI18n()
   const more = board.snapshot.more[kind] !== undefined
   const busy = board.loadingMore === kind
+  const foot = useRef<HTMLDivElement>(null)
+  const latest = useRef({ more, idle: board.loadingMore === undefined, failed: board.error !== "", load: () => { board.loadMore(kind) } })
+  latest.current = { more, idle: board.loadingMore === undefined, failed: board.error !== "", load: () => { board.loadMore(kind) } }
+  useEffect(() => {
+    const element = foot.current
+    if (!auto || element === null || typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver((entries) => {
+      const now = latest.current
+      if (entries.some((entry) => entry.isIntersecting) && now.more && now.idle && !now.failed) now.load()
+    }, { rootMargin: "0px 0px 200px 0px" })
+    observer.observe(element)
+    return () => { observer.disconnect() }
+  }, [auto])
   return (
-    <div className="view-foot">
+    <div className="view-foot" ref={foot}>
       <span>{text}</span>
       {note !== undefined && <span className="muted">{note}</span>}
       {more && (
         <>
-          <span className="muted">{t("list.batch", { n: SNAPSHOT_BATCH })}</span>
+          <span className="muted">{t("list.batch", { n: batchSize(kind) })}</span>
           <button type="button" className="button button-small button-quiet" disabled={board.loadingMore !== undefined} aria-busy={busy} onClick={() => { board.loadMore(kind) }}>
             {t("common.more")}
           </button>
@@ -829,8 +850,8 @@ function memoryFootText(t: Translate, complete: boolean, searching: boolean, sho
  * The memories of a Space, with a row of state chips, a kind filter and a search box above them, drawn from the first
  * frame (counts "–" while loading), and a switch between the graph and the list.
  *
- * 记忆一次加载 300 条。没加载完时：每种状态的条数写成“下限+”，搜索问服务端（`GET /v2/memories?q=`），图和表
- * 只画搜到的那些；种类筛选只作用于已加载的。
+ * 记忆一次加载 100 条（`MEMORY_PAGES`），列表滚到底时再读下一页。没加载完时：每种状态的条数写成“下限+”，搜索问服务端
+ * （`GET /v2/memories?q=`），图和表只画搜到的那些；种类筛选只作用于已加载的。
  */
 export function MemoryGraph({ board, selection, onSelect, loading = false }: {
   readonly board: Board
@@ -852,12 +873,12 @@ export function MemoryGraph({ board, selection, onSelect, loading = false }: {
   const setView = (next: MemoryView) => { setChosenView(next); writeParam("view", next); storeMemoryView(spaceId, next) }
   // The default view is decided once per Space, on its first frame, and never flips when the memories arrive
   //: the view last chosen for the Space in this tab, else the list while loading (with its skeleton rows),
-  // else the list above LIST_FROM memories and the graph below.
+  // else the list above LIST_FROM memories or when there are more than the first page holds, and the graph below.
   const [defaultView, setDefaultView] = useState(() => ({
-    space: spaceId, view: storedMemoryView(spaceId) ?? (loading || snapshot.memories.length > LIST_FROM ? "list" : "graph") as MemoryView,
+    space: spaceId, view: storedMemoryView(spaceId) ?? (loading || !complete || snapshot.memories.length > LIST_FROM ? "list" : "graph") as MemoryView,
   }))
   if (defaultView.space !== spaceId) {
-    setDefaultView({ space: spaceId, view: storedMemoryView(spaceId) ?? (loading || snapshot.memories.length > LIST_FROM ? "list" : "graph") })
+    setDefaultView({ space: spaceId, view: storedMemoryView(spaceId) ?? (loading || !complete || snapshot.memories.length > LIST_FROM ? "list" : "graph") })
   }
   const trimmed = query.trim()
   const finder = useFinder<Memory>(
@@ -965,7 +986,7 @@ export function MemoryGraph({ board, selection, onSelect, loading = false }: {
         : none !== undefined && (finder !== undefined || complete)
           ? null
           : finder === undefined
-          ? <ListFoot text={memoryFootText(t, complete, needle !== "", listed.length, snapshot.memories.length)} board={board} kind="memories" />
+          ? <ListFoot text={memoryFootText(t, complete, needle !== "", listed.length, snapshot.memories.length)} board={board} kind="memories" auto={view === "list"} />
           : <FinderFoot finder={finder} text={t("memories.found", { n: tallyText(finder.found) })} />}
     </>
   )
