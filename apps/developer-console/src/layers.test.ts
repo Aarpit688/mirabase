@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import { estimateTokens, KIND_MARK, kindOf, kindOfSource, LAYER_OF_KIND, layerTotals, packShares, ruleParts, type Pack } from "./layers/context-layers.ts"
-import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges, recordsWriteKind } from "./layers/file-history.ts"
+import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges, recordsWriteKind, withWriters, writerOf } from "./layers/file-history.ts"
 import { RELATION_ROW, relationCounts, relationGraph, relationRow } from "./layers/knowledge-relations.ts"
 import {
   axisTicks, DECAY_STYLE, decayOf, endedAt, extentOf, hasServing, laneOrder, LIFE_GLYPH, LIFE_STATES, LIFE_SWATCH, lifeColor, lifeCounts, lifeEvents,
@@ -251,6 +251,46 @@ test("without the dossier, the history comes from the version list: the first ve
   assert.deepEqual([page.versions[0]?.operation, page.olderNotListed], ["update", true])
   const dossier = historyOfDossier({ stored_by: { versions: 7, data: [{ version_id: "v7", written_at: "2026-11-09T00:00:00Z", operation: "update" }] } })
   assert.deepEqual([dossier.total, dossier.olderNotListed], [7, true])
+})
+
+// The owner's rule: anyone who reads the Space sees the writer's connection name (`written_by.writer_name`, from
+// `GET /v2/entries/{id}/versions`); the key and the client with its version only an admin. No model is shown: the
+// engine does not record one.
+test("the writer: the connection name first, then the key name; the client with its version; nothing invented", () => {
+  const [byName, byKey, unknown, session] = historySteps([
+    { version_id: "v1", written_at: "2026-11-01T00:00:00Z", operation: "create", key_name: "old key name", written_by: { writer_name: "Claude", client_name: "claude-code", client_version: "2.3.1" } },
+    { version_id: "v2", written_at: "2026-11-02T00:00:00Z", operation: "update", key_name: "Agent", client_name: "codex" },
+    { version_id: "v3", written_at: "2026-11-03T00:00:00Z", operation: "update", written_by: null },
+    { version_id: "v4", written_at: "2026-11-04T00:00:00Z", operation: "update", written_by: { writer_name: null } },
+  ])
+  assert.deepEqual([byName?.by, byName?.client], ["Claude", "claude-code 2.3.1"])
+  assert.deepEqual([byKey?.by, byKey?.client], ["Agent", "codex"])
+  assert.deepEqual([unknown?.by, unknown?.client], [undefined, undefined])
+  assert.deepEqual([session?.by, session?.client], [undefined, undefined])
+  assert.equal(writerOf(byName as never), "Claude · claude-code 2.3.1")
+  assert.equal(writerOf(byKey as never), "Agent · codex")
+  assert.equal(writerOf(unknown as never), undefined)
+})
+
+test("the version list's writers join the dossier's versions by id; versions the list does not name keep what they had", () => {
+  const dossier = historyOfDossier({ stored_by: { versions: 3, data: [
+    { version_id: "v3", written_at: "2026-11-03T00:00:00Z", operation: "update" },
+    { version_id: "v2", written_at: "2026-11-02T00:00:00Z", operation: "update", key_name: "Mine" },
+    { version_id: "v1", written_at: "2026-11-01T00:00:00Z", operation: "create" },
+  ] } })
+  const joined = withWriters(dossier, [
+    { id: "v3", created_at: "2026-11-03T00:00:00Z", updated_from: "v2", written_by: { writer_name: "Cursor" } },
+    { id: "v2", created_at: "2026-11-02T00:00:00Z", updated_from: "v1", written_by: null },
+  ])
+  assert.deepEqual(joined.versions.map((version) => [version.version_id, version.written_by, version.key_name]), [
+    ["v3", { writer_name: "Cursor" }, undefined], ["v2", null, "Mine"], ["v1", undefined, undefined],
+  ])
+  assert.deepEqual(historySteps(joined.versions).map((step) => step.by), [undefined, "Mine", "Cursor"])
+  assert.equal(joined.total, 3)
+  assert.notEqual(joined, dossier, "a new object; the dossier's history is not changed")
+  assert.equal(dossier.versions[0]?.written_by, undefined)
+  const listed = historyOfListedVersions([{ id: "v1", created_at: "2026-11-01T00:00:00Z", written_by: { writer_name: "Grok" } }], false)
+  assert.equal(historySteps(listed.versions)[0]?.by, "Grok")
 })
 
 test("recent changes list files newest first and tell an added file from a changed one", () => {

@@ -20,6 +20,7 @@ func testConsole() fstest.MapFS {
 		"assets/index-abc.js":  {Data: []byte(`console.log("console")`)},
 		"assets/index-abc.css": {Data: []byte(`body{margin:0}`)},
 		"fonts/a.woff2":        {Data: []byte("font")},
+		"assets/parser.wasm":   {Data: []byte("\x00asm")},
 		"notes.html":           {Data: []byte("<script>alert(1)</script>")},
 	}
 }
@@ -66,14 +67,17 @@ func TestConsolePageCarriesTheTokenAndTheEngineAddressButNoKey(t *testing.T) {
 			t.Fatalf("console CSP lacks %q", part)
 		}
 	}
-	// Script only from the console's own files: no inline script, no eval, no other origin to connect to.
-	for _, part := range []string{"script-src 'self';", "connect-src 'self';", "default-src 'none';", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'"} {
+	// Script only from the console's own files: no inline script, no eval, no other origin to connect to. The one
+	// exception is compiling WebAssembly ('wasm-unsafe-eval'), for the Office viewer's parser, which runs in a worker
+	// the page starts from a blob: URL of its own.
+	for _, part := range []string{"script-src 'self' 'wasm-unsafe-eval';", "connect-src 'self';", "default-src 'none';", "worker-src 'self' blob:;", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'"} {
 		if !strings.Contains(consoleCSP, part) {
 			t.Fatalf("console CSP lacks %q", part)
 		}
 	}
-	if script := strings.SplitN(strings.SplitN(consoleCSP, "script-src", 2)[1], ";", 2)[0]; strings.Contains(script, "unsafe") || strings.Contains(script, "http") {
-		t.Fatalf("console CSP allows script from elsewhere: %q", script)
+	script := strings.SplitN(strings.SplitN(consoleCSP, "script-src", 2)[1], ";", 2)[0]
+	if strings.Contains(strings.ReplaceAll(script, "'wasm-unsafe-eval'", ""), "unsafe") || strings.Contains(script, "http") || strings.Contains(script, "blob:") || strings.Contains(script, "data:") {
+		t.Fatalf("console CSP allows script from elsewhere, or eval: %q", script)
 	}
 }
 
@@ -83,6 +87,7 @@ func TestConsoleServesOnlyItsOwnKindsOfFile(t *testing.T) {
 		"/assets/index-abc.js":  "text/javascript; charset=utf-8",
 		"/assets/index-abc.css": "text/css; charset=utf-8",
 		"/fonts/a.woff2":        "font/woff2",
+		"/assets/parser.wasm":   "application/wasm",
 	} {
 		rec := request(srv, http.MethodGet, target, "", nil)
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != want {

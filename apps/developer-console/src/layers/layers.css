@@ -169,6 +169,8 @@
 .fh-head:disabled { cursor: default; }
 .fh-head:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
 .fh-head[aria-expanded="true"] .fh-op { text-decoration: underline; text-underline-offset: 3px; }
+/* Who wrote the version: always shown under its head, never folded away. */
+.fh-by { display: block; margin-top: 1px; overflow-wrap: anywhere; }
 .fh-detail { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; }
 .fh-detail[hidden] { display: none; }
 .cx-tokens abbr { text-decoration: none; cursor: help; }

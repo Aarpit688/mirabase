@@ -1,12 +1,14 @@
 /**
  * Reading a file in the console, read-only: which way a file is shown (decided from the list's type and name, before
- * any request), how much of it may be read, and the three reads behind the preview (`GET /v2/entries/{id}/content`,
- * its `view=text` window, and `GET /v2/entries/{id}/diff`). The page is `file-preview.tsx`.
+ * any request), how much of it may be read, and the reads behind the preview (`GET /v2/entries/{id}/content` with
+ * `view=raw`, a `view=text` window, `view=table` and `view=recognized`, and `GET /v2/entries/{id}/diff`). The page is
+ * `file-preview.tsx`.
  *
  * Bytes become a Blob only for the types in `blobTypeOf`: bitmaps, the audio and video the browsers play, and PDF. SVG,
  * HTML and XML never do: opened at the top level, such a blob would run its scripts as the console.
  */
 import { ApiError } from "./api.ts"
+import { officeFormatOf } from "./office/office-format.ts"
 import { UPSTREAM_TYPE_HEADER, TEXT_EDIT_MAX_BYTES, call, isTextType } from "./text-edit.ts"
 import type { Transport } from "./upload.ts"
 
@@ -15,11 +17,13 @@ export const PREVIEW_TEXT_MAX_BYTES = TEXT_EDIT_MAX_BYTES
 export const PREVIEW_IMAGE_MAX_BYTES = 20 * 1024 * 1024
 /** PDF, audio and video. */
 export const PREVIEW_MEDIA_MAX_BYTES = 50 * 1024 * 1024
+/** Word, PowerPoint and Excel files drawn in the browser (`office/OfficeView.tsx`). */
+export const PREVIEW_OFFICE_MAX_BYTES = 50 * 1024 * 1024
 export const PREVIEW_DOWNLOAD_MAX_BYTES = 100 * 1024 * 1024
 /** Characters of extracted text per read (`READ_MAX_CHARS` of the engine). */
 export const PREVIEW_TEXT_WINDOW = 100_000
 
-export type PreviewKind = "markdown" | "text" | "image" | "pdf" | "audio" | "video" | "extracted"
+export type PreviewKind = "markdown" | "text" | "table" | "office" | "image" | "pdf" | "audio" | "video" | "extracted"
 
 const BITMAP_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"] as const
 const AUDIO_TYPES = ["audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac"] as const
@@ -40,6 +44,9 @@ export function previewKindOf(entry: { readonly file: { readonly path: string; r
   const type = bareType(entry.file.media_type)
   const name = entry.file.path.toLowerCase()
   if (type === "text/markdown" || type === "text/x-markdown" || name.endsWith(".md") || name.endsWith(".markdown")) return "markdown"
+  if (officeFormatOf(type, name) !== undefined) return "office"
+  // Before plain text: text/csv is text, and shown as a table.
+  if (type === "text/csv" || type === "text/tab-separated-values" || name.endsWith(".csv") || name.endsWith(".tsv")) return "table"
   // Before the images: image/svg+xml is markup, so it is shown as source and never as a picture.
   if (isTextType(type)) return "text"
   if ((BITMAP_TYPES as readonly string[]).includes(type)) return "image"
@@ -108,7 +115,7 @@ export function previousVersionOf(versions: readonly { readonly version_id: stri
   return at > 0 ? oldestFirst[at - 1]?.version_id : undefined
 }
 
-export function contentPath(entryId: string, query: { readonly view: "raw" | "text"; readonly version?: string; readonly offset?: number }): string {
+export function contentPath(entryId: string, query: { readonly view: "raw" | "text" | "table" | "recognized"; readonly version?: string; readonly offset?: number }): string {
   const parts = [`view=${query.view}`]
   if (query.view === "text") parts.push(`max_chars=${String(PREVIEW_TEXT_WINDOW)}`, `offset=${String(query.offset ?? 0)}`)
   if (query.version !== undefined) parts.push(`version=${encodeURIComponent(query.version)}`)
@@ -152,4 +159,20 @@ export type VersionDiff = { readonly identical: boolean; readonly unified_diff?:
 export async function readDiff(transport: Transport, entryId: string, from: string, to: string, signal?: AbortSignal): Promise<VersionDiff> {
   const response = await call(transport, diffPath(entryId, from, to), { method: "GET", ...(signal === undefined ? {} : { signal }) })
   return await response.json() as VersionDiff
+}
+
+/** The first rows of a file's first table, as the engine parsed it (`view=table`): at most 200 rows; `row_count` is all of them. */
+export type EngineTable = { readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[]; readonly row_count: number }
+
+export async function readTable(transport: Transport, entryId: string, version: string | undefined, signal?: AbortSignal): Promise<EngineTable> {
+  const response = await call(transport, contentPath(entryId, { view: "table", ...(version === undefined ? {} : { version }) }), { method: "GET", ...(signal === undefined ? {} : { signal }) })
+  const body = await response.json() as { table?: Partial<EngineTable> }
+  return { columns: body.table?.columns ?? [], rows: body.table?.rows ?? [], row_count: body.table?.row_count ?? 0 }
+}
+
+/** The text recognized in a picture or a scan (`view=recognized`). A 422 `view_not_available`: nothing was recognized. */
+export async function readRecognized(transport: Transport, entryId: string, version: string | undefined, signal?: AbortSignal): Promise<string> {
+  const response = await call(transport, contentPath(entryId, { view: "recognized", ...(version === undefined ? {} : { version }) }), { method: "GET", ...(signal === undefined ? {} : { signal }) })
+  const body = await response.json() as { text?: string }
+  return body.text ?? ""
 }

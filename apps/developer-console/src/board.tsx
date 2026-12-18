@@ -1,8 +1,9 @@
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { ApiError, MEMORY_COUNT_PAGES, type Api, type ApiKey, type ListKind, type OnboardingState, type Page, type Space } from "./api.ts"
 import { lookup, useI18n, type Language, type MessageKey } from "./i18n.ts"
 import { DataActionsContext, FileActions, useEntryProcessing, type Notice } from "./actions.tsx"
+import { knowledgeApi } from "./knowledge-api.ts"
 import { MemoryActions } from "./memory-actions.tsx"
 import { failureReasonText, FILE_STATE_LABEL, fileStateOf, stageOf, type Stage } from "./processing.ts"
 import { formatBytes } from "./snippets.ts"
@@ -11,8 +12,9 @@ import {
   appendUnique, duplicateGroups, EMPTY_SNAPSHOT, isLiveMemory, mergeEntries, modalityOf, sourceIds, statsOf,
   type AuditEvent, type Entry, type KnowledgeState, type Memory, type Snapshot, type Stats, type TreeItem,
 } from "./space-data.ts"
+import { recordHref } from "./overview-model.ts"
 import { tallyOf, type Tally } from "./tally.ts"
-import { CodeBlock, DocsLink, errorCodeOf, StateBlock, Time, useErrorText } from "./ui.tsx"
+import { CodeBlock, CopyButton, DocsLink, errorCodeOf, StateBlock, Time, useErrorText } from "./ui.tsx"
 import { lifeColor, lifeCounts, lifeStateOf, LIFE_SWATCH, type LifeState } from "./layers/memory-life.ts"
 import { keptRead, keptWrite } from "./kept.ts"
 import { currentSpaceOf, loadSpaces, onSpaceAccountChange, setCurrentSpace, spaceState, spaceStoreOwner, useSpaces } from "./space-store.ts"
@@ -470,6 +472,12 @@ function CopyId({ id, label }: { readonly id: string; readonly label?: string })
   )
 }
 
+/** The address that opens this file's card, to share: the Files page with the file selected. */
+function linkTo(entryId: string): string {
+  const href = recordHref({ kind: "file", id: entryId })
+  return typeof location === "undefined" ? href : new URL(href, location.href).href
+}
+
 function entryName(entry: Entry): string {
   return entry.file?.path ?? entry.title
 }
@@ -481,7 +489,32 @@ function PathText({ path }: { readonly path: string }) {
   return <span className="path-text"><span className="path-dir">{path.slice(0, cut)}</span>{path.slice(cut)}</span>
 }
 
+/**
+ * The memories distilled from one file, asked of the engine by file (`GET /v2/memories?entry_id=`, session-readable):
+ * the board holds only the first memories of the Space, so filtering those undercounts a large Space or a deep link.
+ * `more`: the engine has more than the page it sent. Nothing while it is read, or when it cannot be read.
+ */
+function useEntryMemories(api: Api | undefined, entryId: string | undefined, loaded: readonly Memory[]): { readonly memories: readonly Memory[]; readonly more: boolean } | undefined {
+  const [found, setFound] = useState<{ readonly entryId: string; readonly memories: readonly Memory[]; readonly more: boolean } | undefined>(undefined)
+  useEffect(() => {
+    if (api === undefined || entryId === undefined) return
+    let live = true
+    // Read again when the board's memories change (a review, a reprocess): the count follows them.
+    knowledgeApi(api).memoriesOf(entryId).then(
+      (page) => { if (live) setFound({ entryId, memories: page.data, more: page.next_cursor !== undefined }) },
+      () => { if (live) setFound(undefined) },
+    )
+    return () => { live = false }
+  }, [api, entryId, loaded])
+  return found?.entryId === entryId ? found : undefined
+}
+
 const FLOATING_CARD = "(max-width: 1199px)"
+
+/** Whether the card would float over the page now: then it starts hidden beside a preview. */
+export function cardFloats(): boolean {
+  return typeof matchMedia === "function" && matchMedia(FLOATING_CARD).matches
+}
 
 /** The card floats over the page below 1200px: it is then a dialog (not modal) for a screen reader. */
 function useFloatingCard(): boolean {
@@ -576,11 +609,12 @@ function ReadThroughApi({ apiUrl, spaceId, path }: { readonly apiUrl: string; re
 }
 
 /**
- * A file's card: kind, name; Path, Status (once, with the sub-stage the processing record adds), Size, what parsing
- * produced, Modified (the same date as the table's column), and the file ID last; a failure says why in one red note;
- * then its sources, actions, the memories extracted from it and the files related to it.
+ * A file's card: kind, name, summary; Path, Source type, Status (once, with the sub-stage the processing record adds),
+ * Size, what parsing produced, Created, Modified (the same date as the table's column), the reader's role, and the file
+ * ID last; a failure says why in one red note; then its sources, actions, the memories extracted from it (asked by
+ * file, "N+" when there are more) and the files related to it.
  */
-function FileDetail({ board, selection, onSelect, close, heading, card, action, confirm, footer }: {
+function FileDetail({ board, selection, onSelect, close, heading, card, action, confirm, footer, asked, inPreview, onKeyDown }: {
   readonly board: Board
   readonly selection: Selection
   readonly onSelect: (selection: Selection | undefined) => void
@@ -591,6 +625,12 @@ function FileDetail({ board, selection, onSelect, close, heading, card, action, 
   readonly action?: ReactNode
   readonly confirm?: ReactNode
   readonly footer?: ReactNode
+  /** The memories distilled from the file, asked by file (`useEntryMemories`); `undefined` while read or where it cannot be. */
+  readonly asked: { readonly memories: readonly Memory[]; readonly more: boolean } | undefined
+  /** The card is beside the preview of this file: it offers no Preview button. */
+  readonly inPreview: boolean
+  /** Keys pressed in the card: Esc hides a card that floats beside a preview (`Detail`). */
+  readonly onKeyDown?: ((event: ReactKeyboardEvent<HTMLElement>) => void) | undefined
 }) {
   const { t, language } = useI18n()
   const actions = useContext(DataActionsContext)
@@ -599,7 +639,9 @@ function FileDetail({ board, selection, onSelect, close, heading, card, action, 
   const { processing, reset } = useEntryProcessing(actions?.api, entry)
   const related = useMemo(() => relatedFiles(snapshot, selection.id), [snapshot, selection.id])
   if (entry === undefined) return null
-  const cited = snapshot.memories.filter((memory) => sourceIds(memory).includes(entry.id))
+  // Asked by file when it could be; else the memories loaded for the Space, which may stop short of all of them.
+  const cited = asked?.memories ?? snapshot.memories.filter((memory) => sourceIds(memory).includes(entry.id))
+  const citedMore = asked === undefined ? snapshot.more.memories !== undefined : asked.more
   const modality = modalityOf(entry)
   const parsed = parsedSummary(entry.knowledge.parsed, modality, t)
   const stage = stageOf(entry.knowledge.state, processing)
@@ -609,18 +651,22 @@ function FileDetail({ board, selection, onSelect, close, heading, card, action, 
   const code = processing?.error?.code ?? entry.knowledge.error?.code
   const zero: MessageKey = failed ? "detail.memoriesFailed" : stage === "ready" ? "detail.noMemories" : "detail.memoriesPending"
   return (
-    <aside className="detail" aria-label={t("detail.file")} {...card}>
+    <aside className="detail" aria-label={t("detail.file")} {...card} onKeyDown={onKeyDown}>
       <header><p className="detail-kind"><ModalityIcon modality={modality} />{t(`kind.${modality}`)}</p>{close}</header>
       <h3 ref={heading.ref} id={heading.id} tabIndex={-1}>{entry.title}</h3>
+      {entry.summary !== undefined && entry.summary !== "" && <p className="detail-summary">{entry.summary}</p>}
       <dl>
         {entry.file !== null && <><dt>{t("detail.path")}</dt><dd><code>{entry.file.path}</code></dd></>}
         {entry.url !== undefined && <><dt>{t("files.url")}</dt><dd><code>{entry.url}</code></dd></>}
+        {entry.source_type !== undefined && <><dt>{t("detail.sourceType")}</dt><dd>{lookup(language, `sourceType.${entry.source_type}`, entry.source_type)}</dd></>}
         <dt>{t("detail.state")}</dt><dd><StateMeter state={entry.knowledge.state} stage={stage} /></dd>
         {entry.file !== null && <><dt>{t("detail.size")}</dt><dd>{formatBytes(entry.file.size)}</dd></>}
         {parsed !== "" && <><dt>{t("detail.parsed")}</dt><dd>{parsed}</dd></>}
+        <dt>{t("detail.created")}</dt><dd><Time value={entry.created_at} /></dd>
         <dt>{t("detail.modified")}</dt><dd><Time value={entry.file?.modified_at ?? entry.updated_at} /></dd>
+        {entry.access !== undefined && <><dt>{t("spaces.role")}</dt><dd>{lookup(language, `spaces.role.${entry.access.role}`, entry.access.role)}</dd></>}
         <dt>{t(entry.file === null ? "detail.sourceId" : "files.id")}</dt>
-        <dd><CopyId id={entry.id} label={t(entry.file === null ? "detail.copySourceId" : "files.copyId")} /></dd>
+        <dd><CopyId id={entry.id} label={t(entry.file === null ? "detail.copySourceId" : "files.copyId")} /> <CopyButton value={linkTo(entry.id)} label={t("detail.copyLink")} /></dd>
       </dl>
       {failed && (
         <p className="note note-error small">
@@ -628,10 +674,10 @@ function FileDetail({ board, selection, onSelect, close, heading, card, action, 
         </p>
       )}
       {action}
-      <FileActions entry={entry} processing={processing} onReprocessing={reset} />
+      <FileActions entry={entry} processing={processing} onReprocessing={reset} inPreview={inPreview} />
       {confirm}
       {entry.file !== null && <ReadThroughApi apiUrl={board.api.baseUrl} spaceId={entry.space_id} path={entry.file.path} />}
-      <h4>{t("detail.memories", { count: cited.length })}</h4>
+      <h4>{t("detail.memories", { count: `${String(cited.length)}${citedMore ? "+" : ""}` })}</h4>
       {cited.length === 0
         ? <p className="small muted">{t(zero)}</p>
         : (
@@ -656,7 +702,7 @@ function FileDetail({ board, selection, onSelect, close, heading, card, action, 
  * 选中一个文件或一条记忆时浮在右边的一张卡：它是什么、处在什么状态、连着谁。连着的东西都能点过去。
  * 没选东西时不占地方：列表、卡片墙和脑图都用满整个宽度。Esc 关掉。
  */
-export function Detail({ board, selection, onSelect, action, confirm, footer, notify }: {
+export function Detail({ board, selection, onSelect, action, confirm, footer, notify, beside }: {
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection | undefined) => void
@@ -668,13 +714,20 @@ export function Detail({ board, selection, onSelect, action, confirm, footer, no
   readonly footer?: ReactNode
   /** Where the result of a memory action is announced (with its undo). Without it the card offers no memory actions. */
   readonly notify?: (notice: Notice) => void
+  /**
+   * The card sits beside the preview of its file: the preview owns focus and Esc, the card has no Preview button, and
+   * its close button only hides it (`onHide`), leaving the preview open.
+   */
+  readonly beside?: { readonly onHide: () => void }
 }) {
   const { t, language } = useI18n()
   const { snapshot } = board
   const open = selection !== undefined
+  const asked = useEntryMemories(board.api, selection?.kind === "file" ? selection.id : undefined, snapshot.memories)
+  const besidePreview = beside !== undefined
   // Esc closes one layer: a palette, picker or drawer above the card answers it first and marks it handled.
   useEffect(() => {
-    if (!open) return
+    if (!open || besidePreview) return
     // Only the top layer closes: the Sources drawer over the card takes Escape first (`ChainHost`), and a key another
     // layer already handled (a confirmation panel) leaves the card open.
     const onKey = (event: KeyboardEvent) => {
@@ -683,7 +736,7 @@ export function Detail({ board, selection, onSelect, action, confirm, footer, no
     }
     window.addEventListener("keydown", onKey)
     return () => { window.removeEventListener("keydown", onKey) }
-  }, [open, onSelect])
+  }, [open, onSelect, besidePreview])
   // The card is after the whole table in the page: it takes focus when it opens (and for the next record opened from
   // inside it) and gives it back to what opened it when it closes.
   const title = useRef<HTMLHeadingElement>(null)
@@ -692,7 +745,7 @@ export function Detail({ board, selection, onSelect, action, confirm, footer, no
   const opener = useRef<HTMLElement | null>(null)
   const recordKey = selection === undefined ? undefined : `${selection.kind}:${selection.id}`
   useEffect(() => {
-    if (recordKey === undefined) {
+    if (recordKey === undefined || besidePreview) {
       focusedFor.current = undefined
       return
     }
@@ -703,20 +756,29 @@ export function Detail({ board, selection, onSelect, action, confirm, footer, no
     title.current.scrollIntoView?.({ block: "nearest" })
   })
   useEffect(() => {
-    if (!open) return
+    if (!open || besidePreview) return
     return () => {
       const back = opener.current
       opener.current = null
       if (back?.isConnected === true && back !== document.body) back.focus()
     }
-  }, [open])
+  }, [open, besidePreview])
   const floating = useFloatingCard()
   const cardProps: CardProps = floating ? { role: "dialog", "aria-modal": false, "aria-labelledby": titleId } : {}
+  // Beside a preview, a card that floats over it is a layer of its own: Esc inside it hides it, and the preview stays.
+  // Only for keys pressed in the card itself, not in a drawer drawn elsewhere from it.
+  const hideOnEscape = beside !== undefined && floating
+    ? (event: ReactKeyboardEvent<HTMLElement>) => {
+      if (event.key !== "Escape" || event.defaultPrevented || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
+      event.preventDefault()
+      beside.onHide()
+    }
+    : undefined
   if (selection === undefined) return null
 
-  // Close is a text button (only Refresh is icon-only); Escape still closes the card.
-  const close = <button type="button" className="button button-small button-quiet detail-close" onClick={() => { onSelect(undefined) }}>{t("common.close")}</button>
-  if (selection.kind === "file") return <FileDetail board={board} selection={selection} onSelect={onSelect} close={close} heading={{ ref: title, id: titleId }} card={cardProps} action={action} confirm={confirm} footer={footer} />
+  // Close is a text button (only Refresh is icon-only); Escape still closes the card. Beside a preview it only hides the card.
+  const close = <button type="button" className="button button-small button-quiet detail-close" onClick={() => { if (beside === undefined) onSelect(undefined); else beside.onHide() }}>{t("common.close")}</button>
+  if (selection.kind === "file") return <FileDetail board={board} selection={selection} onSelect={onSelect} close={close} heading={{ ref: title, id: titleId }} card={cardProps} action={action} confirm={confirm} footer={footer} asked={asked} inPreview={besidePreview} onKeyDown={hideOnEscape} />
 
   const memory = snapshot.memories.find((item) => item.id === selection.id) ?? selection.memory
   if (memory === undefined) return null

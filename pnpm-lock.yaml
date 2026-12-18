@@ -37,6 +37,9 @@ importers:
 
   apps/developer-console:
     dependencies:
+      '@silurus/ooxml':
+        specifier: 0.86.0
+        version: 0.86.0
       d3-force:
         specifier: 3.0.0
         version: 3.0.0
@@ -633,6 +636,9 @@ packages:
 
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
+
+  '@silurus/ooxml@0.86.0':
+    resolution: {integrity: sha512-xni24yO9uCDJ05NSubpvAjWEBDwq+Mviuq3bnOngOBNBrE894mb57heTrUDsKpws/vJCIFTfX9Rt5Y9sHdQMfw==}
 
   '@smithy/core@3.42.0':
     resolution: {integrity: sha512-qyh3zXvxCWOLWa6cyQEsyEDDIwUoBExz6cp5Aj2LOwbO3mgrFB8POL0wggbCXRrUt7gRDkgmVH3w2TP/UBiuFA==}
@@ -1796,6 +1802,8 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.0.1': {}
+
+  '@silurus/ooxml@0.86.0': {}
 
   '@smithy/core@3.42.0':
     dependencies:

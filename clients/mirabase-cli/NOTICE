@@ -15,3 +15,11 @@ licence texts are in THIRD_PARTY_LICENSES, which every release archive carries n
 - github.com/fsnotify/fsnotify, Copyright 2012 The Go Authors and the fsnotify Authors
 - golang.org/x/sys, Copyright 2009 The Go Authors
 - golang.org/x/text, Copyright 2009 The Go Authors
+
+When built with the console (scripts/build-console.mjs, as the release binaries are), the binaries also
+embed the console's browser bundle, which includes:
+
+- @silurus/ooxml 0.86.0, Copyright (c) 2026 Yuki Yokotani, under the MIT licence; it contains
+  WebAssembly compiled from Rust crates under permissive licences (MIT, Apache-2.0, BSD-style, Zlib,
+  Unlicense) and tables derived from the Unicode Character Database, Copyright (c) 1991-2026 Unicode,
+  Inc., under the Unicode License v3. Both texts are in THIRD_PARTY_LICENSES.

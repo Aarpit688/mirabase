@@ -25,7 +25,7 @@ const target = join(cli, 'internal/web/console/dist')
  */
 const HOSTED_ONLY = ['_headers', '_redirects', 'signin-art.webp']
 /** The kinds of file `mirabase web` serves (consoleTypes in internal/web/console.go), and the page itself. */
-const SERVED = new Set(['.html', '.js', '.css', '.svg', '.png', '.ico', '.webp', '.woff2', '.txt'])
+const SERVED = new Set(['.html', '.js', '.css', '.svg', '.png', '.ico', '.webp', '.woff2', '.txt', '.wasm'])
 
 if (!existsSync(join(consoleDir, 'package.json'))) {
   console.error(`build-console: ${consoleDir} is missing; the console is built from a checkout of the whole repository`)

@@ -372,7 +372,7 @@ test("Files: the card shows the state once, rows in order with the file ID last;
   await click(host.querySelector(".files-table tbody tr"))
   await until("card", () => host.querySelector(".detail") !== null)
   const card = host.querySelector(".detail") as HTMLElement
-  assert.deepEqual([...card.querySelectorAll("dt")].map((item) => item.textContent), ["Path", "Status", "Size", "Modified", "File ID"])
+  assert.deepEqual([...card.querySelectorAll("dt")].map((item) => item.textContent), ["Path", "Status", "Size", "Created", "Modified", "File ID"])
   assert.match(text(card), /The file is larger than the processing limit\. Split it into smaller files\./u)
   assert.doesNotMatch(text(card), /document_too_large/u)
   assert.doesNotMatch(text(card), /text\/markdown/u)

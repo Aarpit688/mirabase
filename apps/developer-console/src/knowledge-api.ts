@@ -263,7 +263,29 @@ export type DossierVersion = {
   }
   readonly operation: string
   readonly session_id?: string
+  /** The writer's principal and key: only to an admin, or to the caller for its own versions (`source-dossier.ts`). */
+  readonly principal_id?: string
+  readonly key_id?: string
   readonly key_name?: string
+  readonly client?: string
+  readonly client_name?: string
+  readonly client_version?: string
+  /**
+   * Who wrote it, from the file's version list (`ListedVersion.written_by`), joined in by version id where the console
+   * may read that list. Absent when it was not read; `null` when the engine did not record the writer.
+   */
+  readonly written_by?: VersionWrittenBy | null
+}
+
+/**
+ * Who wrote a version (`GET /v2/entries/{id}/versions`, `written_by`). Everyone who reads the Space gets the
+ * connection's name; the key, the client and its version only an admin. `writer_name` is `null` when the write came
+ * through no key (a person in a session). The engine does not record which model wrote a version, so none is shown.
+ */
+export type VersionWrittenBy = {
+  readonly writer_name: string | null
+  readonly connection_id?: string
+  readonly key_id?: string
   readonly client?: string
   readonly client_name?: string
   readonly client_version?: string
@@ -278,6 +300,8 @@ export type ListedVersion = {
   readonly status?: string
   readonly message?: string
   readonly edit?: DossierVersion["edit"]
+  /** Who wrote it, where the engine records writers; `null` for a version written before it did. */
+  readonly written_by?: VersionWrittenBy | null
 }
 
 export type DossierProcessor = {

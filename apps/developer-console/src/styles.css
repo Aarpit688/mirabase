@@ -851,6 +851,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 @keyframes detail-in { from { opacity: 0; transform: translateX(12px); } }
 .detail header { display: flex; align-items: center; justify-content: space-between; }
 .detail-kind { color: var(--muted); font-size: 0.75rem; }
+.detail-summary { margin: -4px 0 0; color: var(--muted); overflow-wrap: anywhere; }
 .detail-close { flex: none; }
 .detail h3 { font-size: 0.9375rem; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 .detail h4 { margin: 4px 0 0; padding-top: 12px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 0.75rem; font-weight: 400; }
@@ -1948,6 +1949,22 @@ th.num .th-sort { flex-direction: row-reverse; }
 .preview-media img, .preview-media video { display: block; max-width: 100%; max-height: 70vh; }
 .preview-media audio { display: block; width: 100%; }
 .preview-frame { width: 100%; height: 75vh; border: 1px solid var(--line); }
+
+/* CSV, TSV and a spreadsheet's cells: a header that stays while the rows scroll, row numbers in the margin, long cells wrapped. */
+.table-grid { max-height: 70vh; overflow: auto; border: 1px solid var(--line); background: var(--surface); }
+.table-grid:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
+.table-grid table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.table-grid th, .table-grid td { max-width: 32ch; padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.table-grid thead th { position: sticky; top: 0; z-index: 1; border-bottom-color: var(--ink); background: var(--surface); font-weight: 500; }
+.table-grid .table-grid-index { position: sticky; left: 0; width: 1%; padding-right: 8px; color: var(--muted); font: 400 11px/1.9 var(--pixel); text-align: right; background: var(--surface); }
+.table-grid thead .table-grid-index { z-index: 2; }
+@media (hover: hover) and (pointer: fine) { .table-grid tbody tr:hover td { background: color-mix(in srgb, var(--ink) 5%, transparent); } }
+
+/* Word, PowerPoint and Excel drawn in the page: a fixed-height viewport the viewer scrolls inside, and its bar above. */
+.office-bar { gap: 6px 10px; }
+.office-zoom { gap: 4px; margin-left: auto; }
+.office-view { position: relative; height: 75vh; min-height: 320px; overflow: hidden; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
+.office-view[data-format="xlsx"] { background: var(--surface); }
 
 .split-main.is-dropping { position: relative; outline: 1px dashed var(--ink); outline-offset: 4px; }
 .drop-hint { position: sticky; top: 0; z-index: 5; margin: 0; padding: 8px 12px; border: 1px solid var(--ink); background: var(--bg); font: 500 0.75rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.03em; pointer-events: none; }

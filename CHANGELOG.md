@@ -40,6 +40,22 @@ Template for each release. Keep the headings in this order and leave out the emp
     section on prepaid tokens in place of the generic one.
   - `useHostedPortsForTest(ports)`: swaps the installed ports for one test and returns the function that restores
     them.
+- Console file card: it stays beside the file preview (on screens 1200px and wider; a Details button in the preview
+  shows or hides it), and its version list switches the preview's version in place. Each version names who wrote it: the
+  connection's name from `GET /v2/entries/{id}/versions` (`written_by`, where the engine records it), else the key's name
+  the dossier gives an admin, with the client and its version for an admin; otherwise "Writer not shown". No model is
+  shown, since the engine does not record one. The card also shows the file's summary, source type, creation time and
+  the reader's role, counts the memories distilled from the file by asking for them by file
+  (`GET /v2/memories?entry_id=`, "N+" when there are more), says how processing of the current version ended where
+  the Status row does not (nothing to search in it, or set aside), and says why no facts were taken from it. Its Copy
+  link button copies the address that opens the file's card.
+- Console file preview: Word, PowerPoint and Excel files (`.docx`, `.pptx`, `.xlsx`, up to 50 MiB) are drawn in the
+  browser from their original, with page, slide or sheet navigation and zoom, by `@silurus/ooxml` 0.86.0 (MIT), loaded
+  only when such a file is opened; where one cannot be drawn, or its parser does not answer within 30 seconds, its
+  extracted text is shown. CSV and TSV files show as a table (the first 2,000 rows and 200 columns, 200,000 cells at
+  most, and it says what was left out; over 1 MiB, the engine's `view=table`), with their source a click away, and a
+  spreadsheet's cells are offered as text. A picture's "Recognized text" now reads `view=recognized`, falling back to
+  the extracted text.
 
 ### Changed
 
@@ -48,6 +64,11 @@ Template for each release. Keep the headings in this order and leave out the emp
   the write added bytes, and inside the write: a refusal rolls the usage counter back.
 
 ### Security
+
+- `mirabase web` serves the console under `script-src 'self' 'wasm-unsafe-eval'` and `worker-src 'self' blob:`, and
+  serves `.wasm` files as `application/wasm`: the Office viewer compiles its WebAssembly parser and runs it in a worker
+  it starts from a `blob:` URL. `'wasm-unsafe-eval'` allows compiling WebAssembly only, not `eval` or inline script, and
+  script still loads from the console's own files only; the test that pins the policy allows exactly this exception.
 
 - The arm64 images accept, through 2026-12-30 only (the exception expires at 2026-12-31 00:00 UTC), the busybox,
   sqlite-libs and cups-libs findings that Alpine has fixed for x86_64 but not yet published for aarch64

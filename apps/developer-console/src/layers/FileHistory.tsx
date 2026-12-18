@@ -2,7 +2,8 @@
  * The file layer, made visible: one file's versions (who wrote each, which operation, partial edit or full rewrite and
  * how much changed when the API says), and the Space's most recent changes. Versions come from the source dossier
  * (`GET /v2/entries/{id}/dossier`, session-readable where the deployment has the knowledge map); without it, from the
- * file's own version list (`GET /v2/entries/{id}/versions`), which says when and how but not who.
+ * file's own version list (`GET /v2/entries/{id}/versions`). Where the console may read that list it is read beside the
+ * dossier too, for the writer of each version (`written_by`), which it names to everyone who reads the Space.
  */
 import { useEffect, useMemo, useState } from "react"
 
@@ -11,15 +12,19 @@ import { lookup } from "../i18n.ts"
 import { isUnavailable, knowledgeApi } from "../knowledge-api.ts"
 import type { Entry } from "../space-data.ts"
 import { ErrorNote, Skeleton, Time, useErrorText } from "../ui.tsx"
-import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges, recordsWriteKind, type FileHistoryData } from "./file-history.ts"
+import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges, recordsWriteKind, withWriters, writerOf, type FileHistoryData } from "./file-history.ts"
 import { useLayerText } from "./strings.ts"
 import "./layers.css"
 
 /** One file's versions as the history draws them, or why there is none (`failed` is empty when this session cannot read it). */
 export type FileHistoryState = FileHistoryData | { readonly failed: string } | undefined
 
-/** Reads one file's history: from the dossier, else from its own version list. Shared by the card and the preview. */
-export function useFileHistory(api: Api, entryId: string): FileHistoryState {
+/**
+ * Reads one file's history: from the dossier, else from its own version list. Shared by the card and the preview.
+ * `versionsReadable`: this console may read the version list (`Edition.fileReads`); it is then read beside the dossier,
+ * for its writers. Where it may not (a Cloud console session), only the dossier is asked.
+ */
+export function useFileHistory(api: Api, entryId: string, versionsReadable: boolean): FileHistoryState {
   const client = useMemo(() => knowledgeApi(api), [api])
   const errorText = useErrorText()
   const [history, setHistory] = useState<FileHistoryState>(undefined)
@@ -27,32 +32,39 @@ export function useFileHistory(api: Api, entryId: string): FileHistoryState {
     let stopped = false
     setHistory(undefined)
     const failed = (caught: unknown) => { if (!stopped) setHistory({ failed: isUnavailable(caught) ? "" : errorText(caught) }) }
+    const listed = versionsReadable ? client.versions(entryId) : undefined
+    listed?.catch(() => undefined)
     client.dossier(entryId).then(
-      (found) => { if (!stopped) setHistory(historyOfDossier(found)) },
+      async (found) => {
+        const page = await listed?.catch(() => undefined)
+        if (!stopped) setHistory(page === undefined ? historyOfDossier(found) : withWriters(historyOfDossier(found), page.data))
+      },
       (caught: unknown) => {
         if (stopped) return
         // No dossier on this deployment (no knowledge map, as on the starter): the file's own version list still has
-        // the history, without who wrote each version.
+        // the history.
         if (!isUnavailable(caught)) { failed(caught); return }
-        client.versions(entryId).then(
+        ;(listed ?? client.versions(entryId)).then(
           (page) => { if (!stopped) setHistory(historyOfListedVersions(page.data, page.next_cursor !== undefined)) },
           failed,
         )
       },
     )
     return () => { stopped = true }
-  }, [client, entryId, errorText])
+  }, [client, entryId, errorText, versionsReadable])
   return history
 }
 
-export function FileHistory({ api, entryId, onOpenVersion }: {
+export function FileHistory({ api, entryId, versionsReadable = false, onOpenVersion }: {
   readonly api: Api
   readonly entryId: string
+  /** This console may read the file's version list, and so its writers (`Edition.fileReads`). */
+  readonly versionsReadable?: boolean
   /** Opens one version in the preview; without it the versions only show how they were written. */
   readonly onOpenVersion?: (versionId: string) => void
 }) {
   const { l, lookupL, language } = useLayerText()
-  const history = useFileHistory(api, entryId)
+  const history = useFileHistory(api, entryId, versionsReadable)
   const [opened, setOpened] = useState<string | undefined>(undefined)
   if (history === undefined) return <p className="small muted" role="status">{l("fh.loading")}</p>
   if ("failed" in history) return history.failed === "" ? <p className="small muted">{l("fh.unavailable")}</p> : <ErrorNote>{history.failed}</ErrorNote>
@@ -65,9 +77,8 @@ export function FileHistory({ api, entryId, onOpenVersion }: {
       <ol className="fh-steps">
         {steps.map((step) => {
           // A client code ("sdk-python") in words ("Python SDK"); a client's own name stays as it is.
-          const client = step.client === undefined ? undefined : step.version.client_name ?? lookup(language, `kn.client.${step.client}`, step.client)
-          const who = [step.by, client].filter((part) => part !== undefined).join(" · ")
-          const more = step.write !== undefined || who !== "" || step.version.edit?.edits !== undefined
+          const who = writerOf(step, (code) => lookup(language, `kn.client.${code}`, code))
+          const more = step.write !== undefined || step.version.edit?.edits !== undefined
           const open = opened === step.version.version_id
           const detailId = `fh-${step.version.version_id.replace(/[^a-zA-Z0-9_-]/gu, "_")}`
           return (
@@ -87,6 +98,7 @@ export function FileHistory({ api, entryId, onOpenVersion }: {
                     </span>
                   )}
                 </button>
+                <span className="fh-by small muted">{who === undefined ? l("fh.unattributed") : l("fh.by", { who })}</span>
                 {onOpenVersion !== undefined && (
                   <button type="button" className="button button-small button-quiet" onClick={() => { onOpenVersion(step.version.version_id) }}>{l("fh.view")}</button>
                 )}
@@ -94,7 +106,6 @@ export function FileHistory({ api, entryId, onOpenVersion }: {
                   <div id={detailId} className="fh-detail small muted" hidden={!open}>
                     {step.write !== undefined && <span>{l(`fh.write.${step.write}`)}</span>}
                     {step.version.edit?.edits !== undefined && <span>{l("fh.edits", { n: step.version.edit.edits })}</span>}
-                    {who !== "" && <span>{l("fh.by", { who })}</span>}
                   </div>
                 )}
               </div>

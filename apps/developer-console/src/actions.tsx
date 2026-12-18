@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 
 import type { Api, Capability, EntryProcessing, WriteStatus } from "./api.ts"
 import type { Permissions } from "./deletion.ts"
-import { useI18n, type MessageKey } from "./i18n.ts"
+import { lookup, useI18n, type MessageKey } from "./i18n.ts"
 import { canReprocess } from "./processing.ts"
 import type { Entry } from "./space-data.ts"
 import { CONFIRM_GUARD_MS, useErrorText } from "./ui.tsx"
@@ -191,6 +191,12 @@ export const DataActionsContext = createContext<DataActions | undefined>(undefin
 
 const ENRICHMENT_STEPS = ["relations", "classification", "summary", "memory"] as const
 
+/** How processing of the current version ended, where the Status row alone does not say it (a failure is said in its own note). */
+const RESULT_LABEL: Readonly<Partial<Record<EntryProcessing["status"], MessageKey>>> = {
+  no_recallable_content: "processing.result.no_recallable_content",
+  discarded: "processing.result.discarded",
+}
+
 /**
  * What the latest version's processing record adds to the card's Status row (design 01): which attempt this is, and
  * the background steps that did not finish. Nothing when there is nothing to add: the state itself is in the Status row.
@@ -242,16 +248,18 @@ export function reprocessable(entry: Entry, processing: EntryProcessing | undefi
 
 /**
  * The actions under a file's card: Edit (where the console can write files), Reprocess (only for a failure a second
- * try can fix), Move to trash; and what the processing record adds to the Status row. The state itself is the card's
- * Status row (`Detail`), drawn once.
+ * try can fix), Move to trash; and what the processing record adds to the Status row: the attempt, the background steps
+ * that did not finish, how processing ended and why no facts were taken. The state itself is the card's Status row
+ * (`Detail`), drawn once. `inPreview`: the card is beside the preview of this file, so it offers no Preview button.
  */
-export function FileActions({ entry, processing, onReprocessing }: {
+export function FileActions({ entry, processing, onReprocessing, inPreview = false }: {
   readonly entry: Entry
   readonly processing: EntryProcessing | undefined
   /** Called once a reprocess was accepted: the card reads the processing record again. */
   readonly onReprocessing?: () => void
+  readonly inPreview?: boolean
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useErrorText()
   const actions = useContext(DataActionsContext)
   const [busy, setBusy] = useState(false)
@@ -276,10 +284,16 @@ export function FileActions({ entry, processing, onReprocessing }: {
   }
   return (
     <>
+      {processing !== undefined && RESULT_LABEL[processing.status] !== undefined && (
+        <p className="muted small" data-result={processing.status}>{t("processing.result")}: {t(RESULT_LABEL[processing.status] as MessageKey)}</p>
+      )}
+      {processing?.memory?.state === "skipped" && processing.memory.reason !== undefined && (
+        <p className="muted small">{t("kn.d.memorySkipped", { reason: lookup(language, `kn.skip.${processing.memory.reason}`, processing.memory.reason) })}</p>
+      )}
       {processing?.write_status !== undefined && <WriteStatusLine status={processing.write_status} />}
       {actions !== undefined && (
         <div className="detail-actions">
-          {actions.preview !== undefined && (
+          {actions.preview !== undefined && !inPreview && (
             <button type="button" className="button button-small button-quiet" data-preview-open="" onClick={() => { actions.preview?.open(entry) }}>
               {t("preview.open")}
             </button>

@@ -28,7 +28,12 @@ const (
 	// files only, and it connects nowhere but here. The file preview shows a picture, a sound, a video or a PDF it has
 	// read through this server from a blob: URL it made itself, hence blob: for img, media and frame, and nothing more:
 	// no other origin, and the bytes are never fetched by the browser from anywhere but here.
-	consoleCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-src blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	//
+	// It draws Word, PowerPoint and Excel files with a WebAssembly parser of its own bundle (a .wasm file served from
+	// here), run in a module worker the library starts from a blob: URL it makes itself. Hence 'wasm-unsafe-eval' in
+	// script-src, which lets the page compile WebAssembly and nothing else (no eval, no inline script, no other
+	// origin), and blob: for workers.
+	consoleCSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-src blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 	consoleTokenMeta  = "mirabase-dashboard-token"
 	consoleAPIURLMeta = "mirabase-api-url"
@@ -44,6 +49,7 @@ var consoleTypes = map[string]string{
 	".webp":  "image/webp",
 	".woff2": "font/woff2",
 	".txt":   "text/plain; charset=utf-8",
+	".wasm":  "application/wasm",
 }
 
 // bundledConsole returns the console built into this binary, or nil when it was built without one.
