@@ -7,6 +7,7 @@ name: Image cold build
 #
 # On failure: bump the revision in apps/mirabase-engine/Dockerfile (`apk policy <package>` in the runtime base shows the
 # current one), keep it exact (scripts/quality/dockerfile-pins.mjs checks), and say why in the comment above the pin.
+# apk-pins-refresh.yml runs at 04:00 and opens that change as a pull request when Alpine has moved a revision.
 #
 # The same job then builds the all-in-one image (deploy/all-in-one/Dockerfile, which pins PostgreSQL's revisions too)
 # on the fresh engine, with no cache, and runs the checks of its release job on it (release-image-all-in-one.yml,

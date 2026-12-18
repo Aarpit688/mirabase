@@ -45,6 +45,10 @@ jobs:
         run: node scripts/docs/check.mjs
       - name: Dockerfile pins (every base by digest, every runtime package at an exact revision)
         run: node scripts/quality/dockerfile-pins.mjs apps/mirabase-engine/Dockerfile deploy/all-in-one/Dockerfile
+      # The online half (no Node security release missing) depends on the day, so it runs daily in
+      # published-versions.yml, not on pull requests.
+      - name: Node pin (the engine image builds and runs with one Node version)
+        run: node scripts/quality/node-security-pin.mjs --offline
       - name: Source files carry no control characters (GitHub would show them as binary)
         run: |
           if git grep -nP --text '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]' -- '*.ts' '*.mjs' '*.js' '*.py' '*.go' '*.md' '*.yml' '*.yaml' '*.json' ':!*.lock' ':!pnpm-lock.yaml'; then

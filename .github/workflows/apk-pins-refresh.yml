@@ -1,0 +1,112 @@
+name: Alpine package pins
+
+# The runtime images pin every Alpine package to an exact revision (scripts/quality/dockerfile-pins.mjs), and Alpine
+# keeps only the newest revision of a package in a stable branch. When it ships a security update, the old pin stops
+# building without cache and the image keeps the findings the update fixes. Every day, before the image cold build
+# (image-cold-build.yml, 04:17 UTC), this reads the x86_64 and aarch64 package indexes and opens one pull request that
+# moves the pins of apps/mirabase-engine/Dockerfile and deploy/all-in-one/Dockerfile to the revisions Alpine serves
+# (scripts/quality/apk-pins-refresh.mjs says how). When the aarch64 pins move above the revisions that an arm64
+# vulnerability-scan exception in .github/trivy/ accepts, the pull request body says so; the exception and its
+# `trivy_ignorefile` matrix entries are removed by a maintainer (`--remove-ignore-files`), because a token that changes
+# .github/workflows/ needs the Workflows permission, which the App is not given.
+#
+# The pull request is the App's (the repository review App, docs/review-bot.md): its commit is authored, committed and
+# signed off by the App's bot user, so the DCO check passes, and, unlike one opened with the workflow token, it starts
+# CI. It is never merged automatically. The branch is replaced only while every commit on it is the App's: once a
+# maintainer adds a commit (for example to update the comments above the pins), the run leaves it alone. When the
+# indexes serve the revisions main already pins, an open pull request is closed. Until the App's secrets are set, the
+# run writes what would move into its summary and fails when something can move.
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-pins-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Move the pins to the revisions Alpine serves
+    if: github.repository == 'mirabase/mirabase'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_CONFIGURED: ${{ secrets.REVIEW_APP_ID != '' && secrets.REVIEW_APP_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+      - name: Read both architectures' package indexes and move the pins
+        run: node scripts/quality/apk-pins-refresh.mjs --write --summary "$RUNNER_TEMP/body.md"
+      - name: Check the pins that were written
+        run: |
+          node scripts/quality/dockerfile-pins.mjs apps/mirabase-engine/Dockerfile deploy/all-in-one/Dockerfile
+          node scripts/quality/trivy-ignore-expiry.mjs
+      - name: Without the App, report the moves here and fail when there are any
+        if: env.APP_CONFIGURED != 'true'
+        run: |
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The pins can move (see the summary), but REVIEW_APP_ID and REVIEW_APP_PRIVATE_KEY are not set (docs/review-bot.md, \"Dependency maintenance\"), so no pull request is opened."
+            exit 1
+          fi
+      - name: Issue a token for this repository only
+        id: app
+        if: env.APP_CONFIGURED == 'true'
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.REVIEW_APP_ID }}
+          private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open, update or close the pull request
+        if: env.APP_CONFIGURED == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          BASE: ${{ github.event.repository.default_branch }}
+          BRANCH: automation/apk-pins
+        run: |
+          set -euo pipefail
+          open=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Every pin is the revision Alpine serves."
+            if [ -n "$open" ]; then
+              gh pr close "$open" --delete-branch --comment "The pins on \`$BASE\` are now the revisions Alpine serves; nothing left to change."
+            fi
+            exit 0
+          fi
+          # The App's bot user: name and noreply address, as GitHub shows its commits.
+          name="${APP_SLUG}[bot]"
+          email="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)+${name}@users.noreply.github.com"
+          git -c user.name="$name" -c user.email="$email" commit --quiet --all --signoff \
+            --message "build(images): move the Alpine package pins to the revisions Alpine serves"
+          if git fetch --quiet origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null; then
+            if git log --format='%ae' "origin/$BASE..origin/$BRANCH" | grep -qvxF "$email"; then
+              echo "::notice::$BRANCH has commits by someone other than ${name}; leaving it as it is."
+              exit 0
+            fi
+            if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "origin/$BRANCH^{tree}")" ]; then
+              echo "$BRANCH already has these pins."
+              [ -z "$open" ] || gh pr edit "$open" --body-file "$RUNNER_TEMP/body.md"
+              exit 0
+            fi
+          fi
+          git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base "$BASE" --head "$BRANCH" --label type/chore \
+              --title "build(images): move the Alpine package pins to the revisions Alpine serves" \
+              --body-file "$RUNNER_TEMP/body.md"
+          fi

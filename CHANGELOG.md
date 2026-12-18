@@ -92,6 +92,16 @@ Template for each release. Keep the headings in this order and leave out the emp
   candidates to the reranker instead of the full pool (60 at `standard` by default), unless a retrieval profile sets
   `rerank_pool`. A need pass keeps at most two hits, so this cuts the text reranked per request by up to half without
   changing what each pass is judged against.
+- Dependencies are updated on a schedule. Dependabot proposes the GitHub Actions, the npm, uv and Go dependencies, the
+  engine's base images and the Compose images every Monday, one grouped pull request per ecosystem for minor and patch
+  versions, each version only once it has been published for 3 days (14 for a major); once the repository App is set up
+  ([docs/review-bot.md](docs/review-bot.md#dependency-maintenance)), patch updates merge on their own when the required
+  checks pass, except those of the actions and of the review client. A daily workflow moves the Alpine package pins of
+  the engine and all-in-one images to the revisions Alpine serves for each architecture, in one pull request, and says
+  when an arm64 scan exception no longer matches the pins. Another daily, read-only check opens an issue when a default
+  image of the Compose files, the chart or the AWS template is not published, when Docker Hub's `latest` is not the
+  latest release, when an integration requires an SDK version that PyPI or npm does not serve yet, or when the engine
+  image's Node is older than the newest Node 24 security release.
 
 ### Fixed
 

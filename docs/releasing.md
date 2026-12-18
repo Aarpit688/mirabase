@@ -130,11 +130,13 @@ A release published while the repository has immutable releases on also carries 
    image digest in the Dockerfile, and the third-party images of the Compose files at the root (`docker-compose.yml`,
    `compose.quickstart.yml`, `docker-compose.object-store-test.yml`, `docker-compose.test.yml`,
    `docker-compose.dev.yml`), with the copies of them in `.github/workflows/ci.yml` and in the chart's `embeddings`
-   values. Dependabot opens no version updates for the actions, the scanners or the base image
-   (`.github/dependabot.yml`), so nobody else looks; for the Compose images it opens at most one pull request, a
-   reminder to make the change in the maintainers' repository. While Dependabot security updates are off (One-time
-   setup, step 3), also read the open alerts (Security → Dependabot): fix each in the maintainers' repository or
-   dismiss it with a reason.
+   values. Dependabot proposes the actions, the npm, uv and Go dependencies, the base images and the Compose images
+   every week (`.github/dependabot.yml`), and `.github/workflows/apk-pins-refresh.yml` the Alpine package revisions
+   every day: merge or close their open pull requests first. Nothing proposes the scanner versions and checksums, so
+   read those by hand. If `.github/workflows/published-versions.yml` has an issue open, read it: it says which
+   published image or package main and the registries disagree on. While Dependabot security updates are off
+   (One-time setup, step 3), also read the open alerts (Security → Dependabot): fix each in a pull request or dismiss
+   it with a reason.
    Check the model presets the same way ([Model presets](#model-presets)): each model in `deploy/models/presets.json`
    against its provider's public pages, then, with a key for each provider,
    `./scripts/setup-models.sh --provider <id> --yes` on the starter (it ends with the deep check: a summary and a memory
@@ -368,6 +370,10 @@ Done once by an owner of the GitHub organization and of the PyPI and npm project
    - **Code scanning and security updates**: turn on CodeQL default setup and Dependabot security updates (Settings →
      Security → Advanced Security) in `mirabase/mirabase` and in `mirabase/skills`. While security updates are off, a
      vulnerable dependency raises an alert and nothing more, and Every release, step 0, triages the alerts by hand.
+   - **Dependency updates**: turn on **Allow auto-merge** (Settings → General) in `mirabase/mirabase`, and give the
+     repository review App the permissions and Dependabot secrets of
+     [Dependency maintenance](review-bot.md#dependency-maintenance). Until then Dependabot's patch updates wait for a
+     maintainer, and the daily Alpine pin run reports the moves in its summary instead of opening a pull request.
 4. **PyPI**: every project in the `mirabase` organization has the trusted publisher owner `mirabase`, repository
    `mirabase`, workflow `release.yml`, environment `pypi` (project → Settings → Publishing).
 
@@ -438,8 +444,8 @@ Done once by an owner of the GitHub organization and of the PyPI and npm project
    as `MACOS_SIGN_P12` has a value. Then remove the cask's quarantine hook (`clients/mirabase-cli/.goreleaser.yaml`):
    until then the cask removes the attribute after install, and an archive downloaded with a browser is blocked by
    Gatekeeper until `xattr -d com.apple.quarantine mirabase`.
-7. Every action in `.github/workflows/` is pinned to a full commit SHA, with the tag in a comment. Version updates
-   are off (`.github/dependabot.yml`), so the pins are reviewed by hand (Every release, step 0). Keep new actions
+7. Every action in `.github/workflows/` is pinned to a full commit SHA, with the tag in a comment. Dependabot
+   proposes new SHAs once a week, in one grouped pull request (`.github/dependabot.yml`). Keep new actions
    pinned the same way; Settings → Actions → General, "Require actions to be pinned to a full-length commit SHA",
    makes GitHub refuse one that is not.
 8. **Release scan rules** (optional): the repository secret `MIRABASE_RELEASE_SCAN_RULES` holds a gitleaks rules file

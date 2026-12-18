@@ -8,7 +8,9 @@
 // A base named by a global ARG (`ARG BASE=image@sha256:…` then `FROM ${BASE}`) is checked by its default.
 //
 // It checks that the pins are there, not that they are current: a revision that Alpine has dropped still fails the
-// build, which the daily cold build catches (.github/workflows/image-cold-build.yml).
+// build, which the daily cold build catches (.github/workflows/image-cold-build.yml). The Alpine revisions are moved
+// every day by .github/workflows/apk-pins-refresh.yml (scripts/quality/apk-pins-refresh.mjs, which also uses
+// `apkPackages` below and refuses to write pins this check rejects).
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -33,7 +35,7 @@ function instructions(text) {
 }
 
 /** The package arguments of each `apk add` in a RUN instruction (flags left out). */
-function apkPackages(run) {
+export function apkPackages(run) {
   return [...run.matchAll(/\bapk\s+add\b([^;&|]*)/gu)].flatMap((match) => match[1].trim().split(/\s+/u))
     .filter((word) => word !== '' && !word.startsWith('-'))
 }

@@ -1,0 +1,87 @@
+# Merges Dependabot's patch updates once the required checks pass (.github/dependabot.yml says what it proposes).
+#
+# For a Dependabot pull request whose highest update is a patch version (dependabot/fetch-metadata; a grouped pull
+# request counts as its largest update), this turns on auto-merge (squash) and approves the pull request as the
+# repository's GitHub App. GitHub then merges it when every required check of the `main` ruleset passes and the
+# required approval is there. Minor and major updates, any pull request that changes the review client
+# (scripts/review-bot/), and any pull request that changes .github/ (the actions the workflows run, with the
+# repository's secrets) wait for a maintainer. Both are checked by the files the pull request changes, not by its group
+# or ecosystem: a security update is not put in the version-update groups of .github/dependabot.yml. The App is not
+# given the Workflows permission either, and GitHub refuses a merge of workflow changes by a token without it.
+#
+# Both steps run as the App, not with the workflow token: a merge made with the workflow token starts no workflow, so
+# `main` would get no CI run for the merged commit, and a release needs one (release.yml, `verify`).
+#
+# Setup (docs/review-bot.md, "Dependabot patch updates"): the App needs Pull requests and Contents "Read and write" on
+# this repository; REVIEW_APP_ID and REVIEW_APP_PRIVATE_KEY must also be Dependabot secrets (Settings -> Secrets and
+# variables -> Dependabot), because a run started by Dependabot cannot read Actions secrets; and "Allow auto-merge" must
+# be on (Settings -> General). An approval counts toward the ruleset's required approval only if GitHub counts the App's
+# review (the App has write access to the repository). If it does not, auto-merge stays on and the pull request merges
+# as soon as a maintainer approves it.
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  patch:
+    name: Merge patch updates
+    # Only Dependabot's own pull requests, started by Dependabot: a push by anyone else to its branch is not merged here.
+    if: >-
+      github.repository == 'mirabase/mirabase' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    env:
+      APP_CONFIGURED: ${{ secrets.REVIEW_APP_ID != '' && secrets.REVIEW_APP_PRIVATE_KEY != '' }}
+    steps:
+      - name: Read the update
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ github.token }}
+      - name: Read the changed files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          if printf '%s\n' "$files" | grep -qE '^(scripts/review-bot/|\.github/)'; then
+            echo "maintainer-only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "maintainer-only=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: The App is not set up
+        if: env.APP_CONFIGURED != 'true'
+        run: echo "::notice::REVIEW_APP_ID and REVIEW_APP_PRIVATE_KEY are not Dependabot secrets (docs/review-bot.md, \"Dependency maintenance\"); this pull request waits for a maintainer."
+      - name: Issue a token for this repository only
+        id: app
+        if: >-
+          env.APP_CONFIGURED == 'true' &&
+          steps.meta.outputs.update-type == 'version-update:semver-patch' && steps.meta.outputs.dependency-group != 'review-client' &&
+          steps.files.outputs.maintainer-only == 'false'
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.REVIEW_APP_ID }}
+          private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-contents: write
+      - name: Turn on auto-merge, then approve
+        if: steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          DEPENDENCIES: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          gh pr merge --auto --squash "$PR_URL"
+          gh pr review --approve --body "Patch update ($DEPENDENCIES): approved by .github/workflows/dependabot-auto-merge.yml; it merges when the required checks pass." "$PR_URL"
