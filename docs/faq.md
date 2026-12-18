@@ -6,7 +6,7 @@ Short answers to what people ask first, each with the page that has the detail. 
 
 ### What is Mirabase?
 
-Mirabase is everything you need to give your agents better context: an open-source context engine where AI agents share versioned files, a knowledge base, long-term memory, and the Context Compiler. Agents write files and conversations over REST or MCP. Mirabase versions every write, parses and indexes the content for search, extracts memories that cite the file version and sentence they came from, and compiles the context a task needs within a token budget. See [Concepts](concepts.md).
+Mirabase is everything you need to give your agents better context: an open-source context system for AI agents, where they share versioned files, a knowledge base, long-term memory, and the Context Compiler. Agents write files and conversations over REST or MCP. Mirabase versions every write, parses and indexes the content for search, extracts memories that cite the file version and sentence they came from, and compiles the context a task needs within a token budget. See [Concepts](concepts.md).
 
 ### How is Mirabase different from a memory layer for agents?
 

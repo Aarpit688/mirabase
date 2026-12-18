@@ -12,7 +12,7 @@ The Mirabase engine is open source under Apache-2.0, at [github.com/mirabase/mir
 
 - Git.
 - Docker Engine 20.10 or later with Compose 2.24 or later (Docker Desktop, OrbStack, or Colima on macOS; `docker-ce` with `docker-compose-plugin` on Linux), with 6 GiB of memory and 12 GB of free disk.
-- A Bash-compatible shell. On Windows, use WSL 2 with Docker Desktop integration: there is one outside report for the starter, and it is not run by maintainers or in CI (see the platform table under [Deploy](../README.md#deploy) in the README).
+- A Bash-compatible shell. On Windows, use WSL 2 with Docker Desktop integration.
 - `curl`, and `jq` for the commands that create keys.
 - No model API key: the starter brings a small local embedding model and chooses no answer model. `./scripts/self-host.sh doctor --starter` checks the list above; the full list is in [What you need](self-hosting.md#what-you-need).
 

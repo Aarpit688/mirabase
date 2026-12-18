@@ -12,7 +12,7 @@ Mirabase 引擎以 Apache-2.0 许可开源，代码在 [github.com/mirabase/mira
 
 - Git。
 - Docker Engine 20.10 及以上版本和 Compose 2.24 及以上版本（macOS 上可用 Docker Desktop、OrbStack 或 Colima，Linux 上用 `docker-ce` 和 `docker-compose-plugin`），至少 6 GiB 内存和 12 GB 可用磁盘空间。
-- 兼容 Bash 的 shell。Windows 上使用 WSL 2 并启用 Docker Desktop 集成：入门环境有一份外部报告，维护者和 CI 都没有运行过，见 README 中 [Deploy](../../README.md#deploy) 一节的平台支持表。
+- 兼容 Bash 的 shell。Windows 上请使用 WSL 2 并启用 Docker Desktop 集成。
 - `curl`；创建 Key 的命令还需要 `jq`。
 - 不需要模型 API Key：入门环境自带一个小型本地向量模型，不预设回答模型。`./scripts/self-host.sh doctor --starter` 会检查以上各项，完整列表见 [What you need](../self-hosting.md#what-you-need)。
 

@@ -17,7 +17,7 @@ Start with the [Quickstart](quickstart.md). The pages marked "also on mirabase.i
 | [REST API](api.md) | Authentication, errors, conditional writes, retries, pagination. Where the OpenAPI document is. |
 | [Members, Space access and reviews](access-and-reviews.md) | Who may use an engine, each member's role and folders in a Space, and approving the changes agents propose: the console pages and the API calls behind them |
 | [Glossary](glossary.md) | The terms used across the API and these pages |
-| [FAQ](faq.md) | Short answers: what Mirabase is, self-hosting, models, MCP, SDKs, moving from another memory system |
+| [FAQ](faq.md) ([中文](zh-CN/faq.md)) | Short answers: what Mirabase is, self-hosting, models, MCP, SDKs, moving from another memory system |
 
 ## Run Mirabase
 

@@ -24,9 +24,9 @@ not in this repository (see [The hosted seam](#the-hosted-seam)); a self-hosted 
 
 This is what the "Let your agent set it up" prompt in the README expects. It needs Git, Docker
 (Engine 20.10 or newer with Compose 2.24 or newer, 6 GiB of memory, 12 GB of free disk), a Bash-compatible shell (on
-Windows, WSL 2; not tested yet), `curl` and `jq`; no model key and no Node.js. Run every command from the repository
-root (after cloning, `cd mirabase`). `./scripts/self-host.sh doctor --starter` checks all of this and, once the starter
-runs, its containers and models.
+Windows, WSL 2 with Docker Desktop's WSL integration), `curl` and `jq`; no model key and no Node.js. Run every command
+from the repository root (after cloning, `cd mirabase`). `./scripts/self-host.sh doctor --starter` checks all of this
+and, once the starter runs, its containers and models.
 
 1. Start the starter (engine, PostgreSQL and a small local embedding model; it chooses no answer model). The first
    start pulls the published engine image (about 600 MB to download: a minute on a fast connection, longer on a slow
@@ -122,8 +122,8 @@ Afterwards:
   ([docs/configuration.md](docs/configuration.md#models)). Never ask the user to paste a key into the conversation.
   Always pass `-f compose.quickstart.yml` to Compose: without it, Compose uses `docker-compose.yml`, which is a
   different deployment.
-- The starter is for trying Mirabase: fixed database passwords, plain HTTP, `127.0.0.1` only. Do not expose it or
-  load real data into it; for that, `./scripts/self-host.sh up` (docs/self-hosting.md).
+- The starter is for local evaluation on `127.0.0.1`, with evaluation data; keep it there. For real data, with automatic
+  TLS, generated secrets, a vector index and an object store, run `./scripts/self-host.sh up` (docs/self-hosting.md).
 - `docker compose -f compose.quickstart.yml down` stops the starter and keeps its data;
   `docker compose -f compose.quickstart.yml down -v` deletes the data and the key too.
 

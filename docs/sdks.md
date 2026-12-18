@@ -71,11 +71,11 @@ Install it one of these ways:
 
 - npm, for macOS and Linux (arm64 and x64, Node.js 18 or newer): `npm install -g @mirabase/cli`.
 - Homebrew, on macOS and Linux: `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase`. It installs the shell completions too. Homebrew 5.1 and later install a cask from a third-party tap only once the tap is trusted; an older Homebrew has no `brew trust`, so leave that step out there.
-- An archive from a [GitHub release](https://github.com/mirabase/mirabase/releases): `mirabase_<version>_<darwin|linux>_<amd64|arm64>.tar.gz`, checked against `mirabase_<version>_SHA256SUMS` and its provenance attestation ([docs/self-hosting.md](https://github.com/mirabase/mirabase/blob/main/docs/self-hosting.md)). It holds the completion scripts in `completions/`. The macOS binaries are not notarized yet: a download from a browser is blocked by Gatekeeper until `xattr -d com.apple.quarantine mirabase`.
+- An archive from a [GitHub release](https://github.com/mirabase/mirabase/releases): `mirabase_<version>_<darwin|linux>_<amd64|arm64>.tar.gz`, checked against `mirabase_<version>_SHA256SUMS` and its provenance attestation ([docs/self-hosting.md](https://github.com/mirabase/mirabase/blob/main/docs/self-hosting.md)). It holds the completion scripts in `completions/`. Homebrew and npm need no extra step on macOS; for a binary downloaded with a browser, run `xattr -d com.apple.quarantine mirabase` once so that Gatekeeper lets it start.
 - Go 1.27.3 or newer: `go install github.com/mirabase/mirabase/clients/mirabase-cli/cmd/mirabase@latest`. It installs the newest version the release workflow has tagged (tags named clients/mirabase-cli/vX.Y.Z, so `@vX.Y.Z` pins one), or the newest commit of `main` before the first such tag.
 - From a checkout of this repository: `cd clients/mirabase-cli && go build -o bin/mirabase ./cmd/mirabase`.
 
-There is no Windows build; on Windows, `npx @mirabase/mcp install` connects agent hosts, and the SDKs work.
+On Windows, the CLI runs in WSL 2 (the Linux build); `npx @mirabase/mcp install` connects agent hosts, and the SDKs work natively.
 
 It reads `MIRABASE_API_KEY` (required, except for `connect` and `completion`), `MIRABASE_API_URL` (Mirabase Cloud unless set), `MIRABASE_SPACE` and `MIRABASE_STATE_DIR`. With the engine's address and key loaded as above, sync a directory with the `default` Space. `sync` needs nothing else: it pulls the Space, then watches the directory and pushes your changes (`--once` stops after the first pass). The directory is the root (`/`) of the Space: `~/mirabase/a/b.md` is `/a/b.md`, for `sync` and for a mount. It pushes to a branch, which it opens unless you pass `--branch`; the changes reach main when you merge that branch (below). Until then, reads and search on main, `context` and `answer` do not see them:
 
@@ -83,7 +83,7 @@ It reads `MIRABASE_API_KEY` (required, except for `connect` and `completion`), `
 mirabase sync ~/mirabase --space default
 ```
 
-A mount needs FUSE: fuse3 (`fusermount3`) on Linux, macFUSE on macOS. FUSE-T is not supported, and mounting has not been tested on macOS yet. Like `sync`, it works on a branch:
+A mount uses FUSE: fuse3 (`fusermount3`) on Linux, macFUSE on macOS (FUSE-T is not supported). Like `sync`, it works on a branch:
 
 ```bash
 mirabase branch list --space default

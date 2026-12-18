@@ -82,7 +82,7 @@ Steps 1 to 4 below use the hosted address in their examples. Where a step differ
 **Create an account and an API key.** Open the [console](https://console.mirabase.io), sign in, accept the terms, and create a key on the API keys page. The console displays the secret only once, so store it immediately. Your first sign-in creates your account and a default Space. The console reads files and memories and manages keys and access, but a console session cannot write files: write them with the API key, through the SDKs, the CLI, MCP or the REST API.
 
 > [!NOTE]
-> Sign-up is self-serve: sign in with GitHub or with a one-time code sent to your email address, and your account is active immediately on the `free` plan (1 GiB of storage, 10,000 writes and 1,000,000 model tokens per month, and 120 read and 60 write requests per minute, account-wide). There is no approval step. Sign-ups are capacity-limited: if daily capacity is reached or sign-up is temporarily closed, new accounts cannot be created, and the console shows why.
+> Sign-up is self-serve: sign in with GitHub or with a one-time code sent to your email address, and your account is active immediately on the `free` plan (1 GiB of storage, 10,000 writes and 10,000,000 model tokens per month, and 120 read and 60 write requests per minute, account-wide). There is no approval step. Sign-ups are capacity-limited: if daily capacity is reached or sign-up is temporarily closed, new accounts cannot be created, and the console shows why.
 
 <!-- switch:self-hosted -->
 **Self-hosted**
