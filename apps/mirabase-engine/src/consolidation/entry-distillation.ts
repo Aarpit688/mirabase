@@ -2,7 +2,7 @@ import { evalLinksAttributeVersions } from "../tuning/eval-tuning.js"
 
 import { DOCUMENT_DATE_ANCHORS, DOCUMENT_MEMORY_RULES, FACT_EXTRACTION_SYSTEM_PROMPT } from "../adapters/fact-extraction-prompt.js"
 import { normalizeMemoryText } from "../memory-store/fingerprint.js"
-import { ProviderCallsAbortedError, type ExtractionResult, type FactExtractor } from "../adapters/llm.js"
+import { isTruncatedFinishReason, ProviderCallsAbortedError, type ExtractionResult, type FactExtractor } from "../adapters/llm.js"
 import type { EvoEventTag } from "../memory-model/event-tags.js"
 import { replaceFactCustomFields } from "../memory/fact-custom-fields.js"
 import { ingestFacts } from "../memory/facts.js"
@@ -22,7 +22,7 @@ import { calendarWeekday } from "../recall/answer-dates.js"
 import { dropCache } from "../processing/meta-cache.js"
 import { attributePartition, settleAttributeRevisions, type AttributeLinkScope } from "./attribute-revision.js"
 import type { RawEventLike } from "./content-attribution.js"
-import { dayPrompt, failedExtraction, parseFacts } from "./consolidation-facts.js"
+import { dayPrompt, failedExtraction, parseFacts, type MalformedReplyClass } from "./consolidation-facts.js"
 import {
   durableExtractionBatch,
   EXTRACTION_SCHEMA,
@@ -69,6 +69,13 @@ export type EntryDistillationInput = {
    * key.
    */
   readonly windowIndex?: number
+  /**
+   * The piece of window `windowIndex` this input holds, when the window was split after a reply that stopped at the
+   * output cap (`splitDistillWindowRun` in `entry-distill-windows.ts`): the halves taken, `0` for the first and `1` for
+   * the second, joined by dots (`1.0` is the first half of the second half). Part of the fact id, so the pieces of a
+   * window cannot collide on the primary key; absent for a window that was not split, whose ids are unchanged.
+   */
+  readonly windowPart?: string
   /** System prompt variant (the `typed_extraction` tier of the evaluation tuning); defaults to `FACT_EXTRACTION_SYSTEM_PROMPT`. */
   readonly systemPrompt?: string
   /**
@@ -283,8 +290,21 @@ export type EntryDistillationAttempt =
    * `usage` is present when the model replied but the reply could not be parsed, or when every call failed after
    * reaching the provider (both are billed). It is absent when no call was sent or the adapter reports no per-call
    * usage.
+   *
+   * `truncated`: the reply stopped at the output cap (`replyTruncated`), so the same text cut smaller may succeed where
+   * a retry of the same prompt would stop at the same place.
    */
-  | { readonly kind: "failed"; readonly reason: string; readonly usage?: ModelUsage }
+  | { readonly kind: "failed"; readonly reason: string; readonly usage?: ModelUsage; readonly truncated?: true }
+
+/**
+ * Whether a reply that could not be used stopped at the output cap. The provider's finish reason decides when it sent
+ * one (`length` or `max_tokens`; a reply that ended normally is complete, however malformed). Without one, a JSON
+ * syntax error is taken as truncation: it is the parser's own reading of a reply cut off mid-object.
+ */
+function replyTruncated(finishReason: string | undefined, failure?: MalformedReplyClass): boolean {
+  if (finishReason !== undefined) return isTruncatedFinishReason(finishReason)
+  return failure === "json_syntax_possibly_truncated"
+}
 
 function parseOptions(input: EntryDistillationInput): Parameters<typeof parseFacts>[1] {
   const types = input.spaceExtraction?.types
@@ -299,11 +319,12 @@ function durableEntryBatch(
   input: EntryDistillationInput,
   parsed: ParsedExtraction,
 ): DurableExtractionBatch {
-  const { windowIndex } = input
+  const { windowIndex, windowPart } = input
+  const window = windowIndex === undefined ? undefined : windowPart === undefined ? `w${windowIndex}` : `w${windowIndex}.${windowPart}`
   return durableExtractionBatch(parsed, {
     attributions: new Map(input.attribution === undefined ? [] : [[entryId, input.attribution]]),
     confirmedMemoryIds: new Set(input.memoryConfirmed ? [entryId] : []),
-    durableId: (id) => distilledFactId(entryId, windowIndex === undefined ? id : `w${windowIndex}:${id}`),
+    durableId: (id) => distilledFactId(entryId, window === undefined ? id : `${window}:${id}`),
   })
 }
 
@@ -348,9 +369,11 @@ export async function distillEntry(
   if (result.kind === "not_configured") return { kind: "not_configured" }
   if (result.kind === "failed") {
     const calls = result.calls ?? []
+    // Reasoning that used up the output cap fails in the adapter as an empty completion with `finish_reason=length`.
+    const truncated = replyTruncated(result.finishReason) ? { truncated: true as const } : {}
     return calls.length === 0
-      ? { kind: "failed", reason: result.reason }
-      : { kind: "failed", reason: result.reason, usage: usageOf(prompt, calls, systemPrompt) }
+      ? { kind: "failed", reason: result.reason, ...truncated }
+      : { kind: "failed", reason: result.reason, usage: usageOf(prompt, calls, systemPrompt), ...truncated }
   }
   const usage = usageOf(prompt, result.calls ?? [{ completionChars: result.json.length }], systemPrompt)
   const parsed = parseFacts(result.json, parseOptions(input))
@@ -358,7 +381,10 @@ export async function distillEntry(
     // The class, never the excerpt (`parsed.reason` quotes the reply). With the finish reason a truncated reply
     // (`length`: raise the output cap or turn reasoning down) reads differently from a model that ignored the format.
     const finish = result.finishReason === undefined ? "" : ` (finish_reason=${result.finishReason})`
-    return { kind: "failed", reason: `extraction malformed: ${parsed.failure}${finish}`, usage }
+    return {
+      kind: "failed", reason: `extraction malformed: ${parsed.failure}${finish}`, usage,
+      ...(replyTruncated(result.finishReason, parsed.failure) ? { truncated: true as const } : {}),
+    }
   }
   // A reply with facts none of which validates is a format error, not "this text holds no memories". As a
   // success it would replace the ledger with nothing and retire every memory of the entry. It fails and is retried; an

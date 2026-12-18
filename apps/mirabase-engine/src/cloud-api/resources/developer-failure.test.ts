@@ -63,6 +63,8 @@ test("internal wording is replaced by the fixed English message of its code", ()
       "This account's monthly model quota cannot cover this step, so it was not run. The file is stored; reprocess it next month or after the limit is raised."],
     ["distill_deadline_exceeded", "distill_deadline_exceeded: the distillation ran longer than 1800 seconds (MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS); the model is too slow for this text: use a faster or smaller model, or raise the limit",
       "Extracting memories from this content took longer than its time limit, so it was stopped. The content is stored and searchable. The extraction is retried a few times; after that, reprocess the content."],
+    ["distill_truncated", "distill_truncated: the model's reply stopped at its output cap (extraction malformed: json_syntax_possibly_truncated (finish_reason=length) for 1480 characters of text, too few to split again); raise the output cap (MIRABASE_SIDE_LLM_MAX_TOKENS) or turn reasoning down for memory extraction",
+      "The model's reply to extracting memories from this content was cut off at its output limit, even for small parts of the text. The content is stored and searchable. The extraction is retried a few times; after that, reprocess the content."],
     ["document_too_large", "document_too_large: PDF has more pages than the page-slicing limit (Error: Invalid PDF structure at /Root)",
       "This content is larger than the processing limit. Split it and ingest the parts."],
   ]

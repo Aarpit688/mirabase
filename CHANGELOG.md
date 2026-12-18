@@ -283,6 +283,13 @@ recorded".
 
 ### Fixed
 
+- Memory distillation of a long file or conversation no longer fails as a whole when the model's reply for one window
+  stops at the output cap (`finish_reason=length`, or a JSON syntax error without a finish reason). That window is split
+  in two at a message, paragraph or sentence boundary and each half is distilled in its place, again down to pieces of
+  1,000 characters; facts, their quotes and their provenance stay anchored in the original text, and a later run goes
+  on from the halves already distilled. Each half is one more model call and counts toward the run's call budget. When
+  even the smallest piece is cut off, or a short text's single prompt is, the job fails with the code
+  `distill_truncated` instead of `job_failed`.
 - A branch merge whose `message` was over 120 characters failed with a database error once it reached the version; it is
   now 422 `validation_error` on `message` before anything is written, as is an approval message or an owner's note that
   breaks the version message rule. The MCP merge and review tools refuse such a message before they send it.

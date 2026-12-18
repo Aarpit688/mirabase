@@ -436,7 +436,8 @@ describe("a model reply that is not valid JSON", () => {
     expect(await distillJob(good)).toMatchObject({ status: "done" })
     expect(await liveFacts(good)).toBe(2)
     expect(await distillJob(bad)).toMatchObject({ status: "queued", attempts: 1 })
-    expect((await distillJob(bad))?.error).toMatch(/^distill provider failed: extraction malformed: no_json_object \(finish_reason=length\)/u)
+    // The reply stopped at the output cap and the text is too short to split, so the job carries `distill_truncated`.
+    expect((await distillJob(bad))?.error).toMatch(/^distill_truncated: the model's reply stopped at its output cap \(extraction malformed: no_json_object \(finish_reason=length\)\)/u)
 
     for (let round = 0; round < 5; round += 1) {
       await db().query("UPDATE jobs SET run_after = now() WHERE entry_id = $1 AND stage = 'distill' AND status = 'queued'", [bad])
@@ -445,7 +446,7 @@ describe("a model reply that is not valid JSON", () => {
     // Three tries in all (`MAX_JOB_ATTEMPTS`), then the job stays failed with the cause; no memories were written.
     expect(prompts.filter((prompt) => promptEvent(prompt).text.includes("备份磁带"))).toHaveLength(3)
     expect(await distillJob(bad)).toMatchObject({ status: "failed", attempts: 3 })
-    expect((await distillJob(bad))?.error).toContain("extraction malformed")
+    expect((await distillJob(bad))?.error).toMatch(/^distill_truncated: .*extraction malformed/u)
     expect(await liveFacts(bad)).toBe(0)
   })
 })

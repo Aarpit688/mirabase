@@ -170,6 +170,115 @@ export function distillWindowRuns(input: EntryDistillationInput, content: string
   })
 }
 
+/**
+ * Smallest piece a window is split into after its reply stopped at the output cap (`splitDistillWindowRun`): a window
+ * is split only when both halves can be at least this long. Cut near its middle, a 6,000-character window is split
+ * twice (into pieces of about 3,000, then about 1,500 characters) and costs 7 calls; a cut that falls off the middle (a
+ * message header, which may lie anywhere in the middle half) can leave a larger piece to split again, but every piece
+ * is about this long or more, so a window never ends in more than about 6 pieces (11 calls). The facts in 1,000
+ * characters of text fit the default output cap many times over; a reply that still stops at the cap for a piece this
+ * small is spent on reasoning or repeats itself, which a smaller input does not fix, so the window fails there as it
+ * did before splitting.
+ */
+export const DISTILL_WINDOW_MIN_SPLIT_CHARS = 1_000
+
+/**
+ * Where a split prefers to cut after message headers (`messageSpans`), best first: after a blank line, after a line
+ * break, after the end of a sentence, at whitespace. Each pattern matches the cut position (an empty match).
+ */
+const SPLIT_BOUNDARIES: readonly RegExp[] = [
+  /(?<=\n[ \t]*\n)(?=\S)/gu,
+  /(?<=\n)(?=\S)/gu,
+  /(?<=[.!?]["'”’)]?)(?=\s)|(?<=[。！？])(?![」』”’）])|(?<=[。！？][」』”’）])/gu,
+  /(?<=\s)(?=\S)/gu,
+]
+
+/** The candidate nearest `middle` within `[low, high]`. */
+function nearest(candidates: Iterable<number>, low: number, high: number, middle: number): number | undefined {
+  let best: number | undefined
+  for (const at of candidates) {
+    if (at < low || at > high) continue
+    if (best === undefined || Math.abs(at - middle) < Math.abs(best - middle)) best = at
+  }
+  return best
+}
+
+/**
+ * The cut that splits `text` in two pieces of at least `DISTILL_WINDOW_MIN_SPLIT_CHARS`, or undefined when it is too
+ * short for that. The cut lies in the middle half of the text, at the best kind of boundary found there (a message
+ * header, then `SPLIT_BOUNDARIES`) nearest the middle; with none, at the middle itself, never inside a surrogate pair.
+ */
+export function distillWindowSplitPoint(text: string): number | undefined {
+  const low = Math.max(DISTILL_WINDOW_MIN_SPLIT_CHARS, Math.ceil(text.length / 4))
+  const high = Math.min(text.length - DISTILL_WINDOW_MIN_SPLIT_CHARS, Math.floor((text.length * 3) / 4))
+  if (low > high) return undefined
+  const middle = Math.floor(text.length / 2)
+  const header = nearest(messageSpans(text).map((span) => span.start), low, high, middle)
+  if (header !== undefined) return header
+  for (const boundary of SPLIT_BOUNDARIES) {
+    const best = nearest(Array.from(text.matchAll(boundary), (match) => match.index), low, high, middle)
+    if (best !== undefined) return best
+  }
+  const code = text.charCodeAt(middle - 1)
+  return code >= 0xd800 && code <= 0xdbff ? middle - 1 : middle
+}
+
+/** The time of the message `offset` falls in, as `planDistillWindows` times a window that starts there. */
+function messageTimeAt(text: string, offset: number, fallbackAt: string): string {
+  let at = fallbackAt
+  for (const span of messageSpans(text)) {
+    if (span.start > offset) break
+    if (span.at !== undefined) at = span.at
+  }
+  return at
+}
+
+function pieceRun(parent: DistillWindowRun, text: string, part: string, start: number, end: number): DistillWindowRun {
+  const input: EntryDistillationInput = {
+    ...parent.input,
+    event: {
+      ...parent.input.event,
+      capturedAt: start === 0 ? parent.input.event.capturedAt : messageTimeAt(text, start, parent.input.event.capturedAt),
+      content: { kind: "text", text: text.slice(start, end) },
+    },
+    windowPart: parent.input.windowPart === undefined ? part : `${parent.input.windowPart}.${part}`,
+  }
+  const prompt = entryDistillationPrompt(input)
+  return {
+    input,
+    prompt,
+    fingerprint: entryDistillationFingerprint(prompt, input.systemPrompt),
+    ...(parent.span === undefined ? {} : { span: { start: parent.span.start + start, end: parent.span.start + end } }),
+  }
+}
+
+/**
+ * The two halves of a window whose reply stopped at the output cap, or undefined when it is too short to split
+ * (`distillWindowSplitPoint`). Each half is distilled like a window of its own: its text is a verbatim substring of the
+ * window, and so of the content, and its `span` is where it lies in the content, so quotes and provenance anchor in the
+ * content as for any window. The second half is timed by the message it starts in; whitespace at the cut is left out
+ * of both. Facts of a half are numbered under the window (`windowPart`).
+ */
+export function splitDistillWindowRun(run: DistillWindowRun): readonly [DistillWindowRun, DistillWindowRun] | undefined {
+  const text = run.input.event.content["text"]
+  if (typeof text !== "string") return undefined
+  const cut = distillWindowSplitPoint(text)
+  if (cut === undefined) return undefined
+  let leftEnd = cut
+  while (leftEnd > 0 && /\s/u.test(text.charAt(leftEnd - 1))) leftEnd -= 1
+  let rightStart = cut
+  while (rightStart < text.length && /\s/u.test(text.charAt(rightStart))) rightStart += 1
+  if (leftEnd === 0 || rightStart === text.length) return undefined
+  return [pieceRun(run, text, "0", 0, leftEnd), pieceRun(run, text, "1", rightStart, text.length)]
+}
+
+/**
+ * Saved in place of the reply of a window that was split (`distillEntryWindows`), so a later run goes straight to the
+ * halves instead of sending the window again. It does not parse as a reply, so a build without splitting treats it as
+ * no saved reply.
+ */
+const SPLIT_REPLY = "split"
+
 /** `entry_distillations` still has one row per entry; the fingerprint covers the prompts of all windows. */
 export function windowedDistillationFingerprint(runs: readonly DistillWindowRun[]): string {
   return hashParts(["entry-distill-windows-v1", ...runs.map((run) => run.fingerprint)])
@@ -248,7 +357,8 @@ function addUsage(total: ModelUsage | undefined, usage: ModelUsage | undefined):
 function replyKey(engine: Engine, entryId: string, run: DistillWindowRun): string {
   return stageCacheFingerprint({
     stage: "distill-window",
-    source: { entryId, window: run.input.windowIndex },
+    // A piece of a split window keys its reply by its place too; an unsplit window's key is the one it always had.
+    source: { entryId, window: run.input.windowIndex, ...(run.input.windowPart === undefined ? {} : { part: run.input.windowPart }) },
     prompt: run.fingerprint,
     schema: EXTRACTION_SCHEMA,
     descriptor: llmStageCacheDescriptor(engine.env),
@@ -353,14 +463,33 @@ export type WindowedDistillationAttempt =
   /**
    * `extractedThisRun`: windows this run extracted and saved before the failure. A run stopped by its time limit
    * (`MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS`) after some of them gives its slot back and goes on later, like `partial`.
+   * `truncated`: the reply for a piece too small to split again (`DISTILL_WINDOW_MIN_SPLIT_CHARS`) still stopped at the
+   * output cap.
    */
-  | { readonly kind: "failed"; readonly reason: string; readonly usage?: ModelUsage; readonly extractedThisRun?: number }
+  | {
+    readonly kind: "failed"
+    readonly reason: string
+    readonly usage?: ModelUsage
+    readonly extractedThisRun?: number
+    readonly truncated?: true
+  }
+
+/** A window, or a piece of a split one, with its batch; in text order. */
+type DistilledPiece = { readonly run: DistillWindowRun; readonly batch: DurableExtractionBatch }
 
 /**
  * Runs all windows, one after another unless `concurrency` says otherwise. If any window fails the entry fails and no
  * fact is stored; the caller retries with its usual backoff. Replies of successful windows are saved so a retry resends
  * only the failed ones; they are cleared when the result is stored or retired, and are kept only for the current set of
  * windows.
+ *
+ * A window whose reply stopped at the output cap (`truncated` from `distillEntry`) is split in two
+ * (`splitDistillWindowRun`) and each half is distilled in its place, the halves one after the other and split again the
+ * same way, down to `DISTILL_WINDOW_MIN_SPLIT_CHARS`. The pieces' batches take the window's place in text order, so
+ * merging and deduplication are those of windows. A split is saved like a reply (`SPLIT_REPLY`), so a later run goes on
+ * from the halves without sending the window again. Every piece sent is a model call: it counts toward `maxCalls` and
+ * `usage` like a window. Only a piece too small to split that still stops at the cap fails the window, with
+ * `truncated`; any other failure (a malformed reply that was not cut off, a provider error) fails it as before.
  *
  * `usage` is the sum of the calls actually sent and is absent when every window hit the cache. `engine` must be the
  * view of the entry's tenant.
@@ -388,58 +517,99 @@ export async function distillEntryWindows(
 ): Promise<WindowedDistillationAttempt> {
   const stored = await readWindowReplies(engine, entryId)
   const keyed = runs.map((run) => ({ run, key: replyKey(engine, entryId, run) }))
-  const replies = new Map(keyed.flatMap(({ key }) => {
+  // The replies of this set of windows, with those of the pieces of a window saved as split: each save writes this whole
+  // map, so a piece saved by an earlier run must be in it before the first save, not only once it is reached.
+  const replies = new Map<string, string>()
+  const keep = (run: DistillWindowRun, key: string): void => {
     const reply = stored.get(key)
-    return reply === undefined ? [] : [[key, reply] as const]
-  }))
-  const batches: (DurableExtractionBatch | undefined)[] = keyed.map(() => undefined)
+    if (reply === undefined) return
+    replies.set(key, reply)
+    if (reply !== SPLIT_REPLY) return
+    for (const half of splitDistillWindowRun(run) ?? []) keep(half, replyKey(engine, entryId, half))
+  }
+  for (const { run, key } of keyed) keep(run, key)
+  const pieces: (readonly DistilledPiece[] | undefined)[] = keyed.map(() => undefined)
   let usage: ModelUsage | undefined
   let calls = 0
   let extracted = 0
   let next = 0
   let partial = false
-  let stopped: { readonly kind: "not_configured" } | { readonly kind: "failed"; readonly reason: string } | undefined
+  let stopped:
+    | { readonly kind: "not_configured" }
+    | { readonly kind: "failed"; readonly reason: string; readonly truncated?: true }
+    | undefined
   // Saves are chained: each writes the whole map, and two interleaved writes could store the older one last.
   let saving: Promise<void> = Promise.resolve()
+  const save = async (key: string, reply: string): Promise<void> => {
+    replies.set(key, reply)
+    saving = saving.then(() => saveWindowReplies(engine, entryId, replies))
+    await saving
+  }
+  // Undefined when the run stops (a failure, `maxCalls`, an abort) before this window or piece is done.
+  const distillRun = async (run: DistillWindowRun, key: string): Promise<readonly DistilledPiece[] | undefined> => {
+    const reply = replies.get(key)
+    if (reply === SPLIT_REPLY) {
+      const halves = splitDistillWindowRun(run)
+      if (halves !== undefined) return distillHalves(halves)
+    } else if (reply !== undefined) {
+      const reused = entryDistillationReplyBatch(entryId, run.input, reply)
+      if (reused !== undefined) return [{ run, batch: reused }]
+    }
+    // Another lane failed: like a new window, the next half of a split one is not sent.
+    if (stopped !== undefined) return undefined
+    if (maxCalls !== undefined && calls >= maxCalls) {
+      partial = true
+      return undefined
+    }
+    // The run was stopped (its time limit, a cancel, a lost lease) while the previous window was answered or saved:
+    // no further window is sent. Not left to the model client to refuse an already-aborted signal; the run ends as
+    // one stopped mid-call does, keeping the windows it saved.
+    if (signal?.aborted === true) {
+      stopped ??= { kind: "failed", reason: signal.reason instanceof Error ? signal.reason.message : "aborted" }
+      return undefined
+    }
+    calls += 1
+    const attempt = await distillEntry(extractor, entryId, run.input, run.prompt, signal)
+    if (attempt.kind === "not_configured") {
+      stopped ??= attempt
+      return undefined
+    }
+    usage = addUsage(usage, attempt.usage)
+    if (attempt.kind === "failed") {
+      // An abort meanwhile stops the halves before they are sent (above), as it stops the next window.
+      const halves = attempt.truncated === true ? splitDistillWindowRun(run) : undefined
+      if (halves === undefined) {
+        const text = run.input.event.content["text"]
+        stopped ??= attempt.truncated === true
+          ? {
+            kind: "failed", truncated: true,
+            reason: `${attempt.reason} for ${typeof text === "string" ? `${String(text.length)} characters` : "a window"} of text, too few to split again`,
+          }
+          : { kind: "failed", reason: attempt.reason }
+        return undefined
+      }
+      await save(key, SPLIT_REPLY)
+      return distillHalves(halves)
+    }
+    await save(key, attempt.reply)
+    extracted += 1
+    return [{ run, batch: attempt.batch }]
+  }
+  const distillHalves = async (halves: readonly [DistillWindowRun, DistillWindowRun]): Promise<readonly DistilledPiece[] | undefined> => {
+    const first = await distillRun(halves[0], replyKey(engine, entryId, halves[0]))
+    if (first === undefined) return undefined
+    const second = await distillRun(halves[1], replyKey(engine, entryId, halves[1]))
+    return second === undefined ? undefined : [...first, ...second]
+  }
   const lane = async (): Promise<void> => {
     while (stopped === undefined && !partial && next < keyed.length) {
       const index = next
       next += 1
       const item = keyed[index]
       if (item === undefined) return
-      const reply = replies.get(item.key)
-      const reused = reply === undefined ? undefined : entryDistillationReplyBatch(entryId, item.run.input, reply)
-      if (reused !== undefined) {
-        batches[index] = reused
-        continue
-      }
-      if (maxCalls !== undefined && calls >= maxCalls) {
-        partial = true
-        return
-      }
-      // The run was stopped (its time limit, a cancel, a lost lease) while the previous window was answered or saved:
-      // no further window is sent. Not left to the model client to refuse an already-aborted signal; the run ends as
-      // one stopped mid-call does, keeping the windows it saved.
-      if (signal?.aborted === true) {
-        stopped ??= { kind: "failed", reason: signal.reason instanceof Error ? signal.reason.message : "aborted" }
-        return
-      }
-      calls += 1
-      const attempt = await distillEntry(extractor, entryId, item.run.input, item.run.prompt, signal)
-      if (attempt.kind === "not_configured") {
-        stopped ??= attempt
-        return
-      }
-      usage = addUsage(usage, attempt.usage)
-      if (attempt.kind === "failed") {
-        stopped ??= { kind: "failed", reason: attempt.reason }
-        return
-      }
-      batches[index] = attempt.batch
-      replies.set(item.key, attempt.reply)
-      saving = saving.then(() => saveWindowReplies(engine, entryId, replies))
-      await saving
-      extracted += 1
+      const done = await distillRun(item.run, item.key)
+      if (done === undefined) return
+      pieces[index] = done
     }
   }
   const lanes = Math.max(1, Math.min(concurrency ?? 1, keyed.length))
@@ -451,14 +621,15 @@ export async function distillEntryWindows(
   if (stopped !== undefined) {
     return {
       kind: "failed", reason: stopped.reason, ...(usage === undefined ? {} : { usage }), ...(extracted === 0 ? {} : { extractedThisRun: extracted }),
+      ...(stopped.truncated === true ? { truncated: true as const } : {}),
     }
   }
   if (partial) return { kind: "partial", ...(usage === undefined ? {} : { usage }) }
-  const merged = batches.filter((batch): batch is DurableExtractionBatch => batch !== undefined)
+  const done = pieces.flatMap((piece) => piece ?? [])
   return {
     kind: "extracted",
-    batch: mergeWindowBatches(merged),
+    batch: mergeWindowBatches(done.map((piece) => piece.batch)),
     ...(usage === undefined ? {} : { usage }),
-    ...(content === undefined ? {} : { anchors: windowQuoteAnchors(content, runs, batches) }),
+    ...(content === undefined ? {} : { anchors: windowQuoteAnchors(content, done.map((piece) => piece.run), done.map((piece) => piece.batch)) }),
   }
 }

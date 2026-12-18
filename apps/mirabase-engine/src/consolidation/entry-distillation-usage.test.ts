@@ -105,3 +105,17 @@ test.each([
   const withoutFinish = await distillEntry(extractor({ kind: "generated", json }), "ent_usage", INPUT, PROMPT)
   expect(withoutFinish).toMatchObject({ kind: "failed", reason: `extraction malformed: ${failure}` })
 })
+
+test.each([
+  ["a reply that stopped at the cap", { kind: "generated", json: '{"memoryFacts":[1,]}', finishReason: "length" } as const, true],
+  ["a cut-off reply with no closing brace", { kind: "generated", json: '{"memoryFacts":[{"id":"f1"', finishReason: "max_tokens" } as const, true],
+  ["a JSON syntax error with no finish reason", { kind: "generated", json: '{"memoryFacts":[1,]}' } as const, true],
+  ["a JSON syntax error in a reply that ended normally", { kind: "generated", json: '{"memoryFacts":[1,]}', finishReason: "stop" } as const, false],
+  ["a complete reply of another shape", { kind: "generated", json: '{"facts":[]}' } as const, false],
+  ["reasoning that used up the cap", { kind: "failed", reason: "empty completion (finish_reason=length, reasoning_chars=9000)", finishReason: "length" } as const, true],
+  ["a provider error", { kind: "failed", reason: "llm status 500" } as const, false],
+])("%s is marked truncated: %s", async (_case, result, truncated) => {
+  const attempt = await distillEntry(extractor(result), "ent_usage", INPUT, PROMPT)
+  expect(attempt.kind).toBe("failed")
+  expect(attempt.kind === "failed" ? attempt.truncated === true : undefined).toBe(truncated)
+})

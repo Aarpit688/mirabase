@@ -18,6 +18,9 @@ const STANDARD_MESSAGES: Readonly<Record<string, string>> = {
   // One memory distillation ran past MIRABASE_DISTILL_JOB_TIMEOUT_SECONDS (`ingest/stage-distill.ts`): retried on the
   // side-stage schedule; the setting is the deployer's, so it is not named here.
   distill_deadline_exceeded: "Extracting memories from this content took longer than its time limit, so it was stopped. The content is stored and searchable. The extraction is retried a few times; after that, reprocess the content.",
+  // The model's reply stopped at its output cap even for the smallest piece of the text (`ingest/stage-distill.ts`):
+  // retried on the side-stage schedule; the cap is the deployer's setting, so it is not named here.
+  distill_truncated: "The model's reply to extracting memories from this content was cut off at its output limit, even for small parts of the text. The content is stored and searchable. The extraction is retried a few times; after that, reprocess the content.",
   document_too_large: "This content is larger than the processing limit. Split it and ingest the parts.",
   // A plugin of this deployment (`adapters/registry/hooks.ts`, `adapters/plugin-parser.ts`). `hook_failed` is the
   // hook's own fault and may pass on a retry; the other two are decisions about this content.

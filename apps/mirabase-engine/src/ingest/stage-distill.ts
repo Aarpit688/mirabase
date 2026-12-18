@@ -320,6 +320,17 @@ export class DistillDeadlineError extends Error {
   }
 }
 
+/**
+ * The stored failure of a distillation whose model reply stopped at the output cap even for the smallest piece a window
+ * is split into (`DISTILL_WINDOW_MIN_SPLIT_CHARS`), or for the single prompt of a short text: `distill_truncated: …`, so
+ * the job carries the code (`processing-contracts/error-code.ts`) rather than the generic `job_failed`. It is retried
+ * on the side-stage schedule like any model failure.
+ */
+export function distillTruncatedMessage(reason: string): string {
+  return `distill_truncated: the model's reply stopped at its output cap (${reason}); raise the output cap `
+    + "(MIRABASE_SIDE_LLM_MAX_TOKENS) or turn reasoning down for memory extraction"
+}
+
 type DistillDeadline = { readonly signal: AbortSignal; readonly expired: () => boolean; readonly dispose: () => void }
 
 /**
@@ -1081,6 +1092,7 @@ async function planDistill(
       throw sideStageRetry(new DistillDeadlineError(distillJobTimeoutSeconds(engine.env)).message, job.attempts)
     }
     log.warn("distill.provider_failed", { entry_id: row.entry_id, reason: attempt.reason })
+    if (attempt.truncated === true) throw sideStageRetry(distillTruncatedMessage(attempt.reason), job.attempts)
     throw sideStageProviderFailure("distill", attempt.reason, job.attempts)
   }
   return { outcome: "distilled", write: distilledWrite(attempt.batch, "anchors" in attempt ? attempt.anchors ?? [] : []) }
