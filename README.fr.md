@@ -665,6 +665,19 @@ Configuration : [docs/mcp.md](docs/mcp.md#connect-a-client). Règles pour plusie
 
 ## Pourquoi Mirabase
 
+Vous codez dans Cursor, rédigez la proposition dans Claude et faites vos recherches dans ChatGPT, et en fin de semaine vous êtes devenu le presse-papiers humain qui copie et colle entre eux. Les modèles sont déjà intelligents. Ce qui leur manque, c'est vous : votre travail, vos décisions et ce qui a changé depuis hier. Mirabase donne à chaque agent que vous autorisez un même Space de fichiers, de connaissances et de mémoire, avec des versions et une relecture pour chaque fichier, des souvenirs qui suivent le fichier dont ils proviennent et des permissions appliquées par le serveur, car le modèle fixe le plafond d'un agent et l'infrastructure fixe la productivité de l'équipe. [Pourquoi nous construisons Mirabase](https://mirabase.io/motivation)
+
+<table>
+<tr>
+<td><a href="https://mirabase.io/use-cases#06-stale-memory"><img alt="Film : dans plan.md, la date de livraison passe du vendredi au lundi. Une mémoire ordinaire dit toujours vendredi ; la mémoire Mirabase cite la version et la phrase du fichier, passe à V2, et l'agent suivant planifie pour lundi." src="https://mirabase.io/media/films/06-stale-memory.gif" width="420"></a><br><sub>Le fichier a changé. Et la mémoire ?</sub></td>
+<td><a href="https://mirabase.io/use-cases#07-overwrite"><img alt="Film : vous modifiez la diapositive 8 de deck.pptx pendant que l'agent 2 détient une copie vieille de dix minutes. Son écriture, fondée sur V6, est refusée ; l'agent 2 lit V7 et propose sa modification sous forme de diff, qui laisse votre diapositive 8 intacte ; vous la relisez et la fusionnez." src="https://mirabase.io/media/films/07-overwrite.gif" width="420"></a><br><sub>Qui a écrasé la diapositive 8 ?</sub></td>
+</tr>
+<tr>
+<td><a href="https://mirabase.io/use-cases#08-right-context"><img alt="Film : un contrat de 50 pages et deux agents. Le Context Compiler donne à l'agent juridique la page 12 avec la clause de responsabilité et sa source, et à l'agent administratif une ligne : contrat signé." src="https://mirabase.io/media/films/08-right-context.gif" width="420"></a><br><sub>Un contrat. Deux agents. Le même contexte ?</sub></td>
+<td><a href="https://mirabase.io/use-cases#09-context-follows-you"><img alt="Film : Claude, Cursor et ChatGPT vous font chacun réexpliquer le projet. Reliés par MCP à un même Space de fichiers, de connaissances et de mémoire, eux et un nouvel agent partent du même contexte." src="https://mirabase.io/media/films/09-context-follows-you.gif" width="420"></a><br><sub>Trois assistants IA. Le presse-papiers, c'est vous.</sub></td>
+</tr>
+</table>
+
 **Pourquoi utiliser Mirabase pour la mémoire des agents et le RAG ?** Un seul moteur Apache-2.0 versionne vos fichiers sources, indexe leur contenu, relie chaque mémoire extraite à la phrase dont elle provient et compile un contexte sourcé dans la limite d'un budget de tokens, à la place d'un service de mémoire, d'un stockage de fichiers et d'un pipeline RAG assemblés ([comment il se compare](https://mirabase.io/compare)).
 
 <details><summary>Cinq raisons de choisir Mirabase</summary>

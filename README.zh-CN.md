@@ -658,6 +658,19 @@ Mirabase 以源文件为准，版本、检索段落和记忆都由它派生，�
 
 ## 为什么选择 Mirabase
 
+写代码用 Cursor，写方案用 Claude，做研究用 ChatGPT，一周下来，你成了它们之间负责复制粘贴的那个人。模型已经足够聪明，它们缺的是你：你的工作、你的决策，以及从昨天到今天发生了什么变化。Mirabase 让你授权的每个 Agent 都连到同一个装着文件、知识和记忆的 Space：每个文件都有版本和审阅，记忆跟着来源文件走，权限由服务端强制执行。模型决定单个 Agent 的能力上限，上下文和协作基础设施决定整个 Agent 团队的生产力。[我们为什么做 Mirabase](https://mirabase.io/zh/motivation)
+
+<table>
+<tr>
+<td><a href="https://mirabase.io/zh/use-cases#06-stale-memory"><img alt="短片：plan.md 里的交付日期从周五改到周一。普通的记忆仍然是周五；Mirabase 的记忆标着文件版本和句子，随之更新到 V2，下一个 Agent 按周一安排。" src="https://mirabase.io/media/films/06-stale-memory.gif" width="420"></a><br><sub>文件改了，记忆跟着变了吗？</sub></td>
+<td><a href="https://mirabase.io/zh/use-cases#07-overwrite"><img alt="短片：你改了 deck.pptx 的第 8 页，Agent 2 手里是十分钟前的版本。它基于 V6 的写入被拒绝；Agent 2 读取 V7 后，把修改作为带 Diff 的 Proposal 提交，你的第 8 页原样保留；你看过 Diff 后合并。" src="https://mirabase.io/media/films/07-overwrite.gif" width="420"></a><br><sub>谁覆盖了第 8 页？</sub></td>
+</tr>
+<tr>
+<td><a href="https://mirabase.io/zh/use-cases#08-right-context"><img alt="短片：一份 50 页的合同，两个 Agent。Context Compiler 给法务 Agent 第 12 页的责任条款并标明出处，给行政 Agent 一行字：合同已签。" src="https://mirabase.io/media/films/08-right-context.gif" width="420"></a><br><sub>一份合同，两个 Agent，同一份上下文？</sub></td>
+<td><a href="https://mirabase.io/zh/use-cases#09-context-follows-you"><img alt="短片：Claude、Cursor 和 ChatGPT 各要你重新交代一遍项目。通过 MCP 连到同一个装着文件、知识和记忆的 Space 之后，它们和新加入的 Agent 都从同一份上下文开始。" src="https://mirabase.io/media/films/09-context-follows-you.gif" width="420"></a><br><sub>三个 AI 助手，你成了剪贴板。</sub></td>
+</tr>
+</table>
+
 **为什么用 Mirabase 管理 Agent 记忆和 RAG？** 一套 Apache-2.0 开源引擎即可完成源文件版本管理、内容索引、记忆溯源到原句，并在 token 预算内编译带引用的上下文，不必再把记忆服务、文件存储和 RAG 流水线拼接在一起（[与同类产品对比](https://mirabase.io/zh/compare)）。
 
 <details><summary>选择 Mirabase 的五个理由</summary>

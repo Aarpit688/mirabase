@@ -662,6 +662,19 @@ Mirabase는 원본 파일을 기준으로 삼고 그로부터 버전, 검색 구
 
 ## 왜 Mirabase인가
 
+코드는 Cursor에서, 제안서는 Claude에서, 리서치는 ChatGPT에서 하다 보면 한 주가 끝날 무렵 그 사이에서 복사하고 붙여넣는 '사람 클립보드'가 된 자신을 발견합니다. 모델은 이미 충분히 똑똑합니다. 모델에게 부족한 것은 바로 당신, 즉 당신의 일과 결정, 그리고 어제 이후 무엇이 바뀌었는지입니다. Mirabase는 당신이 허용한 모든 에이전트에게 파일, 지식, 메모리를 담은 같은 Space를 제공합니다. 모든 파일에는 버전과 검토가 있고, 메모리는 출처 파일을 따라가며, 권한은 서버가 강제합니다. 모델은 에이전트 하나의 상한을 정하고, 인프라는 에이전트 팀의 생산성을 정하기 때문입니다. [우리가 Mirabase를 만드는 이유](https://mirabase.io/motivation)
+
+<table>
+<tr>
+<td><a href="https://mirabase.io/use-cases#06-stale-memory"><img alt="영상: plan.md의 납기가 금요일에서 월요일로 바뀝니다. 일반적인 메모리는 여전히 금요일이라고 하지만, Mirabase의 메모리는 파일 버전과 문장을 인용하므로 V2로 옮겨 가고, 다음 에이전트는 월요일로 일정을 잡습니다." src="https://mirabase.io/media/films/06-stale-memory.gif" width="420"></a><br><sub>파일이 바뀌었다. 메모리는?</sub></td>
+<td><a href="https://mirabase.io/use-cases#07-overwrite"><img alt="영상: 당신이 deck.pptx의 슬라이드 8을 고치는 동안 에이전트 2는 10분 전 사본을 들고 있습니다. V6를 기준으로 한 쓰기는 거부되고, 에이전트 2는 V7을 읽은 뒤 변경을 diff로 제안합니다. 당신의 슬라이드 8은 그대로 남고, 당신은 diff를 검토해 병합합니다." src="https://mirabase.io/media/films/07-overwrite.gif" width="420"></a><br><sub>누가 슬라이드 8을 덮어썼을까?</sub></td>
+</tr>
+<tr>
+<td><a href="https://mirabase.io/use-cases#08-right-context"><img alt="영상: 50쪽짜리 계약서 하나와 에이전트 둘. Context Compiler는 법무 에이전트에게 12쪽의 책임 제한 조항을 출처와 함께 주고, 총무 에이전트에게는 '계약 체결 완료' 한 줄만 줍니다." src="https://mirabase.io/media/films/08-right-context.gif" width="420"></a><br><sub>계약서 하나, 에이전트 둘. 컨텍스트도 같아야 할까?</sub></td>
+<td><a href="https://mirabase.io/use-cases#09-context-follows-you"><img alt="영상: Claude, Cursor, ChatGPT 모두 프로젝트를 처음부터 다시 설명하게 만듭니다. 파일, 지식, 메모리를 담은 하나의 Space에 MCP로 연결하면, 이들과 새 에이전트가 같은 컨텍스트에서 시작합니다." src="https://mirabase.io/media/films/09-context-follows-you.gif" width="420"></a><br><sub>AI 어시스턴트 셋. 클립보드는 당신.</sub></td>
+</tr>
+</table>
+
 **에이전트 메모리와 RAG에 왜 Mirabase를 쓸까요?** Apache-2.0 엔진 하나가 원본 파일의 버전을 관리하고, 내용을 색인하고, 추출한 각 메모리를 근거 문장에 연결하고, 출처가 달린 컨텍스트를 토큰 예산 안에서 만듭니다. 메모리 서비스, 파일 스토리지, RAG 파이프라인을 따로 엮을 필요가 없습니다([비교](https://mirabase.io/compare)).
 
 <details><summary>Mirabase를 선택하는 다섯 가지 이유</summary>

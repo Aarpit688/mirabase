@@ -665,6 +665,19 @@ Mirabase はソースファイルを正として扱い、そこからバージ�
 
 ## Mirabase を選ぶ理由
 
+コードは Cursor、企画書は Claude、調査は ChatGPT。1 週間もすると、それらの間でコピー＆ペーストを繰り返す「人間クリップボード」になっている自分に気づきます。モデルはすでに十分に賢くなっています。足りないのはあなたのこと、つまりあなたの仕事、あなたの判断、そして昨日から何が変わったかです。Mirabase は、あなたが許可したすべてのエージェントに、ファイル、ナレッジ、メモリをまとめた同じ Space を渡します。すべてのファイルにバージョンとレビューがあり、メモリは元のファイルに追従し、権限はサーバーが強制します。モデルは 1 つのエージェントの上限を決め、インフラはエージェントチームの生産性を決めるからです。[Mirabase をつくる理由](https://mirabase.io/motivation)
+
+<table>
+<tr>
+<td><a href="https://mirabase.io/use-cases#06-stale-memory"><img alt="動画：plan.md の納期が金曜から月曜に変わります。通常のメモリは金曜のままですが、Mirabase のメモリはファイルのバージョンと文を引用しているので V2 に移り、次のエージェントは月曜で予定を組みます。" src="https://mirabase.io/media/films/06-stale-memory.gif" width="420"></a><br><sub>ファイルは変わった。メモリは？</sub></td>
+<td><a href="https://mirabase.io/use-cases#07-overwrite"><img alt="動画：あなたが deck.pptx のスライド 8 を編集している間、エージェント 2 は 10 分前のコピーを持っています。V6 に基づくその書き込みは拒否され、エージェント 2 は V7 を読み直して変更を diff として提案します。あなたのスライド 8 はそのまま残り、あなたは diff を確認してマージします。" src="https://mirabase.io/media/films/07-overwrite.gif" width="420"></a><br><sub>スライド 8 を上書きしたのは誰？</sub></td>
+</tr>
+<tr>
+<td><a href="https://mirabase.io/use-cases#08-right-context"><img alt="動画：50 ページの契約書と 2 つのエージェント。Context Compiler は法務エージェントに 12 ページの責任制限条項を出典付きで渡し、総務エージェントには「契約締結済み」の 1 行だけを渡します。" src="https://mirabase.io/media/films/08-right-context.gif" width="420"></a><br><sub>契約書は 1 つ、エージェントは 2 つ。コンテキストは同じでいい？</sub></td>
+<td><a href="https://mirabase.io/use-cases#09-context-follows-you"><img alt="動画：Claude、Cursor、ChatGPT のどれを使っても、プロジェクトを一から説明し直すことになります。ファイル、ナレッジ、メモリをまとめた 1 つの Space に MCP で接続すると、それらと新しいエージェントが同じコンテキストから始められます。" src="https://mirabase.io/media/films/09-context-follows-you.gif" width="420"></a><br><sub>AI アシスタントは 3 つ。クリップボードはあなた。</sub></td>
+</tr>
+</table>
+
 **エージェントのメモリと RAG に Mirabase を使う理由は？** Apache-2.0 の 1 つのエンジンが、ソースファイルをバージョン管理し、内容をインデックス化し、抽出した各メモリを元の文に結び付け、出典付きのコンテキストをトークン予算内で生成します。メモリサービス、ファイルストレージ、RAG パイプラインをつなぎ合わせる必要はありません（[比較](https://mirabase.io/compare)）。
 
 <details><summary>Mirabase を選ぶ 5 つの理由</summary>

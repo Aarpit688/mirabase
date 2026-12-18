@@ -665,6 +665,19 @@ Setup: [docs/mcp.md](docs/mcp.md#connect-a-client). Rules for several agents in 
 
 ## Why Mirabase
 
+You write code in Cursor, draft the proposal in Claude and do the research in ChatGPT, and by the end of the week you are the human clipboard, copying and pasting between them. The models are already smart. What they lack is you: your work, your decisions, and what changed since yesterday. Mirabase gives every agent you authorise one Space of files, knowledge and memory, with versions and review for every file, memories that follow the file they came from, and permissions the server enforces, because the model sets the ceiling of one agent and the infrastructure sets the productivity of the team. [Read why we build Mirabase](https://mirabase.io/motivation).
+
+<table>
+<tr>
+<td><a href="https://mirabase.io/use-cases#06-stale-memory"><img alt="Film: in plan.md the delivery date moves from Friday to Monday. An ordinary memory still says Friday; the Mirabase memory cites the file version and sentence, moves to V2, and the next agent schedules for Monday." src="https://mirabase.io/media/films/06-stale-memory.gif" width="420"></a><br><sub>The file changed. Did the memory?</sub></td>
+<td><a href="https://mirabase.io/use-cases#07-overwrite"><img alt="Film: you edit slide 8 of deck.pptx while Agent 2 holds a copy from ten minutes ago. Its write, based on V6, is refused; Agent 2 reads V7 and proposes its change as a diff, which leaves your slide 8 as it is; you review it and merge." src="https://mirabase.io/media/films/07-overwrite.gif" width="420"></a><br><sub>Who overwrote slide 8?</sub></td>
+</tr>
+<tr>
+<td><a href="https://mirabase.io/use-cases#08-right-context"><img alt="Film: one 50-page contract and two agents. The Context Compiler gives the legal agent page 12 with the liability clause and its citation, and gives the admin agent one line: Contract signed." src="https://mirabase.io/media/films/08-right-context.gif" width="420"></a><br><sub>One contract. Two agents. Same context?</sub></td>
+<td><a href="https://mirabase.io/use-cases#09-context-follows-you"><img alt="Film: Claude, Cursor and ChatGPT each make you explain the project again. Connected over MCP to one Space of files, knowledge and memory, they and a new agent start with the same context." src="https://mirabase.io/media/films/09-context-follows-you.gif" width="420"></a><br><sub>Three AI assistants. You are the clipboard.</sub></td>
+</tr>
+</table>
+
 **Why use Mirabase for agent memory and RAG?** One Apache-2.0 engine versions your source files, indexes their contents, links each extracted memory to the sentence it came from and compiles cited context within a token budget, in place of a memory service, file storage and a RAG pipeline wired together ([how it compares](https://mirabase.io/compare)).
 
 <details><summary>Five reasons to choose Mirabase</summary>
