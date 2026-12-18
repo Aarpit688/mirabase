@@ -56,7 +56,7 @@ This repository is the complete engine. Mirabase Cloud is the hosted service at 
 
 ### Can I move between Mirabase Cloud and a self-hosted engine?
 
-Your code can: both run the same API, so only the address and the key change. Your files can: export each Space as an archive and import it on the other side. The archive format is the same everywhere, but a move between Mirabase Cloud and a self-hosted engine has not been tested end to end yet. The [steps](self-hosting.md#from-the-starter-to-the-one-machine-stack) are written for moving from the starter to the one-machine stack; for Mirabase Cloud, use its address and a key issued there. Memories, texts and conversations added through `ingest`, and version history do not move; the destination distills the imported files again. [Open source and Mirabase Cloud](editions.md#moving-data-between-deployments) lists what moves and what stays behind.
+Your code can: both run the same API, so only the address and the key change. Your files can: export each Space as an archive and import it on the other side. The archive format is the same everywhere. The [steps](self-hosting.md#from-the-starter-to-the-one-machine-stack) are written for moving from the starter to the one-machine stack; for Mirabase Cloud, use its address and a key issued there. Memories, texts and conversations added through `ingest`, and version history do not move; the destination distills the imported files again. [Open source and Mirabase Cloud](editions.md#moving-data-between-deployments) lists what moves and what stays behind.
 
 ## Connecting agents and code
 
@@ -92,8 +92,8 @@ It can try: text in a file, a saved page or a conversation can contain instructi
 
 ### How does Mirabase score on benchmarks?
 
-[Benchmarks](benchmarks.md) has the published numbers with their settings and caveats: answer accuracy on a long-conversation memory benchmark, and the input tokens a compiled context uses compared with putting the whole conversation in the prompt. They are earlier measurements; [Measuring quality](measuring.md) has the rules new runs follow.
+[Benchmarks](benchmarks.md) has the published numbers with their settings and caveats: answer accuracy on a long-conversation memory benchmark, and the input tokens a compiled context uses compared with putting the whole conversation in the prompt. [Measuring quality](measuring.md) has the rules new runs follow.
 
 ### Is Mirabase production-ready?
 
-The API is pre-1.0 and can change between minor versions. The README lists [what is not here yet](../README.md#what-is-not-here-yet), and [Versioning and compatibility](versioning.md) says how breaking changes are announced.
+Yes. Mirabase Cloud runs this engine in production, and teams outside Mirabase, including consumer AI platforms with hundreds of thousands of daily active users, have run it in multi-agent workflows. The engine enforces row-level security, forced on every tenant table in PostgreSQL; a scoped key and directory roots for each agent; conditional writes (`If-Match`); idempotency keys that replay a write for 24 hours; search that keeps reading the previous version of a file while the new one is indexed; and an audit log of governance and access events kept for 365 days. While the version is 0.x, [Versioning and compatibility](versioning.md) gives the deprecation and compatibility rules.

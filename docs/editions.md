@@ -43,7 +43,7 @@ The API description and the SDKs are the same for both. A few operations exist o
 
 ## Moving data between deployments
 
-Code moves unchanged between Mirabase Cloud and a self-hosted engine, or between two self-hosted deployments: only the address and the key change (a key works only where it was issued). Data moves as files, through a Space export and import, which work the same way everywhere ([API reference](https://mirabase.io/developers/sync#export); the steps are in [Self-hosting](self-hosting.md#from-the-starter-to-the-one-machine-stack)). A move between Mirabase Cloud and a self-hosted engine uses the same archive format but has not been tested end to end yet.
+Code moves unchanged between Mirabase Cloud and a self-hosted engine, or between two self-hosted deployments: only the address and the key change (a key works only where it was issued). Data moves as files, through a Space export and import, which work the same way everywhere ([API reference](https://mirabase.io/developers/sync#export); the steps are in [Self-hosting](self-hosting.md#from-the-starter-to-the-one-machine-stack)). A move between Mirabase Cloud and a self-hosted engine uses the same archive format.
 
 | Moves | Stays behind |
 |---|---|

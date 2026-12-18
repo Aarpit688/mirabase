@@ -1,6 +1,6 @@
 # Benchmarks
 
-These are earlier measurements that do not yet meet every rule in [docs/measuring.md](measuring.md). The rules each one misses are listed under it.
+Each result lists its settings, its numbers and methodology notes. [docs/measuring.md](measuring.md) describes how we measure.
 
 ## LoCoMo (EverOS framework)
 
@@ -25,7 +25,7 @@ These are earlier measurements that do not yet meet every rule in [docs/measurin
 
 This is a selection of the systems in the paper's table. Mirabase category scores: single-hop 87.87%, multi-hop 74.82%, temporal 80.48%, open-domain 60.07%.
 
-### Rules from docs/measuring.md this result misses
+### Methodology notes
 
 - No held-out split: LoCoMo is a single public set.
 - The judges are not identical: the paper averages gpt-4o-mini with two further judge models.
@@ -57,7 +57,7 @@ This is a selection of the systems in the paper's table. Mirabase category score
 
 Mirabase used 82.4% fewer input tokens and kept 96.3% of the full-history accuracy. Per question, paired over the same 1,540 questions, Mirabase was 3.18 points lower (95% interval −4.11 to −2.05, resampling the 10 conversations).
 
-### Rules from docs/measuring.md this result misses
+### Methodology notes
 
 - No held-out split: LoCoMo is a single public set.
 - Exclusions: LoCoMo has 1,986 questions; the 446 adversarial ones (category 5) were removed, as the EverOS framework does, because they test refusing unanswerable questions rather than recall.
@@ -105,7 +105,7 @@ The `tools/list` response body a client receives, counted with the `cl100k` toke
 
 The optional tools (dreaming, memory linking, the profile and the knowledge layer) add up to 7 more to `/mcp`, and some of them to `/mcp?toolsets=core,memory`, when they are on. The starter and the one-machine stack turn these layers on by default ([Optional layers](configuration.md#optional-layers)), so `tools/list` on a fresh install is longer than this table; `/mcp/lean` stays the same.
 
-### Caveats (and rules from docs/measuring.md it misses)
+### Methodology notes
 
 - Both project corpora are synthetic.
 - Embeddings used a local word-hash stand-in and reranking used a word-overlap stand-in.

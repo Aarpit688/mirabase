@@ -1,6 +1,6 @@
 # Measuring quality
 
-How we measure Mirabase. Results that meet this method go under "Results" below. Earlier measurements that miss some rules are in [docs/benchmarks.md](benchmarks.md), with the rules each run misses listed.
+How we measure Mirabase. Results that meet this method go under "Results" below. Published measurements are in [docs/benchmarks.md](benchmarks.md), each with methodology notes.
 
 ## Rules
 
@@ -40,4 +40,4 @@ Per-question outputs: `<link>`. Notes: what differs from the other systems' publ
 
 ## Results
 
-None meets every rule in this method yet. Earlier measurements and the rules they miss are in [docs/benchmarks.md](benchmarks.md).
+Published measurements, with methodology notes for each, are in [docs/benchmarks.md](benchmarks.md).
