@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import { stepFocus } from "./graph-focus.ts"
-import { activityFeed, eventHref, indexStatusOf, indexTone, nextActionOf, parseRecordParam, pendingStateOf, recordHref, recordParam } from "./overview-model.ts"
+import { activityFeed, eventHref, extractingFiles, indexStatusOf, indexTone, nextActionOf, parseRecordParam, pendingStateOf, recordHref, recordParam } from "./overview-model.ts"
 import type { AuditEvent, Entry, Memory } from "./space-data.ts"
 
 const counts = (over: Partial<Record<"queued" | "processing" | "searchable" | "ready" | "failed", number>>) =>
@@ -80,4 +80,14 @@ test("keyboard focus on the graph steps through nodes and stops at the ends", ()
   assert.equal(stepFocus(ids, "b", -10), "a")
   assert.equal(stepFocus(ids, "gone", 1), "a")
   assert.equal(stepFocus([], "a", 1), undefined)
+})
+
+test("files received but no memory yet, with processing in flight, read as extracting (not as an empty filter)", () => {
+  const file = (state: "readable" | "searchable" | "indexed" | "failed") => ({ knowledge: { state } })
+  assert.equal(extractingFiles([file("readable")], 0), 1)
+  assert.equal(extractingFiles([file("readable"), file("searchable"), file("indexed")], 0), 3)
+  assert.equal(extractingFiles([file("indexed")], 0), undefined, "everything is processed: the filter really matches nothing")
+  assert.equal(extractingFiles([file("readable")], 2), undefined, "memories exist")
+  assert.equal(extractingFiles([], 0), undefined, "no files")
+  assert.equal(extractingFiles([file("failed")], 0), undefined)
 })

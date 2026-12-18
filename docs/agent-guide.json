@@ -22,6 +22,18 @@
   "recallRule": "Look in Mirabase only for something from before this conversation that is not already in it. Not for this chat, git history or the host's own chat history.",
   "tryAsking": [
     {
+      "needs": "save",
+      "when": "any",
+      "en": "Save a test note to Mirabase: Quokka ships Friday.",
+      "zh": "存一条测试笔记到 Mirabase：Quokka 周五发布。"
+    },
+    {
+      "needs": "search",
+      "when": "nonempty",
+      "en": "When does Quokka ship? Check Mirabase.",
+      "zh": "Quokka 哪天发布？查一下 Mirabase。"
+    },
+    {
       "needs": "remember",
       "when": "any",
       "en": "Remember in Mirabase that I prefer short answers.",

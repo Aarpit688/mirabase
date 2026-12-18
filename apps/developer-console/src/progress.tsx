@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { ApiError, type Api, type EntryProcessing } from "./api.ts"
 import { useI18n, type MessageKey } from "./i18n.ts"
 import {
-  addSample, BUCKETS, PROGRESS_PAGES, countsEqual, estimateEta, etaParts, factsOf, fromEntries, fromSpaceSummary, inFlight, nextDelay, POLL_START_MS, PROBE_LIMIT,
+  addSample, AWAIT_FIRST_MS, BUCKETS, PROGRESS_PAGES, countsEqual, estimateEta, etaParts, factsOf, fromEntries, fromSpaceSummary, inFlight, nextDelay, POLL_START_MS, PROBE_LIMIT,
   processingStatus, statusLine, total, type Bucket, type ProcessingSummary, type Sample,
 } from "./processing.ts"
 import { keptRead, keptWrite } from "./kept.ts"
@@ -61,7 +61,11 @@ export type ProcessingSource = {
  * 一进来就问一次服务端（看板读到的只是前 300 个，不能拿它当总数）；之后有在路上的资料就接着问：开始三秒一次，
  * 没进展就放慢，最慢半分钟一次。页面藏到后台时停下，回来再接着问；全部做完就停。
  */
-export function useProcessing(api: Api, source: ProcessingSource): ProcessingState {
+export function useProcessing(api: Api, source: ProcessingSource, options: { readonly awaitingFirst?: boolean; readonly awaitingFirstMs?: number } = {}): ProcessingState {
+  const awaitingFirst = options.awaitingFirst === true
+  const awaiting = useRef(awaitingFirst)
+  awaiting.current = awaitingFirst
+  const awaitMs = options.awaitingFirstMs ?? AWAIT_FIRST_MS
   const spaceId = source.space?.id
   const { entries } = source.snapshot
   const partialList = source.snapshot.more.entries !== undefined
@@ -110,7 +114,9 @@ export function useProcessing(api: Api, source: ProcessingSource): ProcessingSta
 
   const busy = inFlight(summary.counts) > 0
   // 还没问过服务端、或者有在路上的，就要问。
-  const wanted = !checked || busy
+  // An empty Space whose first content is expected (the checklist is open) is read too, slowly, so the first write shows
+  // without a manual refresh.
+  const wanted = !checked || busy || awaitingFirst
   useEffect(() => {
     if (spaceId === undefined || !wanted) return
     let stopped = false
@@ -165,7 +171,12 @@ export function useProcessing(api: Api, source: ProcessingSource): ProcessingSta
         const waiting = next.counts.queued + next.counts.processing
         samples.current = addSample(samples.current, { at: Date.now(), settled: total(next.counts) - waiting })
         setEta(next.etaSeconds ?? estimateEta(samples.current, waiting))
-        if (inFlight(next.counts) === 0) return
+        if (inFlight(next.counts) === 0) {
+          // Nothing in flight: done, unless the Space is still empty and its first content is awaited.
+          if (!awaiting.current || total(next.counts) > 0) return
+          timer = setTimeout(() => { void tick() }, awaitMs)
+          return
+        }
       }
       // 一轮读了几次就至少隔几秒再读：免费档每分钟 120 次读，轮询不能把它用光。
       delay = Math.max(progressed ? POLL_START_MS : nextDelay(delay, false), reads * 1000)

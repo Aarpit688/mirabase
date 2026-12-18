@@ -175,6 +175,8 @@ export function estimateEta(samples: readonly Sample[], remaining: number): numb
 
 export const POLL_START_MS = 3_000
 export const POLL_MAX_MS = 30_000
+/** How often an empty Space that is waiting for its first content is read (only while the tab is visible). */
+export const AWAIT_FIRST_MS = 10_000
 
 /** 有进展就回到最快；没有进展每次放慢一半，最慢半分钟一次。 */
 export function nextDelay(previous: number, progressed: boolean): number {

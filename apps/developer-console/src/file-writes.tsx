@@ -515,7 +515,13 @@ export function droppedFiles(transfer: { readonly items?: ArrayLike<DroppedItem>
  * Handlers that make an area take dropped files. `over` is the folder the files would land in while something is
  * dragged over it, `undefined` otherwise; only drags that carry files count (dragging text or a row does nothing).
  */
-export function useDropZone(enabled: boolean, folder: string, onDrop: (files: readonly File[], folder: string, folders: number) => void) {
+export function useDropZone(
+  enabled: boolean,
+  folder: string,
+  onDrop: (files: readonly File[], folder: string, folders: number) => void,
+  /** Writes are off here: a dropped file is refused with this call (and still kept from replacing the console tab). */
+  refused?: () => void,
+) {
   const [over, setOver] = useState<string | undefined>(undefined)
   const depth = useRef(0)
   const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes("Files")
@@ -551,6 +557,20 @@ export function useDropZone(enabled: boolean, folder: string, onDrop: (files: re
           onDrop(files, landing, folders)
         },
       }
-      : {},
+      // The browser opens a file dropped on a page and replaces the console with it. Always take the drop, then say why not.
+      : refused === undefined
+        ? {}
+        : {
+          onDragOver: (event: DragEvent) => {
+            if (!carriesFiles(event)) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = "none"
+          },
+          onDrop: (event: DragEvent) => {
+            if (!carriesFiles(event)) return
+            event.preventDefault()
+            refused()
+          },
+        },
   }
 }

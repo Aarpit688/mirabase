@@ -105,7 +105,8 @@ describe("mira_list_spaces", () => {
   test("the getting-started hint stays within its token share and says the positioning once", async () => {
     const result = await run("mira_list_spaces", {}, context(spaces(["Plain"]), { ...ZERO, items: 4 }))
     const line = result.lines[0] ?? ""
-    expect(line.length).toBeLessThan(700)
+    // 821 characters with the first-run save/find pair in the try-asking lines (it was under 700 before them).
+    expect(line.length).toBeLessThan(850)
     expect(line.split("Mirabase is your memory").length - 1).toBe(1)
   })
 

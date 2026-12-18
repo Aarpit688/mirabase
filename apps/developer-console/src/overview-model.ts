@@ -99,6 +99,15 @@ export function pendingStateOf(entries: readonly Pick<Entry, "knowledge">[]): Kn
   return parsed > stored ? "searchable" : "readable"
 }
 
+/**
+ * How many files have arrived while no memory exists yet and some are still being processed: the Memory views say "N files
+ * received, extracting" instead of "No memories match this filter". `undefined` when that is not the situation.
+ */
+export function extractingFiles(entries: readonly Pick<Entry, "knowledge">[], memories: number): number | undefined {
+  if (memories > 0 || entries.length === 0) return undefined
+  return entries.some((entry) => entry.knowledge.state === "readable" || entry.knowledge.state === "searchable") ? entries.length : undefined
+}
+
 /** The tone of the status mark: failed is an error, unfinished is active, all indexed is ok. */
 export function indexTone(status: IndexStatus): "ok" | "active" | "error" | "pending" {
   if (status.total === 0) return "pending"

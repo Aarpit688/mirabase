@@ -123,6 +123,12 @@ In a [LoCoMo evaluation](#benchmarks) with Claude Haiku, the Context Compiler re
 
 ## Quickstart
 
+Where do you want to start?
+
+- **In your AI tool, nothing to install.** Connect Claude, ChatGPT, Cursor, Claude Code or Codex to Mirabase Cloud: [pick your tool](docs/mcp.md#pick-your-ai-tool). For Cursor or VS Code, one click adds it: [Cursor](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), [VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=mirabase&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapi.mirabase.io%2Fmcp%22%7D).
+- **In code, with a Cloud key.** Use the [REST API or an SDK](docs/sdks.md).
+- **On your own machine.** Run it yourself, below.
+
 To try a write, version history and search without a model key, [run one Docker container](#run-it-in-one-container). To set up a coding assistant, [let your agent install the starter](#let-your-agent-set-it-up).
 
 **Moving from Mem0, Zep, or Letta?** [Import your data from a local JSON file](integrations/migrate/). With Node.js 22 or later, run `npx @mirabase/migrate mem0 memories.json` to preview a Mem0 memory list without uploading it.

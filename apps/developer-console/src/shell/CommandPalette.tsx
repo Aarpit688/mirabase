@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { readTheme, toggleTheme } from "../color-scheme.ts"
+import { guideStatus, setGuideHidden } from "../guide-store.ts"
 import { LANGUAGE_SWITCH_SHOWN, useI18n } from "../i18n.ts"
+import { browserStorage } from "../mcp-toolsets.ts"
 import type { ROUTES, RoutePath } from "../routes.ts"
 import { docsUrl } from "../ui.tsx"
 import { filterPaletteItems, type PaletteItem } from "./palette.ts"
@@ -72,6 +74,17 @@ export function CommandPalette({ open, onClose, routes, current, go, apple, canT
         run: () => {
           onToggleSidebar()
           onClose()
+        },
+      }] : []),
+      ...(guideStatus() !== undefined ? [{
+        id: "action:guide",
+        group: actionsGroup,
+        label: t("cmd.showGuide"),
+        keywords: "get started checklist guide onboarding setup 开始使用 清单 引导",
+        run: () => {
+          setGuideHidden(browserStorage(), false)
+          onClose()
+          go("/")
         },
       }] : []),
       {

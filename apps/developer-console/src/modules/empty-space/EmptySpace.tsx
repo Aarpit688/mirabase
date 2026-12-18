@@ -16,6 +16,7 @@ export function EmptySpaceModule({ onAdd, manages }: { readonly onAdd: (() => vo
     ["chain.files", "overview.empty.files"],
     ["chain.knowledge", "overview.empty.knowledge"],
     ["chain.memory", "overview.empty.memory"],
+    ["chain.context", "overview.empty.context"],
   ]
   return (
     <ModuleFrame id="empty-space" title={t("overview.empty.title")} className="overview-empty">

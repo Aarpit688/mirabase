@@ -55,7 +55,12 @@ export const AGENT_GUIDE = {
   intro: "Mirabase is this user's memory and library across chats: preferences, decisions, notes, saved pages and files.",
   recallCues: RECALL_CUES,
   recallRule: "Look in Mirabase only for something from before this conversation that is not already in it. Not for this chat, git history or the host's own chat history.",
+  // The first-run script leads, the same everywhere (the getting-started hint, the console): a save an empty library
+  // can use, then the question that finds it once it is kept. The save says it is a test note, so it is never later
+  // taken for the person's own fact, and it is the sample note the console's first-run snippets write.
   tryAsking: [
+    { needs: "save", when: "any", en: "Save a test note to Mirabase: Quokka ships Friday.", zh: "存一条测试笔记到 Mirabase：Quokka 周五发布。" },
+    { needs: "search", when: "nonempty", en: "When does Quokka ship? Check Mirabase.", zh: "Quokka 哪天发布？查一下 Mirabase。" },
     { needs: "remember", when: "any", en: "Remember in Mirabase that I prefer short answers.", zh: "在 Mirabase 里记住我喜欢简短的回答。" },
     { needs: "save", when: "any", en: "Save this conversation's conclusion to Mirabase.", zh: "把这次讨论的结论存进 Mirabase。" },
     { needs: "search", when: "nonempty", en: "What did we decide about the launch date?", zh: "我们之前定的发布日期是哪天？" },

@@ -6,6 +6,7 @@ import {
   buildRequest, EMPTY_FORM, hitsOf, MODES, PURPOSES, quoteSpan, readRecent, rememberRecent, routeOf,
   SOURCES, snippets, summaryOf, TIERS, type FormProblem, type Mode, type PlaygroundForm, type RecentQuery,
 } from "../observe/playground-model.ts"
+import { AnswerView } from "../observe/AnswerView.tsx"
 import { Markdown } from "../observe/Markdown.tsx"
 import { useObserveText, type ObserveKey } from "../observe/strings.ts"
 import type { ExplainSummary, HitExplain, ResultHit, RouteReport } from "../observe/types.ts"
@@ -328,44 +329,6 @@ function Summary({ result, summary, route, mode }: {
       </dl>
       {result.body["partial"] === true && <p className="note note-warning small">{o("pg.partial")}</p>}
       {summary !== undefined && !summary.rerank.applied && mode !== "context" && <p className="muted small">{o("pg.rerankOff")}</p>}
-    </section>
-  )
-}
-
-function AnswerView({ text, streaming, citations, sentences, onCite }: {
-  readonly text: string
-  /** 回答还在流式到达。 */
-  readonly streaming: boolean
-  readonly citations: ReadonlySet<string>
-  readonly sentences: ExplainSummary["sentences"]
-  readonly onCite: (id: string) => void
-}) {
-  const { o } = useObserveText()
-  return (
-    <section className="panel stack pg-answer" aria-live="polite">
-      <h2>{o("pg.answer")}</h2>
-      <Markdown text={text} streaming={streaming} className="pg-answer-text" renderCite={(id, key) => (
-        <a key={key} href={`#hit-${id}`} className={`pg-cite-link${citations.has(id) ? "" : " is-unknown"}`}
-          onClick={(event) => { event.preventDefault(); onCite(id) }}>[{id}]</a>
-      )} />
-      {sentences !== undefined && sentences.length > 0 && (
-        <div className="table-wrap">
-          <table className="pg-sentences">
-            <caption className="sr-only">{o("pg.sentences")}</caption>
-            <thead><tr><th scope="col">{o("pg.sentences")}</th><th scope="col">{o("pg.evidence")}</th></tr></thead>
-            <tbody>
-              {sentences.map((sentence, index) => (
-                <tr key={index}>
-                  <td className="prose-cell">{sentence.text.replaceAll(/\s*\[c[1-9]\d*\]/gu, "")}</td>
-                  <td className="nowrap">{sentence.citation_ids.map((id) => (
-                    <a key={id} href={`#hit-${id}`} className="pg-cite-link" onClick={(event) => { event.preventDefault(); onCite(id) }}>{id}</a>
-                  ))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </section>
   )
 }

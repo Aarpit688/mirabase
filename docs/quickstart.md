@@ -397,7 +397,7 @@ Over MCP, an agent reads and writes the same files and sees the same versions th
 <!-- code: Connect over MCP -->
 
 ```text title="Claude Code"
-claude mcp add --transport http mirabase "https://api.mirabase.io/mcp?toolsets=core" \
+claude mcp add --transport http --scope user mirabase "https://api.mirabase.io/mcp?toolsets=core" \
   --header "Authorization: Bearer $MIRABASE_API_KEY"
 ```
 

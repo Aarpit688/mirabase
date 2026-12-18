@@ -71,6 +71,8 @@ export function localFiles(root) {
     if (specifier === '#edition') return EDITION
     if (!specifier.startsWith('.')) return undefined
     const path = posix.normalize(posix.join(posix.dirname(file), specifier.replace(/[?#].*$/u, '')))
+    // A file outside this package (the repository's docs/agent-guide.json, say) is not one of its files.
+    if (path.startsWith('../')) return undefined
     return existsSync(join(root, path)) && statSync(join(root, path)).isFile() ? path : undefined
   }
   const visit = (file) => {

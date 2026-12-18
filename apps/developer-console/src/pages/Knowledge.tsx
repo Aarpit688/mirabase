@@ -16,7 +16,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { edition } from "#edition"
-import { ApiError, type Api } from "../api.ts"
+import { ApiError, managesTeam, type Api, type Session } from "../api.ts"
 import { kindLabel } from "../board.tsx"
 import { lookup, useI18n, type MessageKey, type Translate } from "../i18n.ts"
 import {
@@ -32,6 +32,7 @@ import {
   stripCounts, truncateQuote, type PipelineRow,
 } from "../knowledge-model.ts"
 import { navigateTo } from "../nav.ts"
+import { GetStartedEmpty } from "../modules/kit/GetStartedEmpty.tsx"
 import { CopyButton, ErrorNote, formatDateTime, PageHeader, repoDocUrl, Rich, useErrorText } from "../ui.tsx"
 import { useFeatures } from "../features.ts"
 import { keptRead, keptWrite } from "../kept.ts"
@@ -415,7 +416,7 @@ export function FactCard({ fact }: { readonly fact: FactItem }) {
 
 const FACT_KINDS = ["decision", "fact", "commitment", "workflow", "preference", "profile", "summary", "event", "lesson"] as const
 
-function Facts({ client, map }: { readonly client: KnowledgeApi; readonly map: KnowledgeMap }) {
+function Facts({ client, map, manages }: { readonly client: KnowledgeApi; readonly map: KnowledgeMap; readonly manages: boolean }) {
   const { t, language } = useI18n()
   const { spaceId } = useContext(ScopeContext)
   const [query, setQuery] = useState("")
@@ -436,7 +437,7 @@ function Facts({ client, map }: { readonly client: KnowledgeApi; readonly map: K
   const state = spaceState(map)
   return (
     <>
-      {state === "empty" && <EmptySources />}
+      {state === "empty" && <EmptySources manages={manages} />}
       {state === "off" && <p className="empty">{t("kn.empty.off")}</p>}
       {state === "extracting" && <p className="empty" role="status">{t("kn.empty.extracting", { n: countText(map.sources.files) })}</p>}
       {(state === "ready" || state === "quota") && (
@@ -470,17 +471,9 @@ function Facts({ client, map }: { readonly client: KnowledgeApi; readonly map: K
   )
 }
 
-function EmptySources({ message = "kn.empty.sources" }: { readonly message?: MessageKey }) {
+function EmptySources({ message = "kn.empty.sources", manages }: { readonly message?: MessageKey; readonly manages: boolean }) {
   const { t } = useI18n()
-  return (
-    <div className="empty kn-empty">
-      <p>{t(message)}</p>
-      <div className="row kn-empty-actions">
-        <ConsoleLink href="/quickstart" className="button button-small">{t("kn.empty.quickstart")}</ConsoleLink>
-        <ConsoleLink href="/files" className="button button-small button-quiet">{t("kn.empty.upload")}</ConsoleLink>
-      </div>
-    </div>
-  )
+  return <GetStartedEmpty lead={t(message)} manages={manages} />
 }
 
 // ---- tables ----
@@ -793,7 +786,9 @@ function Section({ id, title, count, children }: { readonly id: string; readonly
 }
 
 /** Everything below the strip, given what was read. Rendered on its own in the tests. */
-export function KnowledgeBody({ client, map, processing, topics = false }: {
+export function KnowledgeBody({ client, map, processing, topics = false, manages = true }: {
+  /** A Member cannot connect a tool or add content: the empty state tells them whom to ask. */
+  readonly manages?: boolean
   readonly client: KnowledgeApi
   /** `undefined` where the map is not read: in session mode, and where the deployment has no knowledge map. */
   readonly map: KnowledgeMap | undefined
@@ -837,12 +832,12 @@ export function KnowledgeBody({ client, map, processing, topics = false }: {
           </p>
         )}
         {processing !== undefined && processingTotal(processing) > 0 && <PipelineView processing={processing} />}
-        {map === undefined && !hasSources && <EmptySources message="kn.empty.sourcesOnly" />}
+        {map === undefined && !hasSources && <EmptySources message="kn.empty.sourcesOnly" manages={manages} />}
       </Section>
       {!topicsFirst && topicsSection}
       {map !== undefined && (
         <Section id="kn-facts" title={t("kn.facts")} count={mapCount(map, "facts.count", map.facts.count)}>
-          <Facts client={client} map={map} />
+          <Facts client={client} map={map} manages={manages} />
         </Section>
       )}
       {map !== undefined && hasSources && (
@@ -861,7 +856,8 @@ export function KnowledgeBody({ client, map, processing, topics = false }: {
 
 // ---- the page ----
 
-export function Knowledge({ api }: { readonly api: Api }) {
+export function Knowledge({ api, session }: { readonly api: Api; readonly session?: Session | undefined }) {
+  const manages = session === undefined || managesTeam(session)
   const { t } = useI18n()
   const client = useMemo(() => knowledgeApi(api), [api])
   const features = useFeatures(api)
@@ -884,6 +880,7 @@ export function Knowledge({ api }: { readonly api: Api }) {
     <WithScope scope={scope}>
       <PageHeader
         title={t("knowledge.title")}
+        subtitle={t("knowledge.purpose")}
         action={spaces.length > 1 ? <SpacePicker spaces={spaces} current={shared.current} onChange={setCurrentSpace} /> : undefined}
       />
       <SpaceNotice api={api} shared={shared} />
@@ -903,7 +900,7 @@ export function Knowledge({ api }: { readonly api: Api }) {
           {settled && map !== undefined && map.facts.count > 0 && <KnowledgeRelations client={client} spaceId={spaceId} linking={features?.has(MEMORY_LINKING_FEATURE) === true} />}
           {settled && map !== undefined && <KnowledgeEntities client={client} spaceId={spaceId} read={entities} />}
           {settled && (mapState.state === "ready" || mapState.state === "session" || mapState.state === "off") && (
-            <KnowledgeBody client={client} map={map} processing={processing} topics={features?.has(KNOWLEDGE_TOPICS_FEATURE) === true} />
+            <KnowledgeBody client={client} map={map} processing={processing} manages={manages} topics={features?.has(KNOWLEDGE_TOPICS_FEATURE) === true} />
           )}
         </div>
       )}

@@ -144,7 +144,7 @@ function focusText(node: SceneNode | undefined): string {
   return [node.label, node.type, node.sub].filter((part) => part !== undefined && part !== "").join(" · ")
 }
 
-export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey, compact = false }: {
+export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey, compact = false, emptyNote }: {
   readonly graph: Graph
   readonly selected: string | undefined
   /** 搜索命中的记忆。给了就只亮它们和它们的来源，清单也只列它们。 */
@@ -156,6 +156,8 @@ export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey
   readonly viewKey?: string | undefined
   /** On the Overview: a fixed height, no list and no Profile toggles. */
   readonly compact?: boolean
+  /** What an empty graph says instead of "No memories match this filter" (files arrived, memories are being extracted). */
+  readonly emptyNote?: string | undefined
 }) {
   const { t, language } = useI18n()
   const stage = useRef<HTMLDivElement>(null)
@@ -607,7 +609,7 @@ export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey
             />
             <p id={keysHint} className="visually-hidden">{t("graph.keys")}</p>
             <p className="visually-hidden" aria-live="polite">{focusText(focused === undefined ? undefined : model.nodes.find((node) => node.id === focused))}</p>
-            {graph.nodes.length === 0 && <p className="graph-empty muted">{t("graph.empty")}</p>}
+            {graph.nodes.length === 0 && <p className="graph-empty muted" role="status">{emptyNote ?? t("graph.empty")}</p>}
           </div>
         </div>
       </div>

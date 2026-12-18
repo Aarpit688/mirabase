@@ -3,14 +3,17 @@ import type { ReactNode } from "react"
 import { edition } from "#edition"
 import type { Api, Session } from "../../api.ts"
 import type { Board } from "../../board.tsx"
-import type { progressOf, OnboardingStep } from "../../onboarding.ts"
+import { connectModeOf, type ConnectClientId } from "../../connect-clients.ts"
+import type { GuideProgress, GuideStep } from "../../onboarding.ts"
 import type { FeedItem } from "../../overview-model.ts"
 import { Skeleton } from "../../ui.tsx"
+import { AskBox } from "../ask/AskBox.tsx"
 import { AccessModule } from "../access/AccessModule.tsx"
 import { ActivityModule } from "../activity/ActivityModule.tsx"
 import { ChainModule } from "../chain/ChainStrip.tsx"
 import type { ChainCell } from "../chain/ChainStrip.tsx"
 import { ChecklistModule } from "../checklist/Checklist.tsx"
+import { ConnectClients } from "../connect/ConnectClients.tsx"
 import { EmptySpaceModule } from "../empty-space/EmptySpace.tsx"
 import { GraphModule } from "../graph/GraphModule.tsx"
 import { KeysModule } from "../keys/KeysModule.tsx"
@@ -44,18 +47,27 @@ export type OverviewContext = {
    * checklist, the rail), stay while another Space loads.
    */
   readonly accountShown: boolean
-  readonly checklist: {
-    /** `undefined`: nothing left to do, or not known yet. */
-    readonly upNext: OnboardingStep | undefined
-    readonly progress: ReturnType<typeof progressOf>
-    readonly started: boolean
+  /** The edition has a get-started guide for this person: an Owner or Admin where there are accounts. */
+  readonly guided: boolean
+  /** A tile of the host picker that `?start=<tile>` named (an Owner's or Admin's connect intent). */
+  readonly connectInitial: ConnectClientId | undefined
+  /** The get-started guide: a team Owner or Admin has it (a Member has no setup steps). */
+  readonly guide: {
+    readonly progress: GuideProgress
+    /** `undefined`: nothing left to do. */
+    readonly upNext: GuideStep | undefined
     readonly doneCount: number
+    /** This person hid the checklist (or finished it on an earlier visit). */
+    readonly hidden: boolean
+    readonly onHide: () => void
+    /** An answer was asked for here: the server's milestones are read again. */
+    readonly onAsked: () => void
   }
   readonly cells: readonly ChainCell[]
   readonly feed: readonly FeedItem[]
   /** Opens the step that writes the first file; `undefined` for a Member, who has no setup steps. */
   readonly addSource: (() => void) | undefined
-  readonly openStep: (step: OnboardingStep) => void
+  readonly openStep: (step: GuideStep) => void
   /** Goes up by one on Refresh: modules that read on their own read again. */
   readonly tick: number
 }
@@ -72,6 +84,8 @@ export const OVERVIEW_PLACEMENT = {
   agent: { region: "top", order: 10 },
   "empty-space": { region: "top", order: 20 },
   checklist: { region: "top", order: 30 },
+  connect: { region: "top", order: 31 },
+  ask: { region: "top", order: 32 },
   pending: { region: "top", order: 35 },
   chain: { region: "top", order: 40 },
   graph: { region: "top", order: 50 },
@@ -102,25 +116,45 @@ function OverviewPending() {
 }
 
 export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleDef<OverviewContext, ReactNode>>>> = {
-  // 还在上手（空的 Space、清单没做完）时首页给“接入 Agent”；上手之后在快速开始里。
+  // Where there is no guide (a Member, an edition without accounts) the connect panel is the front door while the Space is
+  // empty, and the host picker is drawn where this edition has no flow of its own. Afterwards it lives in Quickstart, and
+  // comes back here for a connect intent (`?start=<tool>`), such as adding a second tool.
   agent: {
-    shown: (c) => c.accountShown && hasSpace(c) && (c.empty || c.checklist.upNext !== undefined),
-    render: (c) => <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} />,
+    shown: (c) => c.accountShown && hasSpace(c) && !c.guided && (c.empty || c.connectInitial !== undefined),
+    render: (c) => (
+      <>
+        {edition.Onboarding === undefined && c.manages && <ConnectClients apiUrl={edition.apiUrl} mode={connectModeOf(edition.apiUrl)} initial={c.connectInitial} />}
+        <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} />
+      </>
+    ),
   },
   "empty-space": {
     shown: (c) => c.shown && c.empty,
     render: (c) => <EmptySpaceModule onAdd={c.addSource} manages={c.manages} />,
   },
   checklist: {
-    shown: (c) => c.accountShown && c.checklist.upNext !== undefined && !c.failed,
-    render: (c) => c.checklist.upNext === undefined
-      ? null
-      : (
-        <ChecklistModule
-          progress={c.checklist.progress} started={c.checklist.started} upNext={c.checklist.upNext} doneCount={c.checklist.doneCount}
-          collapsible={c.hasData} onStep={c.openStep}
-        />
-      ),
+    shown: (c) => c.accountShown && c.guided && !c.guide.hidden && !c.failed && !c.noSpace,
+    render: (c) => (
+      <ChecklistModule
+        guide={c.guide.progress} upNext={c.guide.upNext} doneCount={c.guide.doneCount} empty={c.empty}
+        onStep={c.openStep} onHide={c.guide.onHide}
+      />
+    ),
+  },
+  // Step 1 of the guide, under the checklist: the host picker, and the connect panel as the way for a tool that cannot sign in.
+  connect: {
+    shown: (c) => c.accountShown && hasSpace(c) && c.guided && (c.empty || !c.guide.progress.connect),
+    render: (c) => (
+      <>
+        <ConnectClients apiUrl={edition.apiUrl} mode="cloud" initial={c.connectInitial} />
+        <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} />
+      </>
+    ),
+  },
+  // Ask your Space: once there is something in it to ask about.
+  ask: {
+    shown: (c) => c.shown && c.hasData && c.board.space !== undefined && !c.demo,
+    render: (c) => c.board.space === undefined ? null : <AskBox api={c.api} spaceId={c.board.space.id} onAsked={c.guide.onAsked} />,
   },
   // The one placeholder for the Space's own modules (chain, graph, the empty Space) until they can be drawn together.
   pending: { shown: (c) => !c.shown && hasSpace(c), render: () => <OverviewPending /> },

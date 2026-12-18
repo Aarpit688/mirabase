@@ -62,7 +62,7 @@ test("工具选项：本机存储读写抛错或没有时，照样给推荐的�
 
 test("命令：四种客户端都用选中的地址；带问号的地址在 shell 里加单引号，JSON 里原样", () => {
   const recommended = firstRunSnippets({ apiUrl: "https://api.test", spaceId: "col_1", tools: "recommended" })
-  assert.match(recommended.agent.claude, /claude mcp add --transport http mirabase 'https:\/\/api\.test\/mcp\?toolsets=core,memory' \\/u)
+  assert.match(recommended.agent.claude, /claude mcp add --transport http --scope user mirabase 'https:\/\/api\.test\/mcp\?toolsets=core,memory' \\/u)
   assert.match(recommended.agent.codex, /codex mcp add mirabase --url 'https:\/\/api\.test\/mcp\?toolsets=core,memory' \\/u)
   const cursor = JSON.parse(recommended.agent.cursor) as { mcpServers: { mirabase: { url: string } } }
   assert.equal(cursor.mcpServers.mirabase.url, "https://api.test/mcp?toolsets=core,memory")
@@ -70,7 +70,7 @@ test("命令：四种客户端都用选中的地址；带问号的地址在 shel
   assert.equal(generic.mcpServers.mirabase.url, "https://api.test/mcp?toolsets=core,memory")
 
   const minimal = firstRunSnippets({ apiUrl: "https://api.test", spaceId: "col_1", tools: "minimal" })
-  assert.match(minimal.agent.claude, /mirabase https:\/\/api\.test\/mcp\/lean \\/u)
+  assert.match(minimal.agent.claude, /--scope user mirabase https:\/\/api\.test\/mcp\/lean \\/u)
   assert.match(minimal.agent.codex, /--url https:\/\/api\.test\/mcp\/lean \\/u)
 
   const knowledge = firstRunSnippets({ apiUrl: "https://api.test", spaceId: "col_1", tools: "knowledge" })
@@ -78,6 +78,6 @@ test("命令：四种客户端都用选中的地址；带问号的地址在 shel
 
   // 不选时是 /mcp 本身，和原来一样。
   const plain = firstRunSnippets({ apiUrl: "https://api.test", spaceId: "col_1" })
-  assert.match(plain.agent.claude, /mirabase https:\/\/api\.test\/mcp \\/u)
+  assert.match(plain.agent.claude, /--scope user mirabase https:\/\/api\.test\/mcp \\/u)
   assert.equal((JSON.parse(plain.agent.cursor) as { mcpServers: { mirabase: { url: string } } }).mcpServers.mirabase.url, "https://api.test/mcp")
 })

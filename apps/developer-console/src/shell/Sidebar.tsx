@@ -2,6 +2,7 @@ import { edition } from "#edition"
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 
 import type { Session } from "../api.ts"
+import { guideBadge, useGuideStatus } from "../guide-store.ts"
 import { useI18n } from "../i18n.ts"
 import { browserStorage } from "../mcp-toolsets.ts"
 import { useOpenReviews } from "../review-count.ts"
@@ -128,6 +129,8 @@ export function Sidebar({ shell, routes, route, go, session, onSignOut, navRef }
   const asideRef = useRef<HTMLElement>(null)
   // Open proposals, once they have been read (`review-count.ts`); no number before that.
   const openReviews = useOpenReviews()
+  // The first-run guide, until it is done or hidden (`guide-store.ts`).
+  const badge = guideBadge(useGuideStatus())
   const drawerOpen = shell.mode === "drawer" && shell.open
   // Opened: focus goes to the page being shown, so the arrow keys and Tab start from where the person is.
   useEffect(() => {
@@ -177,6 +180,9 @@ export function Sidebar({ shell, routes, route, go, session, onSignOut, navRef }
                 }}
               >
                 {t(edition.navLabels?.[item.path] ?? item.label)}
+                {item.path === "/" && badge !== undefined && (
+                  <span className="sidebar-count" aria-label={t("guide.badgeLabel", badge)}>{t("guide.badge", badge)}</span>
+                )}
                 {item.path === "/reviews" && openReviews !== undefined && openReviews > 0 && (
                   <span className="sidebar-count" aria-label={t("nav.reviewsOpen", { n: openReviews })}>{openReviews}</span>
                 )}

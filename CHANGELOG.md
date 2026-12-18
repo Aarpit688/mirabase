@@ -121,6 +121,15 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
   `~/.agents/skills`; the plugin's hooks do not run in dsh. See [DeepSeek Harness](docs/mcp.md#deepseek-harness).
 - `plans` on the billing price sheet (`GET /v2/billing/balance`, Mirabase Cloud only): the monthly subscription plans
   on sale, each with `id`, `tokens_per_month`, `price_minor`, `currency` and `interval` (`month`).
+- Developer console: where there are accounts, a three-step get-started checklist (connect your AI tool, add something
+  to remember, ask and see the source) ticked by what the server saw and kept current while it is open, a question box that answers with its sources, a host picker with the
+  steps for Claude, ChatGPT, Claude Code, Cursor, VS Code and Codex, and "Try saying" lines from the agent guide.
+- Product event names `first_mcp_write` and `first_mcp_recall`, reserved for an edition that records onboarding
+  milestones. The open build records neither.
+- `docs/mcp.md` has a "Pick your AI tool" table, and the README Quickstart opens with a three-way chooser.
+- Developer console: the host picker takes an MCP address of the caller's own (`url`, for example a chosen toolset), used
+  by the card's address, the steps, the command and the one-click Cursor and VS Code links, and can leave out the command
+  block for the tools whose command the caller prints itself (`hideCommandFor`).
 
 ### Changed
 
@@ -192,6 +201,17 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 - Console (`mirabase web`) starts in the dark theme instead of following the system's light or dark setting. A header
   button switches between dark and light and remembers the choice; the memory graph and the footer redraw in the new
   colours.
+- Developer console: one product sentence on sign-in and the Overview, a purpose line on each data page, one empty
+  state, an empty Space re-reads every 10 seconds while the tab is visible, and the connect snippets use
+  `--scope user`, name their environment variables (the agent key's `AGENT_KEY`, not the root key's
+  `MIRABASE_API_KEY`, on a self-hosted engine) and say what to do after a restart before it happens.
+- Developer console: in an edition that supplies its own onboarding dialog, the checklist's connect row, `/?start` and
+  `/?start=<tool>` open that dialog on its connect step with the tool already chosen (the dialog receives `initialTool`),
+  instead of scrolling to the inline host picker.
+- MCP and developer console: one first-run script. The agent guide's try-asking lines (`docs/agent-guide.json`) start
+  with a test-note save an empty library can use ("Save a test note to Mirabase: Quokka ships Friday.") and the question
+  that finds it once kept ("When does Quokka ship? Check Mirabase."), in English and Chinese, so the `getting_started`
+  hint and the console's "Try saying" suggest the same first sentences.
 
 ### Deprecated
 
@@ -200,6 +220,9 @@ Core migration 16 `knowledge-ontology` creates ten new tables for typed knowledg
 
 ### Fixed
 
+- Developer console: `/?start=<tool>` (for example from a page that asks you to connect a second AI tool) opens the host
+  picker on that tool even when the Space has content and a tool is connected already; it used to be dropped. A tool
+  named after the picker was drawn now opens its tile.
 - Console: the theme you pick is remembered after a reload. The script that applies it before the first paint was inline
   and the console's Content-Security-Policy blocks inline script; it is now a file of its own (`theme-init.js`), so the
   policy is unchanged.

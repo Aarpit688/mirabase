@@ -397,7 +397,7 @@ Agent 通过 MCP 读写同一批文件，读到的版本与 API 和 SDK 返回�
 <!-- code: 通过 MCP 连接 -->
 
 ```text title="Claude Code"
-claude mcp add --transport http mirabase "https://api.mirabase.io/mcp?toolsets=core" \
+claude mcp add --transport http --scope user mirabase "https://api.mirabase.io/mcp?toolsets=core" \
   --header "Authorization: Bearer $MIRABASE_API_KEY"
 ```
 

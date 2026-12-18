@@ -4,7 +4,7 @@ import { edition } from "#edition"
 import { SpaceNotice } from "../space-notice.tsx"
 import { useSpaces } from "../space-store.ts"
 import { ConfirmPanel, DataActionsContext, NoticeBar, ProgressNote, useCapabilities, type Notice } from "../actions.tsx"
-import { ApiError, SNAPSHOT_BATCH, type Api, type ListKind } from "../api.ts"
+import { ApiError, managesTeam, SNAPSHOT_BATCH, type Api, type ListKind, type Session } from "../api.ts"
 import { BoardNotice, Detail, kindLabel, StateMeter, StatusChip, useBoard, type Board, type Selection } from "../board.tsx"
 import {
   PartialDeletion, permissionsFor, planDelete, runDelete, runUndo, toggleSelection,
@@ -23,7 +23,8 @@ import {
 } from "../space-data.ts"
 import { tallyOf, tallyText, type Tally } from "../tally.ts"
 import { formatDateTime, PageHeader, useErrorText } from "../ui.tsx"
-import { parseRecordParam, readParam, recordHref, recordParam, writeParam } from "../overview-model.ts"
+import { GetStartedEmpty } from "../modules/kit/GetStartedEmpty.tsx"
+import { extractingFiles, parseRecordParam, readParam, recordHref, recordParam, writeParam } from "../overview-model.ts"
 import { navigateTo } from "../nav.ts"
 import { FilePreview, ReadError } from "../file-preview.tsx"
 import { Trash } from "./Trash.tsx"
@@ -593,6 +594,8 @@ export function MemoryGraph({ board, selection, onSelect, withTable = false }: {
     ? undefined
     : new Set(graph.nodes.filter((node) => node.kind === "memory").map((node) => node.id))), [graph, needle])
   const listed = source.memories.filter(shown)
+  // Files are in and being processed, no memory exists yet: say so, instead of a filter that matches nothing.
+  const extracting = needle === "" ? extractingFiles(snapshot.entries, snapshot.memories.length) : undefined
   const listComplete = finder === undefined ? complete : !finder.hasMore
   return (
     <>
@@ -612,6 +615,7 @@ export function MemoryGraph({ board, selection, onSelect, withTable = false }: {
         </div>
         <GraphView
           graph={graph}
+          emptyNote={extracting === undefined ? undefined : t("memories.extracting", { n: extracting })}
           matches={finder === undefined ? matches : undefined}
           selected={selection === undefined ? undefined : `${selection.kind}:${selection.id}`}
           viewKey="memory" onClear={() => { onSelect(undefined) }}
@@ -635,21 +639,18 @@ export function MemoryGraph({ board, selection, onSelect, withTable = false }: {
   )
 }
 
-/** An empty Space: one line on what this page holds, then how data gets here. A denied read says only that. */
-function LensEmpty({ lens, denied }: { readonly lens: DataLens; readonly denied: boolean }) {
+/** An empty Space: one line on what this page holds, then the one shared way data gets here. A denied read says only that. */
+function LensEmpty({ lens, denied, manages }: { readonly lens: DataLens; readonly denied: boolean; readonly manages: boolean }) {
   const { t } = useI18n()
   if (denied) return <p className="muted board-empty">{t("board.denied.short")}</p>
-  return (
-    <div className="board-empty lens-empty">
-      <p className="lens-lead">{t(lens === "files" ? (edition.fileWrites ? "lens.lead.files.upload" : "lens.lead.files") : "lens.lead.memory")}</p>
-      <p className="muted">{t("map.empty")}</p>
-    </div>
-  )
+  return <GetStartedEmpty lead={t(lens === "files" ? "files.purpose" : "memory.purpose")} manages={manages} here={lens === "files" ? "files" : "other"} />
 }
 
 /** 三种看法各自的主体：概览页的三个标签和三个单独的页面都用它。 */
-export function LensBody({ lens, board, selection, onSelect, withTable = false }: {
+export function LensBody({ lens, board, selection, onSelect, withTable = false, manages = true }: {
   readonly lens: DataLens
+  /** A Member cannot connect a tool or add content: the empty state tells them whom to ask. */
+  readonly manages?: boolean
   readonly board: Board
   readonly selection: Selection | undefined
   readonly onSelect: (selection: Selection | undefined) => void
@@ -661,7 +662,7 @@ export function LensBody({ lens, board, selection, onSelect, withTable = false }
   // A failed read is drawn by `BoardNotice` with its retry, an account without a Space by `SpaceNotice`: an empty Space
   // beside either would say the files are gone, or invite an upload that has nowhere to go.
   if ((board.error !== "" || board.space === undefined) && snapshot.entries.length === 0 && snapshot.memories.length === 0) return null
-  if (snapshot.entries.length === 0 && snapshot.memories.length === 0) return <LensEmpty lens={lens} denied={board.denied} />
+  if (snapshot.entries.length === 0 && snapshot.memories.length === 0) return <LensEmpty lens={lens} denied={board.denied} manages={manages} />
   if (lens === "files") return <FilesTable board={board} selection={selection} onSelect={onSelect} />
   return <MemoryGraph board={board} selection={selection} onSelect={onSelect} withTable={withTable} />
 }
@@ -871,7 +872,8 @@ function useRecordLookup(
   return { failure, retry }
 }
 
-export function DataView({ api, lens }: { readonly api: Api; readonly lens: DataLens }) {
+export function DataView({ api, lens, session }: { readonly api: Api; readonly lens: DataLens; readonly session?: Session | undefined }) {
+  const manages = session === undefined || managesTeam(session)
   const { t } = useI18n()
   const { l } = useLayerText()
   const features = useFeatures(api)
@@ -959,7 +961,8 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
     }
     uploads.add(files, spaceIdNow, into)
   }
-  const drop = useDropZone(lens === "files" && tab === "files" && writing === undefined && edition.fileWrites, folder, queueFiles)
+  const dropArea = lens === "files" && tab === "files" && writing === undefined
+  const drop = useDropZone(dropArea && edition.fileWrites, folder, queueFiles, dropArea ? () => { setDropNote(t("files.dropOff")) } : undefined)
   const editEntry = useCallback((entry: Entry) => {
     if (entry.file === null) return
     setWriting({ kind: "edit", path: entry.file.path })
@@ -1027,6 +1030,7 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
     <DataActionsContext.Provider value={actions}>
       <PageHeader
         title={t(TITLES[lens])}
+        subtitle={t(lens === "files" ? "files.purpose" : "memory.purpose")}
         action={board.spaces.length > 1
           ? <SpacePicker spaces={board.spaces} current={board.space} onChange={(id) => { setSelection(undefined); setPicked(new Set()); setWriting(undefined); board.setSpace(id) }} />
           : undefined}
@@ -1153,7 +1157,7 @@ export function DataView({ api, lens }: { readonly api: Api; readonly lens: Data
                       folder={folder} onFolder={setFolder}
                     />
                   )
-                  : <LensBody lens={lens} board={board} selection={selection} onSelect={setSelection} withTable />}
+                  : <LensBody lens={lens} board={board} selection={selection} onSelect={setSelection} withTable manages={manages} />}
             </div>
             {memoryLens && (
               <ProfilePanel

@@ -419,3 +419,275 @@ test("the Keys page itself offers nothing to a Member, and says which key to sta
   })()
   assert.match(textOf(zh), /当前 Key 无权管理 API Key。/u)
 })
+
+test("the local Overview has no checklist and no step ticked by the console's own key; the connect panel stays", async () => {
+  localStorage.clear()
+  routes = { "GET /v2/api-keys": () => json(200, { data: [{ id: "key_root", name: "root", prefix: "mb_root", capabilities: ["knowledge:read"], created_at: "2026-12-01T00:00:00Z" }] }) }
+  const { host } = await openConsole("/")
+  await until("the connect panel", () => host.querySelector("main form.agent-connect") !== null)
+  assert.ok(host.querySelector("main .onboard") === null, `an edition without accounts has no checklist: ${(host.querySelector("main .onboard")?.outerHTML ?? "").slice(0, 300)}`)
+  assert.ok(!/Connect your AI tool/u.test(textOf(host)), "no step 1")
+  assert.ok(host.querySelector("main .connect-clients") !== null, "the host picker is the front door")
+  assert.ok(!/MIRABASE_API_KEY/u.test(textOf(host)), "the root key's variable is not offered to an agent")
+})
+
+test("the empty Files page of the local console has no button that returns to it", async () => {
+  localStorage.clear()
+  routes = {}
+  const { host } = await openConsole("/files")
+  await until("the empty state", () => host.querySelector(".get-started-empty") !== null)
+  const empty = host.querySelector(".get-started-empty") as unknown as HTMLElement
+  assert.equal(empty.querySelector("a, button"), null)
+  assert.ok([...host.querySelectorAll("main button")].some((button) => button.textContent?.trim() === "Upload files"), "the upload bar is right above")
+})
+
+test("a bare /?start on the local console is removed from the address and opens nothing", async () => {
+  localStorage.clear()
+  routes = {}
+  const { host } = await openConsole("/?start")
+  await until("the Overview", () => host.querySelector("main h1") !== null)
+  await new Promise((resolve) => { setTimeout(resolve, 50) })
+  assert.equal(location.pathname, "/")
+  assert.equal(location.search, "")
+})
+
+const FILE = {
+  id: "ent_local01", space_id: SPACE, title: "plan.md", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+  file: { path: "/plan.md", size: 1200, media_type: "text/markdown" }, knowledge: { state: "indexed" },
+}
+const READY = { queued: 0, processing: 0, searchable: 0, ready: 1, failed: 0 }
+const AGENT_KEY = { id: "key_agent", name: "cursor", prefix: "mb_agent", capabilities: ["knowledge:read", "knowledge:write"], created_at: "2026-12-01T00:00:00Z" }
+
+test("an edition that supplies its own onboarding dialog gets ?start=<tool>: the dialog opens on its connect step with the tool", async () => {
+  routes = {
+    "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones: {} }),
+  }
+  history.replaceState(null, "", "/?start=claude")
+  const loaded = await load()
+  const seen: { step: unknown; tool: unknown }[] = []
+  function Dialog(props: Props) {
+    seen.push({ step: props["step"], tool: props["initialTool"] })
+    return createElement("div", { "data-fake-onboarding": String(props["step"]), "data-tool": String(props["initialTool"] ?? "") })
+  }
+  const writable = loaded.edition as { Onboarding: unknown }
+  writable.Onboarding = Dialog
+  try {
+    const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
+    const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
+    await until("the edition's dialog", () => host.querySelector("[data-fake-onboarding]") !== null)
+    const dialog = host.querySelector("[data-fake-onboarding]") as unknown as HTMLElement
+    assert.equal(dialog.getAttribute("data-fake-onboarding"), "agent")
+    assert.equal(dialog.getAttribute("data-tool"), "claude")
+    assert.equal(location.search, "")
+  } finally {
+    writable.Onboarding = undefined
+  }
+})
+
+test("the checklist's connect row opens an edition's dialog on its connect step, without a tool", async () => {
+  routes = {
+    "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones: {} }),
+  }
+  history.replaceState(null, "", "/")
+  const loaded = await load()
+  function Dialog(props: Props) {
+    return createElement("div", { "data-fake-onboarding": String(props["step"]), "data-tool": String(props["initialTool"] ?? "") })
+  }
+  const writable = loaded.edition as { Onboarding: unknown }
+  writable.Onboarding = Dialog
+  try {
+    const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
+    const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
+    await until("the checklist", () => host.querySelector(".onboard") !== null)
+    assert.equal(host.querySelector("[data-fake-onboarding]"), null)
+    const row = [...host.querySelectorAll(".onboard button")].find((button) => /Connect your AI tool/u.test(button.textContent ?? "")) as unknown as HTMLElement | undefined
+    assert.ok(row, "the connect row")
+    await act(async () => { row.click() })
+    const dialog = host.querySelector("[data-fake-onboarding]") as unknown as HTMLElement
+    assert.ok(dialog, "the dialog opened")
+    assert.equal(dialog.getAttribute("data-fake-onboarding"), "agent")
+    assert.equal(dialog.getAttribute("data-tool"), "")
+  } finally {
+    writable.Onboarding = undefined
+  }
+})
+
+test("without such a dialog, ?start=<tool> shows the host picker on that tool even when the Space has content and an agent is connected", async () => {
+  localStorage.clear()
+  routes = {
+    "GET /v2/entries": () => json(200, { data: [FILE] }),
+    [`GET /v2/spaces/${SPACE}/processing`]: () => json(200, { space_id: SPACE, counts: READY, memory: { pending: 0 }, failures: [] }),
+    "GET /v2/api-keys": () => json(200, { data: [AGENT_KEY] }),
+  }
+  const { host } = await openConsole("/?start=cursor")
+  await until("the host picker", () => host.querySelector("main .connect-clients") !== null)
+  const card = host.querySelector("main .connect-card") as unknown as HTMLElement | null
+  assert.ok(card, "a tile is open")
+  assert.equal(card.getAttribute("data-client"), "cursor")
+  const pressed = host.querySelector('main .connect-tile[aria-pressed="true"]')
+  assert.match(pressed?.textContent ?? "", /Cursor/u)
+  assert.equal(location.search, "")
+})
+
+test("without such a dialog and without a connect intent, a Space with content shows no host picker", async () => {
+  localStorage.clear()
+  routes = {
+    "GET /v2/entries": () => json(200, { data: [FILE] }),
+    [`GET /v2/spaces/${SPACE}/processing`]: () => json(200, { space_id: SPACE, counts: READY, memory: { pending: 0 }, failures: [] }),
+  }
+  const { host } = await openConsole("/")
+  await until("the Space's content", () => host.querySelector("main [data-module='graph'], main .graph, main [data-module='chain']") !== null || /plan\.md/u.test(textOf(host)))
+  await act(async () => { await pause(100) })
+  assert.equal(host.querySelector("main .connect-clients"), null)
+})
+
+test("on an empty Space, ?start=<tool> opens the host picker on that tool", async () => {
+  localStorage.clear()
+  routes = {}
+  const { host } = await openConsole("/?start=codex")
+  await until("the host picker", () => host.querySelector("main .connect-clients") !== null)
+  await until("the Codex card", () => host.querySelector("main .connect-card")?.getAttribute("data-client") === "codex")
+})
+
+// The guided Overview (an edition that supplies its own onboarding dialog, faked here): Hide, the quick-jump action that
+// shows the checklist again, and the milestones read again while a step is open.
+const UNFINISHED = { plan: "free", signup_mode: "instant", answer_available: true, milestones: {} }
+const FINISHED = {
+  ...UNFINISHED,
+  milestones: { first_mcp_connection: "2026-12-01T00:00:00Z", first_write: "2026-12-01T00:00:00Z", first_answer: "2026-12-01T00:00:00Z" },
+}
+type GuideStore = typeof import("./guide-store.ts")
+
+async function withGuidedOverview(run: (overview: (session?: Props) => Promise<HTMLElement>, store: GuideStore) => Promise<void>): Promise<void> {
+  history.replaceState(null, "", "/")
+  const loaded = await load()
+  const writable = loaded.edition as { Onboarding: unknown }
+  writable.Onboarding = function Dialog() { return null }
+  try {
+    const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
+    const store = await server.ssrLoadModule("/src/guide-store.ts") as GuideStore
+    const overview = async (session: Props = OWNER): Promise<HTMLElement> => {
+      if (root !== undefined) act(() => { root?.unmount() })
+      root = undefined
+      document.body.innerHTML = '<div id="root"></div>'
+      return mountPage(loaded, Overview, { api: engineApi(loaded), session, demo: false })
+    }
+    await run(overview, store)
+  } finally {
+    writable.Onboarding = undefined
+  }
+}
+/** Waits for the Overview to have decided about the checklist (its blocks are drawn) and lets its effects run. */
+async function settled(host: HTMLElement): Promise<void> {
+  await until("the Overview's blocks", () => host.querySelector(".overview-pending") === null && host.querySelector("main h1, h1") !== null)
+  await act(async () => { await pause(300) })
+}
+
+test("Hide checklist is kept per person: it stays hidden for them on the next visit, and another person still sees it", async () => {
+  routes = { "GET /v2/onboarding": () => json(200, UNFINISHED) }
+  await withGuidedOverview(async (overview) => {
+    let host = await overview()
+    await until("the checklist", () => host.querySelector(".onboard") !== null)
+    const hide = [...host.querySelectorAll(".onboard button")].find((button) => /Hide checklist/u.test(button.textContent ?? "")) as unknown as HTMLElement | undefined
+    assert.ok(hide, "the Hide button")
+    await act(async () => { hide.click() })
+    assert.equal(host.querySelector(".onboard"), null)
+    assert.equal(localStorage.getItem("mirabase-console-guide-hidden:prn_root"), "1")
+    host = await overview()
+    await settled(host)
+    assert.equal(host.querySelector(".onboard"), null, "hidden again on the next visit")
+    host = await overview({ ...OWNER, principal_id: "prn_other" })
+    await until("another person's checklist", () => host.querySelector(".onboard") !== null)
+  })
+})
+
+test("someone who finished the guide on an earlier visit gets the checklist back from the quick-jump action, on any page", async () => {
+  routes = { "GET /v2/onboarding": () => json(200, FINISHED) }
+  localStorage.setItem("mirabase-console-onboarded:prn_root", "1")
+  await withGuidedOverview(async (overview, store) => {
+    let host = await overview()
+    await settled(host)
+    assert.equal(host.querySelector(".onboard"), null, "finished on an earlier visit: hidden once")
+    assert.equal(localStorage.getItem("mirabase-console-guide-hidden:prn_root"), "1")
+    // The quick-jump action from another page: show the checklist, then open the Overview, which mounts afresh.
+    act(() => { root?.unmount() })
+    root = undefined
+    store.setGuideHidden(localStorage as unknown as Storage, false)
+    host = await overview()
+    await until("the checklist", () => host.querySelector(".onboard") !== null)
+    await act(async () => { await pause(300) })
+    assert.ok(host.querySelector(".onboard") !== null, "it stays")
+    assert.notEqual(localStorage.getItem("mirabase-console-guide-hidden:prn_root"), "1")
+    host = await overview()
+    await settled(host)
+    assert.ok(host.querySelector(".onboard") !== null, "and is not hidden again on the next visit")
+  })
+})
+
+test("asking for the checklist while it already shows is not a choice: once finished, it is still hidden once on a later visit", async () => {
+  routes = { "GET /v2/onboarding": () => json(200, UNFINISHED) }
+  await withGuidedOverview(async (overview, store) => {
+    let host = await overview()
+    await until("the checklist", () => host.querySelector(".onboard") !== null)
+    await settled(host)
+    // The quick-jump action while the checklist is on screen.
+    store.setGuideHidden(localStorage as unknown as Storage, false)
+    assert.equal(localStorage.getItem("mirabase-console-guide-hidden:prn_root"), null, "nothing to remember: it was showing")
+    // They finish the guide; on this visit the checklist stays (3 of 3).
+    routes = { "GET /v2/onboarding": () => json(200, FINISHED) }
+    host = await overview()
+    await settled(host)
+    assert.ok(host.querySelector(".onboard") !== null, "finished on this visit: still shown")
+    // The next visit hides the finished checklist once.
+    host = await overview()
+    await settled(host)
+    assert.equal(host.querySelector(".onboard"), null, "finished on an earlier visit: hidden once")
+    assert.equal(localStorage.getItem("mirabase-console-guide-hidden:prn_root"), "1")
+  })
+})
+
+test("while a step is open the Overview reads the milestones again, not while the tab is hidden, and stops once every step is done", { timeout: 40_000 }, async () => {
+  let reads = 0
+  routes = { "GET /v2/onboarding": () => { reads += 1; return json(200, reads >= 2 ? FINISHED : UNFINISHED) } }
+  const hidden = Object.getOwnPropertyDescriptor(document, "hidden")
+  try {
+    await withGuidedOverview(async (overview) => {
+      const host = await overview()
+      await until("the checklist", () => host.querySelector(".onboard") !== null)
+      assert.match(host.querySelector(".onboard-count")?.textContent ?? "", /0 of 3/u)
+      // The tab goes to the background before the first read again is due.
+      Object.defineProperty(document, "hidden", { value: true, configurable: true })
+      const first = reads
+      await act(async () => { await pause(5_600) })
+      assert.equal(reads, first, "a hidden tab reads nothing")
+      Object.defineProperty(document, "hidden", { value: false, configurable: true })
+      for (let i = 0; i < 120 && !/3 of 3/u.test(host.querySelector(".onboard-count")?.textContent ?? ""); i += 1) await act(async () => { await pause(100) })
+      assert.match(host.querySelector(".onboard-count")?.textContent ?? "", /3 of 3/u, "ticked without a refresh")
+      const done = reads
+      await act(async () => { await pause(5_600) })
+      assert.equal(reads, done, "no more reads once every step is done")
+    })
+  } finally {
+    if (hidden === undefined) Reflect.deleteProperty(document, "hidden")
+    else Object.defineProperty(document, "hidden", hidden)
+  }
+})
+
+test("the local console pointed at Mirabase Cloud shows the Cloud steps in its host picker", async () => {
+  const meta = document.head.querySelector('meta[name="mirabase-api-url"]') as unknown as HTMLMetaElement
+  meta.setAttribute("content", "https://api.mirabase.io")
+  try {
+    routes = {}
+    const { host } = await openConsole("/?start=claude")
+    await until("the Claude card", () => host.querySelector("main .connect-card")?.getAttribute("data-client") === "claude")
+    const card = textOf(host.querySelector("main .connect-card") as unknown as HTMLElement)
+    assert.match(card, /https:\/\/api\.mirabase\.io\/mcp/u)
+    assert.doesNotMatch(card, /\/mcp\/lean/u, "Cloud signs in; no key address")
+    assert.match(card, /approve on the Mirabase page that opens/u, "approval is on Cloud, not on this local page")
+    const chatgpt = [...host.querySelectorAll("main .connect-tile")].find((tile) => /ChatGPT/u.test(tile.textContent ?? "")) as unknown as HTMLElement
+    await act(async () => { chatgpt.click() })
+    assert.doesNotMatch(textOf(host.querySelector("main .connect-card") as unknown as HTMLElement), /Can't connect to this deployment/u)
+  } finally {
+    meta.setAttribute("content", ENGINE)
+  }
+})

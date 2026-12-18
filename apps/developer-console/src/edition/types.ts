@@ -16,6 +16,7 @@ import type { ComponentType } from "react"
 
 import type { Api, Session } from "../api.ts"
 import type { Board, OnboardingData } from "../board.tsx"
+import type { ConnectClientId } from "../connect-clients.ts"
 import type { MessageKey } from "../i18n.ts"
 import type { OnboardingStep, Progress } from "../onboarding.ts"
 import type { ProcessingState } from "../progress.tsx"
@@ -55,6 +56,8 @@ export type OnboardingProps = {
   readonly step: OnboardingStep
   readonly onStep: (step: OnboardingStep) => void
   readonly onClose: () => void
+  /** The AI tool a connect intent named (`/?start=<tool>`): the dialog's connect step opens on it. */
+  readonly initialTool?: ConnectClientId | undefined
 }
 
 export type AgentConnectProps = {

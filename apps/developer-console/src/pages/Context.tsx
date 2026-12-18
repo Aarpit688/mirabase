@@ -180,6 +180,7 @@ export function Context({ api, session }: { readonly api: Api; readonly session:
     <>
       <PageHeader
         title={t("context.title")}
+        subtitle={t("context.purpose")}
         action={tab === "inspect" && spaces.length > 1 ? <SpacePicker spaces={spaces} current={shared.current} onChange={setCurrentSpace} /> : undefined}
       />
       <div className="segments view-tabs" role="tablist" aria-label={t("context.title")}>

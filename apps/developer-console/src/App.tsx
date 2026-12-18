@@ -124,14 +124,14 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
           <div className="page" key={route}>
             {isAwaitingApproval(session) && <p className="note note-warning" role="status">{t("approval.pending")}</p>}
             {route === "/" && <Overview api={api} session={session} demo={edition.demo} features={features} />}
-            {(route === "/files" || route === "/memory") && <DataView api={api} lens={route === "/files" ? "files" : "memory"} />}
+            {(route === "/files" || route === "/memory") && <DataView api={api} session={session} lens={route === "/files" ? "files" : "memory"} />}
             {route === "/keys" && <Keys api={api} session={session} />}
             {route === "/spaces" && <Spaces api={api} session={session} />}
             {route === "/reviews" && <Reviews api={api} session={session} />}
             {route === "/context" && <Context api={api} session={session} />}
             {route === "/logs" && <Logs api={api} session={session} navigate={navigate} />}
             {route === "/quickstart" && <Quickstart api={api} session={session} />}
-            {route === "/knowledge" && <Knowledge api={api} />}
+            {route === "/knowledge" && <Knowledge api={api} session={session} />}
             {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
             {/* Tasks waits for the feature list (`routeShown`): the page appears once the list says so, never before. */}
             {route === "/tasks" && routeShown(route, features) && <Tasks api={api} />}
