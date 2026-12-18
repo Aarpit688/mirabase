@@ -181,18 +181,24 @@ LABEL org.opencontainers.image.title="mirabase-engine" \
 # replace Node's TLS implementation.
 # apk.log records the wall clock of the install. It is not runtime state, and retaining it makes two
 # otherwise byte-identical release builds produce different layer digests.
-# busybox 1.37.0-r31 (with busybox-binsh and ssl_client, built from it) fixes CVE-2026-140044 and musl 1.2.5-r24 (with
-# musl-utils) fixes CVE-2026-107891; the base image's digest still carries r30 and r23, so they are upgraded here.
+# musl 1.2.5-r24 (with musl-utils) fixes CVE-2026-107891; the base image's digest still carries r23.
+# busybox (with busybox-binsh and ssl_client, built from it) is pinned per architecture, because Alpine's builders do not
+# publish a revision for every architecture on the same day and v3.23 keeps only the newest one. x86_64 has 1.37.0-r34
+# (CVE-2026-140044, CVE-2026-38753, CVE-2026-38754, CVE-2026-38755, CVE-2026-124747 and CVE-2025-60876); aarch64 still
+# has 1.37.0-r31 (CVE-2026-140044). The base image's digest carries r30 on both. Move the aarch64 pin to the x86_64 one
+# once Alpine publishes it, and an unknown architecture fails the build instead of installing an unpinned busybox.
 # scripts/quality/dockerfile-pins.mjs fails when one of these packages has no exact revision.
-RUN apk add --no-cache \
+RUN case "$(apk --print-arch)" in \
+      x86_64) apk add --no-cache busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 ssl_client=1.37.0-r34 ;; \
+      aarch64) apk add --no-cache busybox=1.37.0-r31 busybox-binsh=1.37.0-r31 ssl_client=1.37.0-r31 ;; \
+      *) echo "no busybox pin for $(apk --print-arch)" >&2; exit 1 ;; \
+    esac \
+    && apk add --no-cache \
       ffmpeg=8.0.1-r1 \
       libcrypto3=3.5.10-r0 \
       libssl3=3.5.10-r0 \
       pcre2=10.49-r0 \
       zlib=1.4-r0 \
-      busybox=1.37.0-r31 \
-      busybox-binsh=1.37.0-r31 \
-      ssl_client=1.37.0-r31 \
       musl=1.2.5-r24 \
       musl-utils=1.2.5-r24 \
       poppler-utils=25.12.0-r0 \

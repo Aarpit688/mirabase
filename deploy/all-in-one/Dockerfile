@@ -24,10 +24,24 @@ LABEL org.opencontainers.image.title="mirabase" \
       org.opencontainers.image.licenses="Apache-2.0 AND MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later AND MPL-2.0 AND OFL-1.1 AND PostgreSQL AND curl"
 
 USER root
-# sqlite-libs 3.54.1-r1 fixes CVE-2026-119373, -119374, -119379 and -119586 in the 3.53.4-r0 that the 0.11.4 engine
-# image carries (a dependency of python3, gpg and nss). Drop this line once the engine image pins it.
-RUN apk add --no-cache \
-      sqlite-libs=3.54.1-r1 \
+# The 0.11.4 engine image this builds on predates these Alpine security updates, so the packages are upgraded here. Drop
+# these pins once the engine image carries them:
+# - sqlite-libs 3.54.1-r1 fixes CVE-2026-119371 to -119379, -119591 and -119586 in 3.53.4-r0 (a dependency of python3,
+#   gpg and nss).
+# - busybox 1.37.0-r34 (with busybox-binsh and ssl_client) fixes CVE-2026-38753, -38754, -38755, -124747 and
+#   CVE-2025-60876 in r31.
+# - cups-libs 2.4.21-r0 (a LibreOffice dependency) fixes CVE-2026-55453 in 2.4.18-r0.
+# They are pinned per architecture because Alpine has published these revisions for x86_64 only; aarch64 still has the
+# revisions the engine image carries, the newest ones there, so its pins keep them. Move the aarch64 pins up once
+# Alpine publishes the new revisions for it. An unknown architecture fails the build.
+RUN case "$(apk --print-arch)" in \
+      x86_64) apk add --no-cache sqlite-libs=3.54.1-r1 busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 \
+        ssl_client=1.37.0-r34 cups-libs=2.4.21-r0 ;; \
+      aarch64) apk add --no-cache sqlite-libs=3.53.4-r0 busybox=1.37.0-r31 busybox-binsh=1.37.0-r31 \
+        ssl_client=1.37.0-r31 cups-libs=2.4.18-r0 ;; \
+      *) echo "no pins for $(apk --print-arch)" >&2; exit 1 ;; \
+    esac \
+    && apk add --no-cache \
       postgresql17=17.12-r0 \
       postgresql17-client=17.12-r0 \
       postgresql17-contrib=17.12-r0 \
