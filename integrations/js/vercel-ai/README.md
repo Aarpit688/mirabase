@@ -3,7 +3,7 @@
 Mirabase for the [Vercel AI SDK](https://ai-sdk.dev) (`ai` 7): tools, a memory middleware, and Mirabase's cited
 answer as a model.
 
-Status: `0.11.5`, released with the SDKs under the same version. Tested with `ai` 7.0.173. Apache-2.0.
+Status: `0.11.6`, released with the SDKs under the same version. Tested with `ai` 7.0.173. Apache-2.0.
 
 ## Install
 

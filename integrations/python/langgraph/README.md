@@ -4,7 +4,7 @@ Mirabase for [LangGraph](https://docs.langchain.com/oss/python/langgraph/stores)
 memory store (`BaseStore`) whose items are versioned JSON files in a Mirabase Space, searchable by meaning with no
 embedder of your own.
 
-Status: `0.11.5`, released with the SDKs under the same version. Tested with `langgraph` 1.2.24 and `langgraph-checkpoint` 4.3.2 on Python 3.13.
+Status: `0.11.6`, released with the SDKs under the same version. Tested with `langgraph` 1.2.24 and `langgraph-checkpoint` 4.3.2 on Python 3.13.
 Apache-2.0.
 
 ## Why a package of its own

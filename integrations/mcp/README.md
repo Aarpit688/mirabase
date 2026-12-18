@@ -8,7 +8,7 @@ files under `hosts/` and the documentation name it `AGENT_KEY`, so that a shell 
 `MIRABASE_API_KEY` does not hand that key to an agent. The installer and the functions below default to
 `MIRABASE_API_KEY`; pass `--key-env AGENT_KEY` (`keyEnv: "AGENT_KEY"` in code) to match.
 
-Status: `0.11.5`, released with the SDKs under the same version. Apache-2.0.
+Status: `0.11.6`, released with the SDKs under the same version. Apache-2.0.
 
 ## Install into the hosts on this machine
 

@@ -12,6 +12,6 @@ result = Runner.run_sync(agent, "What did we decide?", session=MirabaseSession(m
 from ._session import MirabaseSession
 from ._tools import mirabase_tools
 
-__version__ = "0.11.5"
+__version__ = "0.11.6"
 
 __all__ = ["MirabaseSession", "__version__", "mirabase_tools"]

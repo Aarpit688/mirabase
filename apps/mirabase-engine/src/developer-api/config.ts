@@ -85,7 +85,7 @@ export type DeveloperApiLimits = {
   readonly planFigures?: PlanFigures
   /**
    * Rate buckets for console sessions (cookies); see `takeConsoleRequest` in `cloud-api/developer-limits.ts`. One page
-   * load makes about twenty reads, so the free plan's 120 reads per minute would turn normal browsing into 429s.
+   * load makes about twenty reads, so the free plan's 300 reads per minute would turn normal browsing into 429s.
    * Session requests do not consume the plan's API allowance: there is one bucket per session and one per account (all
    * sessions together), the latter `CONSOLE_ACCOUNT_SESSIONS` times the former. Billing quotas (storage, writes, model)
    * still apply to console actions.

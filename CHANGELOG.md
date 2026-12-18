@@ -23,6 +23,24 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-19
+
+This release ships the engine and all-in-one images that 0.11.5 could not publish, with the code of 0.11.5 and the
+changes below: context reranking runs under one time budget, the console previews Office files and tables beside the
+file card and loads faster, `remember` in the SDKs can wait until search finds what it stored, the SDKs accept a base
+URL that ends in `/v2`, and a release publishes no package before its engine image.
+
+### Breaking changes
+
+None.
+
+### Migrations
+
+None. 0.11.5 published no engine image, so an installation that runs the published images upgrades from 0.11.4 to
+this release and runs the migrations of 0.11.5 (core 15 to 20): that upgrade is stop-the-world, as the 0.11.5 entry
+describes (core migration 20 `memory-change-events` is not backward compatible). From a 0.11.5 build, a rolling
+upgrade works.
+
 ### Added
 
 - Hosted seam (`hosted-seam/ports.ts`, `cloud-api/hosted-extension.ts`): hooks for usage metering that a billing
@@ -159,6 +177,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   candidates after a final version.
 - Console: "Connect an agent" no longer offers "Writes need review" where the console has no Reviews page to accept
   the agent's proposals.
+- The API document said the free plan allows 120 read requests per minute (`GET /v2/limits`, `x-mirabase-limits` of
+  `requests_per_minute_read` and `tenant_requests_per_minute_read`); the hosted free plan allows 300 reads and 60
+  writes per minute for the whole account. No default changed.
 
 ### Security
 
@@ -166,7 +187,6 @@ Template for each release. Keep the headings in this order and leave out the emp
   serves `.wasm` files as `application/wasm`: the Office viewer compiles its WebAssembly parser and runs it in a worker
   it starts from a `blob:` URL. `'wasm-unsafe-eval'` allows compiling WebAssembly only, not `eval` or inline script, and
   script still loads from the console's own files only; the test that pins the policy allows exactly this exception.
-
 - The arm64 images accept, through 2026-12-30 only (the exception expires at 2026-12-31 00:00 UTC), the busybox,
   sqlite-libs and cups-libs findings that Alpine has fixed for x86_64 but not yet published for aarch64
   (CVE-2026-124747, CVE-2026-38754, CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, CVE-2026-119586, CVE-2026-55453;

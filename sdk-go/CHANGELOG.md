@@ -2,7 +2,7 @@
 
 All notable changes to the Mirabase Go SDK. The version follows the TypeScript and Python SDKs of the same release.
 
-## Unreleased
+## 0.11.6
 
 - A base URL that ends in `/v2` (`https://api.mirabase.io/v2`) is accepted as the address without it; before, every
   request went to `/v2/v2/...` and returned 404.

@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@mirabase/sdk": "file:../../integrations/.sdk/mirabase-sdk-0.11.5.tgz"
+    "@mirabase/sdk": "file:../../integrations/.sdk/mirabase-sdk-0.11.6.tgz"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

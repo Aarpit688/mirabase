@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Mirabase Developer API
-  version: 0.11.5
+  version: 0.11.6
   description: |-
     Mirabase Developer API: one data model, Entry + immutable Version, reached by path, by id, or
     by meaning.
@@ -48009,7 +48009,7 @@ components:
           x-mirabase-limits:
             requests_per_minute_read:
               default: 1200
-              scope: "Per key: `GET`, `HEAD`, `search`, and `context` requests per minute; on the `free` plan 120 for the whole account"
+              scope: "Per key: `GET`, `HEAD`, `search`, and `context` requests per minute; on the `free` plan 300 for the whole account"
               exceeded: "429 `rate_limited` with `limit: request_rate`"
             requests_per_minute_write:
               default: 120
@@ -48116,7 +48116,7 @@ components:
               scope: "Per team: invitations sent in a day (console)"
             tenant_requests_per_minute_read:
               default: 12000
-              scope: "Per account: read requests per minute across all keys, 10 times `requests_per_minute_read`; on the `free` plan equal to `requests_per_minute_read` (120), not multiplied"
+              scope: "Per account: read requests per minute across all keys, 10 times `requests_per_minute_read`; on the `free` plan equal to `requests_per_minute_read` (300), not multiplied"
               exceeded: "429 `rate_limited` with `limit: request_rate`"
             tenant_requests_per_minute_write:
               default: 1200

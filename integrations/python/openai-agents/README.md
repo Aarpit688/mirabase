@@ -3,7 +3,7 @@
 Mirabase for the [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/) (Python): tools and a session
 backed by Mirabase conversations. The TypeScript package is `@mirabase/openai-agents`.
 
-Status: `0.11.5`, released with the SDKs under the same version. Tested with `openai-agents` 0.25.0 on Python 3.13. Apache-2.0.
+Status: `0.11.6`, released with the SDKs under the same version. Tested with `openai-agents` 0.25.0 on Python 3.13. Apache-2.0.
 
 ## Install
 

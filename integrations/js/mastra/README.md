@@ -2,7 +2,7 @@
 
 Mirabase for [Mastra](https://mastra.ai) (`@mastra/core` 1.x): tools and a memory processor.
 
-Status: `0.11.5`, released with the SDKs under the same version. Tested with `@mastra/core` 1.83.0. Apache-2.0.
+Status: `0.11.6`, released with the SDKs under the same version. Tested with `@mastra/core` 1.83.0. Apache-2.0.
 
 ## Install
 
