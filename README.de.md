@@ -92,7 +92,6 @@
   <a href="https://github.com/mirabase/mirabase/issues"><img src="https://img.shields.io/github/issues/mirabase/mirabase" alt="GitHub issues"></a>
   <a href="https://github.com/mirabase/mirabase/pulls"><img src="https://img.shields.io/github/issues-pr/mirabase/mirabase" alt="GitHub pull requests"></a>
   <a href="https://github.com/mirabase/mirabase/discussions"><img src="https://img.shields.io/github/discussions/mirabase/mirabase" alt="Discussions"></a>
-  <a href="https://discord.gg/6ABG3vbdn5"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg" alt="Discord"></a>
   <a href="https://news.ycombinator.com/item?id=50849359"><img src="https://img.shields.io/badge/Hacker%20News-discuss-FF6600?logo=ycombinator&amp;logoColor=white" alt="Discuss on Hacker News"></a>
   <a href="https://deepwiki.com/mirabase/mirabase"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 </p>
@@ -824,7 +823,6 @@ Pull Requests sind willkommen. Vorerst übernimmt ein Maintainer einen genehmigt
 - Fragen, Ideen und Projekte aus der Community: [Discussions](https://github.com/mirabase/mirabase/discussions)
 - Fehlerberichte und Funktionswünsche: [Issues](https://github.com/mirabase/mirabase/issues)
 - Sicherheitsmeldungen: [SECURITY.md](SECURITY.md), niemals als öffentliches Issue; was gespeicherte Inhalte bei einem Agenten bewirken können: [docs/security-model.md](docs/security-model.md)
-- Austausch mit Nutzern und Maintainern: [Discord](https://discord.gg/6ABG3vbdn5)
 - Design-Tokens, Komponenten und Styleguide von mirabase.io und der Konsole: [mirabase/design-system](https://github.com/mirabase/design-system)
 - Mitwirken: [CONTRIBUTING.md](CONTRIBUTING.md) · [Verhaltenskodex](CODE_OF_CONDUCT.md) · [Governance](GOVERNANCE.md)
 - Wenn Mirabase für dich nützlich ist, gib dem Repository einen Stern: So finden es auch andere

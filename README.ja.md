@@ -92,7 +92,6 @@
   <a href="https://github.com/mirabase/mirabase/issues"><img src="https://img.shields.io/github/issues/mirabase/mirabase" alt="GitHub issues"></a>
   <a href="https://github.com/mirabase/mirabase/pulls"><img src="https://img.shields.io/github/issues-pr/mirabase/mirabase" alt="GitHub pull requests"></a>
   <a href="https://github.com/mirabase/mirabase/discussions"><img src="https://img.shields.io/github/discussions/mirabase/mirabase" alt="Discussions"></a>
-  <a href="https://discord.gg/6ABG3vbdn5"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg" alt="Discord"></a>
   <a href="https://news.ycombinator.com/item?id=50849359"><img src="https://img.shields.io/badge/Hacker%20News-discuss-FF6600?logo=ycombinator&amp;logoColor=white" alt="Discuss on Hacker News"></a>
   <a href="https://deepwiki.com/mirabase/mirabase"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 </p>
@@ -822,7 +821,6 @@ Mirabase は次の方法で拡張できます。HTTP API（`/v2`。`GET /v2/open
 - 質問、アイデア、事例共有: [Discussions](https://github.com/mirabase/mirabase/discussions)
 - バグ報告と機能リクエスト: [Issues](https://github.com/mirabase/mirabase/issues)
 - セキュリティ報告: [SECURITY.md](SECURITY.md)（公開 Issue には投稿しないでください）。保存されたコンテンツがエージェントに及ぼしうる影響: [docs/security-model.md](docs/security-model.md)
-- ユーザーやメンテナーとのチャット: [Discord](https://discord.gg/6ABG3vbdn5)
 - mirabase.io とコンソールのデザイントークン、コンポーネント、スタイルガイド: [mirabase/design-system](https://github.com/mirabase/design-system)
 - コントリビュート関連: [CONTRIBUTING.md](CONTRIBUTING.md) · [行動規範](CODE_OF_CONDUCT.md) · [ガバナンス](GOVERNANCE.md)
 - Mirabase が役に立ったら、リポジトリにスターを付けてください。ほかの人が見つけやすくなります

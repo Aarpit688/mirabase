@@ -10,7 +10,7 @@ How to contribute is in [CONTRIBUTING.md](../../CONTRIBUTING.md); who the mainta
 |---|---|
 | Something that does not work as documented | A [bug report](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml) |
 | A problem you want solved, or a change you would like | A [feature request](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml), problem first. Not sure yet? Start in [Ideas](https://github.com/mirabase/mirabase/discussions/categories/ideas) |
-| A question about using or deploying Mirabase | [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a), [Self-hosting](https://github.com/mirabase/mirabase/discussions/categories/self-hosting) or [Discord](https://discord.gg/6ABG3vbdn5) |
+| A question about using or deploying Mirabase | [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a) or [Self-hosting](https://github.com/mirabase/mirabase/discussions/categories/self-hosting) |
 | A vulnerability | [SECURITY.md](../../SECURITY.md), privately. Never in a public issue |
 | A problem with your Mirabase Cloud account or bill | support@mirabase.io ([contact page](https://mirabase.io/developers/contact)). This repository covers the open-source code only |
 | A Code of Conduct concern | conduct@mirabase.io ([CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)) |
@@ -29,8 +29,8 @@ The project has one maintainer for now. These are the times we aim for, not guar
 | A pull request | A first review within 14 days |
 
 A first response is a person reading it and saying what happens next, not a fix. If you have heard nothing after these
-times, a short ping in the issue or pull request is welcome. Other users often answer questions sooner in Discussions
-and on Discord. The repository agent can post preliminary label suggestions. A maintainer gives the first human response.
+times, a short ping in the issue or pull request is welcome. Other users often answer questions sooner in Discussions.
+The repository agent can post preliminary label suggestions. A maintainer gives the first human response.
 
 ## The life of an issue
 

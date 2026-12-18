@@ -6,9 +6,6 @@ contact_links:
   - name: Roadmap and Engineering Overview
     url: https://mirabase.io/roadmap/overview
     about: See each component's code and guide, and what is in progress and planned.
-  - name: Chat on Discord
-    url: https://discord.gg/6ABG3vbdn5
-    about: Talk with users and maintainers.
   - name: Mirabase Cloud account or billing
     url: https://mirabase.io/developers/contact
     about: support@mirabase.io, the hosted service's support. This repository covers the open-source code.

@@ -3,7 +3,7 @@
 | You need | Where |
 |---|---|
 | To get started | The [Quickstart](docs/quickstart.md), then [Troubleshooting](docs/troubleshooting.md) |
-| An answer about using Mirabase | [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a) in Discussions, or [Discord](https://discord.gg/6ABG3vbdn5) |
+| An answer about using Mirabase | [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a) in Discussions |
 | Help with a deployment or an upgrade | [Self-hosting](https://github.com/mirabase/mirabase/discussions/categories/self-hosting) in Discussions; first read [docs/self-hosting.md](docs/self-hosting.md) |
 | To report a bug or ask for a feature | An [issue](https://github.com/mirabase/mirabase/issues/new/choose) |
 | To report a vulnerability | [SECURITY.md](SECURITY.md), privately |

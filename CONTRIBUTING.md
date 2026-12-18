@@ -8,7 +8,7 @@ Thank you for helping. This guide covers how to report problems, how to propose 
 - **Ask for a feature.** [Open a feature request](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml). Describe the problem first, then the API you would like.
 - **Pick up a first task.** [docs/community/good-first-issues.md](docs/community/good-first-issues.md) lists small, well-described tasks for new contributors; issues labeled [`help wanted`](https://github.com/mirabase/mirabase/labels/help%20wanted) are larger. See [Your first contribution](#your-first-contribution).
 - **Fix the docs.** Small fixes can go straight to a pull request.
-- **Ask a question.** Use [Discussions](https://github.com/mirabase/mirabase/discussions), or chat with users and maintainers on [Discord](https://discord.gg/6ABG3vbdn5). [SUPPORT.md](SUPPORT.md) lists where each kind of question goes.
+- **Ask a question.** Use [Discussions](https://github.com/mirabase/mirabase/discussions). [SUPPORT.md](SUPPORT.md) lists where each kind of question goes.
 - **Report a vulnerability.** Follow [SECURITY.md](SECURITY.md). Do not open a public issue.
 
 ## Your first contribution
@@ -73,7 +73,7 @@ By contributing, you agree that your contribution is licensed under the [Apache 
 
 ### Who reviews
 
-Pull requests are reviewed by the **maintainers** listed in [MAINTAINERS.md](MAINTAINERS.md). One approving review from a maintainer is needed to merge; changes to the engine's data model, permissions or migrations need a second one once the project has a second maintainer (it has one for now). The project has one maintainer, who triages once a week and aims to answer a new issue within 7 days and to review a pull request within 14; security reports and `priority/p0` issues are looked at every working day. These are targets, not guarantees. [docs/community/triage.md](docs/community/triage.md) describes what happens to an issue or a pull request and what each status label means. Other users can often help sooner in [Discussions](https://github.com/mirabase/mirabase/discussions) and on [Discord](https://discord.gg/6ABG3vbdn5). If a pull request has had no response after that, a polite ping in it is welcome.
+Pull requests are reviewed by the **maintainers** listed in [MAINTAINERS.md](MAINTAINERS.md). One approving review from a maintainer is needed to merge; changes to the engine's data model, permissions or migrations need a second one once the project has a second maintainer (it has one for now). The project has one maintainer, who triages once a week and aims to answer a new issue within 7 days and to review a pull request within 14; security reports and `priority/p0` issues are looked at every working day. These are targets, not guarantees. [docs/community/triage.md](docs/community/triage.md) describes what happens to an issue or a pull request and what each status label means. Other users can often help sooner in [Discussions](https://github.com/mirabase/mirabase/discussions). If a pull request has had no response after that, a polite ping in it is welcome.
 
 Maintainers label pull requests when they merge them: one `type/*` label (it decides the section of the release notes, see `.github/release.yml`), and `breaking` or `migration` when they apply. The full set of labels is in [.github/labels.yml](.github/labels.yml).
 

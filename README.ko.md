@@ -92,7 +92,6 @@
   <a href="https://github.com/mirabase/mirabase/issues"><img src="https://img.shields.io/github/issues/mirabase/mirabase" alt="GitHub issues"></a>
   <a href="https://github.com/mirabase/mirabase/pulls"><img src="https://img.shields.io/github/issues-pr/mirabase/mirabase" alt="GitHub pull requests"></a>
   <a href="https://github.com/mirabase/mirabase/discussions"><img src="https://img.shields.io/github/discussions/mirabase/mirabase" alt="Discussions"></a>
-  <a href="https://discord.gg/6ABG3vbdn5"><img src="https://img.shields.io/badge/chat-Discord-5865F2.svg" alt="Discord"></a>
   <a href="https://news.ycombinator.com/item?id=50849359"><img src="https://img.shields.io/badge/Hacker%20News-discuss-FF6600?logo=ycombinator&amp;logoColor=white" alt="Discuss on Hacker News"></a>
   <a href="https://deepwiki.com/mirabase/mirabase"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 </p>
@@ -819,7 +818,6 @@ Pull Request를 환영합니다. 당분간은 승인된 Pull Request를 메인�
 - 질문, 아이디어, 활용 사례 공유: [Discussions](https://github.com/mirabase/mirabase/discussions)
 - 버그 제보 및 기능 요청: [Issues](https://github.com/mirabase/mirabase/issues)
 - 보안 취약점 신고: 공개 이슈로 올리지 말고 [SECURITY.md](SECURITY.md)를 따르세요. 저장된 콘텐츠가 에이전트에 미칠 수 있는 영향: [docs/security-model.md](docs/security-model.md)
-- 사용자 및 메인테이너와의 대화: [Discord](https://discord.gg/6ABG3vbdn5)
 - mirabase.io와 콘솔의 디자인 토큰, 컴포넌트, 스타일 가이드: [mirabase/design-system](https://github.com/mirabase/design-system)
 - 기여 안내: [CONTRIBUTING.md](CONTRIBUTING.md) · [행동 강령](CODE_OF_CONDUCT.md) · [거버넌스](GOVERNANCE.md)
 - Mirabase가 유용하다면 저장소에 스타를 눌러 주세요. 다른 사람들이 찾는 데 도움이 됩니다

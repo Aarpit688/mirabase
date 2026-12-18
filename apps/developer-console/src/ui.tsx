@@ -752,7 +752,6 @@ export function AuthFrame({ children, termsUrl }: { readonly children: ReactNode
             </a></li>
             <li><a href={docsUrl(language)} target="_blank" rel="noreferrer">{t("nav.docs")}</a></li>
             <li><a href="https://github.com/mirabase" target="_blank" rel="noreferrer">GitHub</a></li>
-            <li><a href="https://discord.gg/6ABG3vbdn5" target="_blank" rel="noreferrer">Discord</a></li>
           </ul>
         </footer>
       </div>
