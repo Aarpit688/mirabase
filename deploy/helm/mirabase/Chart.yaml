@@ -3,8 +3,8 @@ name: mirabase
 description: Mirabase engine on Kubernetes. API and worker replicas from one image, a migration Job before each install and upgrade.
 type: application
 # The chart version follows the engine release it was tested with.
-version: 0.11.6
-appVersion: "0.11.6"
+version: 0.11.7
+appVersion: "0.11.7"
 # The oldest Kubernetes the CI validates the rendered objects against (kubeconform, .github/workflows/ci.yml).
 kubeVersion: ">=1.28.0-0"
 home: https://github.com/mirabase/mirabase

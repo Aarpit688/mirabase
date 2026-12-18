@@ -3,7 +3,7 @@
 // one package per platform carrying the native binary, the esbuild/Biome layout. Local only: it packs tarballs and
 // uploads nothing. Publishing is done by release.yml (jobs cli-npm-build and cli-npm; docs/releasing.md).
 //
-//   node packaging/npm/build.mjs [--version 0.11.6] [--out packaging/npm/dist] [--from-dist <goreleaser dist/>]
+//   node packaging/npm/build.mjs [--version 0.11.7] [--out packaging/npm/dist] [--from-dist <goreleaser dist/>]
 //                                [--only <os-arch,...>] [--strict]
 //
 // The version is DEFAULT_VERSION below unless --version is given; it is the only place to change it. Binaries are
@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 
 import { BUILD_MACHINE_PATHS } from "../../scripts/build-paths.mjs";
 
-export const DEFAULT_VERSION = "0.11.6";
+export const DEFAULT_VERSION = "0.11.7";
 export const PLATFORMS = [
   { os: "darwin", arch: "arm64", goos: "darwin", goarch: "arm64" },
   { os: "darwin", arch: "x64", goos: "darwin", goarch: "amd64" },

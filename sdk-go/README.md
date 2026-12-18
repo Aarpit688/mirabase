@@ -6,17 +6,17 @@ context compiler, cited answers and memories that cite their source. Standard li
 ## Install
 
 ```sh
-go get github.com/mirabase/mirabase/sdk-go@v0.11.6
+go get github.com/mirabase/mirabase/sdk-go@v0.11.7
 ```
 
 The module lives in a subdirectory of the repository, so Go resolves that version from a tag with the prefix `sdk-go/`
-(sdk-go/v0.11.6), not from the repository's `v*` tags.
+(sdk-go/v0.11.7), not from the repository's `v*` tags.
 
 From a checkout, in the directory of your own module (the one with your `go.mod`; `go mod init <name>` creates
 one):
 
 ```sh
-go mod edit -require=github.com/mirabase/mirabase/sdk-go@v0.11.6 \
+go mod edit -require=github.com/mirabase/mirabase/sdk-go@v0.11.7 \
             -replace=github.com/mirabase/mirabase/sdk-go=/path/to/checkout/sdk-go
 ```
 

@@ -458,7 +458,7 @@ Mit `docker compose -f compose.quickstart.yml down` stoppst du den Starter (mit 
 | --- | --- | --- |
 | TypeScript | `npm install @mirabase/sdk` | [TypeScript-SDK](docs/sdks.md#typescript) |
 | Python | `pip install mirabase` | [Python-SDK](docs/sdks.md#python) |
-| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.6` | [Go-SDK](docs/sdks.md#go) |
+| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.7` | [Go-SDK](docs/sdks.md#go) |
 | CLI (macOS, Linux) | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` oder `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Unter Debian, Ubuntu oder mit Homebrew-Python installierst du das SDK in einer virtuellen Umgebung (PEP 668): `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.

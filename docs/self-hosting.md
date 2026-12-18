@@ -83,7 +83,7 @@ docker exec mirabase node /app/dist/starter/main.js demo              # optional
 eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"  # MIRABASE_API_URL and the root key
 ```
 
-Use the version the [README](../README.md#run-it-in-one-container) names. A model is chosen with the container's environment, not with `setup-models.sh`: pass `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` with `-e` on `docker run` ([Configuration](configuration.md#models)). From 0.11.5 the image also starts as an ordinary user: add `--user 1000` to `docker run`, and it runs PostgreSQL, the embedding model and the engine as that user. A new named volume belongs to user 1000 (the image's `node` user); for another user id, or a folder on the host, make the folder writable by that user first. 0.11.3 and earlier start as root only (no 0.11.4 image was published).
+Use the version the [README](../README.md#run-it-in-one-container) names. A model is chosen with the container's environment, not with `setup-models.sh`: pass `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` with `-e` on `docker run` ([Configuration](configuration.md#models)). From 0.11.6, the first all-in-one image published with this change (it came with 0.11.5, whose images were not published), the image also starts as an ordinary user: add `--user 1000` to `docker run`, and it runs PostgreSQL, the embedding model and the engine as that user. A new named volume belongs to user 1000 (the image's `node` user); for another user id, or a folder on the host, make the folder writable by that user first. 0.11.3 and earlier start as root only (no all-in-one image was published for 0.11.4 or 0.11.5).
 
 Stop it with `docker stop -t 90 mirabase`. A clean shutdown (the engine, then PostgreSQL) can take about 30 seconds. Docker's default of 10 seconds kills the container with exit code 137, and PostgreSQL then recovers the database from its log at the next start. `--stop-timeout 90` on `docker run` gives every `docker stop` the same wait; 90 is safe whatever shutdown time an image has. The volume keeps the data either way.
 
@@ -307,7 +307,7 @@ The steps below are for the default shape.
 
    ```bash
    REGISTRY=ghcr.io/mirabase
-   TAG=0.11.6
+   TAG=0.11.7
    ```
 
    To run an image you built instead, push it to a registry your cluster can pull from. Build for the architecture of your nodes (`linux/amd64` or `linux/arm64`). For a private registry, create an image pull Secret and add `--set imagePullSecrets[0].name=<secret>` to the install command in step 4.
@@ -450,7 +450,7 @@ curl -fsS "$MIRABASE_API_URL/v2/whoami" -H "Authorization: Bearer $MIRABASE_API_
 
 The load balancer serves HTTPS with the ACM certificate you pass as `CertificateArn`. Without a certificate it serves plain HTTP, which is for evaluation only: API keys and file contents cross the network unencrypted. The stack then refuses the default `AllowedCidr=0.0.0.0/0`; pass your own address range (`AllowedCidr=203.0.113.7/32`).
 
-The template's default `EngineImage` is the published image, `ghcr.io/mirabase/mirabase-engine:0.11.6` (amd64 and arm64); the tasks run on `ARM64` by default (`CpuArchitecture`). To use it, leave `EngineImage` out of the parameters below. To run an image you built instead, push it to an ECR repository in the same account and pass it as `EngineImage`: build for `linux/arm64`, or build for `linux/amd64` and add `CpuArchitecture=X86_64` to the parameters.
+The template's default `EngineImage` is the published image, `ghcr.io/mirabase/mirabase-engine:0.11.7` (amd64 and arm64); the tasks run on `ARM64` by default (`CpuArchitecture`). To use it, leave `EngineImage` out of the parameters below. To run an image you built instead, push it to an ECR repository in the same account and pass it as `EngineImage`: build for `linux/arm64`, or build for `linux/amd64` and add `CpuArchitecture=X86_64` to the parameters.
 
 ```bash
 REGION=${AWS_REGION:-$(aws configure get region)}
@@ -915,6 +915,6 @@ A starter installed with `scripts/install.sh` is not a Git clone. Run the instal
 
 A release whose migrations are all marked compatible can be migrated while the previous version runs. Its changelog says so under "Migrations". Still stop the engine for the backup in step 3; then start the previous version again and run `node dist/migrate-rolling.js` instead of `migrate.js` in step 4.
 
-0.11.5 is not such a release: core migration 20 `memory-change-events` changes two CHECK constraints and is not backward compatible, so the upgrade to 0.11.5 is a stop-the-world upgrade. Keep every engine process stopped from step 3 until step 5; `node dist/migrate-rolling.js` refuses the release and changes nothing. With the Helm chart, add `--set migrations.upgradeMode=stopped` to that upgrade (see [Kubernetes](#kubernetes)); on [AWS](#aws), use the first form of the upgrade, with the desired counts at zero. An engine from before 0.11.5 refuses to start on the migrated database. The migration also builds an index on `space_change_events`, which reads that table once: allow for that in the downtime on a large change feed.
+0.11.5 is not such a release: core migration 20 `memory-change-events` changes two CHECK constraints and is not backward compatible, so the upgrade to 0.11.5 is a stop-the-world upgrade. 0.11.5 published no engine image, so with the published images this is the upgrade from 0.11.4 or earlier to 0.11.6 or later, the first published image with this migration. Keep every engine process stopped from step 3 until step 5; `node dist/migrate-rolling.js` refuses the release and changes nothing. With the Helm chart, add `--set migrations.upgradeMode=stopped` to that upgrade (see [Kubernetes](#kubernetes)); on [AWS](#aws), use the first form of the upgrade, with the desired counts at zero. An engine from before 0.11.5 refuses to start on the migrated database. The migration also builds an index on `space_change_events`, which reads that table once: allow for that in the downtime on a large change feed.
 
 Rolling back after migrations is not supported unless the release says so; restore the backup instead.

@@ -23,6 +23,27 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+## [0.11.7] - 2026-12-19
+
+This release publishes the packages that 0.11.6 could not, with the code of 0.11.6 and the two fixes below: the CLI
+on npm (`@mirabase/cli` and its four platform packages), `@mirabase/mcp`, `@mirabase/migrate`, the JavaScript
+integrations (`@mirabase/langchain`, `@mirabase/langgraph`, `@mirabase/mastra`, `@mirabase/openai-agents`,
+`@mirabase/vercel-ai`) and the Python integrations (`mirabase-langchain`, `mirabase-langgraph`, `mirabase-llamaindex`,
+`mirabase-openai-agents`, `mirabase-crewai`). Their newest version before this release is 0.11.5.
+
+- The CLI's npm packages: the release's scan for build-machine paths refused every CLI binary of 0.11.6.
+- The integrations, `@mirabase/mcp` and `@mirabase/migrate`: the release's install-and-import check failed on
+  `mirabase-crewai`, which did not declare jinja2, and these packages are published only after that check passes.
+
+### Breaking changes
+
+None.
+
+### Migrations
+
+None. No migration was added since 0.11.6; an installation on 0.11.6 upgrades with a rolling upgrade. From 0.11.4,
+the upgrade runs the migrations of 0.11.5 and is stop-the-world, as the 0.11.6 entry describes.
+
 ### Fixed
 
 - `mirabase-crewai` declares `jinja2>=3.1.4,<4`. `import crewai` imports it, but CrewAI 1.15.53 no longer installs it

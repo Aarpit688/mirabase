@@ -4,7 +4,7 @@ Mirabase for [LangGraph.js](https://docs.langchain.com/oss/javascript/langgraph/
 long-term memory store (`BaseStore`) whose items are versioned JSON files in a Mirabase Space, searchable by meaning
 with no embedder of your own.
 
-Status: `0.11.6`, released with the SDKs under the same version. Tested with `@langchain/langgraph` 1.7.5 and `@langchain/langgraph-checkpoint`
+Status: `0.11.7`, released with the SDKs under the same version. Tested with `@langchain/langgraph` 1.7.5 and `@langchain/langgraph-checkpoint`
 1.2.3 on Node 24. Apache-2.0.
 
 ## Why a package of its own

@@ -14,6 +14,6 @@ Space, searchable by meaning without an embedder of your own.
 from ._paths import DEFAULT_ROOT, PathError, item_path
 from ._store import MirabaseStore
 
-__version__ = "0.11.6"
+__version__ = "0.11.7"
 
 __all__ = ["DEFAULT_ROOT", "MirabaseStore", "PathError", "__version__", "item_path"]
