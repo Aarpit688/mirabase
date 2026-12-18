@@ -10,7 +10,7 @@ import { buildCloudRetrievalFilter, collectCloudCandidates } from "../retrieval-
 import { tableEvidenceForContextRoute, tableEvidenceProjections, type TableEvidence } from "../table-evidence.js"
 import { spaceAccessMode } from "../../access/space-access.js"
 import { countContextTokens } from "../../adapters/context-tokenizer.js"
-import { rerankerConfigured } from "../../adapters/rerank.js"
+import { contextRerankBudgetMs, rerankerConfigured } from "../../adapters/rerank.js"
 import type { Engine } from "../../engine.js"
 import { EngineError } from "../../engine-error.js"
 import { agentMemoryRef } from "../../entries/agent-memory-policy.js"
@@ -45,7 +45,9 @@ import {
 import { referenceCenterFor, taskMemoriesOf, taskMemoriesStillHeld, type TaskMemoryRead } from "../applicable-memory-read.js"
 import { rehydrateAuthorizedRecallCandidates, type RecallAuthorityBoundary } from "../recall-authority.js"
 import { ftsBranch, type CandidateRef } from "../recall-candidates.js"
-import { selectAuthorizedRecallHits, toCandidateRef } from "../recall-selection.js"
+import { selectAuthorizedRecallHits, toCandidateRef, type RecallSelection } from "../recall-selection.js"
+import { createRerankBudget, type RerankBudget } from "../rerank-budget.js"
+import { log } from "../../observability/logger.js"
 import type { CandidateFilter } from "../recall-scope.js"
 import type { ContextReadSelection } from "../context-scope.js"
 import type { ChunkHit } from "../chunk-hit.js"
@@ -55,7 +57,7 @@ import { showsHit, uncoveredNeeds, type CoverageNeed } from "./coverage.js"
 import { contextEntryShareLiftEnabled } from "./entry-share-lift.js"
 import { knowledgeHits, type KnowledgeFactReader, type KnowledgeMark } from "./knowledge-facts.js"
 import { cachedFeedbackMultipliers, contextFeedbackWeightsEnabled } from "./feedback-weights.js"
-import { contextPlannerMetrics } from "./metrics.js"
+import { contextPlannerMetrics, contextRerankMetrics } from "./metrics.js"
 import { MAX_HITS_PER_NEED, plannerCredential, type ContextNeedsPlan } from "./planner.js"
 import { plannerRule, runContextPlanner, type PlannerOutcome } from "./planner-run.js"
 import { entityCardSourcesHeld, routeEntities, skippedEntityRoute, type EntityRouteOutcome } from "./entity-route.js"
@@ -163,6 +165,13 @@ export type ContextRouteRequest = Pick<ContextPlanInput, "task" | "purpose" | "w
    * unchanged.
    */
   readonly entityRoute?: { readonly includeUnverified: boolean; readonly config: ContextEntityRouteConfig }
+  /**
+   * Only `POST /v2/retrieval/context` passes `true`: the rerank calls of each round share the context rerank budget
+   * (`contextRerankBudgetMs`, twice as long at `deep`), after which the whole-task pass keeps the fused order and the
+   * pack reports `partial`. `answer` waits for the reranker: the model call dominates its time, and its evidence needs the
+   * relevance floor.
+   */
+  readonly rerankBudget?: true
 }
 
 /**
@@ -599,6 +608,14 @@ export function newestFirstOnTopic(
 type ExtraPass = { readonly query: string; readonly evidence?: EvidenceRead; readonly need?: number }
 
 /**
+ * Most candidates a clause or need pass sends to the reranker. A need pass merges at most `MAX_HITS_PER_NEED` hits and a
+ * clause pass shares the pack with the whole task, so their best fused candidates are enough; each pass sending the
+ * full pool made four calls of up to 60 texts at once, and rerank time grows with what is sent. The whole-task pass and
+ * the `deep` coverage round keep their pools, and a retrieval profile's `rerank_pool` applies to every pass.
+ */
+const EXTRA_PASS_RERANK_POOL = 20
+
+/**
  * The `deep` coverage check runs only when more than this fraction of the time remains: a fill pass costs embedding,
  * candidates, reranking and another packing.
  */
@@ -676,7 +693,7 @@ export async function routeContext(
   const planTier = tier === "fast" ? undefined : tier
   const plannerOn = rulePlan.semantic && planTier !== undefined && planner.configured && planner.tiers.has(planTier)
   const planning = !plannerOn || planTier === undefined ? undefined : rerankOn
-    ? runContextPlanner({
+    ? timePhase("context.planner", () => runContextPlanner({
       planner, tier: planTier, tenant: auth.tenant_id, principal: auth.principal_id, ...cancellation,
       credential: plannerCredential({
         ...(auth.api_key === undefined ? {} : { keyId: auth.api_key.key_id }),
@@ -688,7 +705,7 @@ export async function routeContext(
         task, sources: CONTEXT_SOURCES.filter((source) => rulePlan.sources.has(source)), ...plannerClock(engine, request),
         ...(request.entityRoute === undefined ? {} : { entities: true as const }),
       },
-    })
+    }))
     : undefined
   // A sentence with several subjects: without planning, tiers that use a model retrieve once per clause
   // (`task-clauses.ts`). With planning, clauses wait for the plan, and a successful plan replaces clause splitting.
@@ -810,13 +827,20 @@ export async function routeContext(
   }
   const rerankMinScore = knobs?.minScore ?? policy.rerankMinScore ?? undefined
   const perEntry = knobs?.maxPerEntry ?? count
-  const selectPass = (pass: ExtraPass, found: TaskCandidates, index: string, wider?: { readonly pool: number; readonly count: number }) => selectAuthorizedRecallHits({
+  // The rerank calls of one round share one deadline (`rerank-budget.ts`); only `context` has one (`rerankBudget`).
+  const baseBudget = request.rerankBudget === true ? contextRerankBudgetMs(engine.env, engine.reranker) : undefined
+  const rerankBudgetMs = baseBudget === undefined ? undefined : tier === "deep" ? baseBudget * 2 : baseBudget
+  const budget = createRerankBudget(rerankBudgetMs, signal)
+  // A retrieval profile that sets `rerank_pool` sets it for every pass; otherwise clause and need passes send fewer.
+  const extraPassPool = knobs?.rerankPool ?? Math.min(count, EXTRA_PASS_RERANK_POOL)
+  const selectPass = (pass: ExtraPass, found: TaskCandidates, index: string, round: RerankBudget, wider?: { readonly pool: number; readonly count: number }) => selectAuthorizedRecallHits({
     engine, traceId, query: pass.query, candidates: found.refs, boundary,
     // Passes with a planned time window carry their own selection inputs (in-window boost); clause passes have
     // candidates only.
     ...(pass.evidence === undefined ? {} : found.selection),
-    rerankPool: wider?.pool ?? pool, rerankTopN: (size) => size, rerankMinScore, topK: wider?.count ?? count, maxChunksPerEntry: perEntry,
+    rerankPool: wider?.pool ?? extraPassPool, rerankTopN: (size) => size, rerankMinScore, topK: wider?.count ?? count, maxChunksPerEntry: perEntry,
     ...(found.fusion === undefined ? {} : { readableFusion: found.fusion }),
+    rerankBudget: round,
     ...cancellation,
     ...(explain === undefined ? {} : { explain, explainPass: index }),
   })
@@ -831,14 +855,16 @@ export async function routeContext(
       topK: count + pinned.length, maxChunksPerEntry: perEntry,
       ...(plan.semantic ? rerankOn ? {} : { skipRerank: "caller" as const } : { skipRerank: "budget" as const }),
       ...(gathered.fusion === undefined ? {} : { readableFusion: gathered.fusion }),
+      rerankBudget: budget,
       ...cancellation,
       ...(explain === undefined ? {} : { explain, explainPass: "task" }),
     }),
     ...passGathered.map((found, index) => {
       const pass = passes[index] ?? { query: task }
-      return selectPass(pass, found, `${pass.need === undefined ? "clause" : "need"}_${String(index + 1)}`)
+      return selectPass(pass, found, `${pass.need === undefined ? "clause" : "need"}_${String(index + 1)}`, budget)
     }),
-  ])
+  ]).finally(() => budget.dispose())
+  const rerankRules = rerankRoundRules([chosen, ...passSelected], budget, traceId)
   // Per-need passes each merge only their top hits (`MAX_HITS_PER_NEED`); fallback clause passes merge everything, as
   // before planning existed.
   const ranked = (hits: readonly ChunkHit[]) => hits.toSorted((left, right) => right.score - left.score)
@@ -897,7 +923,7 @@ export async function routeContext(
   note(changes.refs.map((ref) => ref.chunkId), "recent_change")
   note(profiles.map((ref) => ref.chunkId), "agent_profile")
   const finish = (hits: readonly ChunkHit[], extraRules: readonly string[], chunkIds: ReadonlySet<string>) => finishContextPack({
-    engine, auth, request, allowedSpaces, traceId, signal, plan: planWithRules(plan, [...plannerRules, ...positionRules, ...extraRules]),
+    engine, auth, request, allowedSpaces, traceId, signal, plan: planWithRules(plan, [...plannerRules, ...rerankRules, ...positionRules, ...extraRules]),
     task, taskHits: hits, coverageNeeds: needs, skills, profiles, changes, named: allNamed, pinned, fresh, boundary, selection, authority, filter,
     standingEntries: new Set(standingRefs.map((ref) => ref.entryId)),
     rerankMinScore, rerankApplied, taskChunkIds: chunkIds, effects: plannedRouting,
@@ -928,12 +954,13 @@ export async function routeContext(
       const wider = { ...policy, candidatesPerBranch: widerCount, factCandidatesPerBranch: widerCount, rerankPool: pool * 2, rerankTopN: pool * 2 }
       const gapPasses = gaps.map((index): ExtraPass => ({ query: needs[index]?.query ?? task, need: index, ...(windowEvidence === undefined ? {} : { evidence: windowEvidence }) }))
       const gapFound = await Promise.all(gapPasses.map((pass) => gatherPass(pass.query, pass.evidence, wider)))
+      const gapBudget = createRerankBudget(rerankBudgetMs, signal)
       const gapSelected = await Promise.all(gapPasses.map((pass, index) => {
         const found = gapFound[index] ?? { refs: [], degraded: false, selection: {} }
-        return selectPass(pass, found, `coverage_${String(index + 1)}`, { pool: pool * 2, count: widerCount })
-      }))
+        return selectPass(pass, found, `coverage_${String(index + 1)}`, gapBudget, { pool: pool * 2, count: widerCount })
+      })).finally(() => gapBudget.dispose())
       signal?.throwIfAborted()
-      const rules = [gapRule, "coverage:filled:0"]
+      const rules = [gapRule, "coverage:filled:0", ...rerankRoundRules(gapSelected, gapBudget, traceId, "coverage:")]
       const expanded = [...needs]
       const fills = gapSelected.flatMap((selected, slot) => {
         const index = gaps[slot]
@@ -1006,6 +1033,23 @@ export async function routeContext(
     servedFactIds: (items) => servedFactIds(asPacked(items)),
     ...(explainItems === undefined ? {} : { explainItems: (items) => explainItems(asPacked(items)) }),
   }
+}
+
+/**
+ * Records one rerank round: the texts each call sent, and whether the budget cancelled a call. A round the budget cut
+ * short is logged once and named in `route.rules_fired` (`rerank:budget_exceeded`, with `prefix` for the coverage
+ * round). Fixed words only.
+ */
+function rerankRoundRules(selections: readonly RecallSelection[], budget: RerankBudget, traceId: string, prefix = ""): readonly string[] {
+  const metrics = contextRerankMetrics()
+  const attempted = selections.filter((selection) => selection.funnel.rerank.status !== "skipped")
+  for (const selection of attempted) metrics.candidates.observe({}, selection.funnel.rerank_pool_count)
+  if (attempted.length === 0) return []
+  const cut = budget.exceeded && attempted.some((selection) => selection.funnel.rerank.status === "failed")
+  metrics.rounds.inc({ outcome: cut ? "budget_exceeded" : "completed" })
+  if (!cut) return []
+  log.warn("context.rerank_budget_exceeded", { recall_trace_id: traceId, calls: attempted.length })
+  return [`${prefix}rerank:budget_exceeded`]
 }
 
 function singleNeedRule(outcome: PlannerOutcome, planned: ContextNeedsPlan | undefined): readonly string[] {

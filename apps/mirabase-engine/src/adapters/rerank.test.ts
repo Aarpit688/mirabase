@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { log } from "../observability/logger.js"
 import type { ProviderCall, ProviderCallRecorder } from "../observability/provider-calls.js"
 
 import {
@@ -12,6 +13,8 @@ import {
   createJinaReranker,
   createNoopReranker,
   createRerankerFromEnv,
+  contextRerankBudgetMs,
+  DEFAULT_CONTEXT_RERANK_BUDGET_MS,
 } from "./rerank.js"
 
 afterEach(() => {
@@ -281,6 +284,48 @@ describe("fallback reranker", () => {
     expect(() => createRerankerFromEnv({ MIRABASE_RERANK: "jina", JINA_API_KEY: "j", MIRABASE_RERANK_FALLBACK: "dashscope" })).toThrow("DASHSCOPE_API_KEY is missing")
     expect(() => createRerankerFromEnv({ MIRABASE_RERANK: "jina", JINA_API_KEY: "j", MIRABASE_RERANK_FALLBACK: "jina" })).toThrow("is the same model as the primary reranker")
     expect(() => createRerankerFromEnv({ MIRABASE_RERANK: "jina", JINA_API_KEY: "j", MIRABASE_RERANK_FALLBACK: "dashscope", DASHSCOPE_API_KEY: "d", MIRABASE_RERANK_FAILOVER_AFTER_MS: "5" })).toThrow("is invalid")
+  })
+})
+
+describe("context rerank budget (MIRABASE_CONTEXT_RERANK_BUDGET_MS)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  test("unset: hosted rerankers get the default, self-hosted, plugin and noop rerankers get none", () => {
+    expect(contextRerankBudgetMs({}, { model: `jina:${JINA_RERANK_MODEL}` })).toBe(DEFAULT_CONTEXT_RERANK_BUDGET_MS)
+    expect(contextRerankBudgetMs({}, { model: `dashscope:${DASHSCOPE_RERANK_MODEL}` })).toBe(DEFAULT_CONTEXT_RERANK_BUDGET_MS)
+    expect(contextRerankBudgetMs({}, { model: `jina:${JINA_RERANK_MODEL}+dashscope:${DASHSCOPE_RERANK_MODEL}` })).toBe(DEFAULT_CONTEXT_RERANK_BUDGET_MS)
+    expect(contextRerankBudgetMs({}, { model: "tei:bge-reranker-v2-m3" })).toBeUndefined()
+    expect(contextRerankBudgetMs({}, { model: "openai:openai" })).toBeUndefined()
+    expect(contextRerankBudgetMs({}, { model: "my-plugin:model" })).toBeUndefined()
+    expect(contextRerankBudgetMs({}, createNoopReranker())).toBeUndefined()
+  })
+
+  test("a set value applies to every reranker, and off turns the budget off", () => {
+    expect(contextRerankBudgetMs({ MIRABASE_CONTEXT_RERANK_BUDGET_MS: "1200" }, { model: "tei:bge" })).toBe(1200)
+    expect(contextRerankBudgetMs({ MIRABASE_CONTEXT_RERANK_BUDGET_MS: " 500 " }, { model: `jina:${JINA_RERANK_MODEL}` })).toBe(500)
+    expect(contextRerankBudgetMs({ MIRABASE_CONTEXT_RERANK_BUDGET_MS: "off" }, { model: `jina:${JINA_RERANK_MODEL}` })).toBeUndefined()
+  })
+
+  test.each(["99", "30001", "0.5", "fast", "-1"])("%s fails at startup", (value) => {
+    expect(() => createRerankerFromEnv({ MIRABASE_RERANK: "jina", JINA_API_KEY: "j", MIRABASE_CONTEXT_RERANK_BUDGET_MS: value }))
+      .toThrow("MIRABASE_CONTEXT_RERANK_BUDGET_MS")
+    // Even without a reranker: the setting is checked whatever the provider.
+    expect(() => createRerankerFromEnv({ MIRABASE_CONTEXT_RERANK_BUDGET_MS: value })).toThrow("MIRABASE_CONTEXT_RERANK_BUDGET_MS")
+  })
+
+  test("a fallback that the budget would always cut off is reported at startup", () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined)
+    const fallback = { MIRABASE_RERANK: "jina", JINA_API_KEY: "j", MIRABASE_RERANK_FALLBACK: "dashscope", DASHSCOPE_API_KEY: "d" }
+    // The default failover (1500 ms) is longer than the default budget (800 ms).
+    createRerankerFromEnv(fallback)
+    expect(warn).toHaveBeenCalledWith("rerank.failover_after_context_budget", { failover_after_ms: 1_500, context_rerank_budget_ms: DEFAULT_CONTEXT_RERANK_BUDGET_MS })
+    warn.mockClear()
+    // A failover inside the budget leaves the fallback time to answer: nothing to report.
+    createRerankerFromEnv({ ...fallback, MIRABASE_RERANK_FAILOVER_AFTER_MS: "450" })
+    createRerankerFromEnv({ ...fallback, MIRABASE_CONTEXT_RERANK_BUDGET_MS: "off" })
+    expect(warn).not.toHaveBeenCalled()
   })
 })
 

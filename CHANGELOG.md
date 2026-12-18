@@ -56,6 +56,20 @@ Template for each release. Keep the headings in this order and leave out the emp
   most, and it says what was left out; over 1 MiB, the engine's `view=table`), with their source a click away, and a
   spreadsheet's cells are offered as text. A picture's "Recognized text" now reads `view=recognized`, falling back to
   the extracted text.
+- `MIRABASE_CONTEXT_RERANK_BUDGET_MS`: one deadline for the rerank calls of a `POST /v2/retrieval/context` request
+  (the whole-task pass and each clause or planned-need pass). It starts with the first call; calls still running when
+  it passes are cancelled. The whole-task pass then packs in fused order and the response has `partial: true`; a
+  clause or need pass without scores is dropped, as after any rerank failure; `route.rules_fired` has
+  `rerank:budget_exceeded` (`coverage:rerank:budget_exceeded` for the `deep` coverage round). Unset, it is 800 ms at
+  `standard` and twice that at `deep` with Jina or DashScope as the primary reranker, and no limit with a self-hosted or
+  plugin reranker; `off` turns it off. `answer` is not limited.
+  With a fallback reranker, a `MIRABASE_RERANK_FAILOVER_AFTER_MS` at or above the budget is reported at startup
+  (`rerank.failover_after_context_budget`), because context requests would give up before the fallback answers.
+  Under the budget a reranker that ignores its cancellation signal is also cut off. The console names both rules in
+  plain words.
+- Metrics `mirabase_context_rerank_rounds_total` (by whether the budget cut the round short) and
+  `mirabase_context_rerank_candidates` (texts sent per rerank call), and the request phase `context.planner` (time spent
+  waiting for the context planner).
 
 ### Changed
 
@@ -74,6 +88,10 @@ Template for each release. Keep the headings in this order and leave out the emp
   (`git clone --branch vX.Y.Z --depth 1 …`) instead of `main`: while a release is being published, `main` names an
   image that does not exist yet, and Compose builds it from the source for 6 to 15 minutes.
   `scripts/publish/pin-image.sh` moves these lines when it pins a final release's image.
+- A clause or planned-need pass of `POST /v2/retrieval/context` and `/answer` sends at most its 20 best fused
+  candidates to the reranker instead of the full pool (60 at `standard` by default), unless a retrieval profile sets
+  `rerank_pool`. A need pass keeps at most two hits, so this cuts the text reranked per request by up to half without
+  changing what each pass is judged against.
 
 ### Fixed
 

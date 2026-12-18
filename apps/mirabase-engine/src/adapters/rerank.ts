@@ -558,7 +558,44 @@ const COHERE_RETIRED_RERANK_MESSAGE =
 // So these values are rejected at startup.
 const COHERE_RERANK_MODEL_PINS = new Set(["rerank-multilingual-v3.0", "rerank-english-v3.0", "rerank-v3.5"])
 
+/** The context rerank budget with a hosted primary reranker (Jina, DashScope) when the variable is unset. */
+export const DEFAULT_CONTEXT_RERANK_BUDGET_MS = 800
+
+/**
+ * `MIRABASE_CONTEXT_RERANK_BUDGET_MS` as written: `undefined` when unset, `"off"`, or an integer from 100 to the rerank
+ * timeout. Anything else throws, so a typo fails startup (`createRerankerFromEnv`) instead of being ignored.
+ */
+export function contextRerankBudgetSetting(env: EnvMap): number | "off" | undefined {
+  const raw = env["MIRABASE_CONTEXT_RERANK_BUDGET_MS"]?.trim().toLowerCase()
+  if (raw === undefined || raw === "") return undefined
+  if (raw === "off") return "off"
+  const parsed = Number(raw)
+  if (!Number.isInteger(parsed) || parsed < 100 || parsed > RERANK_TIMEOUT_MS) {
+    throw new Error(`MIRABASE_CONTEXT_RERANK_BUDGET_MS=${raw} is invalid; expected off or an integer from 100 to ${String(RERANK_TIMEOUT_MS)} (milliseconds)`)
+  }
+  return parsed
+}
+
+/**
+ * The deadline shared by the rerank calls of a context request at `standard` (`recall/rerank-budget.ts`), after which
+ * the whole-task pass keeps the fused order; `undefined` waits for the reranker's own timeout. Unset, a hosted primary reranker gets
+ * `DEFAULT_CONTEXT_RERANK_BUDGET_MS`; a self-hosted or plugin reranker, whose speed depends on the machine it runs on,
+ * gets no budget unless one is set. An invalid value counts as unset here (startup has already refused it).
+ */
+export function contextRerankBudgetMs(env: EnvMap, reranker: Pick<Reranker, "model">): number | undefined {
+  let setting: number | "off" | undefined
+  try {
+    setting = contextRerankBudgetSetting(env)
+  } catch {
+    setting = undefined
+  }
+  if (setting === "off") return undefined
+  if (setting !== undefined) return setting
+  return /^(?:jina|dashscope):/u.test(reranker.model) ? DEFAULT_CONTEXT_RERANK_BUDGET_MS : undefined
+}
+
 export function createRerankerFromEnv(env: EnvMap = process.env, telemetry: RerankerTelemetryOptions = {}): Reranker {
+  contextRerankBudgetSetting(env)
   const size = parallelRerankBatch(env)
   const reranker = createConfiguredReranker(env, telemetry)
   return size === undefined ? reranker : withParallelRerankBatches(reranker, size)
@@ -668,6 +705,12 @@ function createConfiguredReranker(env: EnvMap, telemetry: RerankerTelemetryOptio
       fallback = plugin
     }
     if (fallback.model === primary.model) throw new Error("MIRABASE_RERANK_FALLBACK is the same model as the primary reranker; failing over to it would change nothing")
+    // The context budget bounds the whole rerank, failover included: a primary given longer than the budget is cut off
+    // by the budget first, and context requests keep the fused order without ever asking the fallback.
+    const budget = contextRerankBudgetMs(env, primary)
+    if (budget !== undefined && afterMs >= budget) {
+      log.warn("rerank.failover_after_context_budget", { failover_after_ms: afterMs, context_rerank_budget_ms: budget })
+    }
     return createFailoverReranker(primary, fallback, {
       afterMs,
       onFailover: (reason) => log.warn("rerank.failover", { reason, primary: primary.model, fallback: fallback.model }),

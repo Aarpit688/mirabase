@@ -772,6 +772,11 @@
       "default": "1500",
       "tier": "advanced"
     },
+    "MIRABASE_CONTEXT_RERANK_BUDGET_MS": {
+      "description": "One deadline, in milliseconds, for the rerank calls of a `POST /v2/retrieval/context` request at `standard` (the whole-task pass and each clause or planned-need pass); `deep` gets twice as long. It starts with the first call. Past it the whole-task pass keeps the fused order (`partial: true`), a clause or need pass without scores is dropped, and `route.rules_fired` has `rerank:budget_exceeded`. Unset: 800 with Jina or DashScope as the primary reranker, no limit with a self-hosted or plugin reranker. `off`, or an integer from 100 to 30000; other values fail startup. `answer` is not limited. With a fallback reranker, keep `MIRABASE_RERANK_FAILOVER_AFTER_MS` below it, or context requests give up before the fallback answers.",
+      "default": "800 (Jina, DashScope)",
+      "tier": "advanced"
+    },
     "MIRABASE_CONTEXT_TASK_MEMORY": {
       "description": "`on` (default): context packs add `memory_for_task`, up to five of the reader's confirmed memories that apply to the task although it does not ask about them (lexical and dense channels, `recall/applicable-memory.ts`); `off` leaves it out. Never under `as_of`.",
       "default": "\"on\"",
@@ -1724,7 +1729,7 @@
       "tier": "advanced"
     },
     "MIRABASE_RERANK_FAILOVER_AFTER_MS": {
-      "description": "Milliseconds to wait for the primary reranker before cancelling it and asking the fallback; integer from 100 up to the rerank timeout, other values fail startup.",
+      "description": "Milliseconds to wait for the primary reranker before cancelling it and asking the fallback; integer from 100 up to the rerank timeout, other values fail startup. Context requests stop waiting at `MIRABASE_CONTEXT_RERANK_BUDGET_MS`: keep this below it, or they never reach the fallback (startup logs `rerank.failover_after_context_budget`).",
       "default": "1500",
       "tier": "advanced"
     },

@@ -78,10 +78,16 @@ const PLAN = {
  * (`MIRABASE_CONTEXT_FEEDBACK_WEIGHTS=on`); the rest use the default (off).
  */
 const FEEDBACK_ON = "[反馈开关打开]"
+/** For cases whose name carries this marker the response has a `Server-Timing` header (`MIRABASE_SERVER_TIMING=on`). */
+const SERVER_TIMING_ON = "[Server-Timing]"
 let engineEnv: Readonly<Record<string, string>> = FILE_ENV
 
 beforeEach(async (context) => {
-  engineEnv = context.task.name.includes(FEEDBACK_ON) ? { ...FILE_ENV, MIRABASE_CONTEXT_FEEDBACK_WEIGHTS: "on" } : FILE_ENV
+  engineEnv = {
+    ...FILE_ENV,
+    ...(context.task.name.includes(FEEDBACK_ON) ? { MIRABASE_CONTEXT_FEEDBACK_WEIGHTS: "on" } : {}),
+    ...(context.task.name.includes(SERVER_TIMING_ON) ? { MIRABASE_SERVER_TIMING: "on" } : {}),
+  }
   queries = []
   score = relevance
   coldOnce = new Set()
@@ -146,6 +152,18 @@ const paths = (result: DeveloperContextResponse, source = "knowledge") =>
 function comparable(result: DeveloperContextResponse) {
   return { items: result.items.map(({ citation_id: _c, ...item }) => item), sources: result.route.sources.map(({ used: _u, budget: _b, ...source }) => source) }
 }
+
+test("the wait for the plan is its own request phase [Server-Timing]", async () => {
+  plannerOutput = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    return { kind: "generated", json: JSON.stringify(PLAN) }
+  }
+  const response = await app.request(CONTEXT, { method: "POST", headers: keyHeaders(narrow.token), body: JSON.stringify({ task: TASK }) })
+  expect(response.status).toBe(200)
+  expect(plannerCalls).toBe(1)
+  const planning = /(?:^|, )context-planner;dur=([0-9.]+)/u.exec(response.headers.get("server-timing") ?? "")
+  expect(Number(planning?.[1])).toBeGreaterThanOrEqual(50)
+})
 
 test("a successful plan: each need gets its own search and the implied auth configuration comes back; task and plan text stay out of rules_fired and traces", async () => {
   const result = await context({ explain: true })

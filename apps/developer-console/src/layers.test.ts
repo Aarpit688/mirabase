@@ -201,7 +201,7 @@ test("every rule the service names has plain words, and unknown rules keep their
     "source:off:memory:weight_zero", "source:off:changes:answer_default", "planner:planned", "planner:cache_hit", "planner:fallback:timeout",
     "planner:skipped:rerank_off", "plan:weights:model", "plan:weights:needs", "plan:weights_ignored:caller", "coverage:gaps:2", "coverage:filled:3",
     "table_aggregate:computed", "table_aggregate:not_computed:ambiguous_column", "budget:entry_share_lifted:knowledge", "detail:full_items:budget",
-    "knowledge:skipped:as_of", "time:current",
+    "knowledge:skipped:as_of", "time:current", "rerank:budget_exceeded", "coverage:rerank:budget_exceeded",
   ]
   for (const rule of rules) {
     const { key } = ruleParts(rule)

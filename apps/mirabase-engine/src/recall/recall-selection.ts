@@ -1,5 +1,6 @@
 import type { RecallRerankOutcome, RecallSelectionFunnel, RecallStageTimings } from "@mirabase/retrieval-policy"
 import { normalizeForMatch } from "@mirabase/lexical"
+import { raceWithAbort } from "../adapters/abort.js"
 import { developerApiEnabled } from "../developer-api/config.js"
 import type { Engine } from "../engine.js"
 import { log } from "../observability/logger.js"
@@ -13,6 +14,7 @@ import { boostNewestOnTopic, type RecencyBoost } from "./recency.js"
 import { boostWindowHits, type TemporalWindow } from "./temporal-window.js"
 import { pairedQuoteSpans } from "@mirabase/lexical"
 import type { ExplainAdmission, ExplainBoost, ExplainRecorder } from "./retrieval-explain.js"
+import type { RerankBudget } from "./rerank-budget.js"
 
 // The candidates -> authorize -> rerank -> truncate -> final recheck part of the recall funnel.
 //
@@ -208,6 +210,11 @@ export type RecallSelectionInput = {
    * order are unchanged bit for bit. `/v1` callers do not pass it.
    */
   readonly readableFusion?: readonly (readonly CandidateRef[])[]
+  /**
+   * The context route's time budget for the rerank calls of one round (`rerank-budget.ts`). A rerank it cancels keeps
+   * the fused order, as any rerank failure does; the route logs the overrun once, so this does not log it as an error.
+   */
+  readonly rerankBudget?: RerankBudget
 }
 
 /**
@@ -351,14 +358,18 @@ export async function selectAuthorizedRecallHits(input: RecallSelectionInput): P
       input.explain?.pool(pool.length)
       rerankTopN = input.rerankTopN(pool.length)
       const topN = rerankTopN
-      const order = await observeRecallStage(input.stageTimings, "rerank", () => timeRecallStage("rerank", () =>
-        engine.reranker.rerank(
+      // Under a budget the call is also raced against it, so a reranker that ignores its signal (a plugin) is still
+      // cut off at the deadline.
+      const rerankSignal = input.rerankBudget?.start() ?? input.signal
+      const order = await observeRecallStage(input.stageTimings, "rerank", () => timeRecallStage("rerank", () => {
+        const call = engine.reranker.rerank(
           input.query,
           pool.map((hit, index) => ({ index, text: hit.text })),
           topN,
-          input.signal,
-        ),
-      ), input.signal)
+          rerankSignal,
+        )
+        return input.rerankBudget === undefined ? call : raceWithAbort(call, rerankSignal)
+      }), input.signal)
       rerankReturnedCount = order.length
       const reranked = order
         .map(({ index, score }) => {
@@ -431,7 +442,9 @@ export async function selectAuthorizedRecallHits(input: RecallSelectionInput): P
       input.signal?.throwIfAborted()
       rerankOutcome = { status: "failed" }
       // Not a branch failure (no candidate is lost, only the rerank), so `branchFailed` is not incremented.
-      log.error("recall.rerank_failed", { recall_trace_id: input.traceId, fused_count: input.candidates.length }, error)
+      if (input.rerankBudget?.exceeded !== true) {
+        log.error("recall.rerank_failed", { recall_trace_id: input.traceId, fused_count: input.candidates.length }, error)
+      }
     }
   } else {
     input.stageTimings?.skip("rerank", input.skipRerank ?? "insufficient_candidates")

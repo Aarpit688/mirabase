@@ -472,6 +472,8 @@ const CONFIG_KEYS = [
   // Speed switches: per-request phase timings in a `Server-Timing` header (`observability/request-phases.ts`).
   "MIRABASE_SERVER_TIMING",
   "MIRABASE_QUERY_EMBED_WAIT_MS",
+  // The deadline shared by the rerank calls of a context request (`adapters/rerank.ts`, `recall/rerank-budget.ts`).
+  "MIRABASE_CONTEXT_RERANK_BUDGET_MS",
   // `PUT files` in one transaction with the original stored in parallel (`cloud-api/file-write.ts`, off unless `on`).
   "MIRABASE_DEVELOPER_WRITE_SINGLE_PASS",
   // Recently changed files the context `changes` source nominates (`recall/context-router/sources.ts`).

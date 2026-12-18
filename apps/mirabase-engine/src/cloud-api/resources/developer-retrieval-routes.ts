@@ -562,6 +562,8 @@ async function runContext(
   const asOf = moment?.asOf
   const routed = await routeContext(engine, auth, {
     task: input.task,
+    // The rerank calls share a deadline (`MIRABASE_CONTEXT_RERANK_BUDGET_MS`); past it the pack keeps the fused order.
+    rerankBudget: true,
     // A duplicate is another entry with the same bytes now; at a moment it is not reported.
     ...(asOf === undefined ? { flagDuplicates: true as const } : { asOf: asOf.text }),
     ...(explain === undefined ? {} : { explain }),

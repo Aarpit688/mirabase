@@ -135,6 +135,7 @@ export function ruleParts(rule: string): { readonly key: string; readonly values
   if (head === "budget" && second === "entry_share_lifted") return { key: "rule.budget.entry_share_lifted", values: { source: third } }
   if (head === "source" && second === "off") return { key: `rule.source.off.${parts[3] ?? ""}`, values: { source: third } }
   if (head === "table_aggregate" && second === "not_computed") return { key: "rule.table.not_computed", values: { reason: third } }
+  if (head === "coverage" && second === "rerank") return { key: `rule.coverage.${parts.slice(1).join(".")}`, values: {} }
   if (head === "coverage") return { key: `rule.coverage.${second}`, values: { n: third } }
   if (head === "planner" && second === "fallback") return { key: "rule.planner.fallback", values: { reason: third } }
   if (head === "detail" && second === "full_items") return { key: "rule.detail.full_items", values: {} }

@@ -118,3 +118,24 @@ export function contextEntityMetrics(): ContextEntityMetrics {
   }
   return entityMetrics
 }
+
+/**
+ * Rerank rounds of context requests (one per request, one more for the `deep` coverage round; `recall/rerank-budget.ts`).
+ * `outcome` is completed / budget_exceeded. `candidates` is the number of texts one rerank call sent.
+ */
+export type ContextRerankMetrics = {
+  readonly rounds: Counter
+  readonly candidates: Histogram
+}
+
+let rerankMetrics: ContextRerankMetrics | undefined
+
+const RERANK_CANDIDATE_BUCKETS = [5, 10, 20, 40, 60, 80, 100, 140, 200, 300] as const
+
+export function contextRerankMetrics(): ContextRerankMetrics {
+  rerankMetrics ??= {
+    rounds: counter("mirabase_context_rerank_rounds_total", "Context rerank rounds, by whether the rerank budget cut them short.", ["outcome"]),
+    candidates: histogram("mirabase_context_rerank_candidates", "Texts sent in one context rerank call.", [], RERANK_CANDIDATE_BUCKETS),
+  }
+  return rerankMetrics
+}

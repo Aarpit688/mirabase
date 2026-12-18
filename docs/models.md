@@ -167,6 +167,13 @@ with a reranker configured, `partial: true` reports a rerank that failed, timed 
 `tei` or `openai` with `MIRABASE_RERANK_URL` for a self-hosted server such as Text Embeddings Inference with
 `BAAI/bge-reranker-v2-m3` ([Reranking](configuration.md#reranking)). `setup-models.sh` does not set one.
 
+A context or answer request reranks the whole task and, for a task with several parts, each clause or planned need
+against its own query, concurrently. In a context request these calls share one deadline,
+`MIRABASE_CONTEXT_RERANK_BUDGET_MS` (800 ms with Jina or DashScope unless set, twice that at `deep`; no limit with a
+self-hosted reranker unless set). Past it the pack keeps the fused order with `partial: true` and
+`rerank:budget_exceeded` in `route.rules_fired`. With a fallback reranker, set `MIRABASE_RERANK_FAILOVER_AFTER_MS`
+below that budget, or context requests give up before the fallback answers.
+
 ### The context planner
 
 `POST /v2/retrieval/context` and `/answer` decide which sources to draw on (memories, files, knowledge, recent changes)
