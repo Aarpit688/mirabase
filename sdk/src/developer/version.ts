@@ -6,4 +6,4 @@
  * Change it with `node sdk/scripts/set-version.mjs <version>`, which also updates the Python and Go SDKs and the CLI's
  * npm packages; `--check` fails while any of them disagrees.
  */
-export const SDK_VERSION = "0.11.4";
+export const SDK_VERSION = "0.11.5";

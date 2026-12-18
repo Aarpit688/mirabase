@@ -3,8 +3,7 @@
 Moves your memories, conversations and documents from Mem0, Zep, Letta or Hindsight into Mirabase with one
 command. It reads export files on your disk; it never calls the other service and needs none of its credentials.
 
-Released with the SDKs under the same version (`0.11.4`). Apache-2.0. Hindsight support is on `main` and ships
-with the next release; until then, [run it from this checkout](#from-this-checkout).
+Released with the SDKs under the same version (`0.11.5`). Apache-2.0.
 
 ## One command per source
 

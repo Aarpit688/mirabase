@@ -3,7 +3,7 @@
 Mirabase for Google's [Agent Development Kit](https://google.github.io/adk-docs/) (ADK, Python): a memory service
 (`BaseMemoryService`) and the five Mirabase tools.
 
-Status: `0.11.4`, held back from releases: CI builds and tests it with the other integrations, but the release does
+Status: `0.11.5`, held back from releases: CI builds and tests it with the other integrations, but the release does
 not upload it to PyPI until it is approved. Tested with `google-adk` 2.16.0 on Python 3.13. Apache-2.0.
 
 ## Install

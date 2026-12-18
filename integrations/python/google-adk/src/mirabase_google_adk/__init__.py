@@ -11,7 +11,7 @@ runner = Runner(agent=agent, app_name="support", session_service=sessions,
 from ._memory import MirabaseMemoryService, default_external_id
 from ._tools import NOTHING_STORED, MirabaseTool, mirabase_tools
 
-__version__ = "0.11.4"
+__version__ = "0.11.5"
 
 __all__ = [
     "NOTHING_STORED",

@@ -1030,12 +1030,12 @@ wheels = [
 
 [[package]]
 name = "mirabase"
-version = "0.11.4"
+version = "0.11.5"
 source = { editable = "../../sdk-python" }
 
 [[package]]
 name = "mirabase-llamaindex"
-version = "0.11.4"
+version = "0.11.5"
 source = { editable = "../../integrations/python/llamaindex" }
 dependencies = [
     { name = "llama-index-core" },

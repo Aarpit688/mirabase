@@ -448,7 +448,7 @@ Stop the starter with `docker compose -f compose.quickstart.yml down` (add `-v` 
 | --- | --- | --- |
 | TypeScript | `npm install @mirabase/sdk` | [TypeScript SDK](docs/sdks.md#typescript) |
 | Python | `pip install mirabase` | [Python SDK](docs/sdks.md#python) |
-| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.4` | [Go SDK](docs/sdks.md#go) |
+| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.5` | [Go SDK](docs/sdks.md#go) |
 | CLI (macOS, Linux) | `brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environment is refused (PEP 668): install inside one, `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.

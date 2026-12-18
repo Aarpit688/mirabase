@@ -432,7 +432,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 | --- | --- | --- |
 | TypeScript | `npm install @mirabase/sdk` | [TypeScript SDK](docs/sdks.md#typescript) |
 | Python | `pip install mirabase` | [Python SDK](docs/sdks.md#python) |
-| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.4` | [Go SDK](docs/sdks.md#go) |
+| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.5` | [Go SDK](docs/sdks.md#go) |
 | CLI（macOS、Linux） | `brew install mirabase/tap/mirabase` または `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Debian、Ubuntu、Homebrew の Python では、仮想環境の外での `pip install` は拒否されます（PEP 668）。仮想環境の中でインストールします：`python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`。

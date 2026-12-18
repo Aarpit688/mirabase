@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mirabase-crewai"
-version = "0.11.4"
+version = "0.11.5"
 description = "Mirabase tools and knowledge storage for CrewAI"
 keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "rag", "crewai", "llm"]
 readme = "README.md"
@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Mirabase" }]
 requires-python = ">=3.11,<3.14"
-dependencies = ["mirabase>=0.11.4,<0.12", "crewai>=1.15.42,<2"]
+dependencies = ["mirabase>=0.11.5,<0.12", "crewai>=1.15.42,<2"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",

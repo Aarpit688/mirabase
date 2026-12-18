@@ -665,12 +665,12 @@ wheels = [
 
 [[package]]
 name = "mirabase"
-version = "0.11.4"
+version = "0.11.5"
 source = { editable = "../../../sdk-python" }
 
 [[package]]
 name = "mirabase-google-adk"
-version = "0.11.4"
+version = "0.11.5"
 source = { editable = "." }
 dependencies = [
     { name = "google-adk" },

@@ -2,7 +2,7 @@
 
 All notable changes to the Mirabase Go SDK. The version follows the TypeScript and Python SDKs of the same release.
 
-## Unreleased
+## 0.11.5
 
 - `Memories.Restore` brings back a forgotten memory and what was forgotten with it (`MemoryRestoreReceipt`).
 - `AnswerStream` no longer shows later text or the final answer before you read the corresponding event.

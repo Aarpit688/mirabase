@@ -432,7 +432,7 @@ Arrêtez le starter avec `docker compose -f compose.quickstart.yml down` (ajoute
 | --- | --- | --- |
 | TypeScript | `npm install @mirabase/sdk` | [SDK TypeScript](docs/sdks.md#typescript) |
 | Python | `pip install mirabase` | [SDK Python](docs/sdks.md#python) |
-| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.4` | [SDK Go](docs/sdks.md#go) |
+| Go | `go get github.com/mirabase/mirabase/sdk-go@v0.11.5` | [SDK Go](docs/sdks.md#go) |
 | CLI (macOS, Linux) | `brew install mirabase/tap/mirabase` ou `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Sous Debian, Ubuntu ou avec le Python de Homebrew, `pip install` refuse d'installer hors d'un environnement virtuel (PEP 668) : installez dans un environnement virtuel, `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.

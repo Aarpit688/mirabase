@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mirabase-google-adk"
-version = "0.11.4"
+version = "0.11.5"
 description = "Mirabase memory service and tools for Google's Agent Development Kit (ADK)"
 keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "rag", "google-adk", "adk", "llm"]
 readme = "README.md"
@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Mirabase" }]
 requires-python = ">=3.11"
-dependencies = ["mirabase>=0.11.4,<0.12", "google-adk>=2.16,<3"]
+dependencies = ["mirabase>=0.11.5,<0.12", "google-adk>=2.16,<3"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",

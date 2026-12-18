@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Mirabase Developer API
-  version: 0.11.4
+  version: 0.11.5
   description: |-
     Mirabase Developer API: one data model, Entry + immutable Version, reached by path, by id, or
     by meaning.

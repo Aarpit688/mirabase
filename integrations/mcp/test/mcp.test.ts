@@ -190,3 +190,10 @@ test("the committed hosts/ files match what the code generates, and every host h
     expect(readme, `${host}/README.md names the variable the files use`).not.toContain("MIRABASE_API_KEY");
   }
 });
+
+test("the package README, which is published as it stands, keeps up with the self-hosted console and the key variable", () => {
+  const readme = readFileSync(fileURLToPath(new URL("../README.md", import.meta.url)), "utf8");
+  // 0.11.4 shipped a README that said a self-hosted server has no web console, and hosts/ files that named MIRABASE_API_KEY.
+  expect(readme).not.toMatch(/\bno\s+(?:web\s+)?(?:console|UI)\b/iu);
+  expect(readme).toContain("AGENT_KEY");
+});

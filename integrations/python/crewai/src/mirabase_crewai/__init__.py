@@ -14,6 +14,6 @@ from ._knowledge import MirabaseKnowledgeStorage, mirabase_knowledge
 from ._memory import MirabaseMemory
 from ._tools import mirabase_tools
 
-__version__ = "0.11.4"
+__version__ = "0.11.5"
 
 __all__ = ["MirabaseKnowledgeStorage", "MirabaseMemory", "__version__", "mirabase_knowledge", "mirabase_tools"]
