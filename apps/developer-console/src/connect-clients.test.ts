@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import {
-  CONNECT_CLIENT_IDS, CONNECT_CLIENTS, connectClient, connectGuide, connectModeOf, cursorInstallLink, mcpAddress, parseConnectClient, vscodeInstallLink,
+  AGENT_CLIENT_IDS, CONNECT_CLIENT_IDS, CONNECT_CLIENTS, connectClient, connectGuide, connectModeOf, cursorInstallLink, mcpAddress, parseConnectClient, vscodeInstallLink,
 } from "./connect-clients.ts"
 
 const API = "https://api.mirabase.io"
@@ -83,10 +83,14 @@ test("the addresses: one per host and mode, a trailing slash is not doubled", ()
   assert.equal(connectGuide(connectClient("claude"), { apiUrl: API, mode: "self-hosted" }).url, "https://api.mirabase.io/mcp/lean")
 })
 
-test("auth is said per host: ChatGPT signs in on Cloud and cannot reach a self-hosted engine; Codex uses a key", () => {
+test("auth is said per host: ChatGPT signs in on Cloud and cannot reach a self-hosted engine; Codex signs in with codex mcp login", () => {
   assert.equal(connectClient("chatgpt").auth.cloud, "oauth")
   assert.equal(connectClient("chatgpt").auth["self-hosted"], "unsupported")
-  assert.equal(connectClient("codex").auth.cloud, "key")
+  assert.equal(connectClient("codex").auth.cloud, "oauth")
+  assert.deepEqual(connectGuide(connectClient("codex"), { apiUrl: API, mode: "cloud" }).command?.split("\n"), [
+    "codex mcp add mirabase --url https://api.mirabase.io/mcp",
+    "codex mcp login mirabase",
+  ])
   assert.ok(connectClient("chatgpt").requirements.some((item) => /not on every/u.test(item.en)))
 })
 
@@ -103,7 +107,7 @@ test("no tile claims a comparison with the vendor's pages that a person has not 
     if (client.manualCheck) assert.equal(client.checkedOn, undefined, `${client.id} has no verified date yet`)
   }
   for (const id of ["other", "api"] as const) assert.equal(connectClient(id).checkedOn, undefined, "not a vendor's page")
-  assert.deepEqual(CONNECT_CLIENTS.filter((client) => client.manualCheck).map((client) => client.id), ["claude", "chatgpt", "cursor", "vscode"])
+  assert.deepEqual(CONNECT_CLIENTS.filter((client) => client.manualCheck).map((client) => client.id), ["claude", "chatgpt", "cursor", "vscode", "codex", "windsurf"])
 })
 
 test("no self-hosted command or step puts the deployment's root-key variable into a client", () => {
@@ -155,4 +159,27 @@ test("the mode follows the engine's address: Mirabase Cloud signs in, any other 
   assert.equal(connectModeOf("https://mirabase.example.com"), "self-hosted")
   assert.equal(connectModeOf("https://api.mirabase.io.example.com"), "self-hosted")
   assert.equal(connectModeOf("not a url"), "self-hosted")
+})
+
+test("every agent client but ChatGPT has the steps for a key the console made; the api tile is not an agent client", () => {
+  assert.deepEqual([...AGENT_CLIENT_IDS], CONNECT_CLIENT_IDS.filter((id) => id !== "api"))
+  for (const id of AGENT_CLIENT_IDS) {
+    const steps = connectClient(id).keySteps?.("https://api.mirabase.io/mcp")
+    if (id === "chatgpt") {
+      assert.equal(steps, undefined)
+      continue
+    }
+    assert.ok(steps !== undefined && steps.length > 0, id)
+    for (const step of steps) {
+      assert.ok(step.en !== "" && step.zh !== "", id)
+      // The key exists by then: no step sends the person to make one.
+      assert.doesNotMatch(step.en, /Make an agent key/u, id)
+    }
+  }
+})
+
+test("Windsurf names the address serverUrl and signs in on Cloud", () => {
+  const windsurf = connectClient("windsurf")
+  assert.equal(windsurf.auth.cloud, "oauth")
+  assert.ok(windsurf.steps("https://api.mirabase.io/mcp", "cloud").some((step) => step.en.includes('"serverUrl": "https://api.mirabase.io/mcp"')))
 })

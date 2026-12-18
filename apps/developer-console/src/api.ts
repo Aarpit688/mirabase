@@ -1,3 +1,4 @@
+import type { AgentKeyRequest, IssuedAgentKey } from "./connect-agent.ts"
 import type { MetadataScope } from "./metadata-scope.ts"
 import type { OnboardingState, ServerStep } from "./onboarding.ts"
 import type { SpaceProcessingSummary } from "./processing.ts"
@@ -763,6 +764,11 @@ export function createApi(
 
     listKeys: (cursor?: string) => json<Page<ApiKey>>(pagePath("/v2/api-keys", cursor)),
     createKey: (input: NewKey) => json<IssuedKey>("/v2/api-keys", { method: "POST", body: input }),
+    /**
+     * The agent-keys recipe (`connect-agent.ts`): an Agent principal, its membership of each Space and a key limited to
+     * those Spaces, in one request. An engine without the route answers 404; `issueAgentKey` then issues a person's key.
+     */
+    createAgentKey: (input: AgentKeyRequest) => json<IssuedAgentKey>("/v2/agent-keys", { method: "POST", body: input }),
     rotateKey: (id: string) => json<IssuedKey>(`/v2/api-keys/${encodeURIComponent(id)}/rotate`, { method: "POST" }),
     revokeKey: (id: string) => json<ApiKey>(`/v2/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
 

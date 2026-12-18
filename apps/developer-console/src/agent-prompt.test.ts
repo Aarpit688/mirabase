@@ -81,3 +81,49 @@ test("the restart steps are said before the restart, because the new session no 
   const oauth = agentPrompt("oauth", { apiUrl: API, language: "en" })
   assert.match(oauth, /type \/mcp, choose mirabase, choose Authenticate/u)
 })
+
+test("the installer prompt: the interactive command, the choice of OAuth or an API key, and no key in it", async () => {
+  const { installCommand } = await import("./agent-prompt.ts")
+  for (const language of ["en", "zh"] as const) {
+    const prompt = agentPrompt("install", { apiUrl: API, language })
+    assert.ok(prompt.includes("npx -y @mirabase/mcp install"), language)
+    assert.ok(prompt.includes("OAuth"), language)
+    assert.ok(prompt.includes("API Key") || prompt.includes("API key"), language)
+    assert.ok(!prompt.includes("mb_live_"), language)
+    assert.ok(!prompt.includes("--api-url"), "the default address needs no flag")
+    assert.ok(prompt.endsWith(language === "en" ? FIRST_USE_EN : FIRST_USE_ZH), language)
+  }
+  assert.match(agentPrompt("install", { apiUrl: API, language: "en" }), /Ask me how you should sign in/u)
+  const chosen = agentPrompt("install", { apiUrl: API, language: "en", client: "cursor", method: "oauth" })
+  assert.doesNotMatch(chosen, /Ask me how you should sign in/u)
+  assert.match(chosen, /npx -y @mirabase\/mcp install --auth oauth --host cursor/u)
+  assert.equal(installCommand("http://127.0.0.1:4010/", "claude"), "npx -y @mirabase/mcp install --api-url http://127.0.0.1:4010", "a client the installer does not know is left out")
+  assert.equal(installCommand(API, "codex", "key"), "npx -y @mirabase/mcp install --auth key --host codex")
+})
+
+test("the installer prompt passes the choice as --auth, adds --yes only for OAuth, and hands the key command to the person", () => {
+  for (const language of ["en", "zh"] as const) {
+    const asks = agentPrompt("install", { apiUrl: API, language })
+    assert.ok(asks.includes("npx -y @mirabase/mcp install --auth oauth"), language)
+    assert.ok(asks.includes("npx -y @mirabase/mcp install --auth key"), language)
+    assert.ok(asks.includes("--yes"), language)
+    const keyLine = asks.split("\n").find((line) => line.includes("--auth key")) ?? ""
+    assert.ok(!keyLine.includes("--yes"), `${language}: the key line does not tell the agent to write on its own`)
+    const chosen = agentPrompt("install", { apiUrl: API, language, method: "oauth" })
+    assert.ok(chosen.includes("npx -y @mirabase/mcp install --auth oauth"), language)
+    assert.ok(chosen.includes("--yes"), language)
+    assert.ok(!chosen.includes("--auth key"), language)
+  }
+})
+
+test("the installer prompt after OAuth was chosen says nothing about keys or headers, and its restart step points at the check", () => {
+  for (const language of ["en", "zh"] as const) {
+    const prompt = agentPrompt("install", { apiUrl: API, language, client: "claude-code", method: "oauth" })
+    assert.doesNotMatch(prompt, /Bearer|Authorization/u, language)
+    const lines = prompt.split("\n").filter((line) => /^\d+\. /u.test(line))
+    const last = lines.at(-1) ?? ""
+    assert.match(last, /mira\.whoami/u, language)
+    const number = last.split(".")[0]
+    assert.ok(prompt.includes(language === "en" ? `pick up at step ${number}` : `从第 ${number} 步接着做`), language)
+  }
+})

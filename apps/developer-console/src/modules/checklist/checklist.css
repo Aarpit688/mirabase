@@ -88,3 +88,20 @@ button.onboard-head:active { background: var(--sunken); }
 .connect-tile:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
 .connect-tile-name { font-weight: 500; }
 .connect-sub { margin: 0; font-size: 0.875rem; }
+
+/* "Connect an agent": the client, the sign-in method, then the steps or the key form, numbered. */
+.agent-connect-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.connect-flow { display: flex; flex-direction: column; gap: 20px; margin: 0; padding: 0; list-style: none; counter-reset: connect-flow; }
+.connect-flow > li { display: flex; flex-direction: column; gap: 10px; min-width: 0; counter-increment: connect-flow; }
+.connect-flow > li > .connect-sub::before { content: counter(connect-flow) ". "; }
+.connect-methods { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.connect-tile:disabled { cursor: not-allowed; opacity: 0.5; }
+.connect-steps, .connect-requirements { margin: 0; padding-left: 20px; }
+.agent-connect-key { max-width: 720px; }
+/* A list of Spaces to tick (the key form, the consent page): a search field above it once there are many. */
+.space-search { width: 100%; max-width: 320px; }
+.space-pick { max-height: 280px; overflow-y: auto; padding: 2px; }
+@media (max-width: 767.98px) {
+  .connect-tiles, .connect-methods { grid-template-columns: 1fr 1fr; }
+  .space-search { max-width: none; }
+}

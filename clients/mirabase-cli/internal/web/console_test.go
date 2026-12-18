@@ -221,7 +221,7 @@ func TestAgentKeysIssuesAScopedKeyAndValidatesFirst(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.Token == "" || out.SpaceID != "col_1" {
 		t.Fatalf("issue: %v %+v", err, out)
 	}
-	if strings.Join(out.Capabilities, ",") != "knowledge:read,knowledge:write" {
+	if strings.Join(out.Capabilities, ",") != "knowledge:read,knowledge:write,memory:candidate" {
 		t.Fatalf("capabilities = %v", out.Capabilities)
 	}
 	calls := f.calls

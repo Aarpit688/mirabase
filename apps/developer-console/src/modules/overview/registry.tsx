@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { edition } from "#edition"
 import type { Api, Session } from "../../api.ts"
 import type { Board } from "../../board.tsx"
-import { connectModeOf, type ConnectClientId } from "../../connect-clients.ts"
+import type { ConnectClientId } from "../../connect-clients.ts"
 import type { GuideProgress, GuideStep } from "../../onboarding.ts"
 import type { FeedItem } from "../../overview-model.ts"
 import { Skeleton } from "../../ui.tsx"
@@ -13,7 +13,6 @@ import { ActivityModule } from "../activity/ActivityModule.tsx"
 import { ChainModule } from "../chain/ChainStrip.tsx"
 import type { ChainCell } from "../chain/ChainStrip.tsx"
 import { ChecklistModule } from "../checklist/Checklist.tsx"
-import { ConnectClients } from "../connect/ConnectClients.tsx"
 import { EmptySpaceModule } from "../empty-space/EmptySpace.tsx"
 import { GraphModule } from "../graph/GraphModule.tsx"
 import { KeysModule } from "../keys/KeysModule.tsx"
@@ -125,17 +124,14 @@ function OverviewPending() {
 }
 
 export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleDef<OverviewContext, ReactNode>>>> = {
-  // Where there is no guide (a Member, an edition without accounts) the connect panel is the front door while the Space is
-  // empty, and the host picker is drawn where this edition has no flow of its own. Afterwards it lives in Quickstart, and
-  // comes back here for a connect intent (`?start=<tool>`), such as adding a second tool. A Member always gets the
-  // sign-in prompt (drawn only where MCP sign-in is on).
+  // Where there is no guide (a Member, an edition without accounts) the connect flow (client, sign-in method, steps) is
+  // the front door while the Space is empty. Afterwards it lives in Quickstart, and comes back here for a connect intent
+  // (`?start=<tool>`), such as adding a second tool. A Member always gets it, with sign-in only (drawn only where MCP
+  // sign-in is on).
   agent: {
     shown: (c) => c.accountShown && hasSpace(c) && !c.guided && (!c.manages || c.empty || c.connectInitial !== undefined),
     render: (c) => (
-      <>
-        {edition.Onboarding === undefined && c.manages && <ConnectClients apiUrl={edition.apiUrl} mode={connectModeOf(edition.apiUrl)} initial={c.connectInitial} />}
-        <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} />
-      </>
+      <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} initialClient={c.connectInitial} />
     ),
   },
   "empty-space": {
@@ -157,14 +153,11 @@ export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleD
       )
       : <ChecklistModule guide={undefined} upNext={undefined} doneCount={0} empty={c.empty} onStep={undefined} onHide={c.guide.onHide} />,
   },
-  // Step 1 of the guide, under the checklist: the host picker, and the connect panel as the way for a tool that cannot sign in.
+  // Step 1 of the guide, under the checklist: the connect flow, with OAuth or a key for the agent.
   connect: {
     shown: (c) => c.accountShown && hasSpace(c) && c.guided && (c.empty || !c.guide.progress.connect),
     render: (c) => (
-      <>
-        <ConnectClients apiUrl={edition.apiUrl} mode="cloud" initial={c.connectInitial} />
-        <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} />
-      </>
+      <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} initialClient={c.connectInitial} />
     ),
   },
   // Ask the Space: once there is something in it to ask about.

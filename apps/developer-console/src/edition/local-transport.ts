@@ -147,31 +147,8 @@ export type LocalStatus = {
   readonly cli_version?: string
 }
 
-/**
- * What an agent's key may do, as the form offers it: the three recipes of the MCP guide, and `editor_review`, where the
- * agent's writes become proposals that a person accepts or rejects (`agentRoles` in the CLI's `internal/web`).
- */
-export const AGENT_ROLES = ["viewer", "editor_review", "editor", "editor_confirm"] as const
-export type AgentRole = (typeof AGENT_ROLES)[number]
-
-/** The body of `POST /api/agent-keys`: the key is limited to exactly `space_ids`, and the agent joins each of them. */
-export type AgentKeyRequest = {
-  readonly name: string
-  readonly space_ids: readonly string[]
-  readonly role: AgentRole
-}
-
-/** `POST /api/agent-keys`: an Agent principal, its membership of each Space and a key limited to those Spaces. */
-export type IssuedAgentKey = {
-  readonly agent_id: string
-  readonly key_id: string
-  readonly prefix?: string
-  readonly token: string
-  readonly capabilities: readonly string[]
-  /** The first of `space_ids`. */
-  readonly space_id?: string
-  readonly space_ids?: readonly string[]
-}
+// The agent-keys recipe is shared with the API's own route: its types live with the connect flow's model.
+export { AGENT_ROLES, type AgentKeyRequest, type AgentRole, type IssuedAgentKey } from "../connect-agent.ts"
 
 /** One host of `GET /api/agents`: an agent application on this computer and whether it is configured for this engine. */
 export type LocalAgentHost = {

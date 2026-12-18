@@ -10,6 +10,11 @@ export type QuickstartInput = {
 export type FirstRunInput = QuickstartInput & {
   /** Agent 拿到哪些工具（`mcp-toolsets.ts`）。缺席时是 `/mcp` 本身，即全部工具。 */
   readonly tools?: McpToolChoice
+  /**
+   * How the agent snippets authenticate. `key` (the default): an `Authorization` header with the key. `oauth`: the
+   * address alone, no header and no key; the client signs in (Mirabase Cloud only).
+   */
+  readonly auth?: "key" | "oauth"
 }
 
 export type QuickstartSteps = {
@@ -127,7 +132,7 @@ function exportLine(token: string | undefined): string {
   return `export MIRABASE_API_KEY=${token === undefined ? "<your API key>" : quoted(token)}`
 }
 
-export function firstRunSnippets({ apiUrl, spaceId, token, tools = "full" }: FirstRunInput): FirstRunSnippets {
+export function firstRunSnippets({ apiUrl, spaceId, token, tools = "full", auth = "key" }: FirstRunInput): FirstRunSnippets {
   const space = encodeURIComponent(spaceId)
   const file = `${apiUrl}/v2/spaces/${space}/files?path=${encodeURIComponent(LAUNCH_NOTE_PATH)}`
   const mcp = mcpUrl(apiUrl, tools)
@@ -168,7 +173,12 @@ export function firstRunSnippets({ apiUrl, spaceId, token, tools = "full" }: Fir
       typescript: `${tsClient(apiUrl, token, spaceId)}\n\nconst pack = await mb.context(${literal(LAUNCH_QUESTION)})\nconsole.log(pack)`,
       python: `${pyClient(apiUrl, token, spaceId)}\n\npack = mb.context(${literal(LAUNCH_QUESTION)})\nprint(pack)`,
     },
-    agent: {
+    agent: auth === "oauth" ? {
+      claude: `claude mcp add --transport http --scope user mirabase ${shellWord(mcp)}`,
+      cursor: JSON.stringify({ mcpServers: { mirabase: { url: mcp } } }, null, 2),
+      codex: `codex mcp add mirabase --url ${shellWord(mcp)}\ncodex mcp login mirabase`,
+      generic: JSON.stringify({ mcpServers: { mirabase: { type: "http", url: mcp } } }, null, 2),
+    } : {
       // `--scope user`: without it the server is added to the current project only and is missing everywhere else.
       claude: `${exportLine(token)}\nclaude mcp add --transport http --scope user mirabase ${shellWord(mcp)} \\\n  --header "Authorization: Bearer $MIRABASE_API_KEY"`,
       cursor: JSON.stringify({ mcpServers: { mirabase: { url: mcp, headers: { Authorization: bearer } } } }, null, 2),
@@ -176,5 +186,56 @@ export function firstRunSnippets({ apiUrl, spaceId, token, tools = "full" }: Fir
       codex: `${exportLine(token)}\ncodex mcp add mirabase --url ${shellWord(mcp)} \\\n  --bearer-token-env-var MIRABASE_API_KEY\n# Add the export line to ~/.zshrc (or ~/.bashrc) so new terminals have the key.`,
       generic: JSON.stringify({ mcpServers: { mirabase: { type: "http", url: mcp, headers: { Authorization: bearer } } } }, null, 2),
     },
+  }
+}
+
+/** A client's setup for the connect flow: a command to run or an entry to add, and what to call it. */
+export type AgentSetup = { readonly kind: "command" | "config"; readonly code: string }
+
+/**
+ * The environment variable that holds one agent's key for Codex: `MIRABASE_KEY_` and the agent's name in capitals, with
+ * anything other than a letter or a digit as `_`, so a second agent's export line does not replace the first one's.
+ * `MIRABASE_AGENT_KEY` when there is no name or nothing of it is left.
+ */
+export function agentKeyVariable(name: string | undefined): string {
+  const part = (name ?? "").toUpperCase().replace(/[^A-Z0-9]+/gu, "_").replace(/^_+|_+$/gu, "").slice(0, 48).replace(/_+$/u, "")
+  return part === "" ? "MIRABASE_AGENT_KEY" : `MIRABASE_KEY_${part}`
+}
+
+/**
+ * The setup of one agent client for an MCP address, in the form that client reads. Without `token` it signs in
+ * (OAuth): the address alone, no header. With `token` the key goes in the client's own place for a header (Codex reads
+ * it from an environment variable named after the agent, `agentKeyVariable`, so the export line comes first). Claude
+ * and ChatGPT are set up in their own settings pages, so they have none.
+ */
+export function agentSetup(
+  client: string,
+  { url, token, name }: { readonly url: string; readonly token?: string | undefined; readonly name?: string | undefined },
+): AgentSetup | undefined {
+  const header = token === undefined ? undefined : { Authorization: `Bearer ${token}` }
+  const entry = (fields: Readonly<Record<string, unknown>>): string => JSON.stringify(fields, null, 2)
+  switch (client) {
+    case "claude-code":
+      return {
+        kind: "command",
+        code: `claude mcp add --transport http --scope user mirabase ${shellWord(url)}${token === undefined ? "" : ` \\\n  --header ${quoted(`Authorization: Bearer ${token}`)}`}`,
+      }
+    case "codex":
+      return {
+        kind: "command",
+        code: token === undefined
+          ? `codex mcp add mirabase --url ${shellWord(url)}\ncodex mcp login mirabase`
+          : `export ${agentKeyVariable(name)}=${quoted(token)}\ncodex mcp add mirabase --url ${shellWord(url)} \\\n  --bearer-token-env-var ${agentKeyVariable(name)}\n# Add the export line to ~/.zshrc (or ~/.bashrc) so new terminals have the key.`,
+      }
+    case "cursor":
+      return { kind: "config", code: entry({ mcpServers: { mirabase: { url, ...(header === undefined ? {} : { headers: header }) } } }) }
+    case "vscode":
+      return { kind: "config", code: entry({ servers: { mirabase: { type: "http", url, ...(header === undefined ? {} : { headers: header }) } } }) }
+    case "windsurf":
+      return { kind: "config", code: entry({ mcpServers: { mirabase: { serverUrl: url, ...(header === undefined ? {} : { headers: header }) } } }) }
+    case "other":
+      return { kind: "config", code: entry({ mcpServers: { mirabase: { type: "http", url, ...(header === undefined ? {} : { headers: header }) } } }) }
+    default:
+      return undefined
   }
 }

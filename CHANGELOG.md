@@ -56,6 +56,14 @@ recorded".
   `--auth` it behaves as before and says how to choose. `mirabase-mcp links --auth oauth` and `oauthInstallAssets()`
   give the snippets without a key; with sign-in, `--tools full` is `/mcp/full`. Docs: `docs/mcp.md` ("All clients on
   this machine", several agents) and `integrations/mcp/README.md`.
+- Console: "Connect an agent" is one flow on the Overview, Quickstart, API keys and Connected agents. Choose the client
+  (Claude, ChatGPT, Claude Code, Cursor, VS Code, Codex, Windsurf or another MCP client), then how it signs in: OAuth,
+  where the engine has MCP sign-in, or an API key made for this agent alone, with its own name, Spaces and access. A key
+  is shown with the client's setup and a prompt that carries it; "Connect another agent" starts over for the next one.
+  The offered key name carries the agent mark (`Agent · cursor · 2026-12-18`), so Connected agents lists the key. The
+  copied agent prompt now asks the person to choose OAuth or an API key and runs `npx -y @mirabase/mcp install` with
+  `--auth` set to that choice. Codex and Windsurf have OAuth steps; the config snippets have keyless variants for
+  every client.
 - Who wrote each version, on what base, and why. Every new version written through `/v2` (file and entry writes,
   ingest, tree operations and their jobs) and the MCP tools records its principal, the connection it came through (the
   MCP OAuth grant, else the delegation grant, else the key) and the name of the connection's key, frozen at write time.
@@ -302,6 +310,10 @@ recorded".
   on from the halves already distilled. Each half is one more model call and counts toward the run's call budget. When
   even the smallest piece is cut off, or a short text's single prompt is, the job fails with the code
   `distill_truncated` instead of `job_failed`.
+- `mirabase web` and the console: a key issued for an agent with write access ("Writes need review", "Read and
+  write", "Read, write and confirm memories") now carries `memory:candidate`, so the MCP server offers
+  `mira.memory.remember` to it, as the access choice says. Keys issued before keep their capabilities; issue a new one
+  to get it.
 - A branch merge whose `message` was over 120 characters failed with a database error once it reached the version; it is
   now 422 `validation_error` on `message` before anything is written, as is an approval message or an owner's note that
   breaks the version message rule. The MCP merge and review tools refuse such a message before they send it.

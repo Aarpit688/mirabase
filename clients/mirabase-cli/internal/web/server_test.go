@@ -630,9 +630,9 @@ func TestKeyIssuanceOrderAndFields(t *testing.T) {
 	}
 	// Field names of the developer API: schema/developer/identity.tsp and spaces.tsp.
 	checks := map[string]string{
-		"POST /v2/principals":                `{"grant_capabilities":["knowledge:read","knowledge:write"],"kind":"agent"}`,
+		"POST /v2/principals":                `{"grant_capabilities":["knowledge:read","knowledge:write","memory:candidate"],"kind":"agent"}`,
 		"PUT /v2/spaces/col_1/members/prn_1": `{"role":"editor","write_mode":"direct"}`,
-		"POST /v2/api-keys":                  `{"actor_id":"prn_1","allowed_space_ids":["col_1"],"grant_capabilities":["knowledge:read","knowledge:write"],"name":"cursor on laptop"}`,
+		"POST /v2/api-keys":                  `{"actor_id":"prn_1","allowed_space_ids":["col_1"],"grant_capabilities":["knowledge:read","knowledge:write","memory:candidate"],"name":"cursor on laptop"}`,
 	}
 	for call, wantBody := range checks {
 		got, _ := json.Marshal(f.bodies[call])
@@ -692,7 +692,7 @@ func TestReviewRoleWritesAProposalMembership(t *testing.T) {
 		t.Fatalf("status=%d out=%v", code, out)
 	}
 	checks := map[string]string{
-		"POST /v2/principals":                `{"grant_capabilities":["knowledge:read","knowledge:write"],"kind":"agent"}`,
+		"POST /v2/principals":                `{"grant_capabilities":["knowledge:read","knowledge:write","memory:candidate"],"kind":"agent"}`,
 		"PUT /v2/spaces/col_1/members/prn_1": `{"role":"editor","write_mode":"proposal"}`,
 	}
 	for call, wantBody := range checks {
@@ -715,7 +715,7 @@ func TestKeyIssuanceForSeveralSpaces(t *testing.T) {
 		t.Fatalf("calls = %v", f.calls)
 	}
 	got, _ := json.Marshal(f.bodies["POST /v2/api-keys"])
-	if string(got) != `{"actor_id":"prn_1","allowed_space_ids":["col_a","col_b"],"grant_capabilities":["knowledge:read","knowledge:write"],"name":"cursor-agent"}` {
+	if string(got) != `{"actor_id":"prn_1","allowed_space_ids":["col_a","col_b"],"grant_capabilities":["knowledge:read","knowledge:write","memory:candidate"],"name":"cursor-agent"}` {
 		t.Fatalf("key body = %s", got)
 	}
 	issued, _ := out["issued_key"].(map[string]any)

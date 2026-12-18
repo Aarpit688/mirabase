@@ -26,16 +26,25 @@ import type { AccessApi, AccessKey, LastRequest, MemberRole, Principal, SpaceMem
  */
 const STATIC_KEY_PREFIX = "mb_live_"
 /**
- * The start of the name of a key issued for an agent by "Copy prompt with key" (`pages/AgentConnect.tsx`). Mirabase
- * Cloud issues that key for the signed-in person's own principal (a console session cannot create an Agent principal),
- * so the name is what marks it as an agent's key. It is the same in every language ("Agent" is not translated), so the
- * mark does not depend on the language the key was issued in. A server-side Agent principal for these keys replaces it.
+ * The start of the name of a key issued for an agent ("Connect an agent", `modules/connect/ConnectAgent.tsx`, and
+ * "Copy prompt with key"). Where the engine cannot make an Agent principal for the key, Mirabase Cloud issues it for the
+ * signed-in person's own principal, so the name is what marks it as an agent's key. It is the same in every language
+ * ("Agent" is not translated), so the mark does not depend on the language the key was issued in. A server-side Agent
+ * principal for these keys replaces it.
  */
 export const AGENT_KEY_NAME_PREFIX = "Agent · "
 
-/** The name of a key issued for an agent on `day` (`YYYY-MM-DD`). */
-export function agentKeyName(day: string): string {
-  return `${AGENT_KEY_NAME_PREFIX}${day}`
+/**
+ * The name of a key issued for an agent on `day` (`YYYY-MM-DD`), with the client it runs in when that is known
+ * (`Agent · cursor · 2026-12-18`).
+ */
+export function agentKeyName(day: string, client?: string): string {
+  return `${AGENT_KEY_NAME_PREFIX}${client === undefined ? "" : `${client} · `}${day}`
+}
+
+/** A name for a key issued for an agent: the name as given when it already carries the mark, else with it in front. */
+export function markedAgentKeyName(name: string): string {
+  return isAgentKeyName(name) ? name : `${AGENT_KEY_NAME_PREFIX}${name}`
 }
 
 /** Whether a key was issued for an agent by "Copy prompt with key". */

@@ -70,6 +70,8 @@ export type AgentConnectProps = {
   readonly onIssued?: () => void
   /** `false`: the panel sits under a heading that already says "Connect an agent" (Quickstart's step 4). */
   readonly heading?: boolean
+  /** The client a connect intent named (`/?start=<tool>`): the flow opens on it. */
+  readonly initialClient?: ConnectClientId | undefined
 }
 
 /**
@@ -109,7 +111,10 @@ export type Edition = {
   readonly Page: ComponentType<EditionPageProps>
   /** The first-use checklist and its dialog; an edition without accounts has none. */
   readonly Onboarding: ComponentType<OnboardingProps> | undefined
-  /** The "connect an agent" panel of the Overview. */
+  /**
+   * "Connect an agent" (`modules/connect/ConnectAgent.tsx`): the client, how it signs in (OAuth or a key for this agent
+   * alone), and the steps. Drawn on the Overview, Quickstart, API keys and Connected agents.
+   */
   readonly AgentConnect: ComponentType<AgentConnectProps>
   /** The prepaid-token section of the Usage page; an edition without billing has none. Calls `onReady` once read. */
   readonly UsageBilling: ComponentType<{ readonly api: Api; readonly onReady: () => void }> | undefined

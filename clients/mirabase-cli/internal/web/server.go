@@ -561,11 +561,11 @@ type agentRole struct {
 // agentRoles are the roles the dashboard can issue a key for. Anything else is refused.
 var agentRoles = map[string]agentRole{
 	"viewer":         {caps: []string{"knowledge:read"}, memberRole: "viewer"},
-	"editor":         {caps: []string{"knowledge:read", "knowledge:write"}, memberRole: "editor", writeMode: "direct"},
-	"editor_confirm": {caps: []string{"knowledge:read", "knowledge:write", "memory:confirm"}, memberRole: "editor", writeMode: "direct"},
+	"editor":         {caps: []string{"knowledge:read", "knowledge:write", "memory:candidate"}, memberRole: "editor", writeMode: "direct"},
+	"editor_confirm": {caps: []string{"knowledge:read", "knowledge:write", "memory:candidate", "memory:confirm"}, memberRole: "editor", writeMode: "direct"},
 	// Writes wait for review: the membership's write mode is "proposal", so what the agent writes becomes a proposal
-	// that a person accepts or rejects.
-	"editor_review": {caps: []string{"knowledge:read", "knowledge:write"}, memberRole: "editor", writeMode: "proposal"},
+	// that a person accepts or rejects. A memory it proposes is a candidate until a person confirms it.
+	"editor_review": {caps: []string{"knowledge:read", "knowledge:write", "memory:candidate"}, memberRole: "editor", writeMode: "proposal"},
 }
 
 // agentRoleNames is the sentence the refusals use.

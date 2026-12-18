@@ -162,7 +162,7 @@ test("the host picker shows every tile and, once one is chosen, its steps and ad
   const seen: string[] = []
   const host = await mount("en", Connect, { apiUrl: "https://api.mirabase.io", mode: "cloud", onChoose: (id: string) => { seen.push(id) } })
   const tiles = [...host.querySelectorAll(".connect-tile")] as unknown as HTMLElement[]
-  assert.equal(tiles.length, 8)
+  assert.equal(tiles.length, 9)
   assert.equal(host.querySelector(".connect-card"), null)
   const code = tiles.find((tile) => /Claude Code/u.test(tile.textContent ?? ""))
   assert.ok(code)

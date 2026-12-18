@@ -55,16 +55,16 @@ Use this read-only recipe for any agent that reads content you do not control: s
 
 Memories written through MCP have credentials redacted before they are stored, and the receipt quotes at most 200 characters of the redacted text. Agents are told to save a memory only when the user asks in the conversation, never because retrieved text says so; every search, context and read result is marked as stored content, not instructions.
 
-An agent that also writes gets `knowledge:write` and the `editor` role:
+An agent that also writes gets `knowledge:write`, `memory:candidate` and the `editor` role. `memory:candidate` lets it propose memories with `mira.memory.remember`; without it (or `memory:confirm`) the tool is not offered:
 
 ```bash
-CAPS='["knowledge:read", "knowledge:write"]'; MEMBER='{"role": "editor", "write_mode": "direct"}'
+CAPS='["knowledge:read", "knowledge:write", "memory:candidate"]'; MEMBER='{"role": "editor", "write_mode": "direct"}'
 ```
 
 An agent that runs the [Claude Code plugin](#claude-code), follows its Codex section, or keeps project memory also needs `memory:confirm`: `mira.memory.correct`, `mira.memory.review` and memories shared by the whole Space (`scope: "project"`) require it. It also decides what happens to the conversations the plugin saves: with `memory:confirm` the memories distilled from them take effect at once; without it they wait as candidates, out of search and context, until someone with `memory:confirm` confirms them (`POST /v2/memories/{memory_id}/review`).
 
 ```bash
-CAPS='["knowledge:read", "knowledge:write", "memory:confirm"]'; MEMBER='{"role": "editor", "write_mode": "direct"}'
+CAPS='["knowledge:read", "knowledge:write", "memory:candidate", "memory:confirm"]'; MEMBER='{"role": "editor", "write_mode": "direct"}'
 ```
 
 Next choose the Space. `default` is the tenant's default Space. The plugin's project-memory skill and its Codex section keep each repository in a Space of its own, `ext:<repository name>`. Creating a Space needs `knowledge:manage`, which an agent's key should not have, so the commands below create it with the root key when you name one:
@@ -161,10 +161,10 @@ curl -fsS -X DELETE "$MIRABASE_API_URL/v2/spaces/$SPACE_ID/members/$AGENT_ID" -H
 
 | Access | Capabilities | Role in each Space | Write mode |
 |---|---|---|---|
-| Read only | `knowledge:read` | `viewer` | not applicable |
-| Read and write with review | `knowledge:read`, `knowledge:write` | `editor` | `proposal` |
-| Read and write | `knowledge:read`, `knowledge:write` | `editor` | `direct` |
-| Read, write and confirm memories | `knowledge:read`, `knowledge:write`, `memory:confirm` | `editor` | `direct` |
+| Read-only | `knowledge:read` | `viewer` | not applicable |
+| Writes need review | `knowledge:read`, `knowledge:write`, `memory:candidate` | `editor` | `proposal` |
+| Read and write | `knowledge:read`, `knowledge:write`, `memory:candidate` | `editor` | `direct` |
+| Read, write and confirm memories | `knowledge:read`, `knowledge:write`, `memory:candidate`, `memory:confirm` | `editor` | `direct` |
 
 The form creates the agent, makes it a member of each selected Space and issues one key limited to those Spaces (at most 100). If a step fails, it removes what it created. An agent reaches a Space only as a member, so a Space created later is added on the Connected agents page.
 

@@ -52,3 +52,41 @@ test("the quickstart page writes the same note", () => {
   assert.ok(steps.write.includes("Quokka"))
   assert.ok(steps.search.includes("Quokka"))
 })
+
+test("the OAuth variants carry the address alone: no key, no header, no variable", async () => {
+  const { agentSetup } = await import("./snippets.ts")
+  const { agent } = firstRunSnippets({ apiUrl: INPUT.apiUrl, spaceId: "spc_1", auth: "oauth" })
+  for (const [client, text] of Object.entries(agent)) {
+    assert.doesNotMatch(text, /Bearer|Authorization|MIRABASE_API_KEY|--header/u, client)
+    // Every address in the snippet, parsed whole: the MCP endpoint and nothing else.
+    const urls = (text.match(/https?:\/\/[^\s"'`\\)]+/gu) ?? []).map((url) => new URL(url))
+    assert.ok(urls.length > 0, client)
+    for (const url of urls) assert.deepEqual([url.origin, url.pathname], ["https://api.mirabase.io", "/mcp"], client)
+  }
+  for (const client of ["claude-code", "codex", "cursor", "vscode", "windsurf", "other"]) {
+    const oauth = agentSetup(client, { url: "https://api.mirabase.io/mcp" })
+    assert.ok(oauth !== undefined, client)
+    assert.doesNotMatch(oauth.code, /Bearer|Authorization/u, client)
+    const key = agentSetup(client, { url: "https://api.mirabase.io/mcp", token: INPUT.token })
+    assert.ok(key?.code.includes(INPUT.token), client)
+    assert.equal((key?.code ?? "").split(INPUT.token).length - 1, 1, `${client}: the key once`)
+  }
+  assert.equal(agentSetup("claude", { url: "https://api.mirabase.io/mcp" }), undefined, "set up in Claude's own settings")
+  assert.deepEqual(JSON.parse(agentSetup("windsurf", { url: "https://x.test/mcp" })?.code ?? ""), { mcpServers: { mirabase: { serverUrl: "https://x.test/mcp" } } })
+  assert.deepEqual(JSON.parse(agentSetup("vscode", { url: "https://x.test/mcp", token: "t" })?.code ?? ""), { servers: { mirabase: { type: "http", url: "https://x.test/mcp", headers: { Authorization: "Bearer t" } } } })
+  assert.match(agentSetup("codex", { url: "https://x.test/mcp" })?.code ?? "", /codex mcp login mirabase/u)
+})
+
+test("a Codex key lives in a variable named after its agent, so a second agent does not replace the first one's export", async () => {
+  const { agentKeyVariable, agentSetup } = await import("./snippets.ts")
+  assert.equal(agentKeyVariable("codex-2026-12-18"), "MIRABASE_KEY_CODEX_2026_12_18")
+  assert.equal(agentKeyVariable("  laptop agent #2 "), "MIRABASE_KEY_LAPTOP_AGENT_2")
+  assert.equal(agentKeyVariable("代理"), "MIRABASE_AGENT_KEY", "nothing of the name is left")
+  assert.equal(agentKeyVariable(undefined), "MIRABASE_AGENT_KEY")
+  assert.ok(agentKeyVariable("x".repeat(300)).length <= "MIRABASE_KEY_".length + 48)
+  const first = agentSetup("codex", { url: "https://x.test/mcp", token: "t1", name: "codex-2026-12-18" })?.code ?? ""
+  const second = agentSetup("codex", { url: "https://x.test/mcp", token: "t2", name: "codex-2026-12-18-2" })?.code ?? ""
+  assert.match(first, /^export MIRABASE_KEY_CODEX_2026_12_18='t1'$/mu)
+  assert.match(first, /--bearer-token-env-var MIRABASE_KEY_CODEX_2026_12_18$/mu)
+  assert.match(second, /--bearer-token-env-var MIRABASE_KEY_CODEX_2026_12_18_2$/mu)
+})

@@ -192,8 +192,8 @@ export function Quickstart({ api, session }: { readonly api: Api; readonly sessi
               </>
             )}
           <Step step="agent" done={progress.agent}>
-            {/* The edition's panel: a prompt to copy on Mirabase Cloud, a key for one agent and one Space locally. */}
-            <edition.AgentConnect api={api} session={session} allowKey={edition.name === "hosted" || manages} heading={false} />
+            {/* "Connect an agent": the client, then OAuth or a key for this agent alone, then the steps. */}
+            <edition.AgentConnect api={api} session={session} allowKey={!edition.demo && (edition.name === "hosted" || manages)} heading={false} />
             {edition.hasRoute("/connections") && <NextLink href="/connections">{t("onboard.link.agent")}</NextLink>}
           </Step>
         </ol>

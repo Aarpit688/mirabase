@@ -369,18 +369,23 @@ test("Quickstart: the key flow with the engine's own address, and nothing about 
   assert.match(text, /http:\/\/127\.0\.0\.1:4010/u)
   assert.doesNotMatch(text, /api\.mirabase\.io/u)
   assert.doesNotMatch(text, /sign[ -]?in|signed in|log ?in|account|OAuth/iu)
-  // The agent panel is the local one: a key for one agent and one Space.
-  const form = host.querySelector("form.agent-connect")
-  assert.ok(form, "the agent form")
-  // Step 4's heading already says "Connect an agent": the form has no heading of its own, only a label.
-  assert.equal(form.querySelectorAll("h2, h3").length, 0)
-  assert.equal(form.getAttribute("aria-label"), "Connect an agent")
-  assert.equal(form.getAttribute("aria-labelledby"), null)
-  // An unnamed agent gets the name both editions give agent keys, so Connected agents recognises it.
+  // The agent panel is the local one: the client, then a key for that agent alone (no sign-in method to choose).
+  const flow = host.querySelector("section.agent-connect")
+  assert.ok(flow, "the connect flow")
+  // Step 4's heading already says "Connect an agent": the flow has no heading of its own, only a label.
+  assert.equal(flow.querySelectorAll("h2").length, 0)
+  assert.equal(flow.getAttribute("aria-label"), "Connect an agent")
+  assert.equal(flow.getAttribute("aria-labelledby"), null)
+  const code = [...host.querySelectorAll(".agent-connect .connect-tile")].find((tile) => /Claude Code/u.test(tile.textContent ?? "")) as unknown as HTMLElement
+  await act(async () => { code.click() })
+  await until("the key form follows the client", () => host.querySelector("form.agent-connect-key") !== null)
+  assert.equal(host.querySelector(".connect-methods"), null, "a self-hosted engine has keys only")
+  assert.doesNotMatch(textOf(host), /OAuth|sign[ -]?in/iu)
+  // The offered name is the one both editions give agent keys, so Connected agents recognises it.
   const { AGENT_KEY_NAME_PREFIX } = await server.ssrLoadModule("/src/agents-model.ts") as typeof import("./agents-model.ts")
-  const placeholder = form.querySelector("input")?.getAttribute("placeholder") ?? ""
-  assert.ok(placeholder.startsWith(AGENT_KEY_NAME_PREFIX), placeholder)
-  assert.match(placeholder, /^Agent · \d{4}-\d{2}-\d{2}$/u)
+  const offered = (host.querySelector("form.agent-connect-key input") as unknown as HTMLInputElement | null)?.value ?? ""
+  assert.ok(offered.startsWith(AGENT_KEY_NAME_PREFIX), offered)
+  assert.match(offered, /^Agent · claude-code · \d{4}-\d{2}-\d{2}$/u)
   // Next leads to the developer docs' own pages under /developers. mirabase.io answers every /docs address with a
   // redirect to the docs home, so a /docs/<page> link would lose the page. The second link is the self-hosting page,
   // not the authentication page, which is about console sign-in and accounts.
@@ -427,13 +432,13 @@ test("the role comes from the key: an administrator's un-narrowed key is the Own
   const { host } = await openConsole("/keys")
   await until("the Keys page", () => /API keys/u.test(host.querySelector("main h1")?.textContent ?? ""))
   assert.ok([...host.querySelectorAll("main button")].some((button) => button.textContent?.trim() === "New key"), "New key")
-  assert.ok(host.querySelector("main form.agent-connect"), "the agent form on the Keys page")
+  assert.ok(host.querySelector("main section.agent-connect"), "the connect flow on the Keys page")
   assert.ok(navLabels(host).includes("API keys"))
   act(() => { root?.unmount() })
   root = undefined
   document.body.innerHTML = '<div id="root"></div>'
   const overview = await openConsole("/")
-  await until("the agent form on the Overview", () => overview.host.querySelector("main form.agent-connect") !== null)
+  await until("the connect flow on the Overview", () => overview.host.querySelector("main section.agent-connect") !== null)
 })
 
 test("an agent's key, a key limited to Spaces or a metadata scope, and a key without knowledge:manage are Members: no key management, no agent form", async () => {
@@ -459,7 +464,7 @@ test("an agent's key, a key limited to Spaces or a metadata scope, and a key wit
         const block = host.querySelector(".state-block")
         assert.ok(block !== null && lead !== null && (lead.compareDocumentPosition(block as unknown as Node) & 4) !== 0, `${name}: purpose line above the note`)
       }
-      assert.equal(host.querySelector("form.agent-connect"), null, `${name} ${path}: no agent form`)
+      assert.equal(host.querySelector(".agent-connect"), null, `${name} ${path}: no connect flow`)
       assert.ok(![...host.querySelectorAll("button")].some((button) => /^(?:New key|Create key|Issue key)$/u.test(button.textContent?.trim() ?? "")), `${name} ${path}: no key button`)
       assert.doesNotMatch(textOf(host), /Owner|Admin\b|Member|team/u)
       // The request logs, an administrator's, are not asked for.
@@ -530,12 +535,12 @@ test("the local Overview has no checklist and no step ticked by the console's ow
   localStorage.clear()
   routes = { "GET /v2/api-keys": () => json(200, { data: [{ id: "key_root", name: "root", prefix: "mb_root", capabilities: ["knowledge:read"], created_at: "2026-12-01T00:00:00Z" }] }) }
   const { host } = await openConsole("/")
-  await until("the connect panel", () => host.querySelector("main form.agent-connect") !== null)
+  await until("the connect panel", () => host.querySelector("main section.agent-connect") !== null)
   assert.ok(host.querySelector("main .onboard") === null, `an edition without accounts has no checklist: ${(host.querySelector("main .onboard")?.outerHTML ?? "").slice(0, 300)}`)
   assert.equal(host.querySelector("main .onboard-name"), null, "no step 1")
   // The product sentence, the one the sign-in page says, under the Overview title for everyone, then the page's purpose.
   assert.match(host.querySelector("main .page-header .lead")?.textContent ?? "", /^Mirabase stores your files and turns them into knowledge and memory for your agents\. View the current Space/u)
-  assert.ok(host.querySelector("main .connect-clients") !== null, "the host picker is the front door")
+  assert.ok(host.querySelector("main .agent-connect .connect-tiles") !== null, "the client tiles are the front door")
   assert.ok(!/MIRABASE_API_KEY/u.test(textOf(host)), "the root key's variable is not offered to an agent")
 })
 
@@ -628,10 +633,8 @@ test("without such a dialog, ?start=<tool> shows the host picker on that tool ev
     "GET /v2/api-keys": () => json(200, { data: [AGENT_KEY] }),
   }
   const { host } = await openConsole("/?start=cursor")
-  await until("the host picker", () => host.querySelector("main .connect-clients") !== null)
-  const card = host.querySelector("main .connect-card") as unknown as HTMLElement | null
-  assert.ok(card, "a tile is open")
-  assert.equal(card.getAttribute("data-client"), "cursor")
+  await until("the connect flow", () => host.querySelector("main .agent-connect") !== null)
+  assert.equal(host.querySelector("main .agent-connect")?.getAttribute("data-client"), "cursor")
   const pressed = host.querySelector('main .connect-tile[aria-pressed="true"]')
   assert.match(pressed?.textContent ?? "", /Cursor/u)
   assert.equal(location.search, "")
@@ -646,15 +649,15 @@ test("without such a dialog and without a connect intent, a Space with content s
   const { host } = await openConsole("/")
   await until("the Space's content", () => host.querySelector("main [data-module='graph'], main .graph, main [data-module='chain']") !== null || /plan\.md/u.test(textOf(host)))
   await act(async () => { await pause(100) })
-  assert.equal(host.querySelector("main .connect-clients"), null)
+  assert.equal(host.querySelector("main .agent-connect"), null)
 })
 
 test("on an empty Space, ?start=<tool> opens the host picker on that tool", async () => {
   localStorage.clear()
   routes = {}
   const { host } = await openConsole("/?start=codex")
-  await until("the host picker", () => host.querySelector("main .connect-clients") !== null)
-  await until("the Codex card", () => host.querySelector("main .connect-card")?.getAttribute("data-client") === "codex")
+  await until("the Codex flow", () => host.querySelector("main .agent-connect")?.getAttribute("data-client") === "codex")
+  assert.ok(host.querySelector("main form.agent-connect-key"), "a self-hosted engine goes straight to the key")
 })
 
 // The guided Overview (an edition that supplies its own onboarding dialog, faked here): Hide, the quick-jump action that
@@ -787,14 +790,18 @@ test("the local console pointed at Mirabase Cloud shows the Cloud steps in its h
   try {
     routes = {}
     const { host } = await openConsole("/?start=claude")
-    await until("the Claude card", () => host.querySelector("main .connect-card")?.getAttribute("data-client") === "claude")
-    const card = textOf(host.querySelector("main .connect-card") as unknown as HTMLElement)
-    assert.match(card, /https:\/\/api\.mirabase\.io\/mcp/u)
-    assert.doesNotMatch(card, /\/mcp\/lean/u, "Cloud signs in; no key address")
-    assert.match(card, /approve on the Mirabase page that opens/u, "approval is on Cloud, not on this local page")
+    await until("the Claude flow", () => host.querySelector("main .agent-connect")?.getAttribute("data-client") === "claude")
+    const flow = () => textOf(host.querySelector("main .agent-connect") as unknown as HTMLElement)
+    assert.match(flow(), /https:\/\/api\.mirabase\.io\/mcp/u)
+    assert.doesNotMatch(flow(), /\/mcp\/lean/u, "OAuth is the default on Cloud; no key address")
+    assert.match(flow(), /approve on the Mirabase page that opens/u, "approval is on Cloud, not on this local page")
+    const pressed = [...host.querySelectorAll('main .connect-methods .connect-tile[aria-pressed="true"]')].map((tile) => tile.textContent ?? "")
+    assert.equal(pressed.length, 1)
+    assert.match(pressed[0] ?? "", /Sign in with OAuth/u)
     const chatgpt = [...host.querySelectorAll("main .connect-tile")].find((tile) => /ChatGPT/u.test(tile.textContent ?? "")) as unknown as HTMLElement
     await act(async () => { chatgpt.click() })
-    assert.doesNotMatch(textOf(host.querySelector("main .connect-card") as unknown as HTMLElement), /Can't connect to this deployment/u)
+    assert.doesNotMatch(flow(), /cannot connect to this engine/u)
+    assert.match(flow(), /ChatGPT cannot send an API key/u)
   } finally {
     meta.setAttribute("content", ENGINE)
   }
