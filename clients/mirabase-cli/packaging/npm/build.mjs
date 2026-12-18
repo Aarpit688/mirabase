@@ -21,6 +21,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSy
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { BUILD_MACHINE_PATHS } from "../../scripts/build-paths.mjs";
+
 export const DEFAULT_VERSION = "0.11.6";
 export const PLATFORMS = [
   { os: "darwin", arch: "arm64", goos: "darwin", goarch: "arm64" },
@@ -115,7 +117,7 @@ function modulePath() {
 
 function scanBinary(path, strict) {
   const text = readFileSync(path).toString("latin1");
-  const local = ["/Users/", "/home/", "\\Users\\"].filter((needle) => text.includes(needle));
+  const local = BUILD_MACHINE_PATHS.filter((needle) => text.includes(needle));
   if (local.length > 0) throw new Error(`${path} contains build-machine paths (${local.join(", ")}): build with -trimpath`);
   const module = modulePath();
   if (text.includes(module) && !PUBLIC_MODULE_PREFIXES.some((prefix) => module.startsWith(prefix))) {

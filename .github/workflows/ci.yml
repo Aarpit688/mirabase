@@ -234,7 +234,7 @@ jobs:
         run: node scripts/check-installer-pin.mjs
       - name: Console bundle
         working-directory: clients/mirabase-cli
-        run: node scripts/build-console.mjs --no-install
+        run: node --test scripts/*.test.mjs && node scripts/build-console.mjs --no-install
       # The script the console's first screen loads (the entry and its static imports) stays within its budget; pages
       # are lazy chunks (scripts/bundle-budget.mjs).
       - name: Console first-screen budget
@@ -249,6 +249,12 @@ jobs:
       - name: go test
         working-directory: clients/mirabase-cli
         run: go test ./...
+      # What release.yml's cli-npm-build runs: the binaries for every platform, cross-built with the console embedded,
+      # are scanned for directories of a build machine and for a private module path (--strict). A release must not be
+      # the first run of that scan.
+      - name: npm packages of the CLI (--strict, every platform)
+        working-directory: clients/mirabase-cli
+        run: node packaging/npm/build.mjs --strict --out "$RUNNER_TEMP/cli-npm"
       - name: Fuzz sync path round trips
         working-directory: clients/mirabase-cli
         run: go test -run='^$' -fuzz='^FuzzSyncPath$' -fuzztime=2000x -parallel=1 ./internal/pathkey

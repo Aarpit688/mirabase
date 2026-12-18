@@ -9,10 +9,17 @@
 // build without them serves the classic dashboard (internal/web/console/README.md).
 //
 // --no-install skips `npm ci` when the console's node_modules are already in place.
+//
+// The bundle goes into every CLI binary, which must not name a directory of the machine that built it
+// (packaging/npm/build.mjs refuses such a binary). The WebAssembly files of the console's dependencies are compiled
+// elsewhere and can name their publisher's build machine: they get the rewrite of build-paths.mjs, which keeps their
+// size and offsets, so their names (Vite's content hash of the file as published) still name one content. Any file
+// that still holds such a path afterwards fails the build here, with its name.
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildMachinePaths, rewriteWasmHomes } from './build-paths.mjs'
 
 const cli = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const consoleDir = resolve(cli, '../../apps/developer-console')
@@ -51,6 +58,15 @@ walk(target, '')
 const unserved = files.filter((file) => !SERVED.has(file.slice(file.lastIndexOf('.'))))
 if (!files.includes('index.html') || unserved.length > 0) {
   console.error(`build-console: the bundle ${files.includes('index.html') ? `holds files mirabase web does not serve: ${unserved.join(', ')}` : 'has no index.html'}`)
+  process.exit(1)
+}
+for (const file of files.filter((name) => name.endsWith('.wasm'))) {
+  const path = join(target, file)
+  writeFileSync(path, rewriteWasmHomes(readFileSync(path)))
+}
+const local = files.map((file) => [file, buildMachinePaths(readFileSync(join(target, file)))]).filter(([, found]) => found.length > 0)
+if (local.length > 0) {
+  console.error(`build-console: files name a directory of a build machine: ${local.map(([file, found]) => `${file} (${found.join(', ')})`).join('; ')}`)
   process.exit(1)
 }
 console.log(`build-console: ${files.length} files in ${target}`)

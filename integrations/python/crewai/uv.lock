@@ -1256,6 +1256,7 @@ version = "0.11.6"
 source = { editable = "." }
 dependencies = [
     { name = "crewai" },
+    { name = "jinja2" },
     { name = "mirabase" },
 ]
 
@@ -1269,6 +1270,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "crewai", specifier = ">=1.15.42,<2" },
+    { name = "jinja2", specifier = ">=3.1.4,<4" },
     { name = "mirabase", editable = "../../../sdk-python" },
 ]
 

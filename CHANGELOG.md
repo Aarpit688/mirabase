@@ -23,6 +23,19 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+### Fixed
+
+- `mirabase-crewai` declares `jinja2>=3.1.4,<4`. `import crewai` imports it, but CrewAI 1.15.53 no longer installs it
+  (it came with instructor, which that release made optional), so `pip install mirabase-crewai` with CrewAI 1.15.53
+  failed on import with `No module named 'jinja2'`. The release's install-and-import check also prints the versions
+  pip chose for each package's dependencies.
+- The CLI's npm packages build again: the console the CLI embeds since 0.11.6 carries the Office preview's
+  WebAssembly parsers, which name their publisher's build directories (`/home/runner/.cargo/registry/…`) in their
+  panic messages, and the release's scan for build-machine paths refused every binary. `scripts/build-console.mjs`
+  rewrites those home directories to `~` in the modules' data, keeping their size, and fails on any file of the bundle
+  that still names one. CI builds the npm packages for every platform with `--strict` on each change, as the release
+  does.
+
 ## [0.11.6] - 2026-12-19
 
 This release ships the engine and all-in-one images that 0.11.5 could not publish, with the code of 0.11.5 and the

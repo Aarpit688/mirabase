@@ -45,6 +45,18 @@ for wheel in "${wheels[@]}"; do
   module=$(basename "$wheel" | cut -d- -f1)
   "$python" -m venv "$work/python/$module"
   "$work/python/$module/bin/python" -m pip install --quiet --disable-pip-version-check "$sdk_whl" "$wheel"
+  # The versions pip chose for the package's own dependencies, before the import that may fail on one of them.
+  "$work/python/$module/bin/python" -I -c '
+import importlib.metadata as metadata, re, sys
+dist = metadata.distribution(sys.argv[1])
+names = sorted({re.match(r"[A-Za-z0-9._-]+", spec).group(0) for spec in dist.requires or [] if "extra ==" not in spec})
+def version(name):
+    try:
+        return metadata.version(name)
+    except metadata.PackageNotFoundError:
+        return "not installed"
+print(f"check-integrations: {sys.argv[1]} installs " + ", ".join(f"{name} {version(name)}" for name in names))
+' "$module"
   "$work/python/$module/bin/python" -I -c '
 import importlib, sys
 module = importlib.import_module(sys.argv[1])
