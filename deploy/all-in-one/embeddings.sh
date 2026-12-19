@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by start.sh: runs the bundled embedding model, the same file as the starter's (Qwen3-Embedding-0.6B, Q8_0,
 # pinned by SHA-256; deploy/embeddings/fetch-model.sh downloads it once into the volume), served by Ollama on 127.0.0.1.
 MODEL_FILE=Qwen3-Embedding-0.6B-Q8_0.gguf

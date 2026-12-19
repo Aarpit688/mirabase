@@ -8,7 +8,7 @@
 # Idempotent: when the certificate exists, nothing happens. To make a new one, delete `.devcerts/` first.
 set -eu
 
-ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ROOT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 CERT_DIR="$ROOT_DIR/.devcerts"
 CERT_FILE="$CERT_DIR/public.crt"
 KEY_FILE="$CERT_DIR/private.key"
