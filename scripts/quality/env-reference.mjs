@@ -37,10 +37,7 @@ const LITERAL = /(["'`])([A-Z][A-Z0-9_]{2,})\1/g
 const PROCESS_READ = /process\.env(?:\.([A-Z][A-Z0-9_]{2,})\b|\[\s*["']([A-Z][A-Z0-9_]{2,})["']\s*\])/g
 const DIRECT_READ = /(?:process\.env|\benv|\benvironment)(?:\.([A-Z][A-Z0-9_]{2,})\b|\[\s*["']([A-Z][A-Z0-9_]{2,})["']\s*\])/g
 
-/**
- * Literals that match the shape but are not environment variables. Each needs a reason;
- * a stale entry (no longer in source) fails the test so this list cannot rot.
- */
+/** Literals that match the shape but are not environment variables. Each needs a reason. */
 export const NOT_ENVIRONMENT = {
   FIRECRAWL_API_KEY: 'retired provider key; tests only delete it to prove it is ignored',
 }
@@ -256,6 +253,24 @@ export function tierProblems(result, curated, hostedOnly = []) {
   return problems
 }
 
+/**
+ * Runtime variables without a description that `undescribed` does not excuse, and `undescribed` names that no longer
+ * need to be there. All is well when empty, so the list may only shrink.
+ */
+export function descriptionProblems(result, curated, undescribed = []) {
+  const excused = new Set(undescribed)
+  const runtime = new Set(result.runtime.map((entry) => entry.name))
+  const problems = []
+  for (const name of runtime) {
+    if (!curated[name]?.description?.trim() && !excused.has(name)) problems.push(`${name}: no description in ${DESCRIPTIONS_PATH}`)
+  }
+  for (const name of excused) {
+    if (!runtime.has(name)) problems.push(`${name}: listed in undescribed, but the runtime source no longer reads it`)
+    else if (curated[name]?.description?.trim()) problems.push(`${name}: has a description, so remove it from undescribed`)
+  }
+  return problems
+}
+
 function tierOf(name, curated) {
   return TIERS[curated[name]?.tier]?.label ?? ''
 }
@@ -443,9 +458,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.error(`Stale: ${stale.join(', ')}. Run \`pnpm env:reference\` and commit the result.`)
       process.exit(1)
     }
-    const problems = tierProblems(output.result, output.curated, output.hostedOnly)
+    const problems = [
+      ...tierProblems(output.result, output.curated, output.hostedOnly),
+      ...descriptionProblems(output.result, output.curated, output.undescribed),
+    ]
     if (problems.length > 0) {
-      console.error(`Variables without a tier:\n  ${problems.join('\n  ')}`)
+      console.error(`Variables without a valid tier or description:\n  ${problems.join('\n  ')}`)
       process.exit(1)
     }
     console.log(`Environment reference is current (${output.result.runtime.length} runtime variables).`)
