@@ -136,6 +136,9 @@ docker compose -f compose.quickstart.yml exec engine node dist/ops/models-check-
 
 It writes the same block of `.env` as the script (the key is never printed) and names the same command for the files stored before the model was connected, then checks the new settings with a short call to each model and a summary and a memory extraction of a sample; the `up` applies them. `--provider ollama` uses an Ollama on this machine and checks its context first ([Ollama](#ollama)); `--provider lmstudio` does the same for an LM Studio server ([Use a local model](local-models.md)); without `--provider` it takes the first preset whose key variable reached the container with `-e`. `--provider stand-in` (no key, no `-e`) connects the starter's stand-in, which is not a language model: it is for the demo and the examples, as with the script. Other options: `--llm-model`, `--llm-base-url`, `--llm-api-key-env`, `--ocr off`, `--transcription off`; it leaves the embedder as it is. On Linux the same command needs `--user "$(id -u):$(id -g)"` after `run`, so that the container may write the mounted `.env`, but there `./scripts/setup-models.sh` is simpler. Native Windows: one outside report for the starter; not run by maintainers or in CI.
 
+In the `models-check-cli.js` command, replace `--deep` with `--help` or `-h` to see the options without calling any model.
+Unknown arguments also stop the check before any model call and return exit code 1.
+
 ### By hand
 
 **LLM** (answers, memory distillation, summaries). Put these lines where [the table above](#where-to-put-settings) says and run the command next to it:

@@ -39,6 +39,26 @@ import { checkOcr, type OcrReader } from "./models-check-ocr.js"
 
 type EnvMap = Readonly<Record<string, string | undefined>>
 
+export type ModelsCheckArgs = {
+  readonly deep: boolean
+  readonly json: boolean
+  readonly help: boolean
+}
+
+export function parseModelsCheckArgs(argv: readonly string[]): ModelsCheckArgs {
+  let deep = false
+  let json = false
+  let help = false
+  for (const [index, arg] of argv.entries()) {
+    if (index === 0 && arg === "--") continue
+    if (arg === "--deep") { deep = true; continue }
+    if (arg === "--json") { json = true; continue }
+    if (arg === "--help" || arg === "-h") { help = true; continue }
+    throw new Error(`models-check accepts only --deep, --json, --help and -h, not ${arg}`)
+  }
+  return { deep, json, help }
+}
+
 export type ModelSlot =
   | "embeddings" | "llm" | "llm-fallback" | "deep-summary" | "deep-distill" | "reranker" | "ocr" | "transcription"
 /**
