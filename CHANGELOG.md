@@ -84,6 +84,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 - `@mirabase/migrate`: a glob such as `*.json` run again picked up the import's own log as an export. The log is now
   `<first input>.mirabase-import.state` (an existing `.mirabase-import.json` log is still used), and logs among the
   inputs are passed over.
+- The TypeScript and Python SDKs refuse an empty path parameter with `missing_path_parameter` before sending a request,
+  as the Go SDK already does. `mb.jobs.get("")` used to call `/v2/jobs/` instead of failing.
 
 ## [0.11.7] - 2026-12-19
 

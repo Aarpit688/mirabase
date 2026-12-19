@@ -299,7 +299,7 @@ function expandPath(template: string, values: object | undefined): string {
   const params = (values ?? {}) as Record<string, unknown>;
   return template.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = params[name];
-    if (value === undefined) {
+    if (value === undefined || value === "") {
       throw new MirabaseConfigError("missing_path_parameter", `Missing path parameter ${name}.`, "fix_request");
     }
     return encodeURIComponent(String(value));
