@@ -11,16 +11,20 @@ from ._generated import types
 from ._http import RawResponse, error_from_body
 
 _LINE_END = re.compile(rb"[\r\n]")
+# The largest single event the parser holds. A final answer with its citations is far smaller.
+SSE_MAX_EVENT_CHARS = 16 * 1024 * 1024
 
 
 class SSEParser:
     """Server-sent events from bytes that arrive in any pieces. ``feed`` returns the events its bytes
     completed, each ``(name, data)``. Comment lines (``:``) and the ``id`` and ``retry`` fields are dropped."""
 
-    def __init__(self) -> None:
+    def __init__(self, operation: str | None = None) -> None:
+        self._operation = operation
         self._buffer = bytearray()
         self._name: str | None = None
         self._data: list[str] = []
+        self._data_chars = 0
 
     def feed(self, chunk: bytes) -> list[tuple[str, str]]:
         events: list[tuple[str, str]] = []
@@ -42,6 +46,7 @@ class SSEParser:
                 if self._name is not None or self._data:
                     events.append((self._name or "message", "\n".join(self._data)))
                 self._name, self._data = None, []
+                self._data_chars = 0
                 continue
             if line.startswith(":"):
                 continue
@@ -51,7 +56,10 @@ class SSEParser:
                 self._name = value
             elif field == "data":
                 self._data.append(value)
+                self._data_chars += len(value)
         del buffer[:start]
+        if len(buffer) + self._data_chars > SSE_MAX_EVENT_CHARS:
+            raise MirabaseConnectionError("server-sent event exceeds the size limit", self._operation)
         return events
 
 
@@ -78,7 +86,7 @@ class AnswerStream:
         self._open = open_response
         self._operation = operation
         self._response: RawResponse | None = None
-        self._parser = SSEParser()
+        self._parser = SSEParser(self._operation["id"])
         self._pending: deque[tuple[str, str]] = deque()
         self._whole = False
         self._closed = False

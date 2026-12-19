@@ -18,7 +18,7 @@ from mirabase import (
     MirabaseRateLimitError,
     MirabaseServerError,
 )
-from mirabase._stream import SSEParser
+from mirabase._stream import SSE_MAX_EVENT_CHARS, SSEParser
 
 ANSWER = "/v2/retrieval/answer"
 FINAL = {"status": "answered", "answer": "We ship on Friday [c1].", "citations": [{"citation_id": "c1"}], "pack_id": "pack_1"}
@@ -66,6 +66,20 @@ class Parser(unittest.TestCase):
         elapsed = time.process_time() - started
         self.assertEqual(events, [("delta", "x" * (2 * 1024 * 1024)), ("message", "next")])
         self.assertLess(elapsed, 2)
+
+    def test_an_event_that_never_ends_stops_at_the_size_limit(self) -> None:
+        parser = SSEParser()
+        piece = b"data: " + b"x" * (1024 * 1024) + b"\n"
+        with self.assertRaisesRegex(MirabaseConnectionError, "size limit"):
+            for _ in range(SSE_MAX_EVENT_CHARS // len(piece) + 2):
+                parser.feed(piece)
+
+    def test_a_line_that_never_ends_stops_at_the_size_limit(self) -> None:
+        parser = SSEParser()
+        piece = b"x" * (1024 * 1024)
+        with self.assertRaisesRegex(MirabaseConnectionError, "size limit"):
+            for _ in range(17):
+                parser.feed(piece)
 
 
 class Base(unittest.TestCase):
