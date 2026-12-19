@@ -39,13 +39,20 @@ const DEFAULT_API = "https://api.mirabase.io";
 const FREE_WRITES_PER_MINUTE = 60;
 const FREE_WRITES_PER_MONTH = 10_000;
 
+const PULL_USAGE = "mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]";
+const UNDO_USAGE = "mirabase-migrate undo --state <file> [--apply] [--json] [--api-url <url>]";
+const PULL_HELP = `Usage: ${PULL_USAGE}
+Reads memories from the Mem0 API into JSON Lines. Set MEM0_API_KEY; --source-url points at a self-hosted Mem0 API.`;
+const UNDO_HELP = `Usage: ${UNDO_USAGE}
+Without --apply it lists what would be undone. --json prints the plan or report; --api-url overrides the destination in the state file.`;
+
 const USAGE = `Usage:
   mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
       [--space <id> | --space-per-user] [--space-prefix <p>] [--owner <id>] [--name <id>]
       [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
       [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [--version]
-  mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]
-  mirabase-migrate undo --state <file> [--apply]
+  ${PULL_USAGE}
+  ${UNDO_USAGE}
 
 Sources: ${SOURCES.join(", ")}. Leave the source out and it is detected from the files.
 Paths are JSON or JSON Lines files, folders and ZIP archives, as each source's export writes them.
@@ -274,8 +281,12 @@ function apiOf(values: Map<string, string>): string {
 }
 
 async function pullCommand(args: readonly string[]): Promise<number> {
-  const { positional, values } = parse(args);
-  if (positional[0] !== "mem0" || positional.length !== 1) throw new UsageError("Usage: mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]");
+  const { positional, values, switches } = parse(args);
+  if (switches.has("--help") || switches.has("-h")) {
+    console.log(PULL_HELP);
+    return 0;
+  }
+  if (positional[0] !== "mem0" || positional.length !== 1) throw new UsageError(`Usage: ${PULL_USAGE}`);
   const out = values.get("--out");
   if (out === undefined) throw new UsageError("Name the file to save to: --out <file.jsonl>.");
   const key = (process.env.MEM0_API_KEY ?? "").trim();
@@ -286,7 +297,11 @@ async function pullCommand(args: readonly string[]): Promise<number> {
 
 async function undoCommand(args: readonly string[]): Promise<number> {
   const { positional, values, switches } = parse(args);
-  if (positional.length > 0) throw new UsageError("Usage: mirabase-migrate undo --state <file> [--apply]");
+  if (switches.has("--help") || switches.has("-h")) {
+    console.log(UNDO_HELP);
+    return 0;
+  }
+  if (positional.length > 0) throw new UsageError(`Usage: ${UNDO_USAGE}`);
   const file = values.get("--state");
   if (file === undefined) throw new UsageError("Name the state file of the import to undo: --state <file>.");
   const log = StateLog.read(file);
@@ -343,6 +358,21 @@ function plan(source: Source, inputs: readonly Input[], options: Parameters<type
 async function main(args: readonly string[]): Promise<number> {
   if (args[0] === "pull") return pullCommand(args.slice(1));
   if (args[0] === "undo") return undoCommand(args.slice(1));
+  if (args[0] === "help") {
+    if (args.length === 1) {
+      console.log(USAGE);
+      return 0;
+    }
+    if (args.length === 2 && args[1] === "pull") {
+      console.log(PULL_HELP);
+      return 0;
+    }
+    if (args.length === 2 && args[1] === "undo") {
+      console.log(UNDO_HELP);
+      return 0;
+    }
+    throw new UsageError("Usage: mirabase-migrate help [pull|undo]");
+  }
   const { positional, values, switches } = parse(args);
   if (switches.has("--version")) {
     console.log(version());

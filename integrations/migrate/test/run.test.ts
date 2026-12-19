@@ -681,6 +681,38 @@ describe("the command", () => {
     expect(version.stdout.trim()).toBe(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
   });
 
+  test("pull and undo answer --help and help without reading a key or state", async () => {
+    const before = readdirSync(dir);
+    const cases = [
+      [["pull", "--help"], "MEM0_API_KEY"],
+      [["pull", "mem0", "--help"], "--source-url"],
+      [["pull", "-h"], "MEM0_API_KEY"],
+      [["undo", "--help"], "--apply"],
+      [["undo", "-h"], "--json"],
+      [["help", "pull"], "MEM0_API_KEY"],
+      [["help", "undo"], "--api-url"],
+    ] as const;
+    for (const [args, expected] of cases) {
+      const result = await run([...args], offline());
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(expected);
+    }
+    const help = await run(["help"], offline());
+    const usage = await run(["--help"], offline());
+    expect(help.status).toBe(0);
+    expect(help.stdout).toBe(usage.stdout);
+    expect(readdirSync(dir)).toEqual(before);
+  });
+
+  test("pull and undo without their required parts still fail with usage errors", async () => {
+    const pull = await run(["pull"], offline());
+    expect(pull.status).toBe(2);
+    expect(pull.stderr).toContain("Usage: mirabase-migrate pull mem0");
+    const undo = await run(["undo"], offline());
+    expect(undo.status).toBe(2);
+    expect(undo.stderr).toContain("Name the state file of the import to undo");
+  });
+
   test.each(["--state", "--space", "--space-prefix", "--api-url"])("%s rejects blank values and help flags before writing", async (flag) => {
     const before = readdirSync(dir);
     for (const value of ["", " \t ", "-h", "--help"]) {
