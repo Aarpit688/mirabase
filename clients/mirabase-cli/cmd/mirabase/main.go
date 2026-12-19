@@ -377,11 +377,11 @@ func drainOne(ctx context.Context, sd string, m *workspace.Meta, timeout time.Du
 }
 
 func clientFor(m *workspace.Meta) (*api.Client, error) {
-	key := os.Getenv("MIRABASE_API_KEY")
+	key := api.EnvAPIKey()
 	if key == "" {
 		return nil, errors.New("MIRABASE_API_KEY is not set: export a key (Mirabase Cloud: https://console.mirabase.io; self-hosted: POST /v2/api-keys, see docs/mcp.md)")
 	}
-	base := os.Getenv("MIRABASE_API_URL")
+	base := api.EnvBaseURL()
 	if base == "" {
 		base = m.APIURL
 	}

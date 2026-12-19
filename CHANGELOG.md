@@ -39,6 +39,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 - The TypeScript and Python SDKs refuse an empty, whitespace-only or non-string Space id in `space()` and the
   `space`/`spaceId` (`space`/`space_id` in Python) client options before sending a request, with
   `MirabaseConfigError` (`invalid_space_id`). An invalid id used to fall back to the default Space or be sent as is.
+- CLI: an error from a response that carries no request id, such as a proxy's plain-text error page, no longer ends
+  in an empty `(request )`. The CLI trims white space around `MIRABASE_API_KEY` and `MIRABASE_API_URL`, as the Go SDK
+  does, so a key or address pasted with a trailing line break works, `drain` included.
 
 ## [0.11.8] - 2026-12-19
 
