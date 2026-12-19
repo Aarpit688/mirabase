@@ -423,6 +423,8 @@ jobs:
           # Against the oldest Kubernetes Chart.yaml accepts (kubeVersion) and against the latest schemas.
           ./kubeconform -strict -summary -kubernetes-version 1.28.0 rendered.yaml rendered-options.yaml
           ./kubeconform -strict -summary rendered.yaml rendered-options.yaml
+      - name: Every refused value names the setting to fix
+        run: bash deploy/helm/mirabase/ci/guards.sh
       - name: Helm guards rolling upgrades and still supports stopped upgrades and first installs
         run: |
           chart=deploy/helm/mirabase
