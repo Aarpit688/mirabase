@@ -17,7 +17,7 @@ One person, one Mac, nothing sent to a hosted model. The engine runs in Docker, 
 3. Start the stack and connect the model:
 
    ```bash
-   git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+   git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
    ./scripts/self-host.sh up
    ./scripts/self-host.sh models --provider ollama
    eval "$(./scripts/self-host.sh client-env)"

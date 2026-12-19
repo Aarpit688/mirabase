@@ -24,7 +24,7 @@ Clone the repository, start the engine and the database, and load the API addres
 <!-- code: Start and run the demo -->
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 

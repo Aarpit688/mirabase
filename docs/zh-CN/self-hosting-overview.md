@@ -24,7 +24,7 @@ Mirabase 引擎以 Apache-2.0 许可开源，代码在 [github.com/mirabase/mira
 <!-- code: 启动并运行演示 -->
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 

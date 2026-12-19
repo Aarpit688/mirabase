@@ -91,7 +91,7 @@ flowchart TB
 
 <!-- code: 启动入门环境并载入地址和 Key -->
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 ```

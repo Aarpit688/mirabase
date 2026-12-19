@@ -156,7 +156,7 @@ Um Schreiben, Versionshistorie und Suche ohne Modellschlüssel auszuprobieren, [
 Öffne deinen Coding-Agenten in einem leeren Verzeichnis und füge diesen Prompt ein. Jeder Agent, der Shell-Befehle ausführen kann, eignet sich: Claude Code, Codex, Cursor, Gemini CLI und andere.
 
 ```text
-Führe git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git aus,
+Führe git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git aus,
 wechsle in das neue Verzeichnis mirabase und
 lies AGENTS.md. Richte Mirabase auf diesem Rechner so ein, wie im Abschnitt
 "If you were asked to set Mirabase up for someone" beschrieben: Prüfe die Voraussetzungen,
@@ -210,7 +210,7 @@ Der erste Start holt das Engine-Image (etwa 600 MB) und lädt parallel einmalig 
 Das Engine-Image wird auch auf Docker Hub als [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine) veröffentlicht, für die Releases, deren Release Notes „Also on Docker Hub“ nennen. Um den Starter mit dem Image von Docker Hub zu starten, führe im Verzeichnis `mirabase` Folgendes aus:
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
@@ -233,18 +233,18 @@ Verbinde dann einen Agenten und öffne die Konsole, im Verzeichnis `mirabase`:
 Um Mirabase mit einem einzigen Befehl auszuprobieren, startet das All-in-one-Image [`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase) die Engine, die Datenbank und ein kleines Embedding-Modell in einem Container:
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.3
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
 docker logs -f mirabase                                               # auf "Mirabase is ready" warten, dann Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-Dieses Beispiel verwendet das All-in-one-Image `0.11.3`, das neueste auf Docker Hub; neuere Engine-Releases stehen auf der [Release-Seite](https://github.com/mirabase/mirabase/releases/latest). Ein Release, das das Image veröffentlicht, sagt es in seinen Release Notes („All-in-one image“), und diese Zeile wechselt dann auf seine Version.
+Dieses Beispiel verwendet das All-in-one-Image `0.11.6`, das neueste auf Docker Hub; neuere Engine-Releases stehen auf der [Release-Seite](https://github.com/mirabase/mirabase/releases/latest). Ein Release, das das Image veröffentlicht, sagt es in seinen Release Notes („All-in-one image“), und diese Zeile wechselt dann auf seine Version.
 
 Beim ersten Start wird das Embedding-Modell (610 MiB) in das Volume heruntergeladen. Die Demo schreibt und bearbeitet `/demo/launch.md`; in Schritt 4 erscheinen die bearbeitete Version und „We ship the Quokka release on Monday.“ Binde ein Sprachmodell an, damit auch die Schritte für Erinnerungen und Antworten laufen.
 
 Beende den Container mit `docker stop -t 90 mirabase`, damit er Zeit für ein sauberes Herunterfahren hat; das Daten-Volume bleibt erhalten. Ein sauberes Herunterfahren kann etwa 30 Sekunden dauern, und Dockers Standard von 10 Sekunden kann den Container mit Exit-Code 137 beenden; die Datenbank stellt sich dann beim nächsten Start aus ihrem Log wieder her. Mit `--stop-timeout 90` bei `docker run` gilt dieselbe Wartezeit für jedes `docker stop`.
 
-Verwende dieses Image für lokale Entwicklung und Evaluierung und den vollständigen Stack für die Produktion ([Deployment](#deployment)). Um ein Modell hinzuzufügen, [übergib die Modelleinstellungen bei docker run](docs/self-hosting.md#the-all-in-one-image) und verwende dasselbe Volume weiter; der Hinweis auf `setup-models.sh` in der Demo von 0.11.3 gilt für Compose. Wenn du SDK oder CLI brauchst, lade den Root-Schlüssel in einer separaten Administrations-Shell. Halte ihn aus Agenten-Konfigurationen heraus.
+Verwende dieses Image für lokale Entwicklung und Evaluierung und den vollständigen Stack für die Produktion ([Deployment](#deployment)). Um ein Modell hinzuzufügen, [übergib die Modelleinstellungen bei docker run](docs/self-hosting.md#the-all-in-one-image) und verwende dasselbe Volume weiter. Wenn du SDK oder CLI brauchst, lade den Root-Schlüssel in einer separaten Administrations-Shell. Halte ihn aus Agenten-Konfigurationen heraus.
 
 ```bash
 eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
@@ -332,13 +332,13 @@ Für ein Gedächtnis über Sitzungen hinweg in Claude Code speichert das Plugin 
 Oder starte aus einem Klon: das Release klonen, Engine und Datenbank starten, API-URL und Schlüssel in die Shell laden und die Demo ausführen:
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-Der Klon ist der Release-Tag, also lädt der Starter das veröffentlichte Image dieses Releases. Um den Code zu ändern, klone stattdessen `main` (ohne `--branch` und `--depth`). `main` nennt in der Regel ebenfalls das veröffentlichte Image des neuesten Releases; während ein neues Release veröffentlicht wird, nennt es das Image dieses Releases, bevor es existiert, und Compose baut die Engine dann aus dem Checkout. Um die aus deinem Checkout gebaute Engine zu starten, setze `MIRABASE_IMAGE=mirabase-engine:local` und ergänze `--build` in der `up`-Zeile. Der Build dauert etwa 6 bis 15 Minuten, je nach Rechner und Netzwerk, und braucht 12 GB Speicherplatz und 6 GiB Arbeitsspeicher. Um das Image stattdessen von Docker Hub zu laden, setze `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4` (wie oben gezeigt) oder eine neuere Version, falls [Docker Hub eine listet](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
+Der Klon ist der Release-Tag, also lädt der Starter das veröffentlichte Image dieses Releases. Um den Code zu ändern, klone stattdessen `main` (ohne `--branch` und `--depth`). `main` nennt in der Regel ebenfalls das veröffentlichte Image des neuesten Releases; während ein neues Release veröffentlicht wird, nennt es das Image dieses Releases, bevor es existiert, und Compose baut die Engine dann aus dem Checkout. Um die aus deinem Checkout gebaute Engine zu starten, setze `MIRABASE_IMAGE=mirabase-engine:local` und ergänze `--build` in der `up`-Zeile. Der Build dauert etwa 6 bis 15 Minuten, je nach Rechner und Netzwerk, und braucht 12 GB Speicherplatz und 6 GiB Arbeitsspeicher. Um das Image stattdessen von Docker Hub zu laden, setze `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6` (wie oben gezeigt) oder eine neuere Version, falls [Docker Hub eine listet](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
 
 </details>
 
@@ -784,7 +784,7 @@ Weitere Antworten: [docs/faq.md](docs/faq.md) · [mirabase.io/faq](https://mirab
 Für den Produktivbetrieb nutze den Stack für einen Rechner: die Engine mit Datenbank, Vektorindex und Objektspeicher, eingerichtet von einem Skript. Läuft der Starter, beende ihn vorher (`docker compose -f compose.quickstart.yml down` in seinem Verzeichnis behält seine Daten): beide nutzen Port 4010. Aus einem Klon oder aus dem `mirabase`-Verzeichnis, das du schon hast (dann die erste Zeile überspringen):
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 ./scripts/self-host.sh up
 ./scripts/self-host.sh models
 eval "$(./scripts/self-host.sh client-env)"

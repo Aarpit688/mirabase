@@ -156,7 +156,7 @@ Mirabase は、Apache-2.0 ライセンスで公開されている AI エージ�
 空のディレクトリでコーディングエージェントを開き、次のプロンプトを貼り付けてください。シェルコマンドを実行できるエージェントならどれでも使えます（Claude Code、Codex、Cursor、Gemini CLI など）。
 
 ```text
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git を実行して
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git を実行して
 新しい mirabase ディレクトリに移動し、
 AGENTS.md を読んでください。その中の "If you were asked to set Mirabase up for someone"
 セクションの手順に従って、このマシンに Mirabase をセットアップしてください。前提条件を確認し、
@@ -208,7 +208,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 エンジンイメージは、リリースノートに「Also on Docker Hub」とあるリリースについて、Docker Hub でも [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine) として公開されています。Docker Hub のイメージでスターターを起動するには、`mirabase` ディレクトリで次を実行します：
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
@@ -231,18 +231,18 @@ docker compose -f compose.quickstart.yml up -d --wait
 コマンド 1 つで Mirabase を試すには、オールインワンイメージ [`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase) を使います。エンジン、データベース、小型の埋め込みモデルが 1 つのコンテナで動きます：
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.3
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
 docker logs -f mirabase                                               # "Mirabase is ready" が表示されたら Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-この例ではオールインワンイメージ `0.11.3` を使います。Docker Hub にあるオールインワンイメージではこれが最新で、エンジンのより新しいリリースは[リリースページ](https://github.com/mirabase/mirabase/releases/latest)にあります。イメージを公開するリリースはリリースノートにその旨（「All-in-one image」）を記載し、そのときこの行はそのバージョンに更新されます。
+この例ではオールインワンイメージ `0.11.6` を使います。Docker Hub にあるオールインワンイメージではこれが最新で、エンジンのより新しいリリースは[リリースページ](https://github.com/mirabase/mirabase/releases/latest)にあります。イメージを公開するリリースはリリースノートにその旨（「All-in-one image」）を記載し、そのときこの行はそのバージョンに更新されます。
 
 初回起動時に埋め込みモデル（610 MiB）がボリュームにダウンロードされます。デモは `/demo/launch.md` を書き込んで編集し、ステップ 4 で編集後のバージョンと「We ship the Quokka release on Monday.」を表示します。言語モデルを接続すると、メモリと回答のステップも実行されます。
 
 正常にシャットダウンする時間を確保するため、`docker stop -t 90 mirabase` で停止します。データボリュームは残ります。正常なシャットダウンには 30 秒ほどかかることがあり、Docker の既定の 10 秒では終了コード 137 でコンテナが終了する場合があります。その場合も、次回の起動時にデータベースがログから復旧します。`docker run` に `--stop-timeout 90` を付けると、すべての `docker stop` で同じ待ち時間になります。
 
-このイメージはローカルでの開発と評価に使い、本番にはフルスタックを使います（[デプロイ](#デプロイ)）。モデルを追加するには、[docker run でモデルの設定を渡し](docs/self-hosting.md#the-all-in-one-image)、同じボリュームを再利用します。0.11.3 のデモに表示される `setup-models.sh` の案内は Compose 向けです。SDK や CLI が必要な場合は、別の管理用シェルでルートキーを読み込んでください。エージェントの設定には入れないでください。
+このイメージはローカルでの開発と評価に使い、本番にはフルスタックを使います（[デプロイ](#デプロイ)）。モデルを追加するには、[docker run でモデルの設定を渡し](docs/self-hosting.md#the-all-in-one-image)、同じボリュームを再利用します。SDK や CLI が必要な場合は、別の管理用シェルでルートキーを読み込んでください。エージェントの設定には入れないでください。
 
 ```bash
 eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
@@ -330,13 +330,13 @@ Claude Code でセッションをまたぐメモリを使うには、会話を�
 インストーラーの代わりにクローンから始めることもできます。リリースをクローンし、エンジンとデータベースを起動して、API URL とキーをシェルに読み込み、デモを実行します。
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-クローンするのはリリースのタグなので、スターターはそのリリースの公開済みイメージを取得します。コードを変更するには、代わりに `main` をクローンしてください（`--branch` と `--depth` を付けません）。`main` も通常は最新リリースの公開済みイメージを指定します。ただし新しいリリースの公開中は、まだ存在しないそのリリースのイメージを指定するため、Compose はチェックアウトからエンジンをビルドします。チェックアウトからビルドしたエンジンを動かすには、`MIRABASE_IMAGE=mirabase-engine:local` を設定し、`up` の行に `--build` を付けてください。ビルドにはマシンとネットワークにより約 6〜15 分かかり、12 GB のディスクと 6 GiB のメモリが必要です。代わりに Docker Hub からイメージを取得するには、`MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4` を設定してください（手順は上記のとおりです）。[Docker Hub に新しいバージョンがあれば](https://hub.docker.com/r/mirabase/mirabase-engine/tags)、そちらを指定してください。
+クローンするのはリリースのタグなので、スターターはそのリリースの公開済みイメージを取得します。コードを変更するには、代わりに `main` をクローンしてください（`--branch` と `--depth` を付けません）。`main` も通常は最新リリースの公開済みイメージを指定します。ただし新しいリリースの公開中は、まだ存在しないそのリリースのイメージを指定するため、Compose はチェックアウトからエンジンをビルドします。チェックアウトからビルドしたエンジンを動かすには、`MIRABASE_IMAGE=mirabase-engine:local` を設定し、`up` の行に `--build` を付けてください。ビルドにはマシンとネットワークにより約 6〜15 分かかり、12 GB のディスクと 6 GiB のメモリが必要です。代わりに Docker Hub からイメージを取得するには、`MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6` を設定してください（手順は上記のとおりです）。[Docker Hub に新しいバージョンがあれば](https://hub.docker.com/r/mirabase/mirabase-engine/tags)、そちらを指定してください。
 
 </details>
 
@@ -783,7 +783,7 @@ MCP クライアントと HTTP クライアントならどれでも使えます�
 本番環境には単一マシン構成のスタックを使います。エンジンとそのデータベース、ベクトルインデックス、オブジェクトストアを 1 つのスクリプトでセットアップします。スターターが動いている場合は先に停止してください（そのディレクトリで `docker compose -f compose.quickstart.yml down` を実行すると、データは残ります）。どちらもポート 4010 を使います。クローンから、またはすでにある `mirabase` ディレクトリから実行します（その場合は 1 行目を飛ばします）：
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 ./scripts/self-host.sh up
 ./scripts/self-host.sh models
 eval "$(./scripts/self-host.sh client-env)"

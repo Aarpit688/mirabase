@@ -114,7 +114,7 @@ Embeddings go through the OpenAI-compatible lines below (`MIRABASE_EMBEDDING=loc
 Without WSL, the starter's Compose commands and its demo run from PowerShell as written, and the model setup below runs in a container. The quickstart's clone line, its `eval` line and the `curl` examples are Bash, as are `scripts/install.sh` and the other scripts. In PowerShell, clone on two lines (Windows PowerShell 5.1 has no `&&`), start the starter, load its address and key into the session and run the demo:
 
 ```powershell
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git
 cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env |

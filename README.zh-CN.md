@@ -179,7 +179,7 @@ npx @mirabase/migrate mem0 memories.json --apply    # 导入到 MIRABASE_API_KEY
 在空目录中打开你的编码 Agent，粘贴以下提示词。能运行 shell 命令的 Agent 都可以：Claude Code、Codex、Cursor、Gemini CLI 等。
 
 ```text
-运行 git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git，
+运行 git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git，
 进入新建的 mirabase 目录并阅读 AGENTS.md。
 按照其中 "If you were asked to set Mirabase up for someone" 一节的说明在本机配置 Mirabase：检查前置条件，使用 Docker Compose 启动入门环境，运行演示程序，并加载 API URL 和密钥。
 然后询问我使用哪个 MCP 客户端，以及该 Agent 是仅允许读取还是同时允许写入。
@@ -211,7 +211,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 发布说明中注明“Also on Docker Hub”的版本，引擎镜像也发布在 Docker Hub：[`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)。要用 Docker Hub 上的镜像启动入门环境，请在 `mirabase` 目录中运行：
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
@@ -234,18 +234,18 @@ docker compose -f compose.quickstart.yml up -d --wait
 如需用一条命令试用 Mirabase，[`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase) 一体化镜像可在单个容器中同时运行引擎、数据库和一个小型嵌入模型：
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.3
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
 docker logs -f mirabase                                               # 等待出现 "Mirabase is ready" 后按 Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-本示例使用 `0.11.3` 一体化镜像，这是 Docker Hub 上当前的一体化镜像版本；引擎的后续版本见[发布页](https://github.com/mirabase/mirabase/releases/latest)。提供一体化镜像的版本会在发布说明中标注“All-in-one image”，届时这一行会改为该版本。
+本示例使用 `0.11.6` 一体化镜像，这是 Docker Hub 上当前的一体化镜像版本；引擎的后续版本见[发布页](https://github.com/mirabase/mirabase/releases/latest)。提供一体化镜像的版本会在发布说明中标注“All-in-one image”，届时这一行会改为该版本。
 
 首次启动会把嵌入模型（610 MiB）下载到数据卷。演示会写入并修改 `/demo/launch.md`，第 4 步显示新版本和 “We ship the Quokka release on Monday.”。接入语言模型后，还可以继续运行记忆提取和回答两步。
 
 用 `docker stop -t 90 mirabase` 停止容器，为正常关闭预留时间；数据卷会保留。正常关闭耗时可达约 30 秒；Docker 默认的 10 秒超时可能导致强制退出（退出码 137），再次启动时数据库需要从日志执行恢复。`docker run` 加 `--stop-timeout 90` 可让每次 `docker stop` 都等这么久。
 
-一体化镜像用于本机开发和验证功能，生产环境请选择完整服务栈（见[部署](#部署)）。要配置模型，请按[单容器说明](docs/self-hosting.md#the-all-in-one-image)在 `docker run` 时传入模型设置并沿用原数据卷；0.11.3 演示末尾提到的 `setup-models.sh` 适用于 Compose。需要用 SDK 或 CLI 管理本地实例时，再在单独的管理终端加载根密钥，切勿把它交给 Agent。
+一体化镜像用于本机开发和验证功能，生产环境请选择完整服务栈（见[部署](#部署)）。要配置模型，请按[单容器说明](docs/self-hosting.md#the-all-in-one-image)在 `docker run` 时传入模型设置并沿用原数据卷。需要用 SDK 或 CLI 管理本地实例时，再在单独的管理终端加载根密钥，切勿把它交给 Agent。
 
 ```bash
 eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
@@ -332,13 +332,13 @@ codex mcp add mirabase --url "$MIRABASE_API_URL/mcp" --bearer-token-env-var AGEN
 也可以不用安装脚本，从克隆的仓库启动：克隆正式版本，启动引擎和数据库，将 API URL 和密钥加载到当前 shell，并运行演示程序：
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 docker compose -f compose.quickstart.yml up -d --wait
 eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-克隆的是正式版本的标签，所以入门环境拉取的是该版本已发布的镜像。如果要修改代码，请改为克隆 `main`（不加 `--branch` 和 `--depth`）。`main` 通常也指定最新版本已发布的镜像；但在新版本发布期间，它指定的是该版本尚未发布的镜像，此时 Compose 会改为从本地源码构建引擎。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定，并需要 12 GB 磁盘空间和 6 GiB 内存。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.4`（做法见上文）；如果 [Docker Hub 上有更新的版本](https://hub.docker.com/r/mirabase/mirabase-engine/tags)，就用那个版本。
+克隆的是正式版本的标签，所以入门环境拉取的是该版本已发布的镜像。如果要修改代码，请改为克隆 `main`（不加 `--branch` 和 `--depth`）。`main` 通常也指定最新版本已发布的镜像；但在新版本发布期间，它指定的是该版本尚未发布的镜像，此时 Compose 会改为从本地源码构建引擎。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定，并需要 12 GB 磁盘空间和 6 GiB 内存。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6`（做法见上文）；如果 [Docker Hub 上有更新的版本](https://hub.docker.com/r/mirabase/mirabase-engine/tags)，就用那个版本。
 
 </details>
 
@@ -786,7 +786,7 @@ Mirabase 是开源引擎；Mirabase Cloud 是 [mirabase.io](https://mirabase.io/
 用于生产环境时，请使用单机服务栈：引擎及其数据库、向量索引和对象存储，由一个脚本完成配置。请先释放 4010 端口。单容器用 `docker stop -t 90 mirabase`，Compose 入门环境用 `docker compose -f compose.quickstart.yml down`。两种方式都会保留数据卷。从克隆的仓库开始；如果已经有 `mirabase` 目录，在该目录中从第二行开始执行：
 
 ```bash
-git clone --branch v0.11.4 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git && cd mirabase
 ./scripts/self-host.sh up
 ./scripts/self-host.sh models
 eval "$(./scripts/self-host.sh client-env)"
