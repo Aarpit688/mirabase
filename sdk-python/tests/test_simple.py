@@ -4,6 +4,7 @@ and the model is a function in the test: nothing leaves the machine."""
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import unittest
 from typing import Any
@@ -204,6 +205,14 @@ class Simple(unittest.TestCase):
         self.assertEqual(stored["kind"], "memory")
         self.assertIn("<mirabase_context>", found["text"])
         self.assertEqual(receipt["status"], "forgotten")
+
+    def test_the_async_short_path_has_the_sync_signatures(self) -> None:
+        for name in ("remember", "recall", "forget", "whoami"):
+            with self.subTest(method=name):
+                sync = inspect.signature(getattr(Mirabase, name))
+                was_async = inspect.signature(getattr(AsyncMirabase, name))
+                self.assertEqual(tuple(was_async.parameters.values()), tuple(sync.parameters.values()))
+                self.assertEqual(was_async.return_annotation, sync.return_annotation)
 
     def stored_messages(self, index: int = 0) -> list[dict[str, str]]:
         return [{"role": m["role"], "content": m["content"]} for m in self.body(INGEST, index)["messages"]]

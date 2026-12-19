@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Callable
+from typing import Any, Callable, Literal, Sequence
 
 from ._client import Mirabase
+from ._generated import types
+from ._http import RequestOptions
 from ._processing import AsyncProcessing
 from ._resource import Resource
+from ._simple import Recalled, Remembered
 from ._stream import AnswerStream
 
 _END = object()
@@ -151,14 +154,60 @@ class AsyncMirabase:
     async def __aexit__(self, *_: object) -> None:
         await self.aclose()
 
-    async def remember(self, content: Any, **kwargs: Any) -> Any:
-        return await asyncio.to_thread(self._client.remember, content, **kwargs)
+    async def remember(
+        self,
+        content: "str | Sequence[types.ConversationMessage]",
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        space_id: str | None = None,
+        kind: str | None = None,
+        scope: Literal["project", "agent", "account"] = "project",
+        pinned: bool | None = None,
+        redact_secrets: bool = True,
+        wait_for_memories: int | None = None,
+        wait_seconds: float | None = None,
+        idempotency_key: str | None = None,
+        options: RequestOptions | None = None,
+    ) -> Remembered:
+        return await asyncio.to_thread(
+            self._client.remember,
+            content,
+            session_id=session_id,
+            space=space,
+            space_id=space_id,
+            kind=kind,
+            scope=scope,
+            pinned=pinned,
+            redact_secrets=redact_secrets,
+            wait_for_memories=wait_for_memories,
+            wait_seconds=wait_seconds,
+            idempotency_key=idempotency_key,
+            options=options,
+        )
 
-    async def recall(self, query: str, **kwargs: Any) -> Any:
-        return await asyncio.to_thread(self._client.recall, query, **kwargs)
+    async def recall(
+        self,
+        query: str,
+        *,
+        space: str | None = None,
+        space_id: str | None = None,
+        spaces: "Sequence[str] | Literal['all'] | None" = None,
+        budget_tokens: int | None = None,
+        options: RequestOptions | None = None,
+    ) -> Recalled:
+        return await asyncio.to_thread(
+            self._client.recall,
+            query,
+            space=space,
+            space_id=space_id,
+            spaces=spaces,
+            budget_tokens=budget_tokens,
+            options=options,
+        )
 
-    async def forget(self, memory_id: str, **kwargs: Any) -> Any:
-        return await asyncio.to_thread(self._client.forget, memory_id, **kwargs)
+    async def forget(self, memory_id: str, *, options: RequestOptions | None = None) -> types.MemoryForgetReceipt:
+        return await asyncio.to_thread(self._client.forget, memory_id, options=options)
 
-    async def whoami(self, **kwargs: Any) -> Any:
-        return await asyncio.to_thread(self._client.whoami, **kwargs)
+    async def whoami(self, *, options: RequestOptions | None = None) -> types.Whoami:
+        return await asyncio.to_thread(self._client.whoami, options=options)
