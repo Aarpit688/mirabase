@@ -58,3 +58,18 @@ cd integrations/python/openai-agents && uv run --python 3.13 pytest
 ```
 
 The tests run a real `Agent` with a scripted `Model` and tracing off: no network, no model calls.
+
+## Example
+
+[`examples/session_memory.py`](examples/session_memory.py) stores a few turns
+in a `MirabaseSession` and reads them back. It makes no model call, so no
+OpenAI key is needed; run it twice and the second run reads the same turns
+back from Mirabase:
+
+```sh
+pip install mirabase-openai-agents
+export MIRABASE_API_KEY=...   # and MIRABASE_API_URL for a local engine
+python examples/session_memory.py
+```
+
+Set `MIRABASE_SPACE_ID` to use a Space you already have; without it, the example makes one for the demo.
