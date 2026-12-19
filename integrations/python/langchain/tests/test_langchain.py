@@ -203,6 +203,88 @@ def test_loader_reads_each_file(server):
     assert docs[0].metadata["version_id"] == "ver_a" and docs[0].metadata["media_type"] == "text/markdown"
 
 
+def test_loader_reads_one_named_file_without_listing_the_tree(server):
+    mb = client_for(server)
+    server.route("HEAD", "/v2/spaces/spc_default/files", {"status": 200, "headers": {}})
+    server.route(
+        "GET",
+        "/v2/spaces/spc_default/files",
+        {"json": {"entry_id": "ent_plan", "version_id": "ver_plan", "view": "text", "text": "Plan the move"}},
+    )
+    docs = MirabaseLoader(mb, path="/notes/plan.md", branch="review", snapshot="snp_1").load()
+    assert [(d.metadata["path"], d.page_content) for d in docs] == [("/notes/plan.md", "Plan the move")]
+    assert server.to("GET", "/v2/spaces/spc_default/tree") == []
+    stat = server.to("HEAD", "/v2/spaces/spc_default/files")[0]
+    assert (stat.query["path"], stat.query["branch"], stat.query["snapshot"]) == (
+        "/notes/plan.md",
+        "review",
+        "snp_1",
+    )
+
+
+def test_loader_passes_branch_and_snapshot_to_the_tree_and_text_view(server):
+    mb = client_for(server)
+    server.route("HEAD", "/v2/spaces/spc_default/files", {"status": 404})
+    server.route(
+        "GET",
+        "/v2/spaces/spc_default/tree",
+        {"json": {"data": [{"path": "/notes/a.md", "name": "a.md", "kind": "file", "updated_at": "t"}]}},
+    )
+    server.route(
+        "GET",
+        "/v2/spaces/spc_default/files",
+        {"json": {"entry_id": "ent_a", "version_id": "ver_a", "view": "text", "text": "text"}},
+    )
+    docs = MirabaseLoader(mb, path="/notes", branch="review", snapshot="snp_1").load()
+    assert docs[0].metadata["branch"] == "review"
+    tree = server.to("GET", "/v2/spaces/spc_default/tree")[0]
+    view = server.to("GET", "/v2/spaces/spc_default/files")[0]
+    for request in (tree, view):
+        assert (request.query["branch"], request.query["snapshot"]) == ("review", "snp_1")
+
+
+def test_loader_filter_skips_a_file_before_reading_it(server):
+    mb = client_for(server)
+    server.route("HEAD", "/v2/spaces/spc_default/files", {"status": 404})
+    server.route(
+        "GET",
+        "/v2/spaces/spc_default/tree",
+        {
+            "json": {
+                "data": [
+                    {"path": "/notes/a.md", "name": "a.md", "kind": "file", "updated_at": "t"},
+                    {"path": "/notes/picture.png", "name": "picture.png", "kind": "file", "updated_at": "t"},
+                ]
+            }
+        },
+    )
+    server.route(
+        "GET",
+        "/v2/spaces/spc_default/files",
+        lambda request: {
+            "json": {
+                "entry_id": "e",
+                "version_id": "v",
+                "view": "text",
+                "text": f"text of {request.query['path']}",
+            }
+        },
+    )
+    loader = MirabaseLoader(mb, path="/notes", filter=lambda path: path.endswith(".md"))
+    docs = loader.load()
+    assert [d.metadata["path"] for d in docs] == ["/notes/a.md"]
+    assert [request.query["path"] for request in server.to("GET", "/v2/spaces/spc_default/files")] == ["/notes/a.md"]
+    assert loader.skipped == []
+
+
+def test_loader_passes_recursive_false_to_the_tree(server):
+    mb = client_for(server)
+    server.route("HEAD", "/v2/spaces/spc_default/files", {"status": 404})
+    server.route("GET", "/v2/spaces/spc_default/tree", {"json": {"data": []}})
+    assert MirabaseLoader(mb, path="/notes", recursive=False).load() == []
+    assert server.to("GET", "/v2/spaces/spc_default/tree")[0].query["recursive"] == "false"
+
+
 def test_loader_skips_files_without_text_and_reports_them(server):
     """: one image or one file still being processed used to fail the whole load."""
     mb = client_for(server)
