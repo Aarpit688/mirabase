@@ -123,7 +123,7 @@ export function planSupermemory(root: unknown, options: { now?: Date | undefined
       }),
     );
   }
-  if (withoutContent > 0) notes.push("Some documents were listed without their content: list them again with content included (v5: `\"include\": {\"content\": true}`).");
+  if (withoutContent > 0) notes.push("Some documents were listed without their content: list them again with content included (v5: `\"include\": {\"content\": true}`, v3: `\"includeContent\": true`).");
   if (Array.isArray(holder.chunks)) skipped.add("chunk", holder.chunks.length);
   const pagination = isObject(holder.pagination) ? holder.pagination : undefined;
   const nextCursor = typeof pagination?.nextCursor === "string" && pagination.nextCursor !== "";

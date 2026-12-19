@@ -99,7 +99,9 @@ describe("auto-detection", () => {
     "mem0-qdrant-scroll.json": "mem0",
     "mem0-v3-page.json": "mem0",
     "memos-cube": "memos",
-    "supermemory-list.json": "supermemory",
+    "supermemory-v3.json": "supermemory",
+    "supermemory-v5-documents.json": "supermemory",
+    "supermemory-v5-memories.json": "supermemory",
     "zep-bundle.json": "zep",
     "zep-edges-v4.json": "zep",
     "zep-incomplete-thread.json": "zep",
@@ -537,23 +539,45 @@ describe("MemOS", () => {
 });
 
 describe("Supermemory", () => {
-  test("latest, unforgotten memories; static ones as preferences; documents as texts", () => {
-    const plan = load("supermemory", ["supermemory-list.json"]);
+  test("v5 memories: latest and unforgotten ones; static ones as preferences", () => {
+    const plan = load("supermemory", ["supermemory-v5-memories.json"]);
     expect(plan.items.map((item) => [item.type, item.sourceId, item.type === "memory" ? item.memoryKind : ""])).toEqual([
       ["memory", "sm-1", "decision"],
       ["memory", "sm-2", "preference"],
       ["memory", "sm-4", "decision"],
-      ["text", "doc-1", ""],
     ]);
+    expect(plan.items[1]).toMatchObject({ occurredAt: "2026-09-02T00:00:00.000Z", meta: { supermemory_src: "chat", source_updated_at: "2026-09-03T00:00:00.000Z" } });
     expect(plan.items[2]?.meta).toMatchObject({ source_kind: "inferred" });
-    expect(plan.items[3]).toMatchObject({ owner: "elif", occurredAt: "2026-08-20T00:00:00.000Z", meta: { source_url: "https://example.com/offsite" } });
-    expect(skippedOf(plan)).toEqual({ not_latest: 1, expired: 1 });
+    expect(skippedOf(plan)).toEqual({ not_latest: 1, forgotten: 1, expired: 1 });
+    expect(reconciled(plan)).toBe(true);
   });
 
-  test("a page whose pagination carries a nextCursor is reported as one page of a longer list", () => {
-    const page = { memories: [{ id: "sm-9", memory: "Elif bikes to work", namespace: "elif" }], pagination: { nextCursor: "abc" } };
+  test("v5 documents: content becomes a text Entry, chunks are counted, both content flags are named", () => {
+    const plan = load("supermemory", ["supermemory-v5-documents.json"]);
+    expect(plan.items.map((item) => [item.type, item.sourceId, item.type === "text" ? item.title : ""])).toEqual([["text", "doc-1", "Team offsite notes"]]);
+    expect(plan.items[0]).toMatchObject({ owner: "elif", occurredAt: "2026-08-20T00:00:00.000Z", meta: { source_url: "https://example.com/offsite" } });
+    expect(skippedOf(plan)).toEqual({ document_without_text: 1, chunk: 2 });
+    expect(plan.notes.join(" ")).toContain("include");
+    expect(plan.notes.join(" ")).toContain("includeContent");
+    expect(plan.notes.join(" ")).toContain("one page of a longer list");
+  });
+
+  test("v3 document lists are read from their own fixture", () => {
+    const plan = load("supermemory", ["supermemory-v3.json"]);
+    expect(plan.items).toMatchObject([{ type: "text", sourceId: "doc-1", title: "Offsite", meta: { source_url: "https://example.com/offsite", source_kind: "webpage" } }]);
+    expect(skippedOf(plan)).toEqual({ document_without_text: 1 });
+    expect(plan.notes.join(" ")).toContain("includeContent");
+  });
+
+  test("hasMore or nextCursor marks a page of a longer list, an empty pagination does not", () => {
+    const page = { memories: [], pagination: { hasMore: true } };
     expect(planSupermemory(page).notes.join(" ")).toContain("one page of a longer list");
+    expect(planSupermemory({ ...page, pagination: { nextCursor: "abc" } }).notes.join(" ")).toContain("one page of a longer list");
     expect(planSupermemory({ ...page, pagination: {} }).notes.join(" ")).not.toContain("one page of a longer list");
+  });
+
+  test("a response without memories, documents or chunks is refused", () => {
+    expect(() => planSupermemory({ pagination: {} })).toThrow("Not a Supermemory response");
   });
 });
 
@@ -816,22 +840,6 @@ describe("formats as their makers write them", () => {
     const plan = planInputs("hindsight", expandInputs([write("bank.zip", hindsightArchive(fixture("hindsight-bank.json"))), pages]));
     expect(plan.items.find((item) => item.type === "file")).toMatchObject({ path: "/imports/hindsight/support-team/pages/people/ravi.md", owner: "support-team" });
     expect(new Set(plan.items.map((item) => item.owner))).toEqual(new Set(["support-team"]));
-  });
-
-  test("Supermemory v5 memories keep their system times and metadata; a v3 document list is read as documents", () => {
-    const v5 = planSupermemory({
-      memories: [{ id: "sm-1", memory: "Prefers window seats", metadata: { src: "chat" }, isStatic: true, isLatest: true, isForgotten: false, version: 1, system: { createdAt: "2026-09-02T00:00:00Z", updatedAt: "2026-09-03T00:00:00Z" } }],
-    });
-    expect(v5.items).toMatchObject([{ occurredAt: "2026-09-02T00:00:00.000Z", meta: { supermemory_src: "chat", source_updated_at: "2026-09-03T00:00:00.000Z" } }]);
-    const v3 = planSupermemory({
-      memories: [
-        { id: "doc-1", title: "Offsite", type: "webpage", status: "done", url: "https://example.com/offsite", content: "Offsite in Bursa.", containerTags: ["elif"] },
-        { id: "doc-2", title: "No body", type: "text", status: "done", containerTags: ["elif"] },
-      ],
-    });
-    expect(v3.items).toMatchObject([{ type: "text", title: "Offsite", meta: { source_url: "https://example.com/offsite", source_kind: "webpage" } }]);
-    expect(skippedOf(v3)).toEqual({ document_without_text: 1 });
-    expect(v3.notes.join(" ")).toContain("without their content");
   });
 
   test("a Qdrant scroll page that is not the last says so", () => {

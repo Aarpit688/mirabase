@@ -1,0 +1,24 @@
+{
+  "memories": [
+    {
+      "id": "doc-1",
+      "title": "Offsite",
+      "type": "webpage",
+      "status": "done",
+      "url": "https://example.com/offsite",
+      "content": "Offsite in Bursa.",
+      "containerTags": ["elif"]
+    },
+    {
+      "id": "doc-2",
+      "title": "No body",
+      "type": "text",
+      "status": "done",
+      "containerTags": ["elif"]
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 1
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "documents": [
+    {
+      "id": "doc-1",
+      "title": "Team offsite notes",
+      "content": "Offsite in Bursa, 3 to 5 October.",
+      "type": "text",
+      "url": "https://example.com/offsite",
+      "containerTags": ["elif"],
+      "system": {
+        "createdAt": "2026-08-20T00:00:00Z"
+      }
+    },
+    {
+      "id": "doc-2",
+      "title": "No body",
+      "type": "text",
+      "containerTags": ["elif"]
+    }
+  ],
+  "memories": [],
+  "chunks": [
+    { "id": "chunk-1", "content": "Offsite in Bursa" },
+    { "id": "chunk-2", "content": "3 to 5 October" }
+  ],
+  "pagination": {
+    "hasMore": true,
+    "totalItems": 4,
+    "limit": 2
+  }
+}
