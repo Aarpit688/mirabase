@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import { test } from "node:test";
+import {
+  StreamableMcpClient,
+  buildMatchLesson,
+  parseMcpResponse,
+  saveLessonToMirabase,
+} from "./arena-client.mjs";
+
+function startMockMcpServer({ sse = false, tools = [], toolError = "" } = {}) {
+  const recordedCalls = [];
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+    });
+    req.on("end", () => {
+      const msg = JSON.parse(raw);
+      recordedCalls.push({ method: msg.method, params: msg.params, auth: req.headers.authorization ?? "" });
+      let result = {};
+      if (msg.method === "initialize") {
+        result = { protocolVersion: "2025-06-18", serverInfo: { name: "mock-arena-mcp", version: "1.0.0" } };
+      } else if (msg.method === "tools/list") {
+        result = { tools };
+      } else if (msg.method === "tools/call") {
+        result = toolError
+          ? { isError: true, content: [{ type: "text", text: toolError }] }
+          : { content: [{ type: "text", text: JSON.stringify({ ok: true, tool: msg.params.name }) }] };
+      }
+      const payload = JSON.stringify({ jsonrpc: "2.0", id: msg.id, result });
+      if (sse) {
+        res.writeHead(200, { "content-type": "text/event-stream", "mcp-session-id": "sess-sse-1" });
+        res.end(`event: message\ndata: ${payload}\n\n`);
+      } else {
+        res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "sess-json-1" });
+        res.end(payload);
+      }
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      resolve({ server, url: `http://127.0.0.1:${addr.port}/mcp`, recordedCalls });
+    });
+  });
+}
+
+test("parseMcpResponse handles JSON and SSE payloads", () => {
+  const j = parseMcpResponse('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}', "application/json");
+  assert.equal(j.result.ok, true);
+
+  const s = parseMcpResponse('event: message\ndata: {"jsonrpc":"2.0","id":2,"result":{"tools":[]}}\n\n', "text/event-stream");
+  assert.deepEqual(s.result.tools, []);
+});
+
+test("StreamableMcpClient discovers battle.training tools over SSE and tracks session id", async () => {
+  const mock = await startMockMcpServer({
+    sse: true,
+    tools: [
+      { name: "battle_list_seasons", description: "List arena seasons" },
+      { name: "battle_get_leaderboard", description: "Fetch season leaderboard" },
+    ],
+  });
+  try {
+    const client = new StreamableMcpClient(mock.url);
+    const init = await client.initialize();
+    assert.equal(init.serverInfo.name, "mock-arena-mcp");
+    assert.equal(client.sessionId, "sess-sse-1");
+
+    const tools = await client.listTools();
+    assert.deepEqual(tools.map((t) => t.name), ["battle_list_seasons", "battle_get_leaderboard"]);
+  } finally {
+    mock.server.close();
+  }
+});
+
+test("buildMatchLesson compares bot rating against house-starter baseline", () => {
+  const report = buildMatchLesson(
+    [
+      { name: "house-starter", rating: 850, sets: 100 },
+      { name: "extra-vanguard", rating: 1210, sets: 14 },
+    ],
+    "extra-vanguard",
+  );
+  assert.equal(report.aboveBaseline, true);
+  assert.equal(report.rating, 1210);
+  assert.equal(report.baselineRating, 850);
+  assert.match(report.summary, /outperforming baseline/);
+});
+
+test("saveLessonToMirabase writes match lesson via Mirabase MCP write tool", async () => {
+  const mock = await startMockMcpServer({
+    sse: false,
+    tools: [{ name: "mira.files.write", description: "Write file" }],
+  });
+  const baseUrl = mock.url.replace(/\/mcp$/u, "");
+  try {
+    const res = await saveLessonToMirabase({
+      mirabaseUrl: baseUrl,
+      agentKey: "test-agent-key",
+      path: "/tactics/lesson-1.md",
+      lessonSummary: "Focus fire improved win rate vs house-starter",
+    });
+    assert.equal(res.saved, true);
+    assert.equal(res.tool, "mira.files.write");
+    const call = mock.recordedCalls.find((c) => c.method === "tools/call");
+    assert.equal(call.auth, "Bearer test-agent-key");
+    assert.equal(call.params.arguments.path, "/tactics/lesson-1.md");
+  } finally {
+    mock.server.close();
+  }
+});
+
+test("saveLessonToMirabase reports a tool error instead of claiming the lesson was saved", async () => {
+  const mock = await startMockMcpServer({
+    tools: [{ name: "mira.files.write", description: "Write file" }],
+    toolError: "403 insufficient_capability: knowledge:write",
+  });
+  try {
+    const res = await saveLessonToMirabase({
+      mirabaseUrl: mock.url.replace(/\/mcp$/u, ""),
+      agentKey: "read-only-key",
+      path: "/tactics/lesson.md",
+      lessonSummary: "x",
+    });
+    assert.equal(res.saved, false);
+    assert.equal(res.reason, "tool_error");
+    assert.match(res.message, /insufficient_capability/u);
+  } finally {
+    mock.server.close();
+  }
+});
+
+test("saveLessonToMirabase skips cleanly when credentials are omitted", async () => {
+  const res = await saveLessonToMirabase({
+    mirabaseUrl: "",
+    agentKey: "",
+    path: "/tactics/lesson.md",
+    lessonSummary: "no-op",
+  });
+  assert.equal(res.saved, false);
+  assert.equal(res.reason, "missing_credentials");
+});

@@ -1,0 +1,47 @@
+import {
+  DEFAULT_ARENA_MCP_URL,
+  StreamableMcpClient,
+  buildMatchLesson,
+  saveLessonToMirabase,
+} from "./arena-client.mjs";
+
+const live = process.argv.includes("--live");
+const arenaUrl = process.env.BATTLE_TRAINING_MCP_URL || DEFAULT_ARENA_MCP_URL;
+
+async function main() {
+  if (!live) {
+    const sample = buildMatchLesson(
+      [
+        { name: "house-starter", rating: 860, sets: 120 },
+        { name: "vanguard-demo", rating: 1180, sets: 42 },
+      ],
+      "vanguard-demo",
+    );
+    console.log("[offline] Sample tactical memory note:", sample.summary);
+    console.log("Pass --live to query https://api.battle.training/mcp.");
+    return;
+  }
+
+  const arena = new StreamableMcpClient(arenaUrl);
+  const init = await arena.initialize();
+  const tools = await arena.listTools();
+  console.log(`Connected to ${arenaUrl} (${init?.serverInfo?.name ?? "battle.training"}), tools=${tools.length}`);
+  console.log("Sample tools:", tools.slice(0, 8).map((t) => t.name).join(", "));
+
+  const lesson = buildMatchLesson(
+    [{ name: "house-starter", rating: 860, sets: 100 }],
+    "house-starter",
+  );
+  const sync = await saveLessonToMirabase({
+    mirabaseUrl: process.env.MIRABASE_API_URL,
+    agentKey: process.env.AGENT_KEY,
+    path: "/tactics/battle-training-latest.md",
+    lessonSummary: `${lesson.summary}\nTools discovered: ${tools.length}`,
+  });
+  console.log("Mirabase sync:", JSON.stringify(sync));
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
