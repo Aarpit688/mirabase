@@ -45,11 +45,11 @@ type Client struct {
 
 // FromEnv builds a Client from the API key and URL in the environment.
 func FromEnv() (*Client, error) {
-	key := os.Getenv("MIRABASE_API_KEY")
+	key := EnvAPIKey()
 	if key == "" {
 		return nil, errors.New("MIRABASE_API_KEY is not set: export a key (Mirabase Cloud: https://console.mirabase.io; self-hosted: POST /v2/api-keys, see docs/mcp.md)")
 	}
-	base := os.Getenv("MIRABASE_API_URL")
+	base := EnvBaseURL()
 	if base == "" {
 		base = DefaultBaseURL
 	}
@@ -57,6 +57,17 @@ func FromEnv() (*Client, error) {
 		return nil, err
 	}
 	return New(base, key), nil
+}
+
+// EnvAPIKey returns MIRABASE_API_KEY without the white space at its ends: a key pasted or read from a file usually
+// ends in a line break. It trims the same characters as the Go SDK.
+func EnvAPIKey() string {
+	return strings.Trim(os.Getenv("MIRABASE_API_KEY"), " \t\r\n")
+}
+
+// EnvBaseURL returns MIRABASE_API_URL without the white space at its ends, as the Go SDK reads it.
+func EnvBaseURL() string {
+	return strings.TrimSpace(os.Getenv("MIRABASE_API_URL"))
 }
 
 // checkBaseURL refuses an address that would send the key where it can be read: the rule of the SDKs. https anywhere;
@@ -126,6 +137,10 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
+	// A response that did not come from the API (a proxy's plain-text error page) carries no request id.
+	if e.RequestID == "" {
+		return fmt.Sprintf("%d %s: %s", e.Status, e.Code, e.Message)
+	}
 	return fmt.Sprintf("%d %s: %s (request %s)", e.Status, e.Code, e.Message, e.RequestID)
 }
 
