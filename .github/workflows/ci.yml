@@ -710,7 +710,7 @@ jobs:
       - name: Scripts pass shellcheck
         run: |
           shellcheck --severity=warning \
-            scripts/install.sh scripts/self-host.sh scripts/self-host-k8s.sh scripts/self-host-aws.sh \
+            scripts/install.sh scripts/install.test.sh scripts/self-host.sh scripts/self-host-k8s.sh scripts/self-host-aws.sh \
             scripts/setup-models.sh scripts/lib/model-presets.sh scripts/lib/docker-check.sh \
             scripts/self-host-smoke.sh scripts/self-host.test.sh scripts/quickstart-smoke.sh \
             deploy/embeddings/fetch-model.sh \
@@ -723,6 +723,8 @@ jobs:
         run: bash scripts/self-host.test.sh
       - name: self-host-k8s.sh against stand-in kubectl and helm
         run: bash scripts/self-host-k8s.test.sh
+      - name: install.sh against a stand-in docker
+        run: bash scripts/install.test.sh
       - name: Build the image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:

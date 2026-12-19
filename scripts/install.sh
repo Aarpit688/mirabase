@@ -57,6 +57,29 @@ die() {
   exit 1
 }
 
+usage() {
+  cat <<'USAGE'
+Usage: sh install.sh [--help]
+
+Installs the Mirabase starter on this machine into ./mirabase, starts it with Docker Compose (compose.quickstart.yml)
+and prints the commands that load the API URL and key and run the demo.
+
+Run it in one line, or download it to read first:
+  curl -fsSL https://raw.githubusercontent.com/mirabase/mirabase/main/scripts/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/mirabase/mirabase/main/scripts/install.sh -o install.sh
+  less install.sh && sh install.sh
+
+Settings, from the environment:
+  MIRABASE_DIR      where to put it (default: ./mirabase)
+  MIRABASE_VERSION  a release such as 0.11.0 (default: the latest release; on an existing install, the one to upgrade to)
+  MIRABASE_SOURCE   a .tar.gz of the repository to use instead of the release download: a path or a URL
+  MIRABASE_PORT     the port of the API on 127.0.0.1 (default 4010); kept in the install's `.env`
+  MIRABASE_SETUP_MODELS=no     do not ask which model to use at the end (scripts/setup-models.sh asks later)
+  MIRABASE_INSTALL_SKILLS=no   do not ask about the skills for your coding agent, and do not mention them
+  MIRABASE_INSTALL_SKILLS=yes  install them for Claude Code without asking (the same as answering yes)
+USAGE
+}
+
 platform() {
   case "$(uname -s)" in
     Darwin) echo macos ;;
@@ -371,6 +394,19 @@ upgrade() {
 }
 
 main() {
+  for arg in "$@"; do
+    case "$arg" in
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        printf 'unknown option: %s\n' "$arg" >&2
+        usage >&2
+        exit 2
+        ;;
+    esac
+  done
   check_prerequisites
   dir=${MIRABASE_DIR:-mirabase}
   version=${MIRABASE_VERSION:-}
