@@ -15,6 +15,13 @@ def lazy(function: F) -> F:
     return function
 
 
+def require_space_id(space_id: object) -> str:
+    """A Space id given to ``mb.space(id)`` or an option: a non-empty, non-whitespace string."""
+    if not isinstance(space_id, str) or not space_id.strip():
+        raise MirabaseConfigError("invalid_space_id", "The Space id must be a non-empty string.", "fix_request")
+    return space_id
+
+
 def one_space(space: str | None, space_id: str | None) -> str | None:
     """``space`` or its alias ``space_id`` (the REST field name). Two different values raise ``conflicting_space``."""
     if space is not None and space_id is not None and space != space_id:
@@ -23,7 +30,8 @@ def one_space(space: str | None, space_id: str | None) -> str | None:
             '"space" and "space_id" name different Spaces. Pass one of them.',
             "fix_request",
         )
-    return space if space is not None else space_id
+    value = space if space is not None else space_id
+    return None if value is None else require_space_id(value)
 
 
 class ClientContext(Protocol):

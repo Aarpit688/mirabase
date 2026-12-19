@@ -25,6 +25,14 @@ export interface SpaceAlias {
 
 export interface SpaceOption extends RequestOptions, SpaceAlias {}
 
+/** A Space id given to `mb.space(id)` or an option; empty, whitespace-only and non-string values are refused. */
+export function requireSpaceId(value: unknown): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new MirabaseConfigError("invalid_space_id", "The Space id must be a non-empty string.", "fix_request");
+  }
+  return value;
+}
+
 /** The Space named by `space` or its alias `spaceId`; throws `conflicting_space` when the two differ. */
 export function spaceOf(options: SpaceAlias | undefined): string | undefined {
   const space = options?.space;
@@ -36,7 +44,8 @@ export function spaceOf(options: SpaceAlias | undefined): string | undefined {
       "fix_request",
     );
   }
-  return space ?? alias;
+  const value = space !== undefined ? space : alias;
+  return value === undefined ? undefined : requireSpaceId(value);
 }
 
 /**

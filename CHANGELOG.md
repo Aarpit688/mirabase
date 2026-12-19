@@ -30,6 +30,12 @@ Template for each release. Keep the headings in this order and leave out the emp
   the clone lines of the README files and `docs/` name `v0.11.8`. The Docker Hub lines name 0.11.6, the newest
   version on Docker Hub.
 
+### Fixed
+
+- The TypeScript and Python SDKs refuse an empty, whitespace-only or non-string Space id in `space()` and the
+  `space`/`spaceId` (`space`/`space_id` in Python) client options before sending a request, with
+  `MirabaseConfigError` (`invalid_space_id`). An invalid id used to fall back to the default Space or be sent as is.
+
 ## [0.11.8] - 2026-12-19
 
 This release adds sources to `@mirabase/migrate` and puts the console in three languages. `npx @mirabase/migrate`

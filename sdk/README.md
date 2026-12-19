@@ -77,6 +77,9 @@ console.log(answer.status, answer.answer, answer.citations);
 const mine = await mb.space("spc_123").search("when do we ship?");
 ```
 
+`space(id)` and the `space`/`spaceId` client options require a non-empty string (not only whitespace); any other
+value is refused before a request with `MirabaseConfigError` (`invalid_space_id`).
+
 Three results are easy to misread. A memory made with `mb.memories.create` is not in `mb.search(...)` unless you pass
 `{ include: ["memory"] }` (`mb.memories.list({ q: "..." })` matches memory text literally). A write can be `searchable`
 before it is indexed: its hits carry `freshness: "pending_index"` and a long file is found by its first 64 KiB only,

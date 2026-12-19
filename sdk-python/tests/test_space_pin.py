@@ -207,6 +207,35 @@ class SpacePin(unittest.TestCase):
         self.assertEqual(caught.exception.code, "invalid_spaces")
         self.assertEqual(self.server.to("GET", "/v2/entries"), [])
 
+    def test_space_and_the_space_options_refuse_an_invalid_id_before_any_request(self) -> None:
+        mb = self.client()
+        for value in (None, "", "   ", "\t\n", 42, True, object()):
+            with self.subTest(call="space", value=value):
+                with self.assertRaises(MirabaseConfigError) as caught:
+                    mb.space(value)  # type: ignore[arg-type]
+                self.assertEqual(
+                    (caught.exception.code, caught.exception.action), ("invalid_space_id", "fix_request")
+                )
+        for value in ("", "   ", "\t\n", 42, True, object()):
+            for option in ("space", "space_id"):
+                with self.subTest(option=option, value=value):
+                    with self.assertRaises(MirabaseConfigError) as caught:
+                        self.client(**{option: value})
+                    self.assertEqual(
+                        (caught.exception.code, caught.exception.action), ("invalid_space_id", "fix_request")
+                    )
+        async_mb = AsyncMirabase(api_key="mb_live_test", base_url=self.server.url)
+        for construct in (
+            lambda: AsyncMirabase(api_key="mb_live_test", base_url=self.server.url, space=""),
+            lambda: async_mb.space(""),
+        ):
+            with self.assertRaises(MirabaseConfigError) as caught:
+                construct()
+            self.assertEqual(
+                (caught.exception.code, caught.exception.action), ("invalid_space_id", "fix_request")
+            )
+        self.assertEqual(self.server.requests, [])
+
     def test_the_async_client_keeps_the_pin_on_lists(self) -> None:
         import asyncio
 

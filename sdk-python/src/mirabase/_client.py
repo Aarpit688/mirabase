@@ -17,7 +17,7 @@ from ._knowledge import Answer, Branches, Context, Memories, Search
 from ._knowledge_map import Knowledge
 from ._memory_graph import Profile
 from ._processing import Processing
-from ._resource import one_space
+from ._resource import one_space, require_space_id
 from ._simple import Recalled, Remembered
 from ._resources import (
     Audit,
@@ -184,8 +184,9 @@ class Mirabase:
     def space(self, space_id: str) -> "Mirabase":
         """A client pinned to one Space, sharing this client's connection settings. Its ``search``,
         ``context``, ``answer``, ``entries.list``, ``memories.list`` and ``audit.events`` read that Space only,
-        unless a call names ``space``, or ``spaces="all"`` for every Space the key can read."""
-        return Mirabase(space=space_id, _shared=(self.http, self._default_space))
+        unless a call names ``space``, or ``spaces="all"`` for every Space the key can read. ``space_id`` must be
+        a non-empty string; anything else raises ``MirabaseConfigError`` (``invalid_space_id``)."""
+        return Mirabase(space=require_space_id(space_id), _shared=(self.http, self._default_space))
 
     def space_for(
         self, external_id: str, *, name: str | None = None, description: str | None = None

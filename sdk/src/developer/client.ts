@@ -1,7 +1,7 @@
 import { ChangesResource } from "./changes.js";
 import { ProfileResource } from "./memory-graph.js";
 import { KnowledgeResource } from "./knowledge-map.js";
-import { type ClientContext, spaceOf } from "./context.js";
+import { type ClientContext, requireSpaceId, spaceOf } from "./context.js";
 import { MirabaseConfigError, MirabaseError, MirabaseNotFoundError } from "./errors.js";
 import { FilesResource } from "./files.js";
 import { MemoryResource } from "./memory.js";
@@ -165,6 +165,7 @@ export class Mirabase {
 
   /** @param shared Internal: how `space()` reuses this client's connection. */
   constructor(options: MirabaseOptions = {}, shared?: { http: HttpClient; defaultSpace: () => Promise<string> }) {
+    this.pinnedSpace = spaceOf(options);
     if (shared === undefined) {
       if (inBrowserPage() && options.dangerouslyAllowBrowser !== true) {
         throw new MirabaseConfigError(
@@ -190,7 +191,6 @@ export class Mirabase {
     } else {
       this.http = shared.http;
     }
-    this.pinnedSpace = spaceOf(options);
     this.raw = new DeveloperOperations(this.http.send);
     const resolveDefault = shared?.defaultSpace ?? (() => this.resolveDefaultSpace());
     const context: ClientContext = {
@@ -237,10 +237,11 @@ export class Mirabase {
   /**
    * A client pinned to one Space, sharing this client's connection settings. Its `search`, `context`, `answer`,
    * `entries.list`, `memories.list` and `audit.events` read that Space only, unless a call names `space`, or
-   * `spaces: "all"` for every Space the key can read.
+   * `spaces: "all"` for every Space the key can read. `spaceId` must be a non-empty string; anything else throws
+   * `MirabaseConfigError` (`invalid_space_id`).
    */
   space(spaceId: string): Mirabase {
-    return this.scoped(spaceId);
+    return this.scoped(requireSpaceId(spaceId));
   }
 
   /**

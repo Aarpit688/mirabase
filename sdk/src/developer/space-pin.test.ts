@@ -176,6 +176,15 @@ function client(options: ConstructorParameters<typeof Mirabase>[0] = {}): Miraba
   return new Mirabase({ apiKey: "mb_live_test", baseUrl: server.url, ...options });
 }
 
+function configError(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected MirabaseConfigError");
+}
+
 /** The Space filter each request for `id` carried: a query value, a body list, or undefined. */
 function sent(id: string): unknown[] {
   const meta = operationMeta[id as keyof typeof operationMeta];
@@ -224,6 +233,28 @@ describe("a pinned client", () => {
     const pinned = client().space("spc_x");
     expect(() => pinned.entries.list({ spaces: ["spc_y"] as unknown as "all" })).toThrow(MirabaseConfigError);
     expect(server.to("GET", "/v2/entries")).toHaveLength(0);
+  });
+
+  test("space() and the space options refuse an invalid id before any request", () => {
+    const mb = client();
+    // `undefined` is refused by space() even though it is an absent client option.
+    for (const id of ["", "   ", "\t\n", undefined, null, 42, true, {}] as unknown[]) {
+      const error = configError(() => mb.space(id as string));
+      expect(error, `space(${String(id)})`).toBeInstanceOf(MirabaseConfigError);
+      expect(error).toMatchObject({ code: "invalid_space_id", action: "fix_request", status: 0 });
+    }
+    expect(() => client({ space: undefined, spaceId: undefined })).not.toThrow();
+    for (const id of ["", "   ", "\t\n", null, 42, true, {}] as unknown[]) {
+      for (const construct of [
+        () => client({ space: id as string }),
+        () => client({ spaceId: id as string }),
+      ]) {
+        const error = configError(construct);
+        expect(error, `space option ${String(id)}`).toBeInstanceOf(MirabaseConfigError);
+        expect(error).toMatchObject({ code: "invalid_space_id", action: "fix_request", status: 0 });
+      }
+    }
+    expect(server.requests).toHaveLength(0);
   });
 });
 

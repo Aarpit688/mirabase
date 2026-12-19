@@ -76,6 +76,9 @@ print(answer["status"], answer["answer"], answer["citations"])
 mine = mb.space("spc_123").search("when do we ship?")
 ```
 
+`space(id)` and the `space`/`space_id` client options require a non-empty string (not only whitespace); any other
+value is refused before a request with `MirabaseConfigError` (`invalid_space_id`).
+
 `AsyncMirabase` has the same methods for `asyncio`. Every operation of the API is also available as
 a method on `mb.raw`, which is not pinned: it sends what you pass.
 
