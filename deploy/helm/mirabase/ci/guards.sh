@@ -59,6 +59,16 @@ expect_failure "local object store without a persistent volume" \
 expect_failure "bundled embeddings with another embedding mode" \
   "embeddings.enabled runs the bundled embedding model" \
   -f "$values" --set embeddings.enabled=true --set config.MIRABASE_EMBEDDING=openai
+expect_failure "unknown rolling-upgrade mode" \
+  "migrations.upgradeMode must be rolling or stopped" \
+  -f "$values" --is-upgrade --set migrations.upgradeMode=unexpected
+expect_failure "plan-only migration during an upgrade" \
+  "reserve MIRABASE_MIGRATION_PLAN_ONLY for a separate migration preview" \
+  -f "$values" -s templates/migrate-job.yaml --is-upgrade \
+  --set 'extraEnv[0].name=MIRABASE_MIGRATION_PLAN_ONLY,extraEnv[0].value=1'
+expect_failure "owner connection string in the runtime Secret" \
+  "MIRABASE_MIGRATION_DATABASE_URL is an owner connection string" \
+  -f "$values" --set secret.values.MIRABASE_MIGRATION_DATABASE_URL=postgres://x
 
 expect_render "TLS terminated in front of the ingress" "kind: Ingress" \
   -f "$values" --set ingress.tls=null --set ingress.allowHttp=true
