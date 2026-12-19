@@ -755,6 +755,37 @@ describe("the command", () => {
     expect(existsSync(join(dir, "mem0-list.json.mirabase-import.state"))).toBe(false);
   });
 
+  test.each([
+    ["an empty list", []],
+    ["a list whose only row has no text", [{ id: "m1", user_id: "nora" }]],
+  ])("a plan with nothing to write from %s stops without a key or a state file", async (_label, records) => {
+    const file = "empty.json";
+    writeFileSync(join(dir, file), JSON.stringify(records));
+    const before = readdirSync(dir);
+
+    const planned = await run(["mem0", file], offline());
+    expect(planned.status).toBe(0);
+    expect(planned.stdout).not.toContain("free plan");
+    expect(planned.stdout).not.toContain("Add --apply to import.");
+    expect(planned.stdout.trimEnd().split("\n").at(-1)).toMatch(/^(Nothing to import: every record was left out \(see above\)\.|The export holds no records\.)$/);
+
+    const applied = await run(["mem0", file, "--apply"], offline());
+    expect(applied.status).toBe(0);
+    expect(applied.stdout).not.toContain("free plan");
+    expect(applied.stdout).not.toContain("Add --apply to import.");
+    expect(applied.stdout).not.toContain("Imported into Mirabase");
+    expect(requests).toEqual([]);
+    expect(readdirSync(dir)).toEqual(before);
+
+    const json = await run(["mem0", file, "--json", "--apply"], offline());
+    expect(json.status).toBe(0);
+    const parsed = JSON.parse(json.stdout) as { applied: boolean; summary: { total: number } };
+    expect(parsed.applied).toBe(false);
+    expect(parsed.summary.total).toBe(0);
+    expect(requests).toEqual([]);
+    expect(readdirSync(dir)).toEqual(before);
+  });
+
   test("a self-hosted engine is not told about Mirabase Cloud's limits", async () => {
     const { stdout: out } = await run(["mem0", "mem0-array.json"], { ...offline(), MIRABASE_API_URL: "http://127.0.0.1:4010" });
     expect(out).toContain("About 3 write requests (2 items, 1 provenance update).");

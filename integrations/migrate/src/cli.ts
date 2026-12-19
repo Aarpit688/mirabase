@@ -176,15 +176,17 @@ function printPlan(plan: Plan, options: { detected?: string | undefined; files: 
   }
   if (summary.withheld.length > 0) console.log(`    Held back as possible credentials: ${summary.withheld.slice(0, 10).join(", ")}${summary.withheld.length > 10 ? ", ... (--json lists all)" : ""}`);
   for (const note of [...summary.notes, ...ownerNotes(plan, options.placement)]) console.log(`  Note: ${note}`);
-  const estimate = estimateRequests(plan, { provenance: options.provenance });
-  const parts = [plural(estimate.items, "item", "items"), ...(estimate.provenance > 0 ? [plural(estimate.provenance, "provenance update", "provenance updates")] : [])];
-  console.log(`  About ${plural(estimate.requests, "write request", "write requests")} (${parts.join(", ")}).`);
-  // Only Mirabase Cloud has these limits; a self-hosted engine sets its own.
-  if (originOf(options.api) === DEFAULT_API) {
-    const minutes = Math.max(1, Math.ceil(estimate.requests / FREE_WRITES_PER_MINUTE));
-    console.log(`  On Mirabase Cloud's free plan (${String(FREE_WRITES_PER_MINUTE)} writes a minute) this takes about ${plural(minutes, "minute", "minutes")}.`);
-    if (estimate.requests > FREE_WRITES_PER_MONTH) {
-      console.log(`  This is more than the free plan's ${number(FREE_WRITES_PER_MONTH)} writes a month. The import stops cleanly at the quota; run the same command again to continue.`);
+  if (plan.items.length > 0) {
+    const estimate = estimateRequests(plan, { provenance: options.provenance });
+    const parts = [plural(estimate.items, "item", "items"), ...(estimate.provenance > 0 ? [plural(estimate.provenance, "provenance update", "provenance updates")] : [])];
+    console.log(`  About ${plural(estimate.requests, "write request", "write requests")} (${parts.join(", ")}).`);
+    // Only Mirabase Cloud has these limits; a self-hosted engine sets its own.
+    if (originOf(options.api) === DEFAULT_API) {
+      const minutes = Math.max(1, Math.ceil(estimate.requests / FREE_WRITES_PER_MINUTE));
+      console.log(`  On Mirabase Cloud's free plan (${String(FREE_WRITES_PER_MINUTE)} writes a minute) this takes about ${plural(minutes, "minute", "minutes")}.`);
+      if (estimate.requests > FREE_WRITES_PER_MONTH) {
+        console.log(`  This is more than the free plan's ${number(FREE_WRITES_PER_MONTH)} writes a month. The import stops cleanly at the quota; run the same command again to continue.`);
+      }
     }
   }
   if (options.show > 0) {
@@ -437,6 +439,22 @@ async function main(args: readonly string[]): Promise<number> {
   const provenance = !switches.has("--no-provenance");
 
   if (!asJson) printPlan(current, { detected, files: inputs.length, placement, api, provenance, show });
+  // An empty plan has nothing to apply: do not ask for a key, make a state file,
+  // or tell the user to add --apply for an import that would send nothing.
+  if (current.items.length === 0) {
+    if (asJson) {
+      console.log(
+        JSON.stringify(
+          { applied: false, ...(detected === undefined ? {} : { detected }), summary: summarize(current), ownerNotes: ownerNotes(current, placement), estimate: estimateRequests(current, { provenance }), ...(problem === undefined ? {} : { problem }) },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(`\n${current.read === 0 ? "The export holds no records." : "Nothing to import: every record was left out (see above)."}`);
+    }
+    return 0;
+  }
   // --dry-run wins over everything: a dry run never writes, with --yes or without.
   const dryRun = switches.has("--dry-run");
   let apply = !dryRun && (switches.has("--apply") || switches.has("--yes"));
