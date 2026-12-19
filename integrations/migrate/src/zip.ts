@@ -58,7 +58,7 @@ function wide(buffer: Buffer, at: number): number {
 
 /** An entry name is only ever a lookup key here, but a name that tries to leave the archive marks a file not to trust. */
 function unsafeName(name: string): boolean {
-  return name === "" || name.includes("\u0000") || name.includes("\\") || name.startsWith("/") || /^[A-Za-z]:/u.test(name) || name.split("/").includes("..");
+  return name === "" || name.includes("\u0000") || name.startsWith("/") || /^[A-Za-z]:/u.test(name) || name.split("/").includes("..");
 }
 
 export class ZipArchive {
@@ -96,13 +96,14 @@ export class ZipArchive {
     return this.entries.get(name)?.size;
   }
 
-  read(name: string, maxBytes: number = this.limits.maxEntryBytes): Buffer {
+  /** `maxBytes` overrides the archive's per-entry limit for this entry (the total limit still applies). */
+  read(name: string, maxBytes?: number): Buffer {
     const entry = this.entries.get(name);
     if (entry === undefined) throw new Error(`The archive has no entry ${name}.`);
     if (this.fd === undefined) throw new Error("The archive is closed.");
     if (entry.flags & 0x1) throw new Error(`${name} is encrypted: export the archive without a password.`);
     if (entry.method !== 0 && entry.method !== 8) throw new Error(`${name} uses a compression method this reader does not support.`);
-    const limit = Math.min(maxBytes, this.limits.maxEntryBytes);
+    const limit = maxBytes ?? this.limits.maxEntryBytes;
     if (entry.size > limit) throw new Error(`${name} declares ${String(entry.size)} bytes, over the limit of ${String(limit)}.`);
     if (this.inflated + entry.size > this.limits.maxTotalBytes) throw new Error(`The archive inflates to more than the limit of ${String(this.limits.maxTotalBytes)} bytes.`);
     if (entry.method === 0 && entry.compressedSize !== entry.size) throw new Error(`${name} is damaged: its sizes disagree.`);
@@ -192,7 +193,8 @@ function directory(fd: number, fileSize: number, limits: ZipLimits): Map<string,
     if (next > central.length) throw new Error("Not a readable ZIP archive: its directory is damaged.");
     let name: string;
     try {
-      name = decoder.decode(central.subarray(at + 46, at + 46 + nameLength));
+      // Archives made on Windows can separate folders with a backslash.
+      name = decoder.decode(central.subarray(at + 46, at + 46 + nameLength)).replaceAll("\\", "/");
     } catch {
       throw new Error("The archive has an entry whose name is not UTF-8.");
     }

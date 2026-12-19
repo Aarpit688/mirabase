@@ -1,0 +1,32 @@
+[
+  {
+    "id": "message-10",
+    "message_type": "user_message",
+    "content": "{\"type\": \"heartbeat\", \"reason\": \"Function call returned\"}",
+    "date": "2026-09-02T08:00:00Z"
+  },
+  {
+    "id": "message-11",
+    "message_type": "user_message",
+    "content": "{\"type\": \"user_message\", \"message\": \"Book the dentist for Tuesday.\"}",
+    "date": "2026-09-02T08:01:00Z"
+  },
+  {
+    "id": "message-12",
+    "message_type": "user_message",
+    "content": "{\"order\": 1042, \"status\": \"late\"}",
+    "date": "2026-09-02T08:02:00Z"
+  },
+  {
+    "id": "message-13",
+    "message_type": "assistant_message",
+    "content": "Booked for Tuesday at 10.",
+    "date": "2026-09-02T08:02:05Z"
+  },
+  {
+    "id": "message-14",
+    "message_type": "user_message",
+    "content": "{\"type\": \"login\", \"last_login\": \"never\"}",
+    "date": "2026-09-02T08:03:00Z"
+  }
+]

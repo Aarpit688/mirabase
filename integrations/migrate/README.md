@@ -1,169 +1,372 @@
 # @mirabase/migrate
 
-Moves your memories, conversations and documents from Mem0, Zep, Letta or Hindsight into Mirabase with one
-command. It reads export files on your disk; it never calls the other service and needs none of its credentials.
+Migrate from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph, LangMem, Supermemory, Cognee, ChatGPT or
+Claude to Mirabase with one command: your memories, conversations and documents, with their owners, ids and times.
 
-Released with the SDKs under the same version (`0.11.7`). Apache-2.0.
+Released with the SDKs, under the same version number. Apache-2.0. Node.js 22 or later.
 
-## One command per source
-
-With Node.js 22 or later. Each command is a preview: it prints what would be written and what is left out, sends
-nothing, and needs no API key. Add `--apply` to import.
-
-| Coming from | Save this | Preview the import | What you keep |
-| --- | --- | --- | --- |
-| Mem0 | The memory list (`get_all` or the list endpoint) as JSON | `npx @mirabase/migrate mem0 memories.json` | Every memory, filed under its user or agent |
-| Zep | Thread messages, graph edges and episodes as JSON | `npx @mirabase/migrate zep thread.json edges.json` | Conversations with their times, facts that still hold, text episodes |
-| Letta | The agent file (`.af`), archival passages, message lists | `npx @mirabase/migrate letta agent.af` | Memory blocks as files, the conversation, passages as memories |
-| Hindsight | The transfer archive (`.zip`) of a bank or of its documents | `npx @mirabase/migrate hindsight bank.zip` | The original text of every document, under its bank |
-
-After the import Mirabase extracts knowledge and memories from what arrived, and each memory it extracts cites the
-file version and sentence it came from. Imported documents and conversations keep a version history from then on, and the
-memories built from them follow later edits.
-
-Check the users and skipped rows in the plan. Set `MIRABASE_API_KEY` for the destination. The default is
-Mirabase Cloud. For a self-hosted instance, also set `MIRABASE_API_URL` to its API address before you write.
-The following command finds or creates a Space for each user ID. Rows without a user or agent ID go to
-the default Space.
+## Start in 30 seconds
 
 ```sh
-npx @mirabase/migrate mem0 memories.json --apply --space-per-user
+npx @mirabase/migrate <your export>            # detects the format and prints the plan; nothing is sent
+npx @mirabase/migrate <your export> --apply    # imports it into the account of MIRABASE_API_KEY
 ```
 
-<a id="from-this-checkout"></a>From this checkout: `pnpm --dir integrations --filter @mirabase/migrate build`, then
-`node integrations/migrate/dist/cli.js <mem0|zep|letta|hindsight> <file>...`.
+The export can be a JSON or JSON Lines file, a folder or a ZIP archive, as the source writes it. The plan says
+what was detected, how many memories, conversations, texts and files will be written, into which Space, what is
+left out and why, and about how long the import takes. Run in a terminal without `--apply`, the command asks
+`Import N items now? [y/N]` after the plan.
 
-- **Dry run by default.** Without `--apply` the command prints how many memories, conversations, texts and files it
-  would write, what it leaves out and why, and makes no network request. It needs no key.
-- **Option values.** Omit `--state`, `--space`, `--space-prefix` or `--api-url` if you have no value to pass.
-  A blank value or a help flag in place of a value stops the command before it sends data.
-- **Safe to run again.** Every item has a key made from its id and content in the source. Keys already written are
-  kept in `<first file>.mirabase-import.json` (`--state` names another file) and skipped on the next run; the same
-  key is also sent as `Idempotency-Key`, which the service honours for 24 hours. An export that has grown since the
-  last run adds only the new items.
-- **Saving progress.** With `--apply`, the command checks that it can save the state file before contacting Mirabase.
-  If the state file contains invalid UTF-8 or JSON syntax, the command stops and leaves the file untouched.
-  It saves progress every 20 successful writes and at the end. If saving fails, the command stops. Some writes may
-  already have reached Mirabase. Restore access to the same state file and retry the same export within 24 hours
-  so the service can recognize those writes. After that, [check what arrived](#check-the-import) before you retry.
-- **One Space per end user.** Mem0 and Zep file data under a user id, Hindsight under a bank. When a file holds several users the command
-  stops and asks you to choose: `--space-per-user` gives each a Space found or made by that id
-  (`--space-prefix mem0:` to prefix it), `--space <id>` puts everything in one Space on purpose.
-- **Credentials.** Conversations and texts are sent with `redact_secrets` on; `--no-redact-secrets` turns it off.
-- A failed item is reported and the rest continue; a refused key (401, 402, 403) stops the run. `--json` prints the
-  plan or the report as JSON. Each item is one write against your plan's monthly writes.
+Set `MIRABASE_API_KEY` before `--apply` ([create a key](https://console.mirabase.io) for Mirabase Cloud). For a
+self-hosted engine, also set `MIRABASE_API_URL` (or pass `--api-url`). Name the source first
+(`npx @mirabase/migrate mem0 memories.json`) when you want to skip detection.
 
-## What is read
+## Export your data from Mem0, Zep, Letta, Hindsight and others
 
-Save the exports as UTF-8 JSON. The CLI accepts a leading UTF-8 byte order mark. A file named `.jsonl` or `.ndjson`
-is read as JSON Lines, one JSON value per line, for every source: the lines are read as one array. If a file
-contains invalid UTF-8 or JSON syntax, the CLI names the file (and the line, for JSON Lines) without quoting its
-contents and stops before sending any requests.
+Import reads files you already have. It never contacts the other service and needs none of its credentials.
+`pull mem0` is a separate, read-only command that uses your own Mem0 key from `MEM0_API_KEY` to save the full list
+to a file first.
 
-| Source | Files it reads | Becomes |
+| Source | How to get your data out | What Mirabase keeps |
 | --- | --- | --- |
-| Mem0 | The memory list (`get_all` or the list endpoint): a bare array, `{ results }` or `{ memories }` | One memory per row (`preference` when a category says so, else `decision`); a row longer than 2,000 characters becomes a text Entry dated by `created_at` |
-| Zep | A thread's messages (`{ messages }`, `{ items }` or an array); graph edges; episodes; or one object with `threads`, `edges` and `episodes` | One conversation per thread (`zep-<thread id>`, the id taken from `thread_id`, `session_id`, `thread_uuid`, `uuid` or `id`, in batches of 200 messages); one memory per fact that still holds; one text Entry per text or JSON episode |
-| Hindsight | A version 1 transfer archive (`.zip`) from the document or bank export; pages of the memory list API (`{ items, total, limit, offset }`); documents saved from the document API | One text Entry per document with its original text, titled by the document id and dated by `created_at`, filed under the bank (`source_bank_id`). With `--facts`, one memory per extracted fact instead. A memory list page gives one memory per valid fact |
-| Letta | An agent file (`.af`); archival passages; a message list | Memory blocks as files at `/imports/letta/<agent>/<label>.md` (the blocks in an agent's `block_ids`, and those written inside it); empty blocks are skipped and counted; one conversation per agent (`letta-<agent id>`); one memory per passage |
+| Mem0 Platform | `MEM0_API_KEY=… npx @mirabase/migrate pull mem0 --out mem0.jsonl` (every user, agent, app and run, every page) | Every memory under its user, agent, app or run, with categories, metadata and dates |
+| Mem0 open source | `m.get_all(filters={"user_id": "…"}, top_k=100000)` saved as JSON, or a dump of the vector store ([below](#migrate-from-mem0-to-mirabase)) | The same, read from the memory list or from raw Qdrant, pgvector or SQLite rows |
+| Zep | Save the responses of its list endpoints ([loop below](#migrate-from-zep-to-mirabase)) | Conversations with their message times, facts that still hold as memories, text episodes as texts |
+| Graphiti | Three Cypher queries saved as JSON Lines ([below](#migrate-from-graphiti-to-mirabase)) | Chat episodes as one conversation per group, current facts as memories, text episodes as texts |
+| Letta | `letta memory export --agent <id> --out <dir>` (memory folder), the agent's Cloud backup folder, or the agent file (`.af`) | Memory files as files with their folders and frontmatter, the conversation, archival passages as memories, attached files as files |
+| Hindsight | `POST /v1/default/banks/<bank>/transfer/export` (bank archive) and `GET /v1/default/banks/<bank>/pages/export` (pages) | The original text of every document, sessions as conversations, pages as files |
+| MemOS | The MemCube dump folder (`textual_memory.json`), or saved MemOS Cloud responses | Long-term and user memories, preferences and profile properties; events, skills and tool notes as texts |
+| LangGraph, LangMem | Store rows as JSON Lines ([SQL or Python below](#migrate-from-langgraph-and-langmem-to-mirabase)) | Memories by content; structured values such as profiles as JSON files |
+| Supermemory | Saved list responses ([loop below](#migrate-from-supermemory-to-mirabase)) | Current memories (static ones as preferences), documents as texts |
+| Cognee | The folder its migration export writes (Open Memory Protocol or COGX) | Memories, episodes as conversations, current facts, documents |
+| ChatGPT | Settings, Data controls, Export data: the `.zip`, its folder, or `conversations.json`; a pasted list of saved memories as a `.txt` file | Every conversation on the branch you last saw, with its dates; custom instructions as preferences |
+| Claude | Settings, Privacy, Export data: the `.zip`, its folder, or its JSON files | Every conversation on its newest branch, attachments' text, project documents and instructions, memory |
+| Anything else | JSON Lines in the [generic format](#any-other-system) | Memories, conversations and documents |
 
-Mem0 memories are eligible through the end of their expiration day in UTC. The importer reads
-`expiration_date` from the row. If that field is absent, it checks `metadata.expiration_date` from
-the TypeScript SDK's `getAll()` for a valid `YYYY-MM-DD` date. It counts past dates as `expired`.
-This check runs at import time. It does not remove memories already in Mirabase.
+ChatGPT and Claude exports are read by their structure: a record of a shape the reader does not know is counted under
+Left out in the plan, never guessed. Account files (`user.json`, `users.json`, `login_history.json` and the like) are
+never opened.
 
-Left out, and counted in the report: expired or replaced Mem0 rows and graph relations; Zep facts with `invalid_at`
-or `expired_at`, episodes that are thread messages, nodes; Hindsight's derived material ([below](#hindsight)); Letta system prompts, tool calls and results, reasoning,
-heartbeat and login events, tools, sources and MCP servers. Only what the user and the assistant said is kept from
-conversations. A Mirabase memory has no date of its own, so a memory's original `created_at` is not carried over;
-conversations and texts keep their times.
+## Where things go
 
-In the JSON report, `summary.owners` counts planned items per owner. The empty key groups items without an owner.
-For Mem0, `graph_relation` in `summary.skipped` counts each entry in a top-level `relations` array, including repeats
-across files. The importer sends none of those relations.
+- **One Space per end user.** Mem0 and Zep file data under a user id, Hindsight under a bank, Graphiti under a
+  group, Letta under its agent (`agent:<name>`). When the export holds several, the command asks you to choose:
+  `--space-per-user` finds or makes a Space for each (`--space-prefix mem0:` prefixes its external id; the Space is
+  named `<Source> <user>`), and `--space <id>` puts everything in one Space on purpose. Every Space is resolved
+  before the first write: a Space that cannot be used stops the command before anything is sent.
+- **Items without a user** go to the default Space; the plan counts them. `--owner <id>` files them under one user.
+- **Letta agents** are named after the agent, not after the renumbered `agent-0` in the file. Two agents with the
+  same name in one command stop it; pass each file separately with `--name <id>`.
+- `--include-history` (Zep, Graphiti, Cognee) imports facts the source marked as no longer true, each as a dated
+  text titled `Earlier fact (ended <date>)`, so they never become current memories. `--facts` (Hindsight) imports
+  Hindsight's extracted facts instead of the original documents. `--owner-from-tag user:` (Hindsight) files each
+  document or fact under the value of its one tag with that prefix.
 
-Mem0's structured "memory export" produces a model-written extract in a shape you define, not a dump of the stored
-memories, so it is not read: export the memory list instead. Zep has no export file: save the responses of its list
-endpoints. Shapes were taken from each product's public API reference on 2026-11-26; a file that does not match is
-refused with a message that says what was expected.
+## What is carried
 
-### Hindsight
+Every memory, text, conversation and file carries metadata that says where it came from. Mirabase stores it on the
+item's Entry (memories get it in one extra request; `--no-provenance` skips it), and the original time becomes the
+Entry's `occurred_at`.
+
+| Key | Value |
+| --- | --- |
+| `imported_from` | The source: `mem0`, `zep`, `graphiti`, `letta`, `hindsight`, `chatgpt`, `claude`, `langgraph`, `memos`, `supermemory`, `cognee`, `generic` |
+| `source_id` | The item's id in the source |
+| `source_owner` | The user, agent, bank or group it was filed under |
+| `source_agent`, `source_app`, `source_session` | The agent, app and session or run it belonged to |
+| `source_categories` | Its categories or tags (up to 16) |
+| `source_kind` | What it was in the source: a fact's relation, `synthesized`, `inferred`, a memory type |
+| `source_created_at`, `source_updated_at` | Its times in the source |
+| `mem0_<key>`, `source_subject`, `source_object`, `source_url`, … | Further fields a reader knows |
+
+A value over 256 bytes is left out, and an item carries at most 32 values. Identity fields such as `user_id` are
+never sent. To list what one import brought in:
 
 ```sh
-npx @mirabase/migrate hindsight bank.zip                      # preview: the original documents
-npx @mirabase/migrate hindsight bank.zip --apply              # import them
-npx @mirabase/migrate hindsight bank.zip --facts              # preview: Hindsight's extracted facts instead
-npx @mirabase/migrate hindsight page-1.json page-2.json --bank support-team   # pages of the memory list API
+curl -sS -G "${MIRABASE_API_URL:-https://api.mirabase.io}/v2/entries" -H "Authorization: Bearer $MIRABASE_API_KEY" \
+  --data-urlencode 'metadata={"imported_from":"mem0"}' --data-urlencode 'space_id=ext:mem0:nora' | jq '[.data[] | {id, title}]'
 ```
 
-- **Checked before any write.** The archive must be schema version 1, and the number of documents and facts it
-  holds must equal `document_count` and `fact_count` in its manifest. Memory list pages must together hold as many
-  rows as their `total`, and agree on it. If a check fails, the command names the file and the two numbers and
-  sends nothing.
-- **Originals by default.** An archive carries the text each document was retained from and the facts extracted
-  from it. Importing both would store the same evidence twice, so you choose: by default the original text is
-  imported and Mirabase extracts its own knowledge and memories from it, each citing its source sentence. `--facts`
-  imports Hindsight's facts as memories and leaves the documents out. The two views use different keys, so you can
-  run one after the other on purpose. A document without `original_text` is rebuilt from its stored chunks; one
-  with neither is counted as `document_without_text`.
-- **Bank identity.** Everything is filed under the bank in the manifest. Several archives in one command are
-  several owners: `--space-per-user` gives each bank a Space found or made by its id
-  (`--space-prefix hindsight:` to prefix it). The memory list does not name its bank; pass `--bank <id>`.
-- **Nothing is run.** Only `manifest.json` and `documents/*.json` are opened. Bank configuration, directives,
-  webhooks, mental models, pages, observations, operation queues, attachments and history are counted from the
-  manifest and the entry names and reported as left out. No configuration, webhook, tool or prompt from an archive
-  is executed or sent anywhere. Embeddings are not in the archive; Mirabase computes its own.
-- **A bounded reader.** The archive is read in place and never unpacked to disk. It may list up to 250,000
-  entries; one entry may inflate to 64 MiB and one run to 1 GiB. An entry larger than it declares, an entry name
-  that is absolute or contains `..`, an encrypted entry and a failed checksum each stop the command. The reader
-  uses `node:zlib` and adds no dependency.
-- Tags and metadata on documents and facts are not carried over. From the memory list, invalidated facts and
-  observations are left out and counted. Hindsight's template export (`GET .../export`) carries configuration, not
-  data, and is refused: export the bank or its documents.
+Leave out `space_id` for the default Space. After the import Mirabase extracts its own knowledge and memories from
+the conversations and documents that arrived, and each memory it extracts cites the file version and sentence it
+came from.
 
-Shapes follow Hindsight's transfer schema and OpenAPI document at commit `0f6f5c64` (read 2026-12-18).
+## Running it again
 
-### Letta block names
+The command keeps a log of what it wrote in `<first input>.mirabase-import.state` (`--state <file>` names another; a
+log an earlier build named `<first input>.mirabase-import.json` is still found). No export glob matches the log, and a
+log among the inputs is passed over. Run the same command again whenever the source has grown:
 
-The importer turns agent names and block labels into file paths. For example, `team notes` and `team-notes`
-both become `team-notes.md` in the same agent folder, and Mirabase treats names that differ only in case, such as
-`Persona.md` and `persona.md`, as one file. If blocks in one run would write different contents to
-the same file, the importer stops before sending anything. Rename an agent or label in a copy of the export
-and preview it again. This check covers the files in that command only.
+- **New items** are written; items already written are skipped.
+- **A memory edited in the source** (one with an id there, as Mem0, Zep, Letta, Hindsight and Supermemory give) is
+  corrected in place (`POST /v2/memories/<id>/correct`), once. A memory that grew past 2,000 characters becomes a
+  text, and the earlier memory is forgotten (restorable).
+- **A conversation with new messages** gets only the new messages. If its earlier messages changed, it is left out
+  and counted, never sent twice.
+- **A text that changed** is left out and counted; **a file that changed** is written as a new version of the same
+  path.
+- **Rows without an id** are recognised by their content, so a reordered export writes nothing new.
+- **Two copies of one item** with different content (an older and a newer export passed together) count once: the
+  copy the source changed last is kept, whatever order the files are named in.
 
-### Conversation identity across files
+The log is tied to the API and the placement it was written for. Importing the same export into another account,
+engine or Space with the same log is refused: use `--state <another file>`. A log written by version 0.11.7 is
+upgraded in place (a copy is kept as `<file>.v1.bak`) and its items still count as written. Each write also sends
+an `Idempotency-Key`, which the service honours for 24 hours. The log is appended after every write and readable by
+you alone (mode 0600).
 
-Zep message pages use the thread ID on the enclosing object, then the first available `thread_uuid` on a row.
-A Letta API message list uses the first available `agent_id`. Both readers fall back to the file name when the
-export provides no ID. Keep one thread or agent per list. Use the same `--state` file to recognize an unchanged
-batch after renaming an export with an ID.
+## Large imports: rate limits, resuming, Ctrl-C
 
-If a previous import used a file name despite an ID in the export, check that session before importing again.
-The corrected session has a different import key. The importer cannot move the earlier messages for you.
+Each item is one write request; each memory is one more for its provenance, and the plan prints the total. Against
+Mirabase Cloud it also says how long that takes on the free plan (60 writes a minute), and when the import is larger
+than the free plan's 10,000 writes a month, that it stops cleanly at the quota and continues when run again. A
+self-hosted engine sets its own limits. While importing, the command:
 
-A conversation keeps its session ID even when the ID exceeds the 256-byte metadata limit. In that case the
-importer omits the extra `source_id` metadata field.
+- waits out a rate limit or a busy Space (`Rate limited. Waiting N s.`) and retries the same item, up to five times;
+- retries a lost connection after 2, 8 and 30 seconds, then stops (`Cannot reach <api>.`);
+- stops at once on a refused key, an unpaid plan or a used-up monthly quota, and after five items in a row fail the
+  same way, instead of failing every item that is left;
+- on Ctrl-C, finishes the item in flight, prints the summary and exits.
+
+A stopped run loses nothing: run the same command again to continue.
+
+## Credentials
+
+Conversations and texts are sent with `redact_secrets` on, so Mirabase replaces what looks like a credential.
+Memories and files are stored as written, so a memory or file that looks like one (a private key, an API key or
+token, a password stated in the text) is not sent: the plan counts it and lists its source id (`--json` lists all).
+`--no-redact-secrets` sends everything as it is.
+
+## Verification and undo
+
+The summary reconciles every record read with what happened to it:
+
+```
+Imported into Mirabase (https://api.mirabase.io)
+  Read 4,731 · written 4,498 · updated 3 · already imported 0 · left out 219 · failed 11
+  Spaces: ext:mem0:nora (2,240), ext:mem0:omar (2,258)
+  Verified: 5 of 5 sampled memories and 5 of 5 sampled Entries read back from Mirabase.
+  State: memories.json.mirabase-import.state. Run the same command again to continue, or after the source has grown.
+  Undo: mirabase-migrate undo --state memories.json.mirabase-import.state
+```
+
+`Verified` reads up to five memories and five Entries written in the run back from Mirabase (`--no-verify` skips
+it). `mirabase-migrate undo --state <file>` lists what the import wrote; with `--apply` it forgets the memories it
+created (restorable) and moves the Entries it created to the trash. Memories that already existed before the
+import, and the Spaces, are left in place.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Some items failed, or the run stopped early; what was written is kept |
+| 2 | A usage, input or destination error; nothing was sent |
+| 130 | Interrupted |
+
+With `--json` the plan or the report is printed as JSON, and an error as `{"error":{"message":"…"}}`.
+
+## Options
+
+```
+mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
+    [--space <id> | --space-per-user] [--space-prefix <p>] [--owner <id>] [--name <id>]
+    [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
+    [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [--version]
+mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]
+mirabase-migrate undo --state <file> [--apply]
+```
+
+`--flag=value` works as well as `--flag value`. `--show <n>` prints the first n items of the plan. `--dry-run`
+never writes and never asks, whatever else is given; `--yes` imports without asking.
+
+### PowerShell
+
+Set the key with `$env:MIRABASE_API_KEY = "<key>"`. PowerShell does not expand `*`, so the command matches
+`part-*.json` against the folder itself; quote paths with spaces (`".\My Export.zip"`).
+
+## Migrate step by step
+
+### Migrate from Mem0 to Mirabase
+
+Mem0 Platform: `pull mem0` saves every memory of every user, agent, app and run, every page, with your own key. For
+the open-source library, the memory list or a dump of the vector store:
+
+```sh
+# Qdrant: repeat with "offset": <next_page_offset> while the response has one
+curl -sS -X POST http://localhost:6333/collections/mem0/points/scroll -H 'Content-Type: application/json' \
+  -d '{"limit": 10000, "with_payload": true, "with_vector": false}' > mem0-qdrant.json
+
+# pgvector: one row per line
+psql "$DATABASE_URL" -At -c "SELECT json_build_object('id', id, 'payload', payload) FROM mem0" > mem0-rows.jsonl
+```
+
+A Qdrant page that is not the last (`next_page_offset` is set) is reported, so a missing page is caught.
+
+```sh
+MEM0_API_KEY=… npx @mirabase/migrate pull mem0 --out mem0.jsonl && npx @mirabase/migrate mem0 mem0.jsonl --space-per-user
+```
+
+### Migrate from Zep to Mirabase
+
+```sh
+BASE=https://api.getzep.com/api/v2; AUTH="Authorization: Api-Key $ZEP_API_KEY"
+curl -sS "$BASE/users-ordered?pageNumber=1&pageSize=100" -H "$AUTH" > users.json
+curl -sS "$BASE/threads?page_number=1&page_size=100" -H "$AUTH" > threads.json
+# For each thread: raise cursor by limit until total_count is reached. The response does not name its thread: add it.
+curl -sS "$BASE/threads/<thread id>/messages?limit=1000&cursor=0" -H "$AUTH" \
+  | jq --arg id "<thread id>" '. + {thread_id: $id}' > thread-<thread id>-0.json
+# For each user: pass the last uuid as uuid_cursor until fewer than limit come back. Edges do not name their user: add it.
+curl -sS -X POST "$BASE/graph/edge/user/<user id>" -H "$AUTH" -H 'Content-Type: application/json' -d '{"limit": 100}' \
+  | jq --arg id "<user id>" '{user_id: $id, edges: .}' > edges-<user id>-0.json
+npx @mirabase/migrate zep users.json threads.json thread-*.json edges-*.json --space-per-user
+```
+
+Pass every file in one command. Pages of one thread become one conversation, and a thread whose pages together hold
+fewer messages than its `total_count` is reported. A message page names its user; a fact is filed under the user
+the file names (`user_id` above, or the `edges-<user id>-<n>` file name when the page is saved as it came). With v4
+pages, users, threads and graphs pages name the owner of rows that carry only a `user_uuid`, `thread_uuid` or
+`graph_uuid`. Edge lists carry no page marker, so check that the last page came back shorter than `limit`.
+
+### Migrate from Graphiti to Mirabase
+
+Run each query against the graph (with `cypher-shell`, a driver, or `apoc.export.json.query`) and save the rows as
+JSON Lines, one object per row:
+
+```cypher
+// Episodes
+MATCH (e:Episodic) RETURN e.uuid AS uuid, e.name AS name, e.group_id AS group_id, e.source AS source,
+  e.source_description AS source_description, e.content AS content,
+  toString(e.valid_at) AS valid_at, toString(e.created_at) AS created_at;
+
+// Facts
+MATCH (s:Entity)-[e:RELATES_TO]->(t:Entity) RETURN e.uuid AS uuid, e.name AS name, e.group_id AS group_id,
+  e.fact AS fact, s.uuid AS source_node_uuid, t.uuid AS target_node_uuid, e.episodes AS episodes,
+  toString(e.created_at) AS created_at, toString(e.valid_at) AS valid_at,
+  toString(e.invalid_at) AS invalid_at, toString(e.expired_at) AS expired_at;
+
+// Entities (optional: names the two sides of each fact)
+MATCH (n:Entity) RETURN n.uuid AS uuid, n.name AS name, n.group_id AS group_id, n.summary AS summary, labels(n) AS labels;
+```
+
+```sh
+npx @mirabase/migrate graphiti episodes.jsonl facts.jsonl entities.jsonl --space-per-user
+```
+
+The queries name each property; they leave embeddings out.
+
+### Migrate from Letta to Mirabase
+
+```sh
+letta memory export --agent <agent id> --out ./memory
+npx @mirabase/migrate letta ./memory --name <agent name>
+```
+
+An agent file (`.af`) from the agent's Export menu carries its blocks, conversation and attached files; a Cloud
+backup folder (with `manifest.json` and `agent.json`) carries its memory folder and messages.
+
+### Migrate from Hindsight to Mirabase
+
+```sh
+curl -sS -X POST "$HINDSIGHT_URL/v1/default/banks/<bank>/transfer/export?include_data=true"   # returns an operation_id
+curl -sS "$HINDSIGHT_URL/v1/default/banks/<bank>/operations/<operation id>"                 # download_url when done
+curl -sS "$HINDSIGHT_URL/v1/default/banks/<bank>/pages/export" > pages.json
+npx @mirabase/migrate hindsight bank.zip pages.json
+```
+
+The archive is checked against its manifest before anything is written, and read in place, never unpacked. Only
+`manifest.json`, `documents/*.json` and the session tables are opened; configuration, directives, webhooks and
+history are counted and never run. Pages passed with one archive are filed under its bank; passed alone, name the
+bank with `--bank <bank>`. A session that dropped or expired its saved turns keeps its saved document, plus the turns
+after it.
+
+### Migrate from LangGraph and LangMem to Mirabase
+
+```sh
+# PostgresStore: one row per line
+psql "$DATABASE_URL" -At -c "SELECT json_build_object('prefix', prefix, 'key', key, 'value', value,
+  'created_at', created_at, 'updated_at', updated_at, 'expires_at', expires_at) FROM store" > store.jsonl
+```
+
+```python
+import json
+from langgraph.store.postgres import PostgresStore  # or the store your app uses
+
+with PostgresStore.from_conn_string(DB_URI) as store, open("store.jsonl", "w") as out:
+    offset = 0
+    while items := store.search((), limit=100, offset=offset):
+        for item in items:
+            out.write(json.dumps({"namespace": list(item.namespace), "key": item.key, "value": item.value,
+                                  "created_at": item.created_at.isoformat(), "updated_at": item.updated_at.isoformat()}) + "\n")
+        offset += len(items)
+```
+
+A memory's owner is the namespace label after `memories` (else the last label). Expired rows are left out.
+
+```sh
+npx @mirabase/migrate langgraph store.jsonl --space-per-user
+```
+
+### Migrate from MemOS to Mirabase
+
+Pass a MemCube dump folder (its `textual_memory.json`, tree or preference memory), or saved MemOS Cloud `get/memory`
+responses. That endpoint returns up to `size` (10 by default, at most 50) rows of each kind per `page`: save every
+page, raising `page` until it reaches `pages`, and pass them together. A page that is not the last is reported.
+
+```sh
+npx @mirabase/migrate memos ./mem_cube           # or: memos memos-page-*.json
+```
+
+### Migrate from Supermemory to Mirabase
+
+```sh
+curl -sS -X POST "https://api.supermemory.ai/ns/<namespace>/list/memories?limit=100" \
+  -H "Authorization: Bearer $SUPERMEMORY_API_KEY" -H 'Content-Type: application/json' -d '{}' > memories-1.json
+# Repeat with &cursor=<pagination.nextCursor> until it is absent; list documents with -d '{"include":{"content":true}}'
+npx @mirabase/migrate supermemory memories-*.json documents-*.json --owner <namespace>
+```
+
+Times are read from each item's `system` fields and flat `metadata` is carried as `supermemory_<key>`. A saved v3
+document list (`POST /v3/documents/list`, which names its list `memories`) is read as documents.
+
+### Migrate from Cognee to Mirabase
+
+Pass the folder or ZIP its migration export writes: a COGX bundle or Open Memory Protocol. Only the current revision
+of each memory is imported; Cognee's graph is counted, and Mirabase derives its own.
+
+```sh
+npx @mirabase/migrate cognee ./cognee-export
+```
+
+## Any other system
+
+Write one JSON object per line, in any mix:
+
+```json
+{"role": "user", "content": "Move my lesson to Thursday.", "session_id": "lessons", "user_id": "amara", "timestamp": "2026-08-01T09:00:00Z"}
+{"text": "Amara plays the cello", "user_id": "amara", "kind": "preference", "tags": ["music"], "created_at": "2026-07-01T00:00:00Z"}
+{"type": "document", "title": "Practice plan", "text": "Scales for ten minutes, then the Bach prelude.", "user_id": "amara"}
+```
+
+```sh
+npx @mirabase/migrate generic export.jsonl
+```
+
+Message rows become one conversation per user and `session_id`; memory rows (`text`, `memory` or `content`, with optional
+`id`, `kind` of `preference`, `decision` or `progress`, `tags`, `created_at`, `metadata`) become memories, or texts
+when longer than 2,000 characters; `document` rows become texts. A folder becomes files: every `.md` and `.txt`
+under `/imports/<folder>/`.
 
 ## Check the import
 
-Mem0 rows, Zep facts, Letta passages and Hindsight facts (`--facts`) arrive as memories. Hindsight documents
-arrive as text Entries, which a plain search does return. A plain search returns passages of files, texts and
-conversations and leaves memories out. The virtual `MEMORY.md` file shows only what fits in its context budget.
-Check the memory list for the destination Space. If a response contains `next_cursor`, pass it as `cursor` on
-the next request. With `--space-per-user`, match the external ID to the prefix and source user ID.
+A plain search returns passages of files, texts and conversations; memories come back when asked for. With
+`--space-per-user`, pass `space_id=ext:<prefix><user>`:
 
 ```sh
-# Find the destination Space ID
-curl -sS "$MIRABASE_API_URL/v2/spaces?limit=100" \
-  -H "Authorization: Bearer $MIRABASE_API_KEY" | jq '{spaces: [.data[] | {id, external_id}], next_cursor}'
-
-# Sample the newest memories in that Space
-curl -sS "$MIRABASE_API_URL/v2/memories?space_id=<space id>&limit=5" \
-  -H "Authorization: Bearer $MIRABASE_API_KEY" | jq '{memories: [.data[].text], next_cursor}'
-
-# Search with the memories in it
-curl -sS "$MIRABASE_API_URL/v2/retrieval/search" -H "Authorization: Bearer $MIRABASE_API_KEY" \
-  -H 'Content-Type: application/json' -d '{"query": "what does the user prefer?", "include": ["memory"]}' | jq '.data[].text'
+API="${MIRABASE_API_URL:-https://api.mirabase.io}"
+curl -sS "$API/v2/memories?space_id=ext:mem0:nora&limit=5" -H "Authorization: Bearer $MIRABASE_API_KEY" | jq '[.data[].text]'
+curl -sS "$API/v2/retrieval/search" -H "Authorization: Bearer $MIRABASE_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"query": "what does the user prefer?", "include": ["memory"], "space_ids": ["ext:mem0:nora"]}' | jq '.data[].text'
 ```
 
 `POST /v2/retrieval/context`, which builds what an agent receives for a task, includes memories without being asked.
@@ -171,20 +374,28 @@ curl -sS "$MIRABASE_API_URL/v2/retrieval/search" -H "Authorization: Bearer $MIRA
 ## In code
 
 ```ts
-import { readFileSync } from "node:fs";
-import { applyPlan, planExport, summarize } from "@mirabase/migrate";
+import { applyPlan, expandInputs, planInputs, StateLog, summarize } from "@mirabase/migrate";
 import { Mirabase } from "@mirabase/sdk";
 
-const json = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync("thread.json"));
-const plan = planExport("zep", JSON.parse(json), { name: "thread-42" });
+const plan = planInputs("zep", expandInputs(["thread.json"]));
 console.log(summarize(plan));                                   // nothing is sent
-await applyPlan(new Mirabase(), plan, { spacePerOwner: true });
+const state = StateLog.open("thread.json.mirabase-import.state", {
+  source: "zep",
+  destination: { api: "https://api.mirabase.io", placement: "default" },
+});
+await applyPlan(new Mirabase({ maxRetries: 5 }), plan, { state, verify: true });
 ```
 
-## Test
+`detectSource`, `planInputs`, a planner per source (`planMem0`, `planZep`, …), `applyPlan`, `undoImport` and
+`pullMem0` are exported.
+
+## From this checkout
 
 ```sh
+pnpm --dir integrations --filter @mirabase/migrate build
+node integrations/migrate/dist/cli.js <export>
 pnpm --dir integrations --filter @mirabase/migrate test
 ```
 
-The fixtures in `test/fixtures/` are invented for the tests. `--apply` is tested against a stand-in API on loopback.
+Every source has fixtures in its export's shape, filled with made-up data so no personal data is in the repository.
+The tests run `--apply`, re-runs, rate limits, undo and `pull mem0` against a local API.

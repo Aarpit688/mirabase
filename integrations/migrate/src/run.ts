@@ -1,28 +1,42 @@
 /** Applies a plan to Mirabase, or describes what applying it would do. */
-import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
 
-import { isObject, type Plan, type PlanItem } from "./plan.js";
+import { SOURCE_LABELS } from "./labels.js";
+import { isObject, type Meta, messagesDigest, pathKey, type Plan, type PlanItem, renamedNote, separateFiles, SkipLog, type Skipped, type Source, unique } from "./plan.js";
+import { looksLikeCredential } from "./secrets.js";
+import { digestMark, type ItemState, type StateRecord } from "./state.js";
 
-/** What the importer needs from a `Mirabase` client. Pass the client itself. */
+export type Metadata = Record<string, string | string[]>;
+
+/** What the importer needs from a `Mirabase` client. Pass the client itself. Optional members are used when present. */
 export interface Target {
-  readonly memories: { create(body: { scope: "project"; kind: string; text: string }, options?: { idempotencyKey?: string }): Promise<unknown> };
+  readonly memories: {
+    create(body: { scope: "project"; kind: string; text: string }, options?: { idempotencyKey?: string }): Promise<unknown>;
+    correct?(memoryId: string, text: string, options?: { idempotencyKey?: string }): Promise<unknown>;
+    get?(memoryId: string): Promise<unknown>;
+    forget?(memoryId: string): Promise<unknown>;
+  };
   readonly entries: {
     ingest(
-      body: { kind: "text"; text: string; title?: string; occurred_at?: string; metadata?: Record<string, string>; redact_secrets?: boolean },
+      body: { kind: "text"; text: string; title?: string; occurred_at?: string; metadata?: Metadata; redact_secrets?: boolean },
       options?: { idempotencyKey?: string },
     ): Promise<unknown>;
+    update?(entry: string, body: { metadata_patch?: Metadata; occurred_at?: string }): Promise<unknown>;
+    get?(entry: string): Promise<unknown>;
+    delete?(entry: string): Promise<unknown>;
   };
   readonly conversations: {
     add(
       messages: readonly { role: string; content: string; timestamp?: string }[],
-      options: { sessionId: string; title?: string; metadata?: Record<string, string>; redactSecrets?: boolean; idempotencyKey?: string },
+      options: { sessionId: string; title?: string; metadata?: Metadata; redactSecrets?: boolean; idempotencyKey?: string },
     ): Promise<unknown>;
   };
-  readonly files: { write(path: string, body: string, options?: { idempotencyKey?: string }): Promise<unknown> };
+  readonly files: { write(path: string, body: string, options?: { idempotencyKey?: string; metadata?: Metadata; occurredAt?: string }): Promise<unknown> };
+  readonly usage?: { limits?(): Promise<unknown> } | undefined;
+  readonly spaces?: { get?(spaceId: string): Promise<unknown> } | undefined;
   space(spaceId: string): Target;
-  spaceFor(externalId: string): Promise<Target>;
+  spaceFor(externalId: string, options?: { name?: string; description?: string }): Promise<Target>;
+  spaceId?(): Promise<string>;
 }
 
 export interface Placement {
@@ -33,23 +47,56 @@ export interface Placement {
   readonly spacePrefix?: string | undefined;
 }
 
+/** Where a run keeps what it wrote: a {@link StateLog}, or anything with the same three methods. */
+export interface Ledger {
+  has(item: PlanItem): ItemState;
+  recordOf(item: PlanItem): StateRecord | undefined;
+  record(record: StateRecord): void;
+}
+
 export interface ApplyOptions extends Placement {
-  /** Keys already written, from an earlier run. Updated as items are written. */
+  /** What earlier runs wrote. Takes precedence over `done`. */
+  readonly state?: Ledger | undefined;
+  /** Keys already written, from an earlier run (version 0.11.7 style). Updated as items are written. */
   readonly done?: Set<string> | undefined;
   /** Called after each successful write. Throw to stop the import if progress cannot be saved. */
   readonly onWritten?: ((key: string) => void) | undefined;
-  /** Ask Mirabase to replace what looks like a credential in conversations and texts. Default true. */
+  /** Ask Mirabase to replace what looks like a credential in conversations and texts, and hold back memories and files that look like one. Default true. */
   readonly redactSecrets?: boolean | undefined;
+  /** Write provenance metadata onto each memory's Entry (one more request per memory). Default true. */
+  readonly provenance?: boolean | undefined;
+  /** Read a sample back after writing. Default false. */
+  readonly verify?: boolean | undefined;
+  /** Stops the run after the item in flight. */
+  readonly signal?: AbortSignal | undefined;
+  readonly sleep?: ((ms: number) => Promise<void>) | undefined;
+  readonly now?: (() => Date) | undefined;
+  /** The API's origin, for messages. */
+  readonly apiOrigin?: string | undefined;
+  readonly onProgress?: ((progress: Progress) => void) | undefined;
+  /** Told when the run waits on a rate limit or a lost connection. */
+  readonly onWait?: ((message: string) => void) | undefined;
+}
+
+export interface Progress {
+  readonly done: number;
+  readonly total: number;
+  readonly written: number;
+  readonly failed: number;
 }
 
 export interface Summary {
   readonly source: string;
+  readonly read: number;
   readonly total: number;
   readonly byType: Record<PlanItem["type"], number>;
+  /** Conversations, counted once however many batches a long one is sent in. */
+  readonly conversations: number;
   /** Owner (`""` for none) to the number of items filed under it. */
   readonly owners: Record<string, number>;
   readonly skipped: Plan["skipped"];
   readonly notes: readonly string[];
+  readonly withheld: readonly string[];
 }
 
 export interface Failure {
@@ -57,40 +104,64 @@ export interface Failure {
   readonly type: PlanItem["type"];
   readonly sourceId?: string;
   readonly message: string;
+  readonly status?: number;
+  readonly code?: string;
+}
+
+export interface SpaceCount {
+  readonly id: string;
+  readonly externalId?: string;
+  readonly written: number;
+}
+
+export interface Verification {
+  readonly memories: { readonly checked: number; readonly matched: number };
+  readonly entries: { readonly checked: number; readonly matched: number };
 }
 
 export interface Report {
   readonly written: number;
+  readonly updated: number;
   readonly alreadyDone: number;
   readonly failed: readonly Failure[];
+  /** Items passed over while applying (changed texts, changed conversations, credentials). */
+  readonly leftOut: readonly Skipped[];
+  /** Items not reached because the run stopped. */
+  readonly notAttempted: number;
+  /** Memories written whose provenance update is still owed; the next run retries only that. */
+  readonly provenancePending: number;
+  readonly waitedSeconds: number;
+  readonly spaces: readonly SpaceCount[];
+  /** Source ids of items held back because they look like a credential. */
+  readonly withheld: readonly string[];
+  readonly notes: readonly string[];
   /** Set when the run stopped early because no further write could succeed. */
   readonly stopped?: string;
+  readonly interrupted?: boolean;
+  readonly verification?: Verification;
 }
 
 export function summarize(plan: Plan): Summary {
   const byType: Summary["byType"] = { memory: 0, text: 0, conversation: 0, file: 0 };
   const owners = new Map<string, number>();
+  const conversations = new Set<string>();
   for (const item of plan.items) {
     byType[item.type] += 1;
+    if (item.type === "conversation") conversations.add(`${item.owner ?? ""}\u0000${item.sessionId}`);
     const owner = item.owner ?? "";
     owners.set(owner, (owners.get(owner) ?? 0) + 1);
   }
-  return { source: plan.source, total: plan.items.length, byType, owners: Object.fromEntries(owners), skipped: plan.skipped, notes: plan.notes };
-}
-
-const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
-
-/** Unicode case folding as the engine does it (`ı` is left alone; see apps/mirabase-engine/src/paths/normalize.ts). */
-function caseFold(value: string): string {
-  let folded = "";
-  for (const codePoint of value) folded += codePoint === "ı" ? codePoint : codePoint.toUpperCase().toLowerCase();
-  return folded;
-}
-
-/** The key the engine resolves a path by (its `nameKey`): `/Team/Persona.md` and `/team/persona.md` are one file. */
-function pathKey(path: string): string {
-  const once = caseFold(path.normalize("NFKC")).normalize("NFKC");
-  return caseFold(once).normalize("NFKC").replace(INVISIBLE, "");
+  return {
+    source: plan.source,
+    read: plan.read,
+    total: plan.items.length,
+    byType,
+    conversations: conversations.size,
+    owners: Object.fromEntries(owners),
+    skipped: plan.skipped,
+    notes: plan.notes,
+    withheld: plan.withheld ?? [],
+  };
 }
 
 /** A file write replaces the current contents even if the two writes have different idempotency keys. */
@@ -101,7 +172,7 @@ export function checkBlockPaths(items: readonly PlanItem[]): void {
     const key = pathKey(item.path);
     const previous = files.get(key);
     if (previous !== undefined && previous !== item.text) {
-      throw new Error("Two Letta blocks would write different contents to the same file. Rename an agent or block label in a copy of the export.");
+      throw new Error(`Two items would write different contents to the same file (${item.path}). Rename an agent or block label in a copy of the export.`);
     }
     files.set(key, item.text);
   }
@@ -110,26 +181,53 @@ export function checkBlockPaths(items: readonly PlanItem[]): void {
 export function mergePlans(plans: readonly Plan[]): Plan {
   const first = plans[0];
   if (first === undefined) throw new Error("No file to import.");
-  const seen = new Set<string>();
-  const items: PlanItem[] = [];
-  const skipped = new Map<string, number>();
+  if (plans.length === 1) return first;
+  const skipped = new SkipLog();
+  let read = 0;
   for (const plan of plans) {
-    for (const item of plan.items) {
-      if (seen.has(item.key)) skipped.set("duplicate", (skipped.get("duplicate") ?? 0) + 1);
-      else {
-        seen.add(item.key);
-        items.push(item);
-      }
-    }
-    for (const { reason, count } of plan.skipped) skipped.set(reason, (skipped.get(reason) ?? 0) + count);
+    read += plan.read;
+    for (const { reason, count } of plan.skipped) skipped.add(reason, count);
   }
-  if (plans.length > 1 && plans.some((plan) => plan.source === "letta")) checkBlockPaths(items);
+  // The same rules as within one file: names that collide are separated, and of two copies the newer one is kept.
+  const separated = separateFiles(first.source, plans.flatMap((plan) => plan.items));
+  const items = unique(separated.items, skipped);
+  checkBlockPaths(items);
+  const withheld = plans.flatMap((plan) => plan.withheld ?? []);
+  const pages = plans.flatMap((plan) => plan.pages ?? []);
+  const notes = [...plans.flatMap((plan) => plan.notes), ...(separated.renamed.length === 0 ? [] : [renamedNote(separated.renamed)])];
   return {
+    ...(pages.length === 0 ? {} : { pages }),
     source: first.source,
+    read,
     items,
-    skipped: [...skipped].map(([reason, count]) => ({ reason, count })),
-    notes: [...new Set(plans.flatMap((plan) => plan.notes))],
+    skipped: skipped.list(),
+    notes: [...new Set(notes)],
+    ...(withheld.length === 0 ? {} : { withheld }),
   };
+}
+
+/** Memories and files that look like a credential are taken out of the plan and counted (Mirabase stores both as written). */
+export function screenCredentials(plan: Plan): Plan {
+  const withheld = [...(plan.withheld ?? [])];
+  let count = 0;
+  const items = plan.items.filter((item) => {
+    if ((item.type === "memory" || item.type === "file") && looksLikeCredential(item.text)) {
+      count += 1;
+      withheld.push(item.sourceId ?? (item.type === "file" ? item.path : item.key));
+      return false;
+    }
+    return true;
+  });
+  if (count === 0) return plan;
+  const skipped = [...plan.skipped.filter((entry) => entry.reason !== "possible_credential")];
+  const before = plan.skipped.find((entry) => entry.reason === "possible_credential")?.count ?? 0;
+  skipped.push({ reason: "possible_credential", count: before + count });
+  return { ...plan, items, skipped, withheld };
+}
+
+/** Files every item that carries no owner under `owner`. */
+export function withOwner(plan: Plan, owner: string): Plan {
+  return { ...plan, items: plan.items.map((item) => (item.owner === undefined ? { ...item, owner } : item)) };
 }
 
 /**
@@ -141,108 +239,639 @@ export function placementProblem(plan: Plan, placement: Placement): string | und
   if (placement.space !== undefined || placement.spacePerOwner === true) return undefined;
   const owners = new Set(plan.items.map((item) => item.owner ?? ""));
   if (owners.size <= 1) return undefined;
-  return `The file holds data of ${String(owners.size)} different users. Pass --space-per-user to give each a Space of their own, or --space <id> to put everything in one Space on purpose.`;
+  return `The export holds data of ${String(owners.size)} different users. Pass --space-per-user to give each a Space of their own, or --space <id> to put everything in one Space on purpose.`;
 }
 
-/** Errors after which trying the next item is pointless: the key is wrong, lacks the right, or the account cannot write. */
-const FATAL_STATUS = new Set([401, 402, 403]);
+/** What the user should know about items that carry no owner. */
+export function ownerNotes(plan: Plan, placement: Placement): string[] {
+  if (placement.space !== undefined) return [];
+  // A personal data export (ChatGPT, Claude) belongs to one person and names no user.
+  if (plan.source === "chatgpt" || plan.source === "claude") return [];
+  const ownerless = plan.items.filter((item) => item.owner === undefined).length;
+  if (ownerless === 0) return [];
+  const all = ownerless === plan.items.length;
+  const what = all ? "These items name no user and go" : `${ownerless.toLocaleString("en-US")} ${ownerless === 1 ? "item names no user and goes" : "items name no user and go"}`;
+  return [`${what} into the default Space (pass --owner <id> to file ${ownerless === 1 ? "it" : "them"} under one user).`];
+}
 
-async function writeItem(target: Target, item: PlanItem, source: string, redactSecrets: boolean): Promise<void> {
-  const idempotencyKey = item.key;
-  const metadata = { imported_from: source, ...(item.sourceId === undefined || Buffer.byteLength(item.sourceId, "utf8") > 256 ? {} : { source_id: item.sourceId }) };
-  switch (item.type) {
-    case "memory":
-      await target.memories.create({ scope: "project", kind: item.memoryKind, text: item.text }, { idempotencyKey });
+/** Write requests the plan needs: one per item, and one more per memory for its provenance. */
+export function estimateRequests(plan: Plan, options: { provenance?: boolean | undefined } = {}): { requests: number; items: number; provenance: number } {
+  const provenance = options.provenance === false ? 0 : plan.items.filter((item) => item.type === "memory").length;
+  return { requests: plan.items.length + provenance, items: plan.items.length, provenance };
+}
+
+const FORBIDDEN_KEYS = new Set(["user_id", "userid", "tenant_id", "tenantid", "principal_id", "principalid", "roles", "entitlements", "capabilities"]);
+const MAX_VALUES = 32;
+const MAX_CATEGORIES = 16;
+const MAX_VALUE_BYTES = 256;
+
+function allowedKey(key: string): boolean {
+  return /^[a-z0-9_.-]{1,64}$/u.test(key) && !FORBIDDEN_KEYS.has(key.toLowerCase()) && !key.startsWith("mirabase.");
+}
+
+function fits(value: string): boolean {
+  const bytes = Buffer.byteLength(value, "utf8");
+  return bytes >= 1 && bytes <= MAX_VALUE_BYTES && value.trim() !== "";
+}
+
+/** The metadata an imported item carries: where it came from, and what the source said about it. */
+export function provenance(item: PlanItem, source: Source | string): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  let values = 0;
+  const put = (key: string, value: string | readonly string[] | undefined) => {
+    if (value === undefined || !allowedKey(key) || key in out || values >= MAX_VALUES) return;
+    if (typeof value === "string") {
+      if (!fits(value)) return;
+      out[key] = value;
+      values += 1;
       return;
-    case "text":
-      await target.entries.ingest(
-        { kind: "text", text: item.text, title: item.title, metadata, redact_secrets: redactSecrets, ...(item.occurredAt === undefined ? {} : { occurred_at: item.occurredAt }) },
-        { idempotencyKey },
-      );
-      return;
-    case "conversation":
-      await target.conversations.add(item.messages, {
-        sessionId: item.sessionId,
-        metadata,
-        redactSecrets,
-        idempotencyKey,
-        ...(item.title === undefined ? {} : { title: item.title }),
-      });
-      return;
-    case "file":
-      await target.files.write(item.path, item.text, { idempotencyKey });
-      return;
+    }
+    const cap = key === "source_categories" ? MAX_CATEGORIES : MAX_VALUES;
+    const list = [...new Set(value.filter(fits))].slice(0, Math.min(cap, MAX_VALUES - values));
+    if (list.length === 0) return;
+    out[key] = list;
+    values += list.length;
+  };
+  put("imported_from", source);
+  put("source_id", item.sourceId);
+  put("source_owner", item.owner);
+  const meta: Meta = item.meta ?? {};
+  for (const key of ["source_agent", "source_app", "source_session", "source_categories", "source_kind", "source_created_at", "source_updated_at"]) put(key, meta[key]);
+  for (const [key, value] of Object.entries(meta)) put(key, value);
+  return out;
+}
+
+/** The idempotency key of one write: a changed item, or the tail of a grown conversation, gets its own. */
+export function idempotencyKeyOf(source: string, key: string, digest: string, start?: number): string {
+  const parts = [key, digest, ...(start === undefined ? [] : [String(start)])];
+  return `migrate-${source}-${createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 40)}`;
+}
+
+/** Errors after which trying the next item is pointless. */
+class Stop extends Error {}
+
+interface ErrorFacts {
+  readonly status: number | undefined;
+  readonly code: string | undefined;
+  readonly retryAfterSeconds: number | undefined;
+  readonly limit: string | undefined;
+  readonly name: string | undefined;
+}
+
+function factsOf(error: unknown): ErrorFacts {
+  const fields = isObject(error) || error instanceof Error ? (error as unknown as Record<string, unknown>) : {};
+  return {
+    status: typeof fields.status === "number" ? fields.status : undefined,
+    code: typeof fields.code === "string" ? fields.code : undefined,
+    retryAfterSeconds: typeof fields.retryAfterSeconds === "number" ? fields.retryAfterSeconds : undefined,
+    limit: typeof fields.limit === "string" ? fields.limit : undefined,
+    name: typeof fields.name === "string" ? fields.name : undefined,
+  };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const NETWORK_WAITS = [2, 8, 30];
+const MAX_RATE_WAITS = 5;
+
+interface Runner {
+  waited: number;
+  attempt<T>(call: () => Promise<T>): Promise<T>;
+}
+
+function runner(options: ApplyOptions): Runner {
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const state = {
+    waited: 0,
+    async attempt<T>(call: () => Promise<T>): Promise<T> {
+      let rateWaits = 0;
+      let networkTries = 0;
+      for (;;) {
+        try {
+          return await call();
+        } catch (error) {
+          const facts = factsOf(error);
+          const { status, code } = facts;
+          if (status === 401 || status === 402 || status === 403) throw new Stop(messageOf(error));
+          const quota = code === "quota_exceeded" || facts.limit === "quota_exceeded" || (facts.retryAfterSeconds === undefined && code?.includes("quota") === true);
+          if (status === 429 && quota) throw new Stop("Your plan's monthly write quota is used up.");
+          if (status === 429 || (status === 409 && code === "space_busy")) {
+            if (rateWaits >= MAX_RATE_WAITS) throw new Stop(`Still rate limited after ${String(MAX_RATE_WAITS)} waits: ${messageOf(error)}`);
+            const seconds = Math.min(facts.retryAfterSeconds ?? 5, 600);
+            options.onWait?.(`Rate limited. Waiting ${String(seconds)} s.`);
+            rateWaits += 1;
+            state.waited += seconds;
+            await sleep(seconds * 1000);
+            continue;
+          }
+          const configError = facts.name === "MirabaseConfigError" || (status === 0 && code !== undefined && code !== "connection_error");
+          if (configError) throw new Stop(messageOf(error));
+          if (status === undefined || status === 0) {
+            const seconds = NETWORK_WAITS[networkTries];
+            if (seconds === undefined) throw new Stop(`Cannot reach ${options.apiOrigin ?? "Mirabase"}.`);
+            options.onWait?.(`Connection lost. Retrying in ${String(seconds)} s.`);
+            networkTries += 1;
+            state.waited += seconds;
+            await sleep(seconds * 1000);
+            continue;
+          }
+          throw error;
+        }
+      }
+    },
+  };
+  return state;
+}
+
+interface Destination {
+  readonly target: Target;
+  /** The Space id for the state file (`""` for the default Space). */
+  readonly id: string;
+  readonly label: string;
+  readonly externalId?: string;
+}
+
+/** A Space name or description of at most `limit` characters. */
+function clip(value: string, limit: number): string {
+  const chars = Array.from(value);
+  return chars.length <= limit ? value : `${chars.slice(0, limit - 1).join("")}…`;
+}
+
+/**
+ * Resolves every Space the plan writes to, before the first write: a Space that cannot be reached is an error that
+ * leaves nothing half done.
+ */
+async function preflight(target: Target, plan: Plan, options: ApplyOptions, run: Runner): Promise<(owner: string | undefined) => Destination> {
+  const root: Destination = { target, id: "", label: "default" };
+  if (options.space !== undefined) {
+    const space = options.space;
+    try {
+      if (target.spaces?.get !== undefined) await run.attempt(() => (target.spaces?.get?.(space) as Promise<unknown>));
+    } catch (error) {
+      throw new PreflightError(`Space ${space} cannot be used: ${messageOf(error)}`);
+    }
+    const pinned: Destination = { target: target.space(space), id: space, label: space };
+    return () => pinned;
   }
+  if (options.spacePerOwner !== true) return () => root;
+  const label = SOURCE_LABELS[plan.source as Source] ?? plan.source;
+  const spaces = new Map<string, Destination>();
+  for (const item of plan.items) {
+    const owner = item.owner;
+    if (owner === undefined || spaces.has(owner)) continue;
+    const externalId = `${options.spacePrefix ?? ""}${owner}`;
+    try {
+      const pinned = await run.attempt(() =>
+        target.spaceFor(externalId, { name: clip(`${label} ${owner}`, 512), description: `Imported from ${label} with @mirabase/migrate.` }),
+      );
+      const id = pinned.spaceId === undefined ? externalId : await pinned.spaceId();
+      spaces.set(owner, { target: pinned, id, label: `ext:${externalId}`, externalId });
+    } catch (error) {
+      throw new PreflightError(`The Space for ${owner} cannot be found or made: ${messageOf(error)}`);
+    }
+  }
+  return (owner) => (owner === undefined ? root : (spaces.get(owner) ?? root));
+}
+
+export class PreflightError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PreflightError";
+  }
+}
+
+/** A ledger kept in a set of keys, as 0.11.7 kept it. */
+function setLedger(done: Set<string>, onWritten: ((key: string) => void) | undefined): Ledger {
+  return {
+    has: (item) => (done.has(item.key) || (item.aliases ?? []).some((alias) => done.has(alias)) ? "done" : "new"),
+    recordOf: (item) => (done.has(item.key) ? { k: item.key } : undefined),
+    record: (record) => {
+      done.add(record.k);
+      onWritten?.(record.k);
+    },
+  };
+}
+
+function field(value: unknown, name: string): string | undefined {
+  return isObject(value) && typeof value[name] === "string" ? (value[name] as string) : undefined;
+}
+
+function entryIdOf(result: unknown): string | undefined {
+  return field(result, "entry_id") ?? (isObject(result) ? field(result.entry, "id") : undefined);
+}
+
+interface Sample {
+  readonly target: Target;
+  readonly kind: "memory" | "entry";
+  readonly id: string;
+  readonly text?: string;
 }
 
 export async function applyPlan(target: Target, plan: Plan, options: ApplyOptions = {}): Promise<Report> {
   const problem = placementProblem(plan, options);
   if (problem !== undefined) throw new Error(problem);
-  const done = options.done ?? new Set<string>();
-  const spaces = new Map<string, Target>();
-  const targetFor = async (owner: string | undefined): Promise<Target> => {
-    if (options.space !== undefined) return target.space(options.space);
-    if (options.spacePerOwner !== true || owner === undefined) return target;
-    let pinned = spaces.get(owner);
-    if (pinned === undefined) {
-      pinned = await target.spaceFor(`${options.spacePrefix ?? ""}${owner}`);
-      spaces.set(owner, pinned);
-    }
-    return pinned;
-  };
+  const ledger = options.state ?? setLedger(options.done ?? new Set<string>(), options.onWritten);
+  const redact = options.redactSecrets ?? true;
+  const withProvenance = options.provenance ?? true;
+  const now = options.now ?? (() => new Date());
+  const runStart = now().getTime();
+  const run = runner(options);
+  const destinationOf = await preflight(target, plan, options, run);
+
   let written = 0;
+  let updated = 0;
   let alreadyDone = 0;
+  let provenancePending = 0;
+  let changedWithoutId = 0;
+  let grewIntoText = 0;
+  let grewKept = 0;
+  let shrankIntoMemory = 0;
   const failed: Failure[] = [];
-  for (const item of plan.items) {
-    if (done.has(item.key)) {
-      alreadyDone += 1;
-      continue;
-    }
+  const leftOut = new Map<string, number>();
+  const withheld: string[] = [];
+  const spaceCounts = new Map<string, { id: string; externalId?: string; written: number }>();
+  const samples: Sample[] = [];
+  let stopped: string | undefined;
+  let interrupted = false;
+  let notAttempted = 0;
+  let lastFailure = "";
+  let sameFailures = 0;
+
+  const leave = (reason: string) => leftOut.set(reason, (leftOut.get(reason) ?? 0) + 1);
+  const count = (destination: Destination) => {
+    const entry = spaceCounts.get(destination.label) ?? { id: destination.id || "default", ...(destination.externalId === undefined ? {} : { externalId: destination.externalId }), written: 0 };
+    entry.written += 1;
+    spaceCounts.set(destination.label, entry);
+  };
+
+  /** Writes provenance onto a memory's Entry. True when done, false when it is still owed. */
+  const patch = async (destination: Destination, item: PlanItem, entry: string | undefined): Promise<boolean> => {
+    const update = destination.target.entries.update;
+    if (!withProvenance || entry === undefined || update === undefined) return true;
     try {
-      await writeItem(await targetFor(item.owner), item, plan.source, options.redactSecrets ?? true);
+      await run.attempt(() => update.call(destination.target.entries, entry, { metadata_patch: provenance(item, plan.source), ...(item.occurredAt === undefined ? {} : { occurred_at: item.occurredAt }) }));
+      return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      failed.push({ key: item.key, type: item.type, message, ...(item.sourceId === undefined ? {} : { sourceId: item.sourceId }) });
-      const status = typeof error === "object" && error !== null ? (error as { status?: unknown }).status : undefined;
-      if (typeof status === "number" && FATAL_STATUS.has(status)) return { written, alreadyDone, failed, stopped: message };
+      if (error instanceof Stop) throw error;
+      return false;
+    }
+  };
+
+  const base = (item: PlanItem, destination: Destination): StateRecord => ({
+    k: item.key,
+    d: digestMark(item.digest),
+    t: item.type,
+    sp: destination.id,
+    ...(item.sourceId === undefined ? {} : { sid: item.sourceId }),
+  });
+
+  const writeMemory = async (item: PlanItem & { type: "memory" }, destination: Destination, record: StateRecord | undefined, correcting: boolean): Promise<void> => {
+    const idempotencyKey = idempotencyKeyOf(plan.source, item.key, item.digest);
+    const memories = destination.target.memories;
+    const result =
+      correcting && record?.id !== undefined && memories.correct !== undefined
+        ? await run.attempt(() => (memories.correct as NonNullable<Target["memories"]["correct"]>).call(memories, record.id as string, item.text, { idempotencyKey }))
+        : await run.attempt(() => memories.create({ scope: "project", kind: item.memoryKind, text: item.text }, { idempotencyKey }));
+    const id = field(result, "id");
+    const entry = field(result, "entry_id");
+    const created = Date.parse(field(result, "created_at") ?? "");
+    const pre = !correcting && Number.isFinite(created) && created < runStart - 5000;
+    // A memory that was already there before the import is the user's own: its metadata and time are left as they are.
+    let patched = pre;
+    let stop: Stop | undefined;
+    if (!pre) {
+      try {
+        patched = await patch(destination, item, entry);
+      } catch (error) {
+        stop = error as Stop;
+      }
+    }
+    ledger.record({ ...base(item, destination), ...(id === undefined ? {} : { id }), ...(entry === undefined ? {} : { e: entry }), p: patched ? 1 : 0, ...(pre ? { pre: 1 as const } : {}) });
+    if (!patched) provenancePending += 1;
+    if (id !== undefined) samples.push({ target: destination.target, kind: "memory", id, text: item.text });
+    if (stop !== undefined) {
+      if (correcting) updated += 1;
+      else written += 1;
+      count(destination);
+      throw stop;
+    }
+  };
+
+  const items = plan.items;
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index] as PlanItem;
+    if (options.signal?.aborted === true) {
+      interrupted = true;
+      notAttempted = items.length - index;
+      break;
+    }
+    options.onProgress?.({ done: index, total: items.length, written: written + updated, failed: failed.length });
+    if (redact && (item.type === "memory" || item.type === "file") && looksLikeCredential(item.text)) {
+      leave("possible_credential");
+      withheld.push(item.sourceId ?? (item.type === "file" ? item.path : item.key));
       continue;
     }
-    done.add(item.key);
-    options.onWritten?.(item.key);
-    written += 1;
-  }
-  return { written, alreadyDone, failed };
-}
-
-/** The keys an earlier run wrote, kept in a small JSON file beside the export. */
-export function readState(file: string): Set<string> {
-  if (!existsSync(file)) return new Set();
-  const bytes = readFileSync(file);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    throw new Error(`${file}: expected valid UTF-8 JSON for import state.`);
-  }
-  if (!isObject(parsed) || parsed.version !== 1 || Object.keys(parsed).length !== 2 ||
-      !Array.isArray(parsed.done) || !parsed.done.every((key) => typeof key === "string")) {
-    throw new Error(`${file} is not an import state file.`);
-  }
-  return new Set(parsed.done);
-}
-
-export function writeState(file: string, done: ReadonlySet<string>): void {
-  const temporary = join(dirname(file), `.mirabase-${randomUUID()}.tmp`);
-  const fd = openSync(temporary, "wx", 0o600);
-  try {
+    const state = ledger.has(item);
+    const record = ledger.recordOf(item);
+    const destination = destinationOf(item.owner);
+    let counted: "written" | "updated" | "done" | "left" = "written";
     try {
-      writeFileSync(fd, `${JSON.stringify({ version: 1, done: [...done] })}\n`);
-    } finally {
-      closeSync(fd);
+      if (state === "done") {
+        counted = "done";
+        if (record?.p === 0 && record.pre !== 1 && item.type === "memory") {
+          if (await patch(destination, item, record.e)) ledger.record({ ...record, p: 1 });
+          else provenancePending += 1;
+        }
+      } else if (item.type === "memory") {
+        // A text in the source that is now short enough to be a memory: the memory is written, the old text goes to the trash.
+        const shrank = state === "changed" && record?.t === "text";
+        const correcting = !shrank && state === "changed" && record?.id !== undefined && destination.target.memories.correct !== undefined;
+        if (state === "changed" && !correcting && !shrank) changedWithoutId += 1;
+        counted = correcting || shrank ? "updated" : "written";
+        await writeMemory(item, destination, record, correcting);
+        if (shrank) {
+          shrankIntoMemory += 1;
+          const remove = destination.target.entries.delete;
+          if (record?.e !== undefined && remove !== undefined) {
+            try {
+              await run.attempt(() => remove.call(destination.target.entries, record.e as string));
+            } catch (error) {
+              if (error instanceof Stop) throw error;
+            }
+          }
+        }
+      } else if (item.type === "text") {
+        // A memory in the source that grew past 2,000 characters: it becomes a text, and the old memory is forgotten.
+        const grew = state === "changed" && record?.t === "memory";
+        if (state === "changed" && !grew) {
+          counted = "left";
+          leave("changed_text");
+        } else {
+          const result = await run.attempt(() =>
+            destination.target.entries.ingest(
+              {
+                kind: "text",
+                text: item.text,
+                title: item.title,
+                metadata: provenance(item, plan.source),
+                redact_secrets: redact,
+                ...(item.occurredAt === undefined ? {} : { occurred_at: item.occurredAt }),
+              },
+              { idempotencyKey: idempotencyKeyOf(plan.source, item.key, item.digest) },
+            ),
+          );
+          const entry = entryIdOf(result);
+          ledger.record({ ...base(item, destination), ...(entry === undefined ? {} : { e: entry }) });
+          if (entry !== undefined) samples.push({ target: destination.target, kind: "entry", id: entry });
+          if (grew) {
+            counted = "updated";
+            grewIntoText += 1;
+            const forget = destination.target.memories.forget;
+            if (record?.id === undefined || record.pre === 1 || forget === undefined) grewKept += 1;
+            else {
+              try {
+                await run.attempt(() => forget.call(destination.target.memories, record.id as string));
+              } catch (error) {
+                if (error instanceof Stop) throw error;
+                grewKept += 1;
+              }
+            }
+          }
+        }
+      } else if (item.type === "conversation") {
+        let messages = item.messages;
+        let start: number | undefined;
+        if (state === "changed") {
+          const sent = record?.n;
+          const prefixMatches = sent !== undefined && sent < item.messages.length && digestMark(messagesDigest(item.messages.slice(0, sent))) === record?.d;
+          if (!prefixMatches) {
+            counted = "left";
+            leave("changed_conversation");
+          } else {
+            messages = item.messages.slice(sent);
+            start = sent;
+          }
+        }
+        if (counted !== "left") {
+          const result = await run.attempt(() =>
+            destination.target.conversations.add(
+              messages.map((message) => ({ role: message.role, content: message.content, ...(message.timestamp === undefined ? {} : { timestamp: message.timestamp }) })),
+              {
+                sessionId: item.sessionId,
+                metadata: provenance(item, plan.source),
+                redactSecrets: redact,
+                idempotencyKey: idempotencyKeyOf(plan.source, item.key, item.digest, start),
+                ...(item.title === undefined ? {} : { title: item.title }),
+              },
+            ),
+          );
+          const entry = entryIdOf(result) ?? record?.e;
+          ledger.record({ ...base(item, destination), n: item.messages.length, ...(entry === undefined ? {} : { e: entry }) });
+          if (entry !== undefined && start === undefined) samples.push({ target: destination.target, kind: "entry", id: entry });
+        }
+      } else {
+        const result = await run.attempt(() =>
+          destination.target.files.write(item.path, item.text, {
+            idempotencyKey: idempotencyKeyOf(plan.source, item.key, item.digest),
+            metadata: provenance(item, plan.source),
+            ...(item.occurredAt === undefined ? {} : { occurredAt: item.occurredAt }),
+          }),
+        );
+        const entry = entryIdOf(result);
+        ledger.record({ ...base(item, destination), ...(entry === undefined ? {} : { e: entry }) });
+        if (entry !== undefined) samples.push({ target: destination.target, kind: "entry", id: entry });
+      }
+    } catch (error) {
+      const facts = factsOf(error);
+      const message = messageOf(error);
+      if (error instanceof Stop) {
+        // A memory written before its provenance update hit a stop is counted in writeMemory.
+        const wroteFirst = item.type === "memory" && ledger.has(item) === "done" && state !== "done";
+        if (!wroteFirst) failed.push({ key: item.key, type: item.type, message, ...(item.sourceId === undefined ? {} : { sourceId: item.sourceId }) });
+        notAttempted = items.length - index - 1;
+        stopped = message;
+        break;
+      }
+      // Not an API error (progress could not be saved, for one): stop here and say why.
+      if (facts.status === undefined) throw error;
+      failed.push({
+        key: item.key,
+        type: item.type,
+        message,
+        ...(item.sourceId === undefined ? {} : { sourceId: item.sourceId }),
+        ...(facts.status === undefined ? {} : { status: facts.status }),
+        ...(facts.code === undefined ? {} : { code: facts.code }),
+      });
+      const signature = `${String(facts.status)}:${facts.code ?? ""}`;
+      sameFailures = signature === lastFailure ? sameFailures + 1 : 1;
+      lastFailure = signature;
+      if (sameFailures >= 5) {
+        stopped = `Five items in a row failed the same way: ${message}`;
+        notAttempted = items.length - index - 1;
+        break;
+      }
+      continue;
     }
-    renameSync(temporary, file);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
+    if (counted === "done") alreadyDone += 1;
+    else if (counted === "updated") {
+      updated += 1;
+      count(destination);
+    } else if (counted === "written") {
+      written += 1;
+      count(destination);
+    }
+    if (counted !== "left") {
+      lastFailure = "";
+      sameFailures = 0;
+    }
   }
+  options.onProgress?.({ done: items.length - notAttempted, total: items.length, written: written + updated, failed: failed.length });
+
+  const notes: string[] = [];
+  if (changedWithoutId > 0) {
+    notes.push(`${changedWithoutId.toLocaleString("en-US")} ${changedWithoutId === 1 ? "memory" : "memories"} changed in the source; the earlier wording imported by 0.11.7 is still in Mirabase.`);
+  }
+  if (grewIntoText > 0) {
+    notes.push(
+      `${grewIntoText.toLocaleString("en-US")} ${grewIntoText === 1 ? "memory" : "memories"} grew past 2,000 characters in the source and ${grewIntoText === 1 ? "is" : "are"} now ${grewIntoText === 1 ? "a text" : "texts"}; the earlier ${grewIntoText === 1 ? "memory was" : "memories were"} forgotten (restorable)${grewKept > 0 ? `, except ${grewKept.toLocaleString("en-US")} that could not be and ${grewKept === 1 ? "is" : "are"} still in Mirabase` : ""}.`,
+    );
+  }
+  if (shrankIntoMemory > 0) {
+    notes.push(`${shrankIntoMemory.toLocaleString("en-US")} ${shrankIntoMemory === 1 ? "text is" : "texts are"} now short enough to be ${shrankIntoMemory === 1 ? "a memory" : "memories"}; the earlier ${shrankIntoMemory === 1 ? "text was" : "texts were"} moved to the trash.`);
+  }
+  const report: Report = {
+    written,
+    updated,
+    alreadyDone,
+    failed,
+    leftOut: [...leftOut].map(([reason, n]) => ({ reason, count: n })),
+    notAttempted,
+    provenancePending,
+    waitedSeconds: run.waited,
+    spaces: [...spaceCounts.values()],
+    withheld,
+    notes,
+    ...(stopped === undefined ? {} : { stopped }),
+    ...(interrupted ? { interrupted } : {}),
+  };
+  if (options.verify === true) return { ...report, verification: await verify(samples) };
+  return report;
+}
+
+function pick<T>(list: readonly T[], count: number): T[] {
+  const copy = [...list];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other] as T, copy[index] as T];
+  }
+  return copy.slice(0, count);
+}
+
+/** Reads up to five memories and five Entries written in this run back from Mirabase. Reads only. */
+export async function verify(samples: readonly Sample[]): Promise<Verification> {
+  const result = { memories: { checked: 0, matched: 0 }, entries: { checked: 0, matched: 0 } };
+  for (const sample of pick(
+    samples.filter((entry) => entry.kind === "memory"),
+    5,
+  )) {
+    const get = sample.target.memories.get;
+    if (get === undefined) continue;
+    result.memories.checked += 1;
+    try {
+      const memory = await get.call(sample.target.memories, sample.id);
+      if (field(memory, "text")?.trim() === sample.text?.trim()) result.memories.matched += 1;
+    } catch {
+      // Counted as not matched.
+    }
+  }
+  for (const sample of pick(
+    samples.filter((entry) => entry.kind === "entry"),
+    5,
+  )) {
+    const get = sample.target.entries.get;
+    if (get === undefined) continue;
+    result.entries.checked += 1;
+    try {
+      const entry = await get.call(sample.target.entries, sample.id);
+      if (field(entry, "id") === sample.id || isObject(entry)) result.entries.matched += 1;
+    } catch {
+      // Counted as not matched.
+    }
+  }
+  return result;
+}
+
+export interface UndoReport {
+  readonly forgotten: number;
+  readonly deleted: number;
+  readonly keptPreexisting: number;
+  readonly failed: readonly { readonly key: string; readonly message: string }[];
+  readonly stopped?: string;
+}
+
+/** What undo would do with the records of a state file. */
+export function undoPlan(records: Iterable<StateRecord>): { memories: StateRecord[]; entries: StateRecord[]; preexisting: number } {
+  const memories: StateRecord[] = [];
+  const entries: StateRecord[] = [];
+  let preexisting = 0;
+  for (const record of records) {
+    if (record.t === "memory") {
+      if (record.pre === 1) preexisting += 1;
+      else if (record.id !== undefined) memories.push(record);
+    } else if (record.e !== undefined) entries.push(record);
+  }
+  return { memories, entries, preexisting };
+}
+
+/**
+ * Takes an import back out: memories it created are forgotten (restorable), Entries it created are moved to the
+ * trash. Memories that existed before the import are left alone, and so are the Spaces.
+ */
+export async function undoImport(
+  target: Target,
+  records: Iterable<StateRecord>,
+  options: Pick<ApplyOptions, "sleep" | "apiOrigin" | "onWait" | "signal"> & { onUndone: (key: string) => void },
+): Promise<UndoReport> {
+  const { memories, entries, preexisting } = undoPlan(records);
+  const run = runner(options);
+  let forgotten = 0;
+  let deleted = 0;
+  const failed: { key: string; message: string }[] = [];
+  const steps: { record: StateRecord; call: () => Promise<unknown> }[] = [
+    ...memories.map((record) => ({
+      record,
+      call: () => {
+        const forget = target.memories.forget;
+        if (forget === undefined) throw new Error("This client cannot forget memories.");
+        return forget.call(target.memories, record.id as string);
+      },
+    })),
+    ...entries.map((record) => ({
+      record,
+      call: () => {
+        const remove = target.entries.delete;
+        if (remove === undefined) throw new Error("This client cannot delete Entries.");
+        return remove.call(target.entries, record.e as string);
+      },
+    })),
+  ];
+  for (const { record, call } of steps) {
+    if (options.signal?.aborted === true) break;
+    try {
+      await run.attempt(call);
+    } catch (error) {
+      if (error instanceof Stop) return { forgotten, deleted, keptPreexisting: preexisting, failed: [...failed, { key: record.k, message: error.message }], stopped: error.message };
+      // Already gone counts as undone.
+      if (factsOf(error).status !== 404) {
+        failed.push({ key: record.k, message: messageOf(error) });
+        continue;
+      }
+    }
+    if (record.t === "memory") forgotten += 1;
+    else deleted += 1;
+    options.onUndone(record.k);
+  }
+  return { forgotten, deleted, keptPreexisting: preexisting, failed };
 }

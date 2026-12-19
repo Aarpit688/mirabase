@@ -1,0 +1,5 @@
+{"role": "user", "content": "Can you move my lesson to Thursday?", "session_id": "lessons", "user_id": "amara", "timestamp": "2026-08-01T09:00:00Z", "id": "g-1"}
+{"role": "assistant", "content": "Moved to Thursday at 5 pm.", "session_id": "lessons", "user_id": "amara", "timestamp": "2026-08-01T09:00:04Z", "id": "g-2"}
+{"text": "Amara plays the cello", "id": "g-3", "user_id": "amara", "kind": "preference", "tags": ["music"], "created_at": "2026-07-01T00:00:00Z"}
+{"memory": "Amara's recital is on 12 December", "id": "g-4", "user_id": "amara", "kind": "progress"}
+{"type": "document", "title": "Practice plan", "text": "Scales for ten minutes, then the Bach prelude.", "id": "g-5", "user_id": "amara"}

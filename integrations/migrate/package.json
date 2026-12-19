@@ -1,7 +1,7 @@
 {
   "name": "@mirabase/migrate",
   "version": "0.11.7",
-  "description": "Import memories, conversations and documents exported from Mem0, Zep, Letta or Hindsight into Mirabase, from files on your disk",
+  "description": "Move memories, conversations and documents into Mirabase from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee and ChatGPT or Claude exports",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -29,6 +29,8 @@
   "keywords": [
     "mirabase",
     "migrate",
+    "migration",
+    "memory-migration",
     "import",
     "agent-memory",
     "ai-agents",
@@ -36,7 +38,16 @@
     "mem0",
     "zep",
     "letta",
-    "hindsight"
+    "hindsight",
+    "graphiti",
+    "memos",
+    "langgraph",
+    "langmem",
+    "supermemory",
+    "cognee",
+    "chatgpt",
+    "claude",
+    "export"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

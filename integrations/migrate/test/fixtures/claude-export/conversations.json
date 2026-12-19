@@ -1,0 +1,96 @@
+[
+  {
+    "uuid": "c0a1-0001",
+    "name": "Kitchen renovation",
+    "created_at": "2026-03-01T10:00:00Z",
+    "updated_at": "2026-03-01T10:05:00Z",
+    "account": {
+      "uuid": "acct-1"
+    },
+    "chat_messages": [
+      {
+        "uuid": "m1",
+        "parent_message_uuid": "00000000-0000-4000-8000-000000000000",
+        "sender": "human",
+        "created_at": "2026-03-01T10:00:00Z",
+        "text": "Which tiles for a small kitchen?",
+        "content": [
+          {
+            "type": "text",
+            "text": "Which tiles for a small kitchen?"
+          }
+        ],
+        "attachments": [
+          {
+            "file_name": "floorplan.txt",
+            "file_type": "text/plain",
+            "file_size": 40,
+            "extracted_content": "Kitchen 2.4 m by 3.1 m, window on the east wall."
+          }
+        ],
+        "files": []
+      },
+      {
+        "uuid": "m2",
+        "parent_message_uuid": "m1",
+        "sender": "assistant",
+        "created_at": "2026-03-01T10:00:05Z",
+        "text": "",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "Small room, light colours."
+          },
+          {
+            "type": "text",
+            "text": "Large light tiles make it look bigger."
+          },
+          {
+            "type": "tool_use",
+            "name": "search",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "uuid": "m3",
+        "parent_message_uuid": "m2",
+        "sender": "human",
+        "created_at": "2026-03-01T10:01:00Z",
+        "text": "And the grout?",
+        "content": [
+          {
+            "type": "text",
+            "text": "And the grout?"
+          }
+        ]
+      },
+      {
+        "uuid": "m4-old",
+        "parent_message_uuid": "m3",
+        "sender": "assistant",
+        "created_at": "2026-03-01T10:01:05Z",
+        "text": "",
+        "content": [
+          {
+            "type": "text",
+            "text": "Grey grout (first answer)."
+          }
+        ]
+      },
+      {
+        "uuid": "m4",
+        "parent_message_uuid": "m3",
+        "sender": "assistant",
+        "created_at": "2026-03-01T10:02:00Z",
+        "text": "",
+        "content": [
+          {
+            "type": "text",
+            "text": "Use a warm grey grout."
+          }
+        ]
+      }
+    ]
+  }
+]

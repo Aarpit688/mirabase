@@ -1,0 +1,15 @@
+[
+  {
+    "conversations_memory": "The user is renovating a small kitchen in Lyon.",
+    "project_memories": {
+      "p-1": "Budget is 8000 EUR."
+    },
+    "memory_files": [
+      {
+        "path": "kitchen/preferences.md",
+        "content": "Prefers matte finishes.",
+        "updated_at": "2026-03-02T00:00:00Z"
+      }
+    ]
+  }
+]

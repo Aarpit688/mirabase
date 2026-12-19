@@ -1,0 +1,204 @@
+[
+  {
+    "id": "6750a1b2-0001",
+    "conversation_id": "6750a1b2-0001",
+    "title": "Field trip",
+    "create_time": 1760000000.5,
+    "update_time": 1760000030.1,
+    "mapping": {
+      "root": {
+        "id": "root",
+        "message": null,
+        "parent": null,
+        "children": [
+          "sys"
+        ]
+      },
+      "sys": {
+        "id": "sys",
+        "message": {
+          "id": "sys",
+          "author": {
+            "role": "system"
+          },
+          "create_time": 1760000000,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              ""
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {
+            "is_visually_hidden_from_conversation": true
+          },
+          "recipient": "all"
+        },
+        "parent": "root",
+        "children": [
+          "ctx"
+        ]
+      },
+      "ctx": {
+        "id": "ctx",
+        "message": {
+          "id": "ctx",
+          "author": {
+            "role": "user"
+          },
+          "create_time": 1760000001,
+          "content": {
+            "content_type": "user_editable_context",
+            "user_profile": "I teach chemistry in Porto.",
+            "user_instructions": "Answer briefly, in metric units."
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "sys",
+        "children": [
+          "u1"
+        ]
+      },
+      "u1": {
+        "id": "u1",
+        "message": {
+          "id": "u1",
+          "author": {
+            "role": "user"
+          },
+          "create_time": 1760000010,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Plan a field trip for 30 students."
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "ctx",
+        "children": [
+          "a1-old",
+          "a1"
+        ]
+      },
+      "a1-old": {
+        "id": "a1-old",
+        "message": {
+          "id": "a1-old",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1760000011,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "An older answer that was regenerated."
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "u1",
+        "children": []
+      },
+      "a1": {
+        "id": "a1",
+        "message": {
+          "id": "a1",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1760000020,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Visit the science museum citeturn0search0 on a Tuesday."
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "u1",
+        "children": [
+          "think"
+        ]
+      },
+      "think": {
+        "id": "think",
+        "message": {
+          "id": "think",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1760000021,
+          "content": {
+            "content_type": "thoughts",
+            "thoughts": [
+              {
+                "summary": "Thinking",
+                "content": "Checking opening hours"
+              }
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "a1",
+        "children": [
+          "tool"
+        ]
+      },
+      "tool": {
+        "id": "tool",
+        "message": {
+          "id": "tool",
+          "author": {
+            "role": "tool"
+          },
+          "create_time": 1760000022,
+          "content": {
+            "content_type": "tether_browsing_display",
+            "text": "Museum opens at 10"
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "think",
+        "children": [
+          "u2"
+        ]
+      },
+      "u2": {
+        "id": "u2",
+        "message": {
+          "id": "u2",
+          "author": {
+            "role": "user"
+          },
+          "create_time": 1760000030,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Thanks, book Tuesday."
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "tool",
+        "children": []
+      }
+    },
+    "current_node": "u2",
+    "gizmo_id": "g-p-6750abc"
+  }
+]

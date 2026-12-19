@@ -1,0 +1,4 @@
+{"identifier": "urn:mem:1", "title": "Allergy", "body": "Noor is allergic to walnuts.", "tags": ["health"], "created_at": "2026-10-01T00:00:00Z"}
+{"identifier": "urn:mem:2", "title": "Office", "body": "Noor works from the Utrecht office.", "created_at": "2026-10-02T00:00:00Z"}
+{"identifier": "urn:mem:3", "title": "Office", "body": "Noor works from the Amsterdam office.", "created_at": "2026-10-05T00:00:00Z", "links": [{"rel": "supersedes", "target": "urn:mem:2"}]}
+{"identifier": "urn:mem:4", "title": "Old note", "body": "Forgotten note.", "created_at": "2026-09-01T00:00:00Z"}

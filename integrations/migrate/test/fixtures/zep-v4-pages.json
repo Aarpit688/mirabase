@@ -1,0 +1,88 @@
+[
+  {
+    "items": [
+      { "uuid": "u-uuid-1", "user_id": "ravi", "first_name": "Ravi", "graph_uuid": "g-user-1", "created_at": "2026-07-01T00:00:00Z" }
+    ],
+    "next_cursor": "",
+    "total_size": 1
+  },
+  {
+    "items": [
+      { "uuid": "t-uuid-1", "thread_id": "coach", "user_uuid": "u-uuid-1", "graph_uuid": "g-user-1", "created_at": "2026-07-01T00:00:00Z" }
+    ],
+    "next_cursor": "",
+    "total_size": 1
+  },
+  {
+    "items": [
+      { "uuid": "g-team", "graph_id": "team-handbook", "name": "Team", "type": "standalone", "created_at": "2026-07-01T00:00:00Z" }
+    ],
+    "next_cursor": "",
+    "total_size": 1
+  },
+  {
+    "items": [
+      { "uuid": "node-9", "name": "Ravi", "summary": "Runner", "labels": ["Person"] }
+    ],
+    "total_size": 1
+  },
+  {
+    "items": [
+      {
+        "uuid": "m-1",
+        "role": "user",
+        "name": "Ravi",
+        "content": "Plan my week.",
+        "created_at": "2026-07-10T08:00:00Z",
+        "reference_time": "2026-07-09T08:00:00Z",
+        "thread_uuid": "t-uuid-1",
+        "processed": true
+      },
+      {
+        "uuid": "m-2",
+        "role": "assistant",
+        "name": "Coach",
+        "content": "Three easy runs and one long run.",
+        "created_at": "2026-07-10T08:00:04Z",
+        "thread_uuid": "t-uuid-1",
+        "processed": true
+      }
+    ],
+    "next_cursor": "",
+    "total_size": 2
+  },
+  {
+    "items": [
+      {
+        "uuid": "edge-7",
+        "name": "TRAINS_FOR",
+        "fact": "Ravi trains for a marathon in October",
+        "user_uuid": "u-uuid-1",
+        "graph_uuid": "g-user-1",
+        "created_at": "2026-07-10T08:01:00Z",
+        "episode_uuids": ["ep-1"],
+        "attributes": { "distance_km": 42 }
+      },
+      {
+        "uuid": "edge-team",
+        "name": "USES",
+        "fact": "The team uses trunk-based development",
+        "graph_uuid": "g-team",
+        "source_node_name": "Team",
+        "target_node_name": "trunk-based development",
+        "created_at": "2026-07-10T08:01:00Z",
+        "episode_uuids": ["ep-9"]
+      }
+    ],
+    "next_cursor": "",
+    "total_size": 2
+  },
+  {
+    "items": [
+      { "uuid": "ep-1", "source": "message", "role": "user", "role_name": "Ravi", "content": "Ravi: Plan my week.", "graph_uuid": "g-user-1", "thread_uuid": "t-uuid-1", "created_at": "2026-07-10T08:00:00Z" },
+      { "uuid": "ep-10", "source": "message", "role": "user", "role_name": "Ravi", "content": "Ravi: I switched to the night shift.", "graph_uuid": "g-user-1", "user_uuid": "u-uuid-1", "created_at": "2026-07-11T08:00:00Z" }
+    ],
+    "next_cursor": "",
+    "total_size": 2
+  }
+]

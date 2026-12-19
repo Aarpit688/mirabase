@@ -1,4 +1,6 @@
 /** Builds small ZIP archives in memory for the tests, the way Hindsight's exporter streams them (sizes after the data). */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 
 export interface FixtureEntry {
@@ -79,4 +81,21 @@ export function hindsightArchive(fixture: ArchiveFixture, extra: readonly Fixtur
     ...extra,
     { name: "manifest.json", data: JSON.stringify(fixture.manifest, null, 2) },
   ]);
+}
+
+/** A ZIP of every file under `dir`, with forward-slash names (or backslashes, as some Windows tools write them). */
+export function folderZip(dir: string, options: { prefix?: string; backslash?: boolean } = {}): Buffer {
+  const entries: FixtureEntry[] = [];
+  const walk = (relative: string) => {
+    for (const name of readdirSync(join(dir, relative)).sort()) {
+      const path = relative === "" ? name : `${relative}/${name}`;
+      if (statSync(join(dir, path)).isDirectory()) walk(path);
+      else {
+        const entryName = `${options.prefix ?? ""}${path}`;
+        entries.push({ name: options.backslash === true ? entryName.replaceAll("/", "\\") : entryName, data: readFileSync(join(dir, path)) });
+      }
+    }
+  };
+  walk("");
+  return zip(entries);
 }

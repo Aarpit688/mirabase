@@ -1,0 +1,42 @@
+[
+  {
+    "id": "run-1",
+    "messages": [
+      {
+        "id": "m-1",
+        "message_type": "user_message",
+        "content": "How many jars for Saturday?",
+        "date": "2026-10-01T08:00:00Z"
+      },
+      {
+        "id": "m-2",
+        "message_type": "assistant_message",
+        "content": "Bring forty jars, as last week.",
+        "date": "2026-10-01T08:00:04Z"
+      }
+    ]
+  },
+  {
+    "id": "run-2",
+    "messages": [
+      {
+        "id": "m-3",
+        "message_type": "user_message",
+        "content": "Candles sold out.",
+        "date": "2026-10-02T17:00:00Z"
+      },
+      {
+        "id": "m-4",
+        "message_type": "reasoning_message",
+        "reasoning": "Update stock.",
+        "date": "2026-10-02T17:00:01Z"
+      },
+      {
+        "id": "m-5",
+        "message_type": "assistant_message",
+        "content": "Noted: make more candles.",
+        "date": "2026-10-02T17:00:03Z"
+      }
+    ]
+  }
+]

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
-import { mergePlans, MESSAGES_PER_BATCH, type Plan, planExport, planLetta, planMem0, planZep, summarize } from "../src/index.js";
+import { keyOf, mergePlans, MESSAGES_PER_BATCH, type Plan, planExport, planLetta, planMem0, planZep, summarize } from "../src/index.js";
 
 // The fixtures are made up for these tests: they follow the field names of each product's responses, with invented data.
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
@@ -77,12 +77,16 @@ describe("Mem0", () => {
     expect(summarize(plan).owners).toEqual({ ["__proto__"]: 1, constructor: 2, "": 1 });
   });
 
-  test("keys are stable across runs and change with the content", () => {
+  test("keys name the memory and stay when its text changes; the digest follows the text", () => {
     const first = planMem0(fixture("mem0-list.json"), { now }).items.map((item) => item.key);
     expect(planMem0(fixture("mem0-list.json"), { now }).items.map((item) => item.key)).toEqual(first);
     expect(new Set(first).size).toBe(first.length);
-    const edited = planMem0([{ id: "a1", memory: "Likes green tea", user_id: "nora" }]).items[0]?.key;
-    expect(edited).not.toBe(planMem0([{ id: "a1", memory: "Likes oolong tea", user_id: "nora" }]).items[0]?.key);
+    const before = planMem0([{ id: "a1", memory: "Likes green tea", user_id: "nora" }]).items[0];
+    const after = planMem0([{ id: "a1", memory: "Likes oolong tea", user_id: "nora" }]).items[0];
+    expect(after?.key).toBe(before?.key);
+    expect(after?.digest).not.toBe(before?.digest);
+    // The key 0.11.7 wrote for the same memory still matches, so an old state file is honoured.
+    expect(before?.aliases).toEqual([keyOf("mem0", "memory", "a1", "Likes green tea")]);
     expect(first[0]).toMatch(/^migrate-mem0-[0-9a-f]{40}$/u);
   });
 
@@ -117,7 +121,7 @@ describe("Zep", () => {
     expect(plan.items[0]).toMatchObject({ sessionId: "zep-trip-planning", title: "Zep thread trip-planning" });
     expect(plan.items[1]).toMatchObject({ text: "Nora plans to visit Kyoto in late November" });
     expect(plan.items[2]).toMatchObject({ title: "Zep episode: packing note", occurredAt: "2026-06-02T00:00:00.000Z" });
-    expect(skippedOf(plan)).toEqual({ fact_no_longer_valid: 1, episode_of_a_thread_message: 1, graph_node: 1 });
+    expect(skippedOf(plan)).toEqual({ fact_no_longer_valid: 1, episode_of_a_thread_message: 1, zep_derived_summary: 1, empty_thread: 1 });
   });
 
   test("a v4 page of edges: owner from user_uuid, and a note that more pages exist", () => {
@@ -178,7 +182,7 @@ describe("Letta", () => {
     ]);
     expect(plan.items[0]).toMatchObject({ text: "Name: Nora. Vegetarian. Prefers early dinners.\n" });
     expect(plan.items[2]).toMatchObject({
-      sessionId: "letta-agent-0",
+      sessionId: "letta-travel-buddy",
       title: "Letta agent Travel Buddy",
       messages: [
         { role: "user", content: "Book me a table for two on Saturday.", timestamp: "2026-07-01T09:01:00.000Z" },
@@ -197,7 +201,7 @@ describe("Letta", () => {
       "/imports/letta/support-bot/human.md",
       "conversation",
     ]);
-    expect(plan.items[1]).toMatchObject({ text: "Customer: Ana. Order 1042, shipped by courier.\n", sourceId: "block-1" });
+    expect(plan.items[1]).toMatchObject({ text: `---\ndescription: "The human block"\n---\n\nCustomer: Ana. Order 1042, shipped by courier.\n`, sourceId: "block-1" });
     expect(skippedOf(plan)).toEqual({ message_system: 1, agent_file_tools: 1 });
   });
 

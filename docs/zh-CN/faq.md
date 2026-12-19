@@ -76,9 +76,9 @@ TypeScript（`@mirabase/sdk`）、Python（`mirabase`）和 Go，另有一个可
 
 TypeScript：Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK 和 Mastra。Python：LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI 和 Google ADK（尚未发布到 PyPI）。见[框架集成](integrations.md)。
 
-### 可以从 Mem0、Zep、Letta 或 Hindsight 迁移过来吗？
+### 可以从 Mem0、Zep、Letta、Hindsight 或其他记忆系统迁移过来吗？
 
-可以，每个来源一条命令。[`@mirabase/migrate`](../../integrations/migrate/) 导入你从这些服务导出的记忆、对话和文档。它读取你磁盘上的导出文件，从不调用对方的服务；不加 `--apply` 时只打印导入计划，不写入任何内容。
+可以：一条命令即可完成，支持 Mem0、Zep、Graphiti、Letta、Hindsight、MemOS、LangGraph 存储、Supermemory、Cognee 以及 ChatGPT 或 Claude 的账户导出，其他系统可使用文档规定的 JSON Lines 格式。[`@mirabase/migrate`](../../integrations/migrate/) 只读取磁盘上的导出文件，从不连接原服务，自动识别格式并打印将要写入的内容，传入 `--apply` 后执行导入。再次运行只追加新增的内容，并就地更正来源中修改过的记忆（带 ID 的记录）。
 
 ### Agent 可以存储哪些类型的文件？
 

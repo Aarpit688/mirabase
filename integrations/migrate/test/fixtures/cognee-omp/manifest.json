@@ -1,0 +1,17 @@
+{
+  "protocol_version": "0.6",
+  "origin": "urn:example:store",
+  "exported_at": "2026-11-01T00:00:00Z",
+  "files": [
+    {
+      "path": "memories.jsonl",
+      "kind": "memories",
+      "count": 3
+    },
+    {
+      "path": "tombstones.jsonl",
+      "kind": "tombstones",
+      "count": 1
+    }
+  ]
+}

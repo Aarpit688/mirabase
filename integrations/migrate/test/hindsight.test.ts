@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { mergePlans, type Plan, placementProblem, planExport, planHindsight, readHindsightArchive, readJsonLines, summarize, ZIP_LIMITS } from "../src/index.js";
+import { mergePlans, type Plan, placementProblem, planExport, planHindsight, readHindsightArchive, readJsonLines, skipLabel, summarize, ZIP_LIMITS } from "../src/index.js";
 import { ZipArchive } from "../src/zip.js";
 import { hindsightArchive, zip } from "./zip-fixture.js";
 
@@ -40,7 +40,14 @@ describe("the ZIP reader", () => {
     expect(() => archive.read("a.json")).toThrow(/closed/u);
   });
 
-  test.each(["../evil.json", "/etc/passwd", "documents/../../x.json", "C:\\x.json", "a\\b.json"])("refuses an archive with the entry name %s", (name) => {
+  test("reads an entry written with Windows separators under its forward-slash name", () => {
+    const archive = ZipArchive.open(write("win.zip", zip([{ name: "documents\\a.json", data: "{}" }])));
+    expect(archive.names()).toEqual(["documents/a.json"]);
+    expect(archive.read("documents/a.json").toString("utf8")).toBe("{}");
+    archive.close();
+  });
+
+  test.each(["../evil.json", "/etc/passwd", "documents/../../x.json", "C:\\x.json", "..\\x.json", "\\x.json"])("refuses an archive with the entry name %s", (name) => {
     expect(() => ZipArchive.open(write("bad.zip", zip([{ name, data: "{}" }])))).toThrow(/absolute or leaves the archive/u);
   });
 
@@ -98,7 +105,7 @@ describe("Hindsight transfer archives", () => {
 
   test("--facts: Hindsight's facts as memories, the documents left out", () => {
     const plan = planHindsight(archive(), { facts: true });
-    expect(plan.items.map((item) => [item.type, item.owner, item.sourceId?.split("\u0000")[1], item.type === "memory" ? item.text : ""])).toEqual([
+    expect(plan.items.map((item) => [item.type, item.owner, item.sourceId, item.type === "memory" ? item.text : ""])).toEqual([
       ["memory", "support-team", "f-001", "Imani reported that the export button does nothing on Safari"],
       ["memory", "support-team", "f-002", "The Safari export bug was fixed in build 9.2"],
       ["memory", "support-team", "notes/2026-10 retro#0", "The team moves reviews to Tuesdays from November"],
@@ -200,7 +207,7 @@ describe("JSON Lines", () => {
 describe("the command with Hindsight files", () => {
   const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
   let server: Server;
-  let requests: { path: string; idempotency: string | undefined; body: any }[];
+  let requests: { method: string; path: string; idempotency: string | undefined; body: any }[];
 
   beforeEach(async () => {
     requests = [];
@@ -211,7 +218,7 @@ describe("the command with Hindsight files", () => {
       });
       request.on("end", () => {
         const path = request.url ?? "";
-        requests.push({ path, idempotency: request.headers["idempotency-key"] as string | undefined, body: raw === "" ? undefined : JSON.parse(raw) });
+        requests.push({ method: request.method ?? "GET", path, idempotency: request.headers["idempotency-key"] as string | undefined, body: raw === "" ? undefined : JSON.parse(raw) });
         const reply = (status: number, body: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
         if (path === "/v2/spaces/default") return reply(200, { id: "spc_default", name: "Default", is_default: true });
         if (path === "/v2/memories") return reply(201, { id: `mem_${String(requests.length)}`, scope: "project", kind: "decision", text: "x", status: "confirmed" });
@@ -233,7 +240,7 @@ describe("the command with Hindsight files", () => {
     });
   const offline = () => ({ PATH: process.env.PATH ?? "" });
   const env = () => ({ ...offline(), MIRABASE_API_KEY: "mb_test_local_only", MIRABASE_API_URL: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` });
-  const writes = () => requests.filter((request) => request.path !== "/v2/spaces/default");
+  const writes = () => requests.filter((request) => request.method !== "GET");
 
   test("the dry run reads an archive offline, without a key, and writes no state", async () => {
     write("bank.zip", hindsightArchive(bank(), NEVER_OPENED));
@@ -242,13 +249,14 @@ describe("the command with Hindsight files", () => {
     expect(requests).toEqual([]);
     const { status, stdout } = await run(["hindsight", "bank.zip"], offline());
     expect(status).toBe(0);
-    expect(stdout).toContain("2 items from 1 file (hindsight)");
-    expect(stdout).toContain("0 memories, 0 conversation batches, 2 texts");
-    expect(stdout).toContain("left out: 4 extracted_fact");
-    expect(stdout).toContain("left out: 1 webhook");
+    expect(stdout).toContain("Read 27 records from 1 input (Hindsight)");
+    expect(stdout).toContain("  2 texts\n");
+    expect(stdout).toContain(`${skipLabel("extracted_fact")}: 4`);
+    expect(stdout).toContain(`${skipLabel("webhook")}: 1`);
+    expect(stdout).toContain("Into: the default Space of https://api.mirabase.io");
     expect(stdout).toContain("Nothing was sent");
     expect(requests).toEqual([]);
-    expect(existsSync(join(dir, "bank.zip.mirabase-import.json"))).toBe(false);
+    expect(existsSync(join(dir, "bank.zip.mirabase-import.state"))).toBe(false);
   });
 
   test("--apply writes the originals once; running it again writes nothing", async () => {
@@ -257,8 +265,8 @@ describe("the command with Hindsight files", () => {
     expect(first.status).toBe(0);
     expect(JSON.parse(first.stdout).report).toMatchObject({ written: 2, alreadyDone: 0, failed: [] });
     expect(writes().map((request) => [request.body.title, request.body.metadata, request.body.occurred_at])).toEqual([
-      ["ticket-4812", { imported_from: "hindsight", source_id: "ticket-4812" }, "2026-10-04T14:30:00.000Z"],
-      ["notes/2026-10 retro", { imported_from: "hindsight", source_id: "notes/2026-10 retro" }, "2026-10-31T17:00:00.000Z"],
+      ["ticket-4812", expect.objectContaining({ imported_from: "hindsight", source_id: "ticket-4812", source_owner: "support-team" }), "2026-10-04T14:30:00.000Z"],
+      ["notes/2026-10 retro", expect.objectContaining({ imported_from: "hindsight", source_id: "notes/2026-10 retro" }), "2026-10-31T17:00:00.000Z"],
     ]);
     expect(JSON.stringify(requests)).not.toContain("run me");
     const sent = writes().length;
@@ -308,7 +316,7 @@ describe("the command with Hindsight files", () => {
     expect(one.stderr).toContain("pages hold 2 of 4 memories");
     const both = await run(["hindsight", "hindsight-memories-page-1.json", "hindsight-memories-page-2.json", "--bank", "support-team"], offline());
     expect(both.stdout).toContain("2 memories");
-    expect(both.stdout).toContain("1 users: support-team (2)");
+    expect(both.stdout).toContain("1 user: support-team (2)");
     write("pages.jsonl", `${JSON.stringify(fixture("hindsight-memories-page-1.json"))}\n${JSON.stringify(fixture("hindsight-memories-page-2.json"))}\n`);
     expect((await run(["hindsight", "pages.jsonl"], offline())).stdout).toContain("2 memories");
     const wrong = await run(["hindsight", "hindsight-memories-page-1.json", write("mem0.json", '{"results":[]}')], offline());

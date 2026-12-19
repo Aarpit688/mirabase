@@ -1,0 +1,13 @@
+{
+  "bank_id": "support-team",
+  "files": [
+    {
+      "path": "index.md",
+      "content": "# Support handbook\n\nSee refunds.md.\n"
+    },
+    {
+      "path": "policies/refunds.md",
+      "content": "# Refunds\n\nRefund within 30 days of delivery.\n"
+    }
+  ]
+}
