@@ -33,7 +33,7 @@ export type AgentPromptKind = "install" | "oauth" | "key"
  * (docs/releasing.md, "Every release", step 4). CI checks that npm serves this version and that its installer takes
  * `--auth` (`scripts/check-installer-pin.mjs`).
  */
-export const INSTALLER_VERSION = "0.11.5"
+export const INSTALLER_VERSION = "0.11.7"
 /** The installer's command: the package's only binary, run through npx (`integrations/mcp`). */
 export const INSTALL_COMMAND = `npx -y @mirabase/mcp@${INSTALLER_VERSION} install`
 /** The clients the installer can set up (`HOSTS` in `integrations/mcp`), by the console's client id. */

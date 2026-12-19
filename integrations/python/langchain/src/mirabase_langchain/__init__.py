@@ -14,7 +14,7 @@ from ._loader import MirabaseLoader
 from ._retriever import MirabaseRetriever, document_of
 from ._tools import create_mirabase_tools
 
-__version__ = "0.11.7"
+__version__ = "0.11.8"
 
 __all__ = [
     "MirabaseChatMessageHistory",

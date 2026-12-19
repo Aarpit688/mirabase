@@ -126,7 +126,7 @@ using TypeSpec.OpenAPI;
  * and the error past it); `x-mirabase-mcp-tools` on `POST /mcp` (every MCP tool with its input schema).
  */
 @service(#{ title: "Mirabase Developer API" })
-@info(#{ version: "0.11.7" })
+@info(#{ version: "0.11.8" })
 @server("https://api.mirabase.io", "Developer API")
 @useAuth(ApiKeyAuth)
 // Decorators apply bottom-up, so the tags are listed in reverse of the order they appear in the document.

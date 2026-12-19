@@ -307,7 +307,7 @@ The steps below are for the default shape.
 
    ```bash
    REGISTRY=ghcr.io/mirabase
-   TAG=0.11.7
+   TAG=0.11.8
    ```
 
    To run an image you built instead, push it to a registry your cluster can pull from. Build for the architecture of your nodes (`linux/amd64` or `linux/arm64`). For a private registry, create an image pull Secret and add `--set imagePullSecrets[0].name=<secret>` to the install command in step 4.
@@ -450,7 +450,7 @@ curl -fsS "$MIRABASE_API_URL/v2/whoami" -H "Authorization: Bearer $MIRABASE_API_
 
 The load balancer serves HTTPS with the ACM certificate you pass as `CertificateArn`. Without a certificate it serves plain HTTP, which is for evaluation only: API keys and file contents cross the network unencrypted. The stack then refuses the default `AllowedCidr=0.0.0.0/0`; pass your own address range (`AllowedCidr=203.0.113.7/32`).
 
-The template's default `EngineImage` is the published image, `ghcr.io/mirabase/mirabase-engine:0.11.7` (amd64 and arm64); the tasks run on `ARM64` by default (`CpuArchitecture`). To use it, leave `EngineImage` out of the parameters below. To run an image you built instead, push it to an ECR repository in the same account and pass it as `EngineImage`: build for `linux/arm64`, or build for `linux/amd64` and add `CpuArchitecture=X86_64` to the parameters.
+The template's default `EngineImage` is the published image, `ghcr.io/mirabase/mirabase-engine:0.11.8` (amd64 and arm64); the tasks run on `ARM64` by default (`CpuArchitecture`). To use it, leave `EngineImage` out of the parameters below. To run an image you built instead, push it to an ECR repository in the same account and pass it as `EngineImage`: build for `linux/arm64`, or build for `linux/amd64` and add `CpuArchitecture=X86_64` to the parameters.
 
 ```bash
 REGION=${AWS_REGION:-$(aws configure get region)}

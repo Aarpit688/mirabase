@@ -3,7 +3,7 @@
 Mirabase for [LangChain.js](https://js.langchain.com) (`@langchain/core` 1.x): a retriever, a chat message history
 backed by Mirabase conversations, a document loader, and tools. The Python package is `mirabase-langchain`.
 
-Status: `0.11.7`, released with the SDKs under the same version. Tested with `@langchain/core` 1.4.1. Apache-2.0.
+Status: `0.11.8`, released with the SDKs under the same version. Tested with `@langchain/core` 1.4.1. Apache-2.0.
 
 ## Install
 

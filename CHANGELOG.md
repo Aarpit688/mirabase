@@ -23,8 +23,32 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+## [0.11.8] - 2026-12-19
+
+This release adds sources to `@mirabase/migrate` and puts the console in three languages. `npx @mirabase/migrate`
+imports from Mem0 (Platform and self-hosted), Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph and LangMem,
+Supermemory, Cognee, ChatGPT and Claude exports, and a documented JSON Lines format; it names the source it detected,
+writes nothing twice when run again, and `undo` takes an import back. `mirabase-migrate pull mem0` saves a Mem0
+Platform memory list to a file. The console is in English, 中文 and Español, with a language menu.
+
+### Breaking changes
+
+None.
+
+### Migrations
+
+None. No migration was added since 0.11.7; an installation on 0.11.6 or 0.11.7 upgrades with a rolling upgrade. From
+0.11.4, the upgrade runs the migrations of 0.11.5 and is stop-the-world, as the 0.11.6 entry describes.
+
 ### Added
 
+- Console: English, 中文 and Español. A language menu (the globe in the top bar and on the sign-in, terms, consent and
+  invite pages; also in the command palette) names each language in its own language. `?lang=en|zh|es`, then the
+  stored choice, then the browser language decide which one opens, and `<html lang>` follows. Numbers and dates follow
+  the language. Chinese and Spanish load only when chosen (`src/locales/zh.json`, `src/locales/es.json`); while a file
+  loads, or if it fails, each string falls back to English. With English alone on the first screen, its script goes
+  from 186.4 kB to 151.0 kB gzipped. `apps/developer-console/src/locales/README.md` explains how to fix a translation
+  or add a language, and a test keeps the three in step (same keys, matching placeholders and plural forms).
 - `@mirabase/migrate` detects the source of an export: `npx @mirabase/migrate <export>` names the format it found
   (`Detected: Mem0 memory list.`) and points at the right command when a named source does not fit.
 - `@mirabase/migrate` reads more sources: Graphiti (Cypher dumps of episodes and facts), ChatGPT and Claude data
@@ -68,6 +92,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - `@mirabase/migrate`: a rate limit is waited out and the same item retried; a used-up quota, a lost connection and
   five items in a row failing the same way stop the run instead of failing every remaining item. Every target
   Space is resolved before the first write.
+- Console: the agent prompts run the installer of 0.11.7, `npx -y @mirabase/mcp@0.11.7 install` (it was 0.11.5).
 
 ### Fixed
 

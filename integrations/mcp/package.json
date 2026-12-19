@@ -1,6 +1,6 @@
 {
   "name": "@mirabase/mcp",
-  "version": "0.11.7",
+  "version": "0.11.8",
   "description": "Connect Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness to the Mirabase MCP server: an installer, install links and config snippets",
   "license": "Apache-2.0",
   "type": "module",

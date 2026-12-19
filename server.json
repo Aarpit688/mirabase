@@ -3,7 +3,7 @@
   "name": "io.github.mirabase/mirabase",
   "title": "Mirabase",
   "description": "A file system, a knowledge base and long-term memory for AI agents, on Mirabase Cloud",
-  "version": "0.11.7",
+  "version": "0.11.8",
   "websiteUrl": "https://mirabase.io",
   "icons": [
     {

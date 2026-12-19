@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mirabase-langgraph"
-version = "0.11.7"
+version = "0.11.8"
 description = "Mirabase long-term memory store for LangGraph"
 keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "langgraph", "store", "llm"]
 readme = "README.md"
@@ -14,7 +14,7 @@ authors = [{ name = "Mirabase" }]
 requires-python = ">=3.11"
 # `BaseStore` lives in langgraph-checkpoint (the package LangGraph's own stores build on); `validate_op_namespace`
 # arrived in 4.3.2.
-dependencies = ["mirabase>=0.11.7,<0.12", "langgraph-checkpoint>=4.3.2,<5"]
+dependencies = ["mirabase>=0.11.8,<0.12", "langgraph-checkpoint>=4.3.2,<5"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
