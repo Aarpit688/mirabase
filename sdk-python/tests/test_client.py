@@ -108,6 +108,18 @@ class DefaultSpace(Base):
         self.assertEqual(self.server.to("GET", "/v2/spaces"), [])
         self.assertEqual(len(self.server.to("PUT", FILES)), 2)
 
+    def test_space_id_without_an_argument_uses_the_pin_or_the_default(self) -> None:
+        self.server.with_default_space()
+        mb = self.client()
+        self.assertEqual(mb.space_id(), "spc_default")
+        self.assertEqual(mb.space_id(), "spc_default")
+        self.assertEqual(mb.space_id("spc_x"), "spc_x")
+        self.assertEqual(len(self.server.to("GET", "/v2/spaces/default")), 1)
+
+        pinned = self.client(space="spc_pinned")
+        self.assertEqual(pinned.space_id(), "spc_pinned")
+        self.assertEqual(len(self.server.to("GET", "/v2/spaces/default")), 1)
+
     def test_write_and_edit_carry_the_session_id(self) -> None:
         self.server.with_default_space().route("PUT", FILES, {"status": 201, "json": WROTE}).route("PATCH", FILES, {"json": WROTE})
         mb = self.client()
@@ -1204,6 +1216,17 @@ class Async(Base):
             self.assertEqual(len([m async for m in mb.space("spc_default").spaces.members.list()]), 1)
 
         asyncio.run(run())
+
+    def test_space_id_without_an_argument_can_be_awaited(self) -> None:
+        self.server.with_default_space()
+
+        async def run() -> None:
+            mb = self.client_async()
+            self.assertEqual(await mb.space_id(), "spc_default")
+            self.assertEqual(await mb.space_id("spc_x"), "spc_x")
+
+        asyncio.run(run())
+        self.assertEqual(len(self.server.to("GET", "/v2/spaces/default")), 1)
 
     def test_callable_resources_and_watch(self) -> None:
         self.server.with_default_space()

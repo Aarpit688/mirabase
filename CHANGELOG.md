@@ -25,6 +25,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Changed
 
+- Python SDK: `Mirabase.space_id()` can be called without an argument, like `mb.spaceId()` in TypeScript, and
+  `AsyncMirabase.space_id()` is now a coroutine: `await mb.space_id()`. Before, it returned the id without `await`.
 - Console: the agent prompts run the installer of 0.11.8, `npx -y @mirabase/mcp@0.11.8 install` (it was 0.11.7).
 - The Compose files and the all-in-one image's default engine name the published 0.11.8 engine image by digest, and
   the clone lines of the README files and `docs/` name `v0.11.8`. The Docker Hub lines name 0.11.6, the newest

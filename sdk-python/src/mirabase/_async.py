@@ -138,6 +138,11 @@ class AsyncMirabase:
     def space(self, space_id: str) -> "AsyncMirabase":
         return AsyncMirabase(_client=self._client.space(space_id))
 
+    async def space_id(self, override: str | None = None) -> str:
+        """The Space a call that names none is made in: ``override``, else the client's pin, else the
+        account's default Space (looked up once)."""
+        return await asyncio.to_thread(self._client.space_id, override)
+
     async def space_for(
         self, external_id: str, *, name: str | None = None, description: str | None = None
     ) -> "AsyncMirabase":

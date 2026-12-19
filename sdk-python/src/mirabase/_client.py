@@ -172,8 +172,9 @@ class Mirabase:
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    def space_id(self, override: str | None) -> str:
-        """The explicit Space, else the client's, else the account's default."""
+    def space_id(self, override: str | None = None) -> str:
+        """The Space a call that names none is made in: ``override``, else the client's pin, else the
+        account's default Space (looked up once)."""
         return override or self._pinned_space or self._default_space.resolve(self.spaces)
 
     @property

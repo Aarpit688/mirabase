@@ -147,6 +147,17 @@ describe("default Space", () => {
     expect(server.to("GET", "/v2/spaces")).toHaveLength(0);
     expect(server.to("PUT", "/v2/spaces/spc_x/files")).toHaveLength(3);
   });
+
+  test("spaceId without an argument returns the pin or the default", async () => {
+    server.withDefaultSpace();
+    const mb = client();
+    await expect(mb.spaceId()).resolves.toBe("spc_default");
+    await expect(mb.spaceId()).resolves.toBe("spc_default");
+    expect(server.to("GET", "/v2/spaces/default")).toHaveLength(1);
+
+    await expect(client({ space: "spc_pinned" }).spaceId()).resolves.toBe("spc_pinned");
+    expect(server.to("GET", "/v2/spaces/default")).toHaveLength(1);
+  });
 });
 
 describe("retries", () => {
