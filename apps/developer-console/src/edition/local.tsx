@@ -12,7 +12,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 
 import { ApiError, createApi, type Api, type Session } from "../api.ts"
-import { useI18n } from "../i18n.ts"
+import { sentenceGap, useI18n } from "../i18n.ts"
 import { LocalAgentHosts } from "../pages/LocalAgentHosts.tsx"
 import { BootShell, errorText, PageHeader, Skeleton, StateBlock, Topbar, usePageTitle } from "../ui.tsx"
 import { localFetch, localPage, localRequest, localRole, type LocalStatus } from "./local-transport.ts"
@@ -94,7 +94,7 @@ function Console({ api, Shell, onSessionLost }: ConsoleProps) {
             action={<button type="button" className="button button-primary" onClick={() => { void start() }}>{t("common.retry")}</button>}
           >
             {/* Never the server's own English text: one translated sentence (`errorText`). */}
-            {t(`local.${boot.problem}.body`, { url: localPage.apiUrl })}{boot.problem === "other" && boot.error !== undefined ? `${language === "zh" ? "" : " "}${errorText(boot.error, language)}` : ""}
+            {t(`local.${boot.problem}.body`, { url: localPage.apiUrl })}{boot.problem === "other" && boot.error !== undefined ? `${sentenceGap(language)}${errorText(boot.error, language)}` : ""}
           </StateBlock>
         </main>
       </div>

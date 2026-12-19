@@ -7,7 +7,7 @@ import {
   AGENT_ROLES, agentAddress, AgentKeysUnavailable, filterSpaces, MAX_KEY_SPACES, methodsFor, SPACE_SEARCH_FROM, suggestKeyName,
   type AgentKeyRequest, type AgentRole, type ConnectMethod, type IssuedForAgent,
 } from "../../connect-agent.ts"
-import { AGENT_CLIENT_IDS, connectClient, connectGuide, type ConnectClient, type ConnectClientId, type ConnectMode } from "../../connect-clients.ts"
+import { AGENT_CLIENT_IDS, connectClient, connectGuide, localText, type ConnectClient, type ConnectClientId, type ConnectMode } from "../../connect-clients.ts"
 import { useI18n } from "../../i18n.ts"
 import { agentSetup } from "../../snippets.ts"
 import { CodeBlock, CopyButton, ErrorNote, PagePending, RevealPanel, useErrorText } from "../../ui.tsx"
@@ -137,7 +137,7 @@ export function ConnectAgent(props: ConnectAgentProps) {
           {awaitingApproval && <p className="note note-warning">{t("approval.pending")}</p>}
           <h3 className="connect-sub">{t("connectAgent.setupWithKey")}</h3>
           <ol className="connect-steps">
-            {(issued.client.keySteps?.(url) ?? []).map((step) => <li key={step.en}>{step[language]}</li>)}
+            {(issued.client.keySteps?.(url) ?? []).map((step) => <li key={step.en}>{localText(step, language)}</li>)}
           </ol>
           {setup !== undefined && <CodeBlock code={setup.code} label={t(setup.kind === "command" ? "connectAgent.command" : "connectAgent.config")} />}
           {PROMPT_CLIENTS.has(issued.client.id) && (
@@ -172,8 +172,8 @@ export function ConnectAgent(props: ConnectAgentProps) {
               const each = connectClient(item)
               return (
                 <button key={item} type="button" className="connect-tile" aria-pressed={clientId === item} onClick={() => { chooseClient(item) }}>
-                  <span className="connect-tile-name">{each.name[language]}</span>
-                  <span className="muted small">{each.hint[language]}</span>
+                  <span className="connect-tile-name">{localText(each.name, language)}</span>
+                  <span className="muted small">{localText(each.hint, language)}</span>
                 </button>
               )
             })}
@@ -193,14 +193,14 @@ export function ConnectAgent(props: ConnectAgentProps) {
                 </button>
               ))}
             </div>
-            {!methods.oauth && <p className="small muted">{t("connectAgent.method.noOauth", { name: client.name[language] })}</p>}
+            {!methods.oauth && <p className="small muted">{t("connectAgent.method.noOauth", { name: localText(client.name, language) })}</p>}
             {!methods.key && (
-              <p className="small muted">{client.keySteps === undefined ? t("connectAgent.method.noKey", { name: client.name[language] }) : t("connectAgent.method.keyNotAllowed")}</p>
+              <p className="small muted">{client.keySteps === undefined ? t("connectAgent.method.noKey", { name: localText(client.name, language) }) : t("connectAgent.method.keyNotAllowed")}</p>
             )}
           </li>
         )}
         {client !== undefined && method === undefined && (
-          <li><p className="muted">{t("connectAgent.unsupported", { name: client.name[language] })}</p></li>
+          <li><p className="muted">{t("connectAgent.unsupported", { name: localText(client.name, language) })}</p></li>
         )}
         {client !== undefined && method === "oauth" && <OAuthSetup client={client} apiUrl={apiUrl} />}
         {client !== undefined && method === "key" && (
@@ -246,13 +246,13 @@ function OAuthSetup({ client, apiUrl }: { readonly client: ConnectClient; readon
       <h3 className="connect-sub">{t("connectAgent.step.setup")}</h3>
       <CodeBlock code={guide.url} label={t("connect.mcpUrl")} wrap />
       <ol className="connect-steps">
-        {guide.steps.map((step) => <li key={step.en}>{step[language]}</li>)}
+        {guide.steps.map((step) => <li key={step.en}>{localText(step, language)}</li>)}
       </ol>
       {setup !== undefined && <CodeBlock code={setup.code} label={t(setup.kind === "command" ? "connectAgent.command" : "connectAgent.config")} />}
-      {guide.link !== undefined && <a className="button button-small" href={guide.link.href} target="_blank" rel="noreferrer noopener">{guide.link.label[language]}</a>}
+      {guide.link !== undefined && <a className="button button-small" href={guide.link.href} target="_blank" rel="noreferrer noopener">{localText(guide.link.label, language)}</a>}
       {client.requirements.length > 0 && (
         <ul className="connect-requirements small muted">
-          {client.requirements.map((item) => <li key={item.en}>{item[language]}</li>)}
+          {client.requirements.map((item) => <li key={item.en}>{localText(item, language)}</li>)}
         </ul>
       )}
       {PROMPT_CLIENTS.has(client.id) && (

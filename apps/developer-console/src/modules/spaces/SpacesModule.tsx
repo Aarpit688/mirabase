@@ -1,5 +1,5 @@
 import type { Board } from "../../board.tsx"
-import { lookup, useI18n } from "../../i18n.ts"
+import { localeOf, lookup, useI18n } from "../../i18n.ts"
 import { Skeleton } from "../../ui.tsx"
 import { AppLink } from "../kit/AppLink.tsx"
 import { LOADING, ModuleFrame, READY } from "../kit/ModuleFrame.tsx"
@@ -25,7 +25,7 @@ export function SpacesModule({ board }: { readonly board: Pick<Board, "spaces" |
   return (
     <ModuleFrame
       id="spaces" title={t("nav.spaces")} className="spaces-module" status={status} skeleton={SKELETON}
-      count={board.spaces.length > 0 ? board.spaces.length.toLocaleString("en-US") : undefined}
+      count={board.spaces.length > 0 ? board.spaces.length.toLocaleString(localeOf(language)) : undefined}
       action={<AppLink href="/spaces" className="module-link">{t("module.manage")}</AppLink>}
     >
       <ul className="module-list">

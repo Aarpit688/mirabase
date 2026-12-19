@@ -18,7 +18,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Api } from "../api.ts"
 import { kindLabel } from "../board.tsx"
 import { useFeatures } from "../features.ts"
-import { useI18n, type MessageKey } from "../i18n.ts"
+import { localeOf, useI18n, type MessageKey } from "../i18n.ts"
 import {
   KNOWLEDGE_MAP_FEATURE, MEMORY_LINKING_FEATURE, isUnavailable, knowledgeApi,
   type Dossier, type FactDetail, type KnowledgeApi, type RelatedMemories,
@@ -159,9 +159,9 @@ export type FileChainData = {
 
 /** The chain of one file, given what was read. Rendered on its own in the tests. */
 export function FileChainView({ label, data, onOpen }: { readonly label: string; readonly data: FileChainData; readonly onOpen: (subject: ChainSubject) => void }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { dossier, memories } = data
-  const n = (value: number) => value.toLocaleString("en-US")
+  const n = (value: number) => value.toLocaleString(localeOf(language))
   const memoryCount = memories === undefined ? undefined : `${n(memories.items.length)}${memories.more ? "+" : ""}`
   const openFile = (entryId: string, name: string) => { onOpen({ kind: "file", entryId, label: name }) }
   return (
@@ -226,7 +226,7 @@ export function MemoryChainView({ subject, data, onOpen }: {
 }) {
   const { t, language } = useI18n()
   const { detail, related, source } = data
-  const n = (value: number) => value.toLocaleString("en-US")
+  const n = (value: number) => value.toLocaleString(localeOf(language))
   const evidence = detail?.evidence ?? []
   const sourceIds = evidence.length > 0 ? [...new Set(evidence.map((item) => item.entry_id))] : (subject.sourceIds ?? [])
   const dates = detail === undefined ? [] : factDateLines(detail.dates)
@@ -285,7 +285,7 @@ export function MemoryChainView({ subject, data, onOpen }: {
           <p className="kn-d-line">
             <span className="kn-tag">{kindLabel(detail.kind, language)}</span>
             {detail.status === "candidate" && <span className="kn-tag kn-tag-quiet">{t("kn.fact.candidate")}</span>}
-            <span className="small muted">{t("kn.fact.sources", { n: countText(detail.sources.files), m: countText(detail.sources.independent) })}</span>
+            <span className="small muted">{t("kn.fact.sources", { n: countText(detail.sources.files, language), m: countText(detail.sources.independent, language) })}</span>
           </p>
           {dates.length > 0 && (
             <p className="kn-dates small muted">

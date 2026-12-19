@@ -1,10 +1,10 @@
-import { createElement, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { createElement, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { ApiError, CAPABILITIES, type Capability, type Page } from "./api.ts"
 import { routeEntry, type RoutePath } from "./routes.ts"
 import { formatDate, formatDateTime, formatTimestamp } from "./time.ts"
 import { onColorSchemeChange, readTheme, toggleTheme, type ConsoleTheme } from "./color-scheme.ts"
-import { LANGUAGE_SWITCH_SHOWN, lookup, translator, useI18n, type Language, type Translate } from "./i18n.ts"
+import { htmlLang, joinNames, LANGUAGE_NAMES, LANGUAGES, lookup, sentenceGap, translator, useI18n, type Language, type Translate } from "./i18n.ts"
 import FooterDither from "./FooterDither.tsx"
 import { ConsoleLockup } from "./product-lockup.tsx"
 import { PANEL_ICONS, pixelIconPath, sectionIconPath, type PanelIconName, type SectionIconName } from "./section-icons.ts"
@@ -15,9 +15,22 @@ import { leaveBlocked } from "./unsaved.ts"
 const PRIVACY_URL_CONFIGURED = import.meta.env.VITE_MIRABASE_PRIVACY_URL as string | undefined
 const DOCS_ORIGIN = (import.meta.env.VITE_MIRABASE_DOCS_ORIGIN as string | undefined ?? "https://mirabase.io").replace(/(?<!\/)\/+$/u, "")
 
+/**
+ * mirabase.io's path prefix for pages written in a language: none for English, `/zh` for Chinese. The docs and the blog
+ * have no Spanish, so a Spanish console links to their English pages (`siteUrl` has the Spanish home page).
+ */
+function writtenPrefix(language: Language): string {
+  return language === "zh" ? "/zh" : ""
+}
+
 /** 文档站的地址。开发者站 起英文不带前缀、中文在 `/zh` 下（原来是英文 `/en`、中文不带前缀）。 */
 export function docsUrl(language: Language, path = ""): string {
-  return `${DOCS_ORIGIN}${language === "zh" ? "/zh" : ""}/developers${path}`
+  return `${DOCS_ORIGIN}${writtenPrefix(language)}/developers${path}`
+}
+
+/** mirabase.io's blog in this language (English for Spanish: the blog has no Spanish). */
+export function blogUrl(language: Language): string {
+  return `${DOCS_ORIGIN}${writtenPrefix(language)}/blog`
 }
 
 /**
@@ -43,7 +56,7 @@ export function Rich({ text }: { readonly text: string }) {
 /** 能力写成界面上的名称，不写接口里的代码；六项全有时只说“全部能力”。 */
 export function capabilityNames(capabilities: readonly Capability[], language: Language, t: Translate): string {
   if (CAPABILITIES.every((capability) => capabilities.includes(capability))) return t("keys.allCapabilities")
-  return capabilities.map((capability) => lookup(language, `cap.${capability}`, capability)).join(language === "zh" ? "、" : ", ")
+  return joinNames(capabilities.map((capability) => lookup(language, `cap.${capability}`, capability)), language)
 }
 
 /** The name of one capability for a sentence ("Write files"), or "Unknown" for a code the console does not know. */
@@ -399,9 +412,9 @@ export function PageHeader({ route, title, subtitle, intro, space, action }: {
         {space !== undefined && space !== null && space !== false && <div className="page-meta-row">{space}</div>}
         {lead !== undefined && (
           <p className="lead">
-            {intro !== undefined && <>{intro}{language === "zh" ? "" : " "}</>}
+            {intro !== undefined && <>{intro}{sentenceGap(language)}</>}
             {lead}
-            {docs !== undefined && <>{language === "zh" ? "" : " "}<DocsLink path={docs}>{t("common.readDocs")}</DocsLink></>}
+            {docs !== undefined && <>{sentenceGap(language)}<DocsLink path={docs}>{t("common.readDocs")}</DocsLink></>}
           </p>
         )}
       </div>
@@ -530,7 +543,7 @@ export function RefreshMark() {
 export { formatAge, formatDate, formatDateTime, formatLogTime, formatMonth, formatTimestamp, formatUtcDay } from "./time.ts"
 
 /** Kept for old callers: the same as `formatDate`. */
-export function formatDay(value: string, language: string): string {
+export function formatDay(value: string, language: Language): string {
   return formatDate(value, language)
 }
 
@@ -540,10 +553,7 @@ export function Time({ value, seconds = false }: { readonly value: string; reado
   return <time dateTime={value} title={formatTimestamp(value, language)}>{seconds ? formatTimestamp(value, language) : formatDateTime(value, language)}</time>
 }
 
-/**
- * 语言切换只用地球标，与 mirabase.io 页头同一个图形
- * （官网 `LanguageGlobe.tsx` 的 `GlobeMark`）；按钮的名字是切过去的那种语言（`nav.language`：中文界面写 English）。
- */
+/** The language control is the globe alone, the same mark as in mirabase.io's top bar. */
 function GlobeMark() {
   return (
     <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true" focusable="false">
@@ -554,9 +564,9 @@ function GlobeMark() {
   )
 }
 
-/** mirabase.io's home page in this language. */
+/** mirabase.io's home page in this language: `/`, `/zh` or `/es`. */
 export function siteUrl(language: Language): string {
-  return `${DOCS_ORIGIN}${language === "zh" ? "/zh" : "/"}`
+  return `${DOCS_ORIGIN}${language === "en" ? "/" : `/${language}`}`
 }
 
 /** A link out of the console: a new tab, marked with an arrow, announced as such. */
@@ -630,13 +640,109 @@ export function ThemeToggle() {
   )
 }
 
+/**
+ * The language menu: the globe opens a short list of the console's languages, each named in its own language
+ * (English, 中文, Español), the current one checked. As on mirabase.io, a click on the globe only opens the list; a
+ * second click on a language switches.
+ *
+ * A menu button: Enter, Space or the down arrow open it on the current language, the up arrow on the last one; the
+ * arrows, Home and End move between the languages, Enter or Space chooses, Escape closes it and returns focus to the
+ * globe, and Tab or a click outside closes it.
+ */
+export function LanguageMenu() {
+  const { t, language, setLanguage } = useI18n()
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const items = useRef<(HTMLButtonElement | null)[]>([])
+  const [focusAt, setFocusAt] = useState<number | undefined>(undefined)
+  const menuId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: PointerEvent) => {
+      if (root.current !== null && !root.current.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener("pointerdown", outside)
+    return () => { document.removeEventListener("pointerdown", outside) }
+  }, [open])
+  useEffect(() => {
+    if (open && focusAt !== undefined) items.current[focusAt]?.focus()
+  }, [open, focusAt])
+
+  const current = Math.max(0, LANGUAGES.indexOf(language))
+  const last = LANGUAGES.length - 1
+  const show = (index: number) => {
+    setFocusAt(index)
+    setOpen(true)
+  }
+  const close = (refocus: boolean) => {
+    setOpen(false)
+    setFocusAt(undefined)
+    if (refocus) button.current?.focus()
+  }
+  // The current language is passed on too: it takes back a choice whose messages are still being read
+  // (`languageSwitcher`), so the console does not change after the person chose to stay.
+  const choose = (next: Language) => {
+    close(true)
+    setLanguage(next)
+  }
+  const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = items.current.findIndex((item) => item === document.activeElement)
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); return }
+    if (event.key === "Tab") { close(false); return }
+    const move = event.key === "ArrowDown" ? (at + 1) % LANGUAGES.length
+      : event.key === "ArrowUp" ? (at - 1 + LANGUAGES.length) % LANGUAGES.length
+        : event.key === "Home" ? 0
+          : event.key === "End" ? last
+            : undefined
+    if (move === undefined) return
+    event.preventDefault()
+    setFocusAt(move)
+    items.current[move]?.focus()
+  }
+  return (
+    <div ref={root} className="language-menu" data-open={open || undefined}>
+      <button
+        ref={button} type="button" className="topbar-language"
+        aria-label={t("nav.languageMenu")} title={t("nav.languageMenu")}
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+        onClick={() => { if (open) close(false); else show(current) }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault()
+            show(event.key === "ArrowUp" ? last : current)
+          }
+        }}
+      >
+        <GlobeMark />
+      </button>
+      {open && (
+        <div id={menuId} className="language-menu-list" role="menu" aria-label={t("nav.languageMenu")} onKeyDown={onMenuKey}>
+          {LANGUAGES.map((each, index) => (
+            <button
+              key={each} type="button" role="menuitemradio" tabIndex={-1}
+              ref={(element) => { items.current[index] = element }}
+              aria-checked={each === language} lang={htmlLang(each)}
+              onClick={() => { choose(each) }}
+            >
+              <span className="language-menu-mark" aria-hidden="true" />
+              <span>{LANGUAGE_NAMES[each]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export type TopbarCommand = {
   readonly apple: boolean
   readonly onOpen: () => void
 }
 
 export function Topbar({ nav, command }: { readonly nav?: TopbarNav | undefined; readonly command?: TopbarCommand | undefined } = {}) {
-  const { t, language, toggle } = useI18n()
+  const { t, language } = useI18n()
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const update = () => { setScrolled(window.scrollY > 0) }
@@ -681,11 +787,7 @@ export function Topbar({ nav, command }: { readonly nav?: TopbarNav | undefined;
           </button>
         )}
         <ThemeToggle />
-        {LANGUAGE_SWITCH_SHOWN && (
-          <button type="button" className="topbar-language" onClick={toggle} aria-label={t("nav.language")} title={t("nav.language")} lang={language === "zh" ? "en" : "zh-CN"}>
-            <GlobeMark />
-          </button>
-        )}
+        <LanguageMenu />
       </div>
     </header>
   )
@@ -736,7 +838,10 @@ export function AuthFrame({ children, termsUrl }: { readonly children: ReactNode
           <a href="/" className="brand auth-brand" aria-label={t("brand.home")}>
             <ConsoleLockup className="brand-lockup" />
           </a>
-          <ThemeToggle />
+          <div className="auth-tools">
+            <ThemeToggle />
+            <LanguageMenu />
+          </div>
         </div>
         <main className="auth-main">{children}</main>
         <footer className="auth-footer">
@@ -745,7 +850,7 @@ export function AuthFrame({ children, termsUrl }: { readonly children: ReactNode
           <ul>
             {termsUrl !== undefined && <li><a href={termsUrl} target="_blank" rel="noreferrer">{t("footer.terms")}</a></li>}
             {privacyUrl !== undefined && <li><a href={privacyUrl} target="_blank" rel="noreferrer">{t("footer.privacy")}</a></li>}
-            <li><a href={`${DOCS_ORIGIN}${language === "zh" ? "/zh" : ""}/blog`} target="_blank" rel="noreferrer">{t("footer.blog")}</a></li>
+            <li><a href={blogUrl(language)} target="_blank" rel="noreferrer">{t("footer.blog")}</a></li>
             <li><a href={docsUrl(language, "/contact")} target="_blank" rel="noreferrer">
               <svg className="auth-footer-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3V5Zm0 1 9 7 9-7" /></svg>
               <span>{t("footer.contact")}</span>

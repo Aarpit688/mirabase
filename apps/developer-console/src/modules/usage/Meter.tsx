@@ -30,7 +30,7 @@ export function Meter({ figure, label }: { readonly figure: UsageFigure; readonl
         <span>{name}</span>
         <span className="meter-value">
           {/* With no limit the value stands alone (no "/ No limit"); the bar is left out too. */}
-          {formatFigure(metric, used)}{limit !== undefined && <> / {formatFigure(metric, limit)}</>}
+          {formatFigure(metric, used, language)}{limit !== undefined && <> / {formatFigure(metric, limit, language)}</>}
         </span>
       </div>
       {limit !== undefined && (

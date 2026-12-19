@@ -26,7 +26,7 @@ const SKELETON = (
  * pages after it (`complete` false) the count is a floor, `20+`, and the module never says there is no key.
  */
 export function KeysModule({ keys, loading, complete = true }: { readonly keys: readonly ApiKey[]; readonly loading: boolean; readonly complete?: boolean }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const status = loading && keys.length === 0
     ? LOADING
     : keys.length === 0 && complete
@@ -35,7 +35,7 @@ export function KeysModule({ keys, loading, complete = true }: { readonly keys: 
   return (
     <ModuleFrame
       id="keys" title={t("nav.keys")} className="keys-module" status={status} skeleton={SKELETON}
-      count={keys.length > 0 ? tallyText(tallyOf(keys.length, complete)) : undefined}
+      count={keys.length > 0 ? tallyText(tallyOf(keys.length, complete), language) : undefined}
       action={<AppLink href="/keys" className="module-link">{t("module.manage")}</AppLink>}
     >
       <ul className="module-list">

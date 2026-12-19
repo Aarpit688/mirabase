@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { translator, type MessageKey } from "./i18n.ts"
+import { MESSAGES, translator, type MessageKey } from "./i18n.ts"
 import { LAYER_STRINGS } from "./layers/strings.ts"
 import { OBSERVE_STRINGS } from "./observe/strings.ts"
 import { FILE_STATE_LABEL, FILE_STATES } from "./processing.ts"
@@ -18,7 +18,8 @@ function table(start: string, end: string): ReadonlyMap<string, string> {
   return new Map([...block.matchAll(entry)].map((match) => [match[1] ?? "", match[2] ?? ""]))
 }
 const en = table("const en = {", "} as const")
-const zh = table("const zh: Readonly<Record<MessageKey, string>> = {", "\n}\n")
+// Chinese is `locales/zh.json` (`locales/README.md`).
+const zh: ReadonlyMap<string, string> = new Map(Object.entries(MESSAGES.zh))
 const t = { en: translator("en"), zh: translator("zh") }
 
 /** Keys whose value may contain a "never use" term because there it means something else. */

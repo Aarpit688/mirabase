@@ -6,7 +6,7 @@ import {
   AUTHS, CLIENTS, EMPTY_FILTERS, endpointKey, filtersFromQuery, filtersOf, formatLatency, isErrorCode, isFiltered, playgroundTarget,
   queryOfFilters, RANGES, routeChoices, sharedNameIds, STATUS_CLASSES, statusTone, type KeyRef, type LogFilterForm, type Range,
 } from "../observe/logs-model.ts"
-import { lookup, useI18n } from "../i18n.ts"
+import { localeOf, lookup, useI18n } from "../i18n.ts"
 import { loadSpaces } from "../space-store.ts"
 import { useObserveText, type ObserveKey } from "../observe/strings.ts"
 import type { RequestLog, RetrievalTrace } from "../observe/types.ts"
@@ -83,7 +83,7 @@ function TraceView({ api, traceId }: { readonly api: Api; readonly traceId: stri
         {summary.fused_count !== undefined && <div className="logs-dl-row"><dt title={o("pg.fused.title")}>{o("pg.fused")}</dt><dd className="num">{summary.fused_count} → {summary.final_count ?? "–"}</dd></div>}
         {tier !== undefined && <div className="logs-dl-row"><dt>{o("pg.tier")}</dt><dd>{[tier, purpose].filter((part) => part !== undefined && part !== "").join(" · ")}</dd></div>}
         {summary.tokens_used !== undefined && summary.budget_tokens !== undefined && (
-          <div className="logs-dl-row"><dt>{o("logs.traceTokens")}</dt><dd className="num">{o("pg.tokens", { used: summary.tokens_used.toLocaleString("en-US"), budget: summary.budget_tokens.toLocaleString("en-US") })}</dd></div>
+          <div className="logs-dl-row"><dt>{o("logs.traceTokens")}</dt><dd className="num">{o("pg.tokens", { used: summary.tokens_used.toLocaleString(localeOf(language)), budget: summary.budget_tokens.toLocaleString(localeOf(language)) })}</dd></div>
         )}
         {!strip && rules.length > 0 && (
           <div className="logs-dl-row"><dt>{o("pg.rules")}</dt><dd className="obs-chips">{rules.map((rule) => <span key={rule} className="obs-chip" title={rule}>{ruleLabel(rule, lookupL)}</span>)}</dd></div>
@@ -142,7 +142,7 @@ function Detail({ api, log, names, onClose, navigate }: {
     [o("logs.route"), names.endpoint(log.route) ?? <code>{log.route}</code>],
     [o("logs.status"), <span className={`status status-${statusTone(log.status)}`}><span className="pixel" aria-hidden="true" />{log.status}</span>],
     ...(log.error_code === undefined ? [] : [[o("logs.errorCode"), <code>{log.error_code}</code>] as const]),
-    [o("logs.latency"), formatLatency(log.duration_ms)],
+    [o("logs.latency"), formatLatency(log.duration_ms, language)],
     [o("logs.auth"), credential],
     [o("logs.caller"), names.caller(log)],
     ...(log.space_id === undefined ? [] : [[o("logs.space"), names.space(log.space_id)] as const]),
@@ -412,7 +412,7 @@ function LogsView({ api, session, navigate }: { readonly api: Api; readonly sess
                         {log.error_code !== undefined && <span className="small muted logs-code"> {log.error_code}</span>}
                       </td>
                       <td className="logs-route" title={log.route}>{endpoint ?? <code>{log.route}</code>}</td>
-                      <td className="nowrap num-col logs-latency">{formatLatency(log.duration_ms)}</td>
+                      <td className="nowrap num-col logs-latency">{formatLatency(log.duration_ms, language)}</td>
                       <td className="small logs-key" title={log.auth === "api_key" ? names.key(log) : undefined}>
                         {log.auth === "api_key" ? names.key(log) : o(`logs.auth.${log.auth}` as ObserveKey)}
                       </td>
@@ -431,7 +431,7 @@ function LogsView({ api, session, navigate }: { readonly api: Api; readonly sess
             {/* A failed reload or "Load more" keeps the rows; its error takes the status line, so nothing is inserted above them. */}
             {error !== undefined && logs.length > 0
               ? <ErrorNote error={error} />
-              : <span className="muted small" role="status">{logs.length > 0 ? o("logs.shown", { n: logs.length.toLocaleString("en-US") }) : " "}</span>}
+              : <span className="muted small" role="status">{logs.length > 0 ? o("logs.shown", { n: logs.length.toLocaleString(localeOf(language)) }) : " "}</span>}
             <button type="button" className="button button-quiet" disabled={loading || cursor === undefined} aria-busy={loading && logs.length > 0 ? true : undefined}
               onClick={() => { if (cursor !== undefined) void load(cursor) }}>{t("common.more")}</button>
           </div>

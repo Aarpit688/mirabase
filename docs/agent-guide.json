@@ -25,42 +25,49 @@
       "needs": "save",
       "when": "any",
       "en": "Save a test note to Mirabase: Quokka ships Friday.",
-      "zh": "存一条测试笔记到 Mirabase：Quokka 周五发布。"
+      "zh": "存一条测试笔记到 Mirabase：Quokka 周五发布。",
+      "es": "Guarda una nota de prueba en Mirabase: Quokka se lanza el viernes."
     },
     {
       "needs": "search",
       "when": "nonempty",
       "en": "When does Quokka ship? Check Mirabase.",
-      "zh": "Quokka 哪天发布？查一下 Mirabase。"
+      "zh": "Quokka 哪天发布？查一下 Mirabase。",
+      "es": "¿Cuándo se lanza Quokka? Consúltalo en Mirabase."
     },
     {
       "needs": "remember",
       "when": "any",
       "en": "Remember in Mirabase that I prefer short answers.",
-      "zh": "在 Mirabase 里记住我喜欢简短的回答。"
+      "zh": "在 Mirabase 里记住我喜欢简短的回答。",
+      "es": "Recuerda en Mirabase que prefiero respuestas cortas."
     },
     {
       "needs": "save",
       "when": "any",
       "en": "Save this conversation's conclusion to Mirabase.",
-      "zh": "把这次讨论的结论存进 Mirabase。"
+      "zh": "把这次讨论的结论存进 Mirabase。",
+      "es": "Guarda en Mirabase la conclusión de esta conversación."
     },
     {
       "needs": "search",
       "when": "nonempty",
       "en": "What did we decide about the launch date?",
-      "zh": "我们之前定的发布日期是哪天？"
+      "zh": "我们之前定的发布日期是哪天？",
+      "es": "¿Qué decidimos sobre la fecha de lanzamiento?"
     },
     {
       "needs": "list",
       "when": "nonempty",
       "en": "What does Mirabase remember about me?",
-      "zh": "Mirabase 里记了我什么？"
+      "zh": "Mirabase 里记了我什么？",
+      "es": "¿Qué recuerda Mirabase sobre mí?"
     }
   ],
   "emptyFollowup": {
     "en": "Once something is saved, ask \"what did I…\" and I'll look it up first.",
-    "zh": "存了之后，问『我之前…』我会先去查。"
+    "zh": "存了之后，问『我之前…』我会先去查。",
+    "es": "Cuando hayas guardado algo, pregunta “¿qué dije sobre…?” y lo buscaré primero."
   },
   "glossary": {
     "Space": {

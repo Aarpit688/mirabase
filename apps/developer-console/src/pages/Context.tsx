@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { Api, Session } from "../api.ts"
-import { lookup, useI18n } from "../i18n.ts"
+import { localeOf, lookup, useI18n } from "../i18n.ts"
 import { knowledgeApi, type ContextItem, type ContextPack, type KnowledgeApi } from "../knowledge-api.ts"
 import { formatPlainDate, originOf, selectionLabel, truncateQuote } from "../knowledge-model.ts"
 import { kindOf, type ItemKind } from "../layers/context-layers.ts"
@@ -90,10 +90,10 @@ function InspectItem({ item, kind }: { readonly item: ContextItem; readonly kind
 }
 
 function InspectGroup({ title, items }: { readonly title: string; readonly items: readonly ContextItem[] }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   return (
     <section className="kn-inspect-group" aria-label={title}>
-      <h3>{title}<span>{items.length.toLocaleString("en-US")}</span></h3>
+      <h3>{title}<span>{items.length.toLocaleString(localeOf(language))}</span></h3>
       {items.length === 0 ? <p className="muted small">{t("kn.inspect.none")}</p> : <ol>{items.map((item) => <InspectItem key={item.citation_id} item={item} kind={kindOf(item)} />)}</ol>}
     </section>
   )

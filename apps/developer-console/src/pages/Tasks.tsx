@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import type { Api } from "../api.ts"
-import { useI18n } from "../i18n.ts"
+import { localeOf, useI18n } from "../i18n.ts"
 import { knowledgeApi, taskOf, type KnowledgeApi } from "../knowledge-api.ts"
 import type { Entry } from "../space-data.ts"
 import { formatBytes } from "../snippets.ts"
@@ -39,7 +39,7 @@ export function taskRows(entries: readonly Entry[]): readonly TaskRow[] {
 }
 
 export function TaskTable({ rows }: { readonly rows: readonly TaskRow[] }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const chain = useChain()
   const scroll = useOverflowMark()
   return (
@@ -57,7 +57,7 @@ export function TaskTable({ rows }: { readonly rows: readonly TaskRow[] }) {
                   <code>{row.id}</code>
                 </button>
               </td>
-              <td className="num small nowrap tasks-size">{row.entry.file === null ? "" : formatBytes(row.entry.file.size)}</td>
+              <td className="num small nowrap tasks-size">{row.entry.file === null ? "" : formatBytes(row.entry.file.size, language)}</td>
               <td className="small nowrap muted"><Time value={row.written} /></td>
             </tr>
           ))}
@@ -85,7 +85,7 @@ export async function readTaskPages(client: Pick<KnowledgeApi, "tasks">, space: 
 }
 
 export function Tasks({ api }: { readonly api: Api }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const client = useMemo(() => knowledgeApi(api), [api])
   // The shared list and current Space (`space-store.ts`): no second read of the Spaces before the records.
   const shared = useSpaces(api)
@@ -155,7 +155,7 @@ export function Tasks({ api }: { readonly api: Api }) {
       {body}
       {!noSpaces && cursor !== undefined && (
         <div className="view-foot" role="status" aria-live="polite">
-          <span>{rows.length === 0 ? t("tasks.scanned") : t("tasks.loaded", { n: rows.length.toLocaleString("en-US") })}</span>
+          <span>{rows.length === 0 ? t("tasks.scanned") : t("tasks.loaded", { n: rows.length.toLocaleString(localeOf(language)) })}</span>
           {spaceId !== undefined && (
             <button type="button" className="button button-small button-quiet" disabled={loading} aria-busy={loading || undefined} onClick={() => { read(spaceId, cursor) }}>
               {t("common.more")}
@@ -164,7 +164,7 @@ export function Tasks({ api }: { readonly api: Api }) {
         </div>
       )}
       {!noSpaces && cursor === undefined && rows.length > 0 && (
-        <div className="view-foot" role="status" aria-live="polite"><span>{t("tasks.total", { n: rows.length.toLocaleString("en-US") })}</span></div>
+        <div className="view-foot" role="status" aria-live="polite"><span>{t("tasks.total", { n: rows.length.toLocaleString(localeOf(language)) })}</span></div>
       )}
     </>
   )

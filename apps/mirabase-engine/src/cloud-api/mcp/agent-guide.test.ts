@@ -181,6 +181,13 @@ describe("agent guide", () => {
     expect(tryAsking(new Set<TryNeeds>(["remember", "search", "list"]), false)).not.toContainEqual(save)
   })
 
+  test("the console's lines carry Spanish, and the getting-started hint still sends the agent English and Chinese only", () => {
+    for (const line of [...AGENT_GUIDE.tryAsking, AGENT_GUIDE.emptyFollowup]) expect(line.es.length, line.en).toBeGreaterThan(10)
+    for (const line of AGENT_GUIDE.tryAsking.filter((each) => each.needs === "remember" || each.needs === "save")) expect(line.es).toContain("Mirabase")
+    const data = gettingStartedHint(ALL, true, undefined).data ?? {}
+    for (const say of [...(data["try_asking"] as readonly object[]), data["empty_followup"] as object]) expect(Object.keys(say).sort()).toEqual(["en", "zh"])
+  })
+
   test("each real error code gets one hint decided here: the server's own sentence for caps, a bounded wait for the rate limit", () => {
     const cases = [
       { code: "balance_insufficient", cap: "balance" }, { code: "balance_insufficient", cap: "grant_daily" },

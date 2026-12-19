@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 import type { AccountQueue, Api, Space } from "../api.ts"
-import { useI18n } from "../i18n.ts"
+import { localeOf, useI18n } from "../i18n.ts"
 import { AppLink } from "../modules/kit/AppLink.tsx"
 import { BUCKETS, fromSpaceSummary, waitText, type ProcessingSummary } from "../processing.ts"
 import { useSpaces } from "../space-store.ts"
@@ -20,7 +20,7 @@ type SpaceRow = { readonly space: Space; readonly summary: ProcessingSummary | u
  * steps and the button that processes it again are on the Files page, where the failed files are listed.
  */
 export function Processing({ api }: { readonly api: Api }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useErrorText()
   const { spaces } = useSpaces(api)
   const [queue, setQueue] = useState<AccountQueue | undefined>(undefined)
@@ -56,13 +56,13 @@ export function Processing({ api }: { readonly api: Api }) {
   }, [load])
 
   const figures: readonly (readonly [string, string])[] = queue === undefined ? [] : [
-    [t("processing.queued"), queue.queued.toLocaleString("en-US")],
-    [t("processing.running"), queue.running.toLocaleString("en-US")],
-    [t("processing.due"), queue.due.toLocaleString("en-US")],
-    [t("processing.delayed"), queue.delayed.toLocaleString("en-US")],
+    [t("processing.queued"), queue.queued.toLocaleString(localeOf(language))],
+    [t("processing.running"), queue.running.toLocaleString(localeOf(language))],
+    [t("processing.due"), queue.due.toLocaleString(localeOf(language))],
+    [t("processing.delayed"), queue.delayed.toLocaleString(localeOf(language))],
     [t("processing.oldest"), waitText(t, queue.oldest_queued_seconds)],
     [t("processing.eta"), waitText(t, queue.eta_seconds)],
-    [t("processing.limit"), queue.limit.toLocaleString("en-US")],
+    [t("processing.limit"), queue.limit.toLocaleString(localeOf(language))],
   ]
   return (
     <>
@@ -81,7 +81,7 @@ export function Processing({ api }: { readonly api: Api }) {
                 ? <StatusLabel tone="warning">{t("processing.paused")}</StatusLabel>
                 : queue.queued + queue.running === 0
                   ? <StatusLabel tone="ok">{t("processing.idle")}</StatusLabel>
-                  : <StatusLabel tone="active">{t("processing.running")}: {queue.running.toLocaleString("en-US")}</StatusLabel>}
+                  : <StatusLabel tone="active">{t("processing.running")}: {queue.running.toLocaleString(localeOf(language))}</StatusLabel>}
             </p>
             <div className="table-wrap">
               <table>
@@ -126,7 +126,7 @@ export function Processing({ api }: { readonly api: Api }) {
                     <td>{space.name}</td>
                     {summary === undefined
                       ? <td colSpan={BUCKETS.length} className="muted">{t("processing.unknown")}</td>
-                      : BUCKETS.map((bucket) => <td key={bucket}>{summary.counts[bucket].toLocaleString("en-US")}</td>)}
+                      : BUCKETS.map((bucket) => <td key={bucket}>{summary.counts[bucket].toLocaleString(localeOf(language))}</td>)}
                   </tr>
                 ))}
               </tbody>

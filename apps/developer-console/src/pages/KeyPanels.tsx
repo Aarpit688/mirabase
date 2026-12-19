@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 
 import { CAPABILITIES, type Api, type ApiKey, type Capability, type IssuedKey, type NewKey, type Space } from "../api.ts"
-import { lookup, useI18n } from "../i18n.ts"
+import { htmlLang, lookup, useI18n } from "../i18n.ts"
 import { draftIsValid, type MetadataScope } from "../metadata-scope.ts"
 import { QUICKSTART_KEY_DAYS } from "../onboarding.ts"
 import { NextLink } from "../modules/kit/AppLink.tsx"
@@ -339,7 +339,7 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, re
         <span>{t("keys.expiry")}</span>
         <input
           type="date"
-          lang={language === "zh" ? "zh-CN" : "en-US"}
+          lang={htmlLang(language)}
           value={expiry}
           max={base?.expires_at === undefined ? undefined : localDay(base.expires_at)}
           aria-describedby={expiresAt === undefined ? undefined : "key-expiry-moment"}

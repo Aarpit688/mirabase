@@ -1,6 +1,7 @@
 import type { GraphMode, LayoutResult } from "./graph-layout.ts"
 import { boundsOf, fitBounds, keepInView, keepNodeInView, radiusOf, type Bounds } from "./graph-shape.ts"
 import { LIFE_STATES, LIFE_SWATCH, type LifeState } from "./layers/memory-life.ts"
+import { localeOf, type Language } from "./i18n.ts"
 
 /**
  * 脑图的画布：一张 Canvas 画全部节点、连线和名字，不碰 React。
@@ -53,8 +54,8 @@ export type ScanProgress = {
  * files they cite, the links between them. Taken from the graph itself, never from the scan's progress, so they never
  * tick up from 0 while the filter chips above already have their numbers.
  */
-export function graphCounts(graph: { readonly nodes: readonly { readonly kind: string }[]; readonly edges: readonly unknown[] }): readonly (readonly ["graph.count.memories" | "graph.count.sources" | "graph.count.links", string])[] {
-  const n = (value: number): string => value.toLocaleString("en-US")
+export function graphCounts(graph: { readonly nodes: readonly { readonly kind: string }[]; readonly edges: readonly unknown[] }, language: Language): readonly (readonly ["graph.count.memories" | "graph.count.sources" | "graph.count.links", string])[] {
+  const n = (value: number): string => value.toLocaleString(localeOf(language))
   const memories = graph.nodes.reduce((sum, node) => (node.kind === "memory" ? sum + 1 : sum), 0)
   return [
     ["graph.count.memories", n(memories)],

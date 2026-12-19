@@ -29,8 +29,8 @@ before(async () => {
 after(async () => { await server.close() })
 
 function render(language: Language, node: ReactNode): string {
-  const context = i18n.LanguageContext as Context<{ language: Language; t: ReturnType<I18n["translator"]>; toggle: () => void }>
-  return renderToStaticMarkup(createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, node))
+  const context = i18n.LanguageContext as Context<{ language: Language; t: ReturnType<I18n["translator"]>; setLanguage: (language: Language) => void }>
+  return renderToStaticMarkup(createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, node))
 }
 
 test("the page header: title and purpose from routes.ts, a docs link at the end of the line, an action slot that is always drawn", () => {

@@ -60,10 +60,10 @@ beforeEach(() => {
 
 async function mount(language: Language, props: Props, page: ComponentType<Props> = Playground): Promise<HTMLElement> {
   const host = document.getElementById("root") as unknown as HTMLElement
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   root = createRoot(host)
   await act(async () => {
-    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, createElement(page, props)))
+    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, createElement(page, props)))
   })
   return host
 }

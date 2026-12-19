@@ -16,7 +16,7 @@ import { useFinder, type Finder } from "../finder.ts"
 import { factsOf, FILE_STATE_LABEL, fileStateOf } from "../processing.ts"
 import { ProgressStrip, useProcessing } from "../progress.tsx"
 import { GraphLegend, GraphView } from "../graph.tsx"
-import { useI18n, type MessageKey, type Translate } from "../i18n.ts"
+import { localeOf, useI18n, type Language, type MessageKey, type Translate } from "../i18n.ts"
 import { setPanel, useMemoryPanels } from "../memory-panels.ts"
 import { formatBytes } from "../snippets.ts"
 import {
@@ -248,7 +248,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
   readonly onUploadInto?: ((folder: string) => void) | undefined
   readonly pickBar?: PickBar | undefined
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { snapshot } = board
   const anchor = useRef<string | undefined>(undefined)
   const [ownFilter, setOwnFilter] = useState<FileFilter>({ query: "", state: undefined })
@@ -398,7 +398,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
   const nothing = ordered.length === 0 && !(finder?.loading ?? false)
   const filesPicked = picked === undefined ? undefined : pickedCounts(picked, files.map((file) => file.path))
   const pickedText = filesPicked === undefined ? "" : filesPicked.folders > 0
-    ? t("pick.foldersFiles", { folders: filesPicked.folders, n: tallyText(tallyOf(filesPicked.files, listComplete)) })
+    ? t("pick.foldersFiles", { folders: filesPicked.folders, n: tallyText(tallyOf(filesPicked.files, listComplete), language) })
     : t("pick.files", { n: filesPicked.files })
   const selecting = picked !== undefined && picked.size > 0 && pickBar !== undefined
 
@@ -415,7 +415,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
                 key={item} type="button" className={item === "failed" ? "chip-toggle chip-failed" : "chip-toggle"} aria-pressed={state === item}
                 onClick={() => { setFilter({ ...current, state: state === item ? undefined : item }) }}
               >
-                {t(FILE_STATE_LABEL[fileStateOf({ entry: item })])}<span>{tallyText(count)}</span>
+                {t(FILE_STATE_LABEL[fileStateOf({ entry: item })])}<span>{tallyText(count, language)}</span>
               </button>
             )
           })}
@@ -423,7 +423,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
         <div className="chips" role="group" aria-label={t("filter.type")}>
           {present.map(([modality, count]) => (
             <button key={modality} type="button" className="chip-toggle" aria-pressed={types.has(modality)} onClick={() => { toggleType(modality) }}>
-              <ModalityIcon modality={modality} />{t(`modality.${modality}`)}<span>{tallyText(tallyOf(count, listComplete))}</span>
+              <ModalityIcon modality={modality} />{t(`modality.${modality}`)}<span>{tallyText(tallyOf(count, listComplete), language)}</span>
             </button>
           ))}
         </div>
@@ -493,7 +493,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
                     const depth = row.path.split("/").length - 2
                     const stat = folders.get(row.path)
                     const open = !isFolded(row.path)
-                    const count = stat === undefined ? undefined : tallyText(tallyOf(stat.count, listComplete))
+                    const count = stat === undefined ? undefined : tallyText(tallyOf(stat.count, listComplete), language)
                     const key = folderKey(row.path)
                     return (
                       <tr
@@ -514,7 +514,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
                           </span>
                         </td>
                         <td className="col-kind" />
-                        <td className="small nowrap muted num col-size" data-label={headerText("col.size")}>{stat === undefined ? "" : formatBytes(stat.size)}</td>
+                        <td className="small nowrap muted num col-size" data-label={headerText("col.size")}>{stat === undefined ? "" : formatBytes(stat.size, language)}</td>
                         <td className="small nowrap cell-badge">{stat !== undefined && stat.failed > 0 && <span className="dir-failed">{t("files.failedIn", { n: stat.failed })}</span>}</td>
                         <td className="col-time" />
                       </tr>
@@ -531,7 +531,7 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
                         </span>
                       </td>
                       <td className="small nowrap muted col-kind" data-label={headerText("col.kind")}>{t(`kind.${row.modality}`)}</td>
-                      <td className="small nowrap num col-size" data-label={headerText("col.size")}>{formatBytes(row.size)}</td>
+                      <td className="small nowrap num col-size" data-label={headerText("col.size")}>{formatBytes(row.size, language)}</td>
                       <td className="small nowrap cell-badge" data-label={headerText("col.state")}><StateMeter state={row.state} /></td>
                       <td className="small nowrap muted col-time" data-label={headerText("col.modified")}><Time value={row.modified} /></td>
                     </tr>
@@ -546,11 +546,11 @@ export function FilesTable({ board, selection, onSelect, onOpen, picked, onPick,
         : finder === undefined
           ? (
             <ListFoot
-              text={t(complete ? "files.total" : "files.loaded", { n: shown.length.toLocaleString("en-US"), size: formatBytes(total) })}
+              text={t(complete ? "files.total" : "files.loaded", { n: shown.length.toLocaleString(localeOf(language)), size: formatBytes(total, language) })}
               board={board} kind="entries"
             />
           )
-          : <FinderFoot finder={finder} text={t("files.found", { n: tallyText(tallyOf(shown.length, !finder.hasMore)) })} />}
+          : <FinderFoot finder={finder} text={t("files.found", { n: tallyText(tallyOf(shown.length, !finder.hasMore), language) })} />}
     </div>
   )
 }
@@ -599,12 +599,12 @@ export function FilesTableSkeleton() {
  * Member is told whom to ask. A denied read says only that.
  */
 export function FilesEmpty({ denied, nonFile, manages = true }: { readonly denied: boolean; readonly nonFile: Tally; readonly manages?: boolean }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   if (denied) return <p className="muted board-empty">{t("board.denied.short")}</p>
   return (
     <GetStartedEmpty
       title={t("empty.files.title")}
-      lead={nonFile.n > 0 ? t("files.nonFileElsewhere", { n: tallyText(nonFile) }) : undefined}
+      lead={nonFile.n > 0 ? t("files.nonFileElsewhere", { n: tallyText(nonFile, language) }) : undefined}
       manages={manages} here="files"
     />
   )
@@ -693,9 +693,9 @@ export function ModalityIcon({ modality }: { readonly modality: Modality }) {
 }
 
 /** 解析出了什么，按这类资料最要紧的两三项说：录音说时长和说话人，表格说表、行、列，其余说段数和字数。 */
-export function parsedSummary(parsed: Parsed | undefined, modality: Modality, t: Translate): string {
+export function parsedSummary(parsed: Parsed | undefined, modality: Modality, t: Translate, language: Language): string {
   if (parsed === undefined) return ""
-  const n = (value: number): string => value.toLocaleString("en-US")
+  const n = (value: number): string => value.toLocaleString(localeOf(language))
   const parts: string[] = []
   if (parsed.duration_ms !== undefined) parts.push(t("parsed.minutes", { n: n(Math.max(1, Math.round(parsed.duration_ms / 60000))) }))
   if (parsed.speakers !== undefined) parts.push(t("parsed.speakers", { n: n(parsed.speakers) }))
@@ -838,12 +838,12 @@ function memoryMatches(memory: Memory, needle: string): boolean {
  * ("Showing n of total" under a search). Not all loaded: how many are loaded (a search then asks the server and has
  * the finder's own foot).
  */
-function memoryFootText(t: Translate, complete: boolean, searching: boolean, shown: number, loaded: number): string {
-  const total = loaded.toLocaleString("en-US")
+function memoryFootText(t: Translate, language: Language, complete: boolean, searching: boolean, shown: number, loaded: number): string {
+  const total = loaded.toLocaleString(localeOf(language))
   if (!complete) return t("memories.loaded", { n: total })
   // Nothing narrowed: the plain count. A search says what it left; the state chips and the kind filter say "n of total".
   if (shown === loaded) return t("memories.total", { n: total })
-  return t(searching ? "memories.matching" : "memories.shown", { n: shown.toLocaleString("en-US"), total })
+  return t(searching ? "memories.matching" : "memories.shown", { n: shown.toLocaleString(localeOf(language)), total })
 }
 
 /**
@@ -939,7 +939,7 @@ export function MemoryGraph({ board, selection, onSelect, loading = false }: {
                   disabled={empty}
                   onClick={() => { setFilter(id) }}
                 >
-                  {t(state === undefined ? "status.all" : LIFE_LABEL[state])}<span className="segments-count">{loading ? "–" : tallyText(tallyOf(count, listComplete))}</span>
+                  {t(state === undefined ? "status.all" : LIFE_LABEL[state])}<span className="segments-count">{loading ? "–" : tallyText(tallyOf(count, listComplete), language)}</span>
                 </button>
               )
             })}
@@ -986,8 +986,8 @@ export function MemoryGraph({ board, selection, onSelect, loading = false }: {
         : none !== undefined && (finder !== undefined || complete)
           ? null
           : finder === undefined
-          ? <ListFoot text={memoryFootText(t, complete, needle !== "", listed.length, snapshot.memories.length)} board={board} kind="memories" auto={view === "list"} />
-          : <FinderFoot finder={finder} text={t("memories.found", { n: tallyText(finder.found) })} />}
+          ? <ListFoot text={memoryFootText(t, language, complete, needle !== "", listed.length, snapshot.memories.length)} board={board} kind="memories" auto={view === "list"} />
+          : <FinderFoot finder={finder} text={t("memories.found", { n: tallyText(finder.found, language) })} />}
     </>
   )
 }

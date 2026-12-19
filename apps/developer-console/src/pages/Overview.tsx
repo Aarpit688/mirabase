@@ -5,7 +5,7 @@ import { isAgentKeyName } from "../agents-model.ts"
 import { managesTeam, type Api, type Session } from "../api.ts"
 import { BoardNotice, useBoard, useOnboarding, type Board } from "../board.tsx"
 import { guideChoiceMade, publishGuide, readGuideHidden, rememberGuideHidden, useGuideStatus } from "../guide-store.ts"
-import { useI18n } from "../i18n.ts"
+import { localeOf, useI18n } from "../i18n.ts"
 import { browserStorage } from "../mcp-toolsets.ts"
 import { parseConnectClient, type ConnectClientId } from "../connect-clients.ts"
 import { useFirstContentNote } from "../first-content.ts"
@@ -39,9 +39,9 @@ const FIRST_CONTENT_NOTE_MS = 10_000
  * no action: the checklist holds the next step.
  */
 function IndexLine({ status, known, action }: { readonly status: IndexStatus; readonly known: boolean; readonly action: NextAction }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   if (!known) return <span className="overview-index"><Skeleton width={120} height={16} /></span>
-  const n = (value: number) => value.toLocaleString("en-US")
+  const n = (value: number) => value.toLocaleString(localeOf(language))
   return (
     <span className="overview-index">
       <StatusLabel tone={status.total === 0 ? "pending" : status.pending > 0 ? "active" : "ok"}>
@@ -64,7 +64,7 @@ function spaceMeta(board: Board, loading: boolean): ReactNode {
  * （Space、Key、用量），最下面留给整宽的模块。这里只读数据、算出每个模块要的东西，模块自己画，也自己管加载、空和出错。
  */
 export function Overview({ api, session, demo, features }: { readonly api: Api; readonly session: Session; readonly demo: boolean; readonly features?: ReadonlySet<string> | undefined }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const board = useBoard(api)
   // Keys, the setup dialog, request logs and recent activity are a team Owner's or Admin's; a Member reads none of them.
   const manages = managesTeam(session)
@@ -253,7 +253,7 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
       onHide: hideGuide,
       onAsked: onboarding.reload,
     },
-    cells: chainCells({ t, loading, facts, map, mapPending, board, requests }),
+    cells: chainCells({ t, language, loading, facts, map, mapPending, board, requests }),
     feed, keyNames, keyReady: progress.key, addSource, openStep: openGuideStep, tick,
   }
   const arrangement = arrangeModules(OVERVIEW_PLACEMENT, OVERVIEW_MODULES, context)

@@ -21,7 +21,7 @@ function summary(counts: Partial<Counts>, extra: Partial<ProcessingSummary> = {}
 
 /** 把状态拼成界面上那句话，和 `ProcessPanel` 的拼法一样。 */
 function sentence(t: typeof zh, value: ProcessingSummary, eta?: number): string {
-  const status = processingStatus(value, eta)
+  const status = processingStatus(value, eta, "en")
   const time = status.eta === undefined ? undefined : t("progress.eta.minutes", { n: Math.round(status.eta / 60) })
   return t(status.headline.key, {
     ...status.headline.values,
@@ -31,10 +31,10 @@ function sentence(t: typeof zh, value: ProcessingSummary, eta?: number): string 
 }
 
 test("计数：数完了是总数，没数完写成“下限+”；加起来时有一个不是总数，和就不是总数", () => {
-  assert.equal(tallyText(exactly(300)), "300")
-  assert.equal(tallyText(atLeast(300)), "300+")
-  assert.equal(tallyText(exactly(12_345)), "12,345")
-  assert.equal(tallyText(tallyOf(300, false)), "300+")
+  assert.equal(tallyText(exactly(300), "en"), "300")
+  assert.equal(tallyText(atLeast(300), "en"), "300+")
+  assert.equal(tallyText(exactly(12_345), "en"), "12,345")
+  assert.equal(tallyText(tallyOf(300, false), "en"), "300+")
   assert.deepEqual(addTallies(exactly(2), exactly(3)), exactly(5))
   assert.deepEqual(addTallies(exactly(2), atLeast(3)), atLeast(5))
 })
@@ -44,7 +44,7 @@ test("第 4 步：全部可检索时说“全部 N 个文件已可检索”，�
   assert.equal(sentence(zh, all), "全部 298 个文件已可搜索。")
   assert.equal(sentence(en, all), "All 298 files are searchable.")
   assert.equal(processingComplete(all), true)
-  assert.equal(pendingNote(all), undefined)
+  assert.equal(pendingNote(all, "en"), undefined)
 })
 
 test("第 4 步：部分可检索时写明 X / N、其余 Y 个在处理、预计时间，提问只会用到已处理的", () => {
@@ -55,7 +55,7 @@ test("第 4 步：部分可检索时写明 X / N、其余 Y 个在处理、预�
   // 估不出时间时不编一个。
   assert.equal(sentence(zh, partly), "已有 52 / 298 个文件可搜索，其余 246 个在处理。现在提问只会用到已处理的文件。")
   assert.equal(processingComplete(partly), false)
-  assert.equal(processingStatus(partly, undefined).enriching, "12")
+  assert.equal(processingStatus(partly, undefined, "en").enriching, "12")
 })
 
 test("第 4 步：一个都还检索不到时说“正在处理，还没有可搜索的文件”", () => {
@@ -71,7 +71,7 @@ test("第 4 步：一个都还检索不到时说“正在处理，还没有可�
 test("第 4 步：有失败的另起一行，说“其余”不对时改说“另有”；处理完但有失败的不说“全部”", () => {
   const busy = summary({ ready: 50, processing: 40, failed: 8 })
   assert.equal(sentence(zh, busy), "已有 50 / 98 个文件可搜索，另有 40 个在处理。现在提问只会用到已处理的文件。")
-  assert.equal(processingStatus(busy, undefined).failed, "8")
+  assert.equal(processingStatus(busy, undefined, "en").failed, "8")
   assert.equal(zh("process.failed", { n: "8" }), "8 个文件处理失败。")
   const settled = summary({ ready: 90, failed: 8 })
   assert.equal(sentence(zh, settled), "共 98 个文件，其中 90 个可搜索。")
@@ -87,33 +87,33 @@ test("第 4 步：还没有文件时不说“全部 0 个”，也不算做完",
 
 test("真实总数：汇总接口给的是总数；控制台自己数、列表没读完时每个数都带“+”，也不说“全部”", () => {
   const exact = factsOf(fromSpaceSummary({ counts: { queued: 0, processing: 246, searchable: 0, ready: 52, failed: 0 } })!)
-  assert.equal(tallyText(exact.total), "298")
-  assert.equal(tallyText(exact.searchable), "52")
-  assert.equal(tallyText(exact.processing), "246")
+  assert.equal(tallyText(exact.total, "en"), "298")
+  assert.equal(tallyText(exact.searchable, "en"), "52")
+  assert.equal(tallyText(exact.processing, "en"), "246")
 
   const entries = Array.from({ length: SNAPSHOT_BATCH }, (_, at): Pick<Entry, "id" | "knowledge"> => ({ id: `e${String(at)}`, knowledge: { state: "indexed" } }))
   const partial = fromEntries(entries, undefined, true)
   const facts = factsOf(partial)
-  assert.equal(tallyText(facts.total), "300+")
-  assert.equal(tallyText(facts.searchable), "300+")
+  assert.equal(tallyText(facts.total, "en"), "300+")
+  assert.equal(tallyText(facts.searchable, "en"), "300+")
   assert.equal(sentence(zh, partial), "已有 300+ 个文件可搜索，文件总数尚未统计。")
   assert.equal(processingComplete(partial), false)
   // 读完了的列表就是总数。
-  assert.equal(tallyText(factsOf(fromEntries(entries, undefined, false)).total), "300")
+  assert.equal(tallyText(factsOf(fromEntries(entries, undefined, false)).total, "en"), "300")
 })
 
 test("分不清排队和处理时合成一格“排队或处理中”，不另报排队的数", () => {
   const facts = factsOf(fromEntries([{ id: "a", knowledge: { state: "readable" } }, { id: "b", knowledge: { state: "indexed" } }]))
   assert.equal(facts.queued, undefined)
-  assert.equal(tallyText(facts.processing), "1")
-  assert.equal(tallyText(facts.waiting), "1")
+  assert.equal(tallyText(facts.processing, "en"), "1")
+  assert.equal(tallyText(facts.waiting, "en"), "1")
 })
 
 test("第 5、6 步的提示：还检索不到的优先说；都检索得到、只是还在提炼时说记忆不完整；做完了不说", () => {
-  assert.deepEqual(pendingNote(summary({ ready: 52, processing: 246 })), { key: "onboard.pending.search", n: "246" })
+  assert.deepEqual(pendingNote(summary({ ready: 52, processing: 246 }), "en"), { key: "onboard.pending.search", n: "246" })
   assert.equal(zh("onboard.pending.search", { n: "246" }), "还有 246 个文件在处理，回答和 Agent 检索暂时不完整。")
-  assert.deepEqual(pendingNote(summary({ ready: 52, searchable: 4 })), { key: "onboard.pending.memory", n: "4" })
-  assert.equal(pendingNote(summary({ ready: 52 })), undefined)
+  assert.deepEqual(pendingNote(summary({ ready: 52, searchable: 4 }), "en"), { key: "onboard.pending.memory", n: "4" })
+  assert.equal(pendingNote(summary({ ready: 52 }), "en"), undefined)
 })
 
 test("没有界面文字带感叹号", () => {
@@ -231,7 +231,7 @@ test("searchable is not done: the Space endpoint's stages and memory lane are re
   assert.deepEqual(read?.memory, { pending: 60, etaSeconds: 7200 })
   assert.deepEqual(enrichmentNote(read!), { n: 60, memoryEtaSeconds: 7200 })
   // The status keeps the two estimates apart: minutes to searchable, hours to memories.
-  const status = processingStatus(read!, 74)
+  const status = processingStatus(read!, 74, "en")
   assert.equal(status.eta, 74)
   assert.equal(status.enriching, "60")
   assert.equal(status.memoryEta, 7200)
@@ -244,7 +244,7 @@ test("searchable is not done: the Space endpoint's stages and memory lane are re
   // Counted from the list, `searchable` is text that is not indexed yet: no enrichment note.
   assert.equal(enrichmentNote(fromEntries([{ id: "1", knowledge: { state: "searchable" } }] as never)), undefined)
   assert.equal(enrichmentNote(summary({ ready: 3 })), undefined)
-  assert.equal(processingStatus(summary({ ready: 3 }, { memory: { pending: 0, etaSeconds: 10 } }), undefined).memoryEta, undefined)
+  assert.equal(processingStatus(summary({ ready: 3 }, { memory: { pending: 0, etaSeconds: 10 } }), undefined, "en").memoryEta, undefined)
 
   assert.equal(en("progress.memoryEta", { time: en("progress.eta.hours", { h: 2, m: 0 }) }), " Memory extraction: about 2 h 0 min left.")
   assert.equal(zh("progress.eta", { time: zh("progress.eta.minutes", { n: 3 }) }), "，预计 3 分钟后全部可搜索")

@@ -2,6 +2,7 @@
  * Pure rules for the Knowledge page: counting honestly, keeping a fact's dates apart, grouping an Inspect result,
  * summarising the Space's processing, and reading a dossier. No requests, no React.
  */
+import { formatDecimal, localeOf, type Language } from "./i18n.ts"
 import {
   COUNT_CAP,
   type AggregateRequest, type AttentionKind, type ColumnType, type ContextItem, type ContextPack, type Coverage, type DossierJob,
@@ -14,14 +15,14 @@ import {
  * A count from the server. When it reached the cap (`capped`, or above it) it is a lower bound ("10,000+"), never a
  * total.
  */
-export function countText(n: number, capped = false): string {
+export function countText(n: number, language: Language, capped = false): string {
   const atCap = capped || n > COUNT_CAP
-  return `${Math.min(n, COUNT_CAP).toLocaleString("en-US")}${atCap ? "+" : ""}`
+  return `${Math.min(n, COUNT_CAP).toLocaleString(localeOf(language))}${atCap ? "+" : ""}`
 }
 
 /** A count the server does not cap (the processing summary): the number as it is. */
-export function exactText(n: number): string {
-  return n.toLocaleString("en-US")
+export function exactText(n: number, language: Language): string {
+  return n.toLocaleString(localeOf(language))
 }
 
 /**
@@ -64,19 +65,19 @@ export function topicsForPage<T extends Pick<KnowledgeTopic, "facts">>(topics: r
 }
 
 /** A map count by its field name (`facts.count`): "10,000+" when the server listed it in `capped`. */
-export function mapCount(map: Pick<KnowledgeMap, "capped">, field: string, n: number): string {
-  return countText(n, map.capped?.includes(field) === true)
+export function mapCount(map: Pick<KnowledgeMap, "capped">, field: string, n: number, language: Language): string {
+  return countText(n, language, map.capped?.includes(field) === true)
 }
 
 /**
  * The line under a paged list. `total` is a server count (the map's, or the processing summary's), never what is
  * loaded: 50 loaded of 312 says so; with no total and more pages it is "50+".
  */
-export function loadedLine(loaded: number, total: number | undefined, more: boolean): { readonly key: "kn.list.all" | "kn.list.some" | "kn.list.atLeast"; readonly values: Readonly<Record<string, string>> } {
-  const shown = loaded.toLocaleString("en-US")
+export function loadedLine(loaded: number, total: number | undefined, more: boolean, language: Language): { readonly key: "kn.list.all" | "kn.list.some" | "kn.list.atLeast"; readonly values: Readonly<Record<string, string>> } {
+  const shown = loaded.toLocaleString(localeOf(language))
   if (total === undefined) return more ? { key: "kn.list.atLeast", values: { n: `${shown}+` } } : { key: "kn.list.all", values: { n: shown } }
   if (!more && loaded >= Math.min(total, COUNT_CAP)) return { key: "kn.list.all", values: { n: shown } }
-  return { key: "kn.list.some", values: { n: shown, total: countText(total) } }
+  return { key: "kn.list.some", values: { n: shown, total: countText(total, language) } }
 }
 
 // ---- text ----
@@ -243,10 +244,10 @@ export function processingTotal(processing: SpaceProcessing): number {
 
 // ---- dossier ----
 
-/** `340 ms`, `2.4 s`, `1 min 12 s`. */
-export function formatDuration(ms: number): string {
+/** `340 ms`, `2.4 s` (`2,4 s` in Spanish), `1 min 12 s`. */
+export function formatDuration(ms: number, language: Language): string {
   if (ms < 1000) return `${String(Math.max(0, Math.round(ms)))} ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`
+  if (ms < 60_000) return `${formatDecimal(ms / 1000, ms < 10_000 ? 1 : 0, language)} s`
   const seconds = Math.round(ms / 1000)
   return `${String(Math.floor(seconds / 60))} min ${String(seconds % 60)} s`
 }
@@ -309,8 +310,8 @@ export function columnsShown(names: readonly string[], max = 8): { readonly show
 }
 
 /** A plain `YYYY-MM-DD` date in the interface language, read as a calendar day (no time zone shift). */
-export function formatPlainDate(date: string, language: string): string {
+export function formatPlainDate(date: string, language: Language): string {
   const parsed = /^\d{4}-\d{2}-\d{2}$/u.test(date) ? new Date(`${date}T00:00:00Z`) : new Date(date)
   if (Number.isNaN(parsed.getTime())) return date
-  return parsed.toLocaleDateString(language === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })
+  return parsed.toLocaleDateString(localeOf(language), { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })
 }

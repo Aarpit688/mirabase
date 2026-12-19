@@ -365,6 +365,27 @@ input[aria-invalid="true"]:not([type="checkbox"]) { border-color: var(--danger);
 .topbar-theme:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -6px; }
 .topbar-language svg,
 .topbar-theme svg { display: block; }
+/* The language menu under the globe: the dropdown's flat panel (`.picker-menu`), each language in its own script, the
+   current one marked by the same small square. */
+.language-menu { position: relative; display: inline-flex; }
+.language-menu-list {
+  position: absolute; top: calc(100% + 4px); right: -6px; z-index: 40; display: flex; flex-direction: column; min-width: 160px;
+  padding: 4px 0; border: 1px solid var(--line-strong); background: var(--surface);
+}
+.language-menu-list button {
+  display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 12px; border: 0; background: none;
+  color: var(--ink); font: 400 0.8125rem/1.3 var(--font); text-align: left; cursor: pointer;
+}
+.language-menu-list button:focus { outline: none; background: var(--chip); }
+@media (hover: hover) and (pointer: fine) { .language-menu-list button:hover { background: var(--chip); } }
+.language-menu-mark { flex: none; width: 6px; height: 6px; }
+.language-menu-list button[aria-checked="true"] .language-menu-mark { background: var(--accent-fill); }
+@media (pointer: coarse) { .language-menu-list button { min-height: 44px; } }
+@media (forced-colors: active) {
+  .language-menu-list { border: 1px solid; }
+  .language-menu-list button:focus { outline: 1px solid; }
+  .language-menu-list button[aria-checked="true"] .language-menu-mark { background: Highlight; }
+}
 
 /* 外框 */
 .app { display: flex; flex-direction: column; min-height: 100dvh; }
@@ -606,6 +627,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .auth-pane { display: flex; flex-direction: column; min-width: 0; border-right: 1px dashed var(--line-strong); padding: 0 calc(var(--gutter) + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(var(--gutter) + env(safe-area-inset-left)); }
 .auth-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--header); gap: 12px; }
 .auth-brand { height: var(--header); margin: 0; }
+.auth-tools { display: flex; align-items: center; gap: 12px; }
 .auth-art { position: sticky; top: 0; height: 100vh; height: 100dvh; background: var(--chip) url("/signin-art.webp") right bottom / cover no-repeat; transition: filter 160ms var(--ease); }
 :root[data-theme="dark"] .auth-art { filter: invert(0.935) contrast(1.04); }
 @media (prefers-reduced-motion: reduce) { .auth-art { transition: none; } }

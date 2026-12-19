@@ -2,6 +2,8 @@ export type PaletteItem = {
   readonly id: string
   readonly group: string
   readonly label: string
+  /** The label's language when it is not the page's (a language named in its own language). */
+  readonly lang?: string | undefined
   readonly meta?: string | undefined
   readonly keywords: string
   readonly current?: boolean | undefined

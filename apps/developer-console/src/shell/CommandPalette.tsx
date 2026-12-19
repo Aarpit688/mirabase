@@ -3,12 +3,19 @@ import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { readTheme, toggleTheme } from "../color-scheme.ts"
 import { edition } from "#edition"
 import { guideStatus, setGuideHidden } from "../guide-store.ts"
-import { LANGUAGE_SWITCH_SHOWN, translator, useI18n } from "../i18n.ts"
+import { htmlLang, LANGUAGE_NAMES, LANGUAGES, translator, useI18n, type Language } from "../i18n.ts"
 import { browserStorage } from "../mcp-toolsets.ts"
 import type { ROUTES, RoutePath } from "../routes.ts"
 import { docsUrl, siteUrl } from "../ui.tsx"
 import { showSetupChecklist } from "../modules/checklist/Checklist.tsx"
 import { filterPaletteItems, type PaletteItem } from "./palette.ts"
+
+/** Other names a language is searched by, besides its own name (the label). */
+const LANGUAGE_KEYWORDS: Readonly<Record<Language, string>> = {
+  en: "en english inglés 英文 英语",
+  zh: "zh chinese chino 中文 汉语",
+  es: "es spanish español espanol 西班牙语",
+}
 
 export function CommandPalette({ open, onClose, routes, current, go, apple, canToggleSidebar, onToggleSidebar }: {
   readonly open: boolean
@@ -20,7 +27,7 @@ export function CommandPalette({ open, onClose, routes, current, go, apple, canT
   readonly canToggleSidebar: boolean
   readonly onToggleSidebar: () => void
 }) {
-  const { t, language, toggle: toggleLanguage } = useI18n()
+  const { t, language, setLanguage } = useI18n()
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -105,19 +112,23 @@ export function CommandPalette({ open, onClose, routes, current, go, apple, canT
           if (current !== "/") go("/")
         },
       }] : []),
-      ...(LANGUAGE_SWITCH_SHOWN ? [{
-        id: "action:language",
+      // One row per language, named in its own language; found by "language", "idioma" or "语言" in any of them.
+      ...LANGUAGES.map((each): PaletteItem => ({
+        id: `action:language:${each}`,
         group: actionsGroup,
-        label: t("nav.language"),
-        keywords: "language english chinese locale 语言 中文",
+        label: LANGUAGE_NAMES[each],
+        lang: htmlLang(each),
+        meta: t("nav.languageMenu"),
+        keywords: `language idioma locale 语言 ${LANGUAGE_KEYWORDS[each]}`,
+        current: each === language,
         run: () => {
-          toggleLanguage()
+          setLanguage(each)
           onClose()
         },
-      }] : []),
+      })),
     ]
     return [...pages, ...actions]
-  }, [routes, current, go, onClose, apple, canToggleSidebar, onToggleSidebar, t, language, toggleLanguage])
+  }, [routes, current, go, onClose, apple, canToggleSidebar, onToggleSidebar, t, language, setLanguage])
 
   const filtered = useMemo(() => filterPaletteItems(items, query), [items, query])
   const safeIndex = filtered.length === 0 ? 0 : Math.min(activeIndex, filtered.length - 1)
@@ -188,7 +199,7 @@ export function CommandPalette({ open, onClose, routes, current, go, apple, canT
                 >
                   <span className="cmd-group">/ {item.group}</span>
                   <span className="cmd-text">
-                    <span className="cmd-label">{item.label}</span>
+                    <span className="cmd-label" lang={item.lang}>{item.label}</span>
                     {item.meta !== undefined && <span className="cmd-meta">{item.meta}</span>}
                   </span>
                   {item.current === true && <span className="cmd-current">{t("cmd.current")}</span>}

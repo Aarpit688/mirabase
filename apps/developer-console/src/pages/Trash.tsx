@@ -72,7 +72,7 @@ export function Trash({ api, space, permissions, notify, onChanged, livePaths }:
   /** The paths of the files the Files page has loaded: a deleted file whose path one of them takes cannot be restored there. */
   readonly livePaths?: ReadonlySet<string> | undefined
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useErrorText()
   const [loaded, setLoaded] = useState<Loaded | undefined>(undefined)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -204,7 +204,7 @@ export function Trash({ api, space, permissions, notify, onChanged, livePaths }:
     <div className="trash-view" aria-busy={loaded === undefined ? true : undefined}>
       <div className="toolbar trash-toolbar">
         <span className="muted small trash-summary">
-          {loaded === undefined || items.length === 0 ? "" : t("trash.summary", { n: count(items.length), size: formatBytes(totalSize) })}
+          {loaded === undefined || items.length === 0 ? "" : t("trash.summary", { n: count(items.length), size: formatBytes(totalSize, language) })}
           {!nothingPicked && <> · {t("pick.count", { n: picked.size })}</>}
         </span>
         <button type="button" className="button button-small button-quiet" disabled={busy || nothingPicked || permissions.trash !== undefined} onClick={() => { void restore(ids) }}>
@@ -281,7 +281,7 @@ export function Trash({ api, space, permissions, notify, onChanged, livePaths }:
                       </td>
                       <td className="small nowrap muted col-time" data-label={t("trash.col.deleted")}><Time value={entry.trash.deleted_at} /></td>
                       {showWho && <td className="small nowrap muted col-who" data-label={t("trash.col.by")}>{deletedByText(entry.trash.deleted_by, self, names, words)}</td>}
-                      <td className="small nowrap num" data-label={t("col.size")}>{entry.trash.size === undefined ? "" : formatBytes(entry.trash.size)}</td>
+                      <td className="small nowrap num" data-label={t("col.size")}>{entry.trash.size === undefined ? "" : formatBytes(entry.trash.size, language)}</td>
                       <td className="col-action" onClick={(event) => { event.stopPropagation() }}>
                         <button
                           type="button" className="row-action" aria-label={t("trash.restoreFile", { name: nameOf(entry) })}

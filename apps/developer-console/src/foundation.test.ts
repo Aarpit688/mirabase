@@ -98,8 +98,11 @@ test("reprocessing is offered where a second try can help", () => {
 })
 
 test("storage is written in binary units", () => {
-  assert.equal(formatBytes(1023), "1023 B")
-  assert.equal(formatBytes(1536), "1.5 KiB")
-  assert.equal(formatBytes(5 * 1024 ** 2), "5.0 MiB")
-  assert.equal(formatBytes(1024 ** 3), "1.0 GiB")
+  assert.equal(formatBytes(1023, "en"), "1023 B")
+  assert.equal(formatBytes(1536, "en"), "1.5 KiB")
+  assert.equal(formatBytes(5 * 1024 ** 2, "en"), "5.0 MiB")
+  assert.equal(formatBytes(1024 ** 3, "en"), "1.0 GiB")
+  assert.equal(formatBytes(1023 * 1024, "en"), "1023 KiB", "no grouping")
+  assert.equal(formatBytes(1536, "zh"), "1.5 KiB")
+  assert.equal(formatBytes(1536, "es"), "1,5 KiB", "Spanish writes the decimal mark as a comma")
 })

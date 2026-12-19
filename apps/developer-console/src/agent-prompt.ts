@@ -18,7 +18,11 @@
  *   confirms, shows it once, and the prompt tells the agent to keep it in its MCP configuration and never echo it.
  *
  * The MCP address is the API origin the console talks to plus `/mcp`: `https://api.mirabase.io/mcp` in production.
+ *
+ * Written in English and Chinese, like the site's prompt. A Spanish console copies the English prompt: it is read by the
+ * agent, and its last line asks the agent to answer in the person's language.
  */
+import type { Language } from "./i18n.ts"
 
 export type AgentPromptKind = "install" | "oauth" | "key"
 
@@ -44,7 +48,7 @@ export const FIRST_USE_ZH = "然后用我的语言告诉我三句我从现在起
 export type AgentPromptInput = {
   /** The API origin, without a trailing slash (`api.baseUrl`). */
   readonly apiUrl: string
-  readonly language: "zh" | "en"
+  readonly language: Language
   /** The key plain text, only for `key`. */
   readonly token?: string | undefined
   /** `install` only: the console's id of the client to set up (`connect-clients.ts`), when the person chose one. */

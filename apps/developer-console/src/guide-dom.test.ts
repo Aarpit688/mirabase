@@ -49,8 +49,8 @@ beforeEach(() => {
 })
 
 function withLanguage(language: Language, node: ReactNode): ReactNode {
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
-  return createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, node)
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
+  return createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, node)
 }
 async function mount(language: Language, component: ComponentType<Props>, props: Props): Promise<HTMLElement> {
   const host = document.getElementById("root") as unknown as HTMLElement
@@ -143,8 +143,9 @@ test("Try saying on an empty library never names a number of lines other than th
   const COUNTS: Readonly<Record<Language, readonly (readonly [RegExp, number])[]>> = {
     en: [[/\bone\b/iu, 1], [/\btwo\b/iu, 2], [/\bthree\b/iu, 3], [/\bfour\b/iu, 4], [/\bfive\b/iu, 5]],
     zh: [[/一句/u, 1], [/[两二]句/u, 2], [/三句/u, 3], [/四句/u, 4], [/五句/u, 5]],
+    es: [[/\bun[ao]?\b/iu, 1], [/\bdos\b/iu, 2], [/\btres\b/iu, 3], [/\bcuatro\b/iu, 4], [/\bcinco\b/iu, 5]],
   }
-  for (const language of ["en", "zh"] as const) {
+  for (const language of ["en", "zh", "es"] as const) {
     document.body.innerHTML = '<main id="main"><div id="root"></div></main>'
     const host = await mount(language, TrySaying, { empty: true })
     const shown = host.querySelectorAll("li").length

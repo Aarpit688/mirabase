@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { edition } from "#edition"
 import { isAwaitingApproval, managesTeam } from "./api.ts"
 import type { ShellProps } from "./edition/types.ts"
-import { initialLanguage, LanguageContext, rememberLanguage, translator, useI18n, type Language } from "./i18n.ts"
+import { htmlLang, initialLanguage, languageReady, languageSwitcher, LanguageContext, loadLanguage, rememberLanguage, translator, useI18n, type Language } from "./i18n.ts"
 import { navigateTo, revealCurrent, watchHistory } from "./nav.ts"
 import { knownRoute, routeEntry, routeShown, ROUTES, WIDE, type RoutePath } from "./routes.ts"
 import { prefetchFeatures, prefetchMcpSignIn, useFeatures } from "./features.ts"
@@ -227,20 +227,31 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   )
 }
 
-export function App() {
-  const [language, setLanguage] = useState<Language>(initialLanguage)
+/**
+ * `language` is the language to open in, whose messages the entry has already read (`main.tsx`); without it the
+ * console works the language out itself (`initialLanguage`) and, if that one's messages are still to be read, shows
+ * English until they are. Choosing another language reads its messages first and then switches
+ * (`languageSwitcher`).
+ */
+export function App({ language: start }: { readonly language?: Language }) {
+  const [language, setLanguage] = useState<Language>(() => start ?? initialLanguage())
+  // Counts the messages read after the console was drawn in their language, so that it is drawn again with them.
+  const [arrived, setArrived] = useState(0)
+  useEffect(() => {
+    if (languageReady(language)) return
+    let current = true
+    void loadLanguage(language).then((ready) => { if (ready && current) setArrived((count) => count + 1) })
+    return () => { current = false }
+  }, [language])
   // The tab's title is set per screen (`usePageTitle`): the page, sign-in, terms, consent.
   useEffect(() => {
-    document.documentElement.lang = language === "zh" ? "zh-CN" : "en"
+    document.documentElement.lang = htmlLang(language)
   }, [language])
-  const value = useMemo(() => ({
-    language,
-    t: translator(language),
-    toggle: () => {
-      const next = language === "zh" ? "en" : "zh"
-      rememberLanguage(next)
-      setLanguage(next)
-    },
-  }), [language])
+  const choose = useMemo(() => languageSwitcher((next) => {
+    rememberLanguage(next)
+    setLanguage(next)
+  }), [])
+  // `arrived` is listed so that `t` is a new function, and every text is read again, once the messages are here.
+  const value = useMemo(() => ({ language, t: translator(language), setLanguage: choose }), [language, choose, arrived])
   return <LanguageContext.Provider value={value}><edition.Console api={api} Shell={Shell} onSessionLost={watchSession} /></LanguageContext.Provider>
 }

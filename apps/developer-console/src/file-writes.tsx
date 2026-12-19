@@ -45,11 +45,11 @@ const NAME_PROBLEM: Readonly<Record<NameProblem, MessageKey>> = {
 
 /** Errors of a write in words that fit the place they show up in (an upload row, the editor, the folder form). */
 function useWriteErrorText(): (error: unknown) => string {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useErrorText()
   return useCallback((error: unknown) => {
     if (error instanceof ApiError) {
-      if (error.code === "store_unreachable") return t("upload.storeUnreachable", { limit: formatBytes(PUT_MAX_BYTES) })
+      if (error.code === "store_unreachable") return t("upload.storeUnreachable", { limit: formatBytes(PUT_MAX_BYTES, language) })
       if (error.status === 413) return t("upload.tooLarge")
       if (error.code === "outside_write_root") return t("perm.outsideWriteRoot")
       if (error.code === "proposal_required") return t("upload.proposalRequired")
@@ -160,14 +160,14 @@ export function UploadList({ uploads, onOpen }: {
   /** Opens a written file's card (its processing stage is there). */
   readonly onOpen: (item: UploadItem) => void
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { items } = uploads
   if (items.length === 0) return null
   const done = items.filter((item) => item.state === "done").length
   const settled = !uploads.busy
   const stateText = (item: UploadItem): string => {
     if (item.state === "queued") return t("upload.queued")
-    if (item.state === "sending") return needsUpload(item.file.size) ? t("upload.sendingParts", { sent: formatBytes(item.sent), total: formatBytes(item.file.size) }) : t("upload.sending")
+    if (item.state === "sending") return needsUpload(item.file.size) ? t("upload.sendingParts", { sent: formatBytes(item.sent, language), total: formatBytes(item.file.size, language) }) : t("upload.sending")
     if (item.state === "exists") return t("upload.exists")
     if (item.state === "failed") return item.problem !== undefined ? t(NAME_PROBLEM[item.problem]) : item.error ?? t("upload.failed")
     if (item.receipt?.proposal === true) return t("upload.proposal")
@@ -189,7 +189,7 @@ export function UploadList({ uploads, onOpen }: {
           return (
             <li key={item.id} className="upload-row" data-state={item.state}>
               <span className="upload-name" title={item.path}>{item.file.name}<span className="muted small">{folderOf(item.path)}</span></span>
-              <span className="small num muted">{formatBytes(item.file.size)}</span>
+              <span className="small num muted">{formatBytes(item.file.size, language)}</span>
               {item.state === "sending"
                 ? (
                   <span className="upload-bar" role="progressbar" aria-label={item.file.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
@@ -356,7 +356,7 @@ export function TextEditor({ transport, spaceId, target, onSaved, onClose }: {
   readonly onSaved: (receipt: WriteReceipt, path: string) => void
   readonly onClose: () => void
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useWriteErrorText()
   const [opened, setOpened] = useState<OpenedText | undefined>(undefined)
   const [loading, setLoading] = useState(target.kind === "edit")
@@ -454,7 +454,7 @@ export function TextEditor({ transport, spaceId, target, onSaved, onClose }: {
       </>
     )
   }
-  const limit = formatBytes(TEXT_EDIT_MAX_BYTES)
+  const limit = formatBytes(TEXT_EDIT_MAX_BYTES, language)
   return (
     <section
       className="editor" aria-label={target.kind === "edit" ? t("editor.title", { path: target.path }) : t("editor.newTitle", { folder: target.folder })}

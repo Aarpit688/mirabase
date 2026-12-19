@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Notice } from "../actions.tsx"
 import type { Api, ForgetRequest, Space } from "../api.ts"
 import { LIFE_HINT, LIFE_LABEL } from "../board.tsx"
-import { useI18n, type Language } from "../i18n.ts"
+import { localeOf, useI18n, type Language } from "../i18n.ts"
 import type { Memory } from "../space-data.ts"
 import { DocsLink, formatDate, formatDateTime, useErrorText } from "../ui.tsx"
 import { DREAMING_FEATURE, layersApi, type DreamingState } from "./layers-api.ts"
@@ -77,7 +77,7 @@ function Track({ memory, extent, now }: { readonly memory: Memory; readonly exte
 
 /** A date on the axis: short (month and day), with the year on the first tick only. */
 function tickLabel(tick: number, first: boolean, language: Language): string {
-  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-US", { month: "short", day: "numeric", ...(first ? { year: "numeric" } : {}), timeZone: "UTC" }).format(tick)
+  return new Intl.DateTimeFormat(localeOf(language), { month: "short", day: "numeric", ...(first ? { year: "numeric" } : {}), timeZone: "UTC" }).format(tick)
 }
 
 function Lane({ memory, extent, now, open, onToggle }: {
@@ -222,9 +222,9 @@ function DownWeighting({ memories, dreaming, onUndoRun, undoingRun, byId }: {
     <div className="ml-down">
       <p className="small muted ml-lead">{l("ml.down.lead")}</p>
       <dl className="ml-down-counts">
-        <div><dt>{l("ml.down.marked")}</dt><dd className="num">{(quote + unused).toLocaleString("en-US")}</dd></div>
-        <div><dt><Glyph state="dormant" />{l("ml.down.quote")}</dt><dd className="num">{quote.toLocaleString("en-US")}</dd></div>
-        <div><dt><Glyph state="dormant" />{l("ml.down.unused")}</dt><dd className="num">{unused.toLocaleString("en-US")}</dd></div>
+        <div><dt>{l("ml.down.marked")}</dt><dd className="num">{(quote + unused).toLocaleString(localeOf(language))}</dd></div>
+        <div><dt><Glyph state="dormant" />{l("ml.down.quote")}</dt><dd className="num">{quote.toLocaleString(localeOf(language))}</dd></div>
+        <div><dt><Glyph state="dormant" />{l("ml.down.unused")}</dt><dd className="num">{unused.toLocaleString(localeOf(language))}</dd></div>
         {dreaming !== undefined && (
           <div><dt>{l("ml.down.mode")}</dt><dd>{l(`ml.down.mode.${dreaming.settings.dormancy}`)}</dd></div>
         )}
@@ -236,7 +236,7 @@ function DownWeighting({ memories, dreaming, onUndoRun, undoingRun, byId }: {
             <div key={which} className="ml-view-row">
               <span className="ml-view-label">{l(`ml.down.${which}`)}</span>
               <span className="ml-view-bar" data-which={which}><span style={{ width: `${((tokens / max) * 100).toFixed(1)}%` }} /></span>
-              <span className="small num">{l("ml.down.viewLine", { memories: count.toLocaleString("en-US"), tokens: tokens.toLocaleString("en-US") })}</span>
+              <span className="small num">{l("ml.down.viewLine", { memories: count.toLocaleString(localeOf(language)), tokens: tokens.toLocaleString(localeOf(language)) })}</span>
             </div>
           ))}
           <div className="row ml-view-undo">
@@ -320,7 +320,7 @@ export function MemoryLife({ api, space, memories, loading = false, features, no
   readonly onOpenRequests?: () => void
 }) {
   const { l } = useLayerText()
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useErrorText()
   const client = useMemo(() => layersApi(api), [api])
   const [forgotten, setForgotten] = useState<readonly Memory[] | undefined>(undefined)
@@ -388,7 +388,7 @@ export function MemoryLife({ api, space, memories, loading = false, features, no
         </div>
         <div className="ml-states" role="group" aria-label={l("ml.states")}>
           <button type="button" className="ml-state" aria-pressed={filter === undefined} onClick={() => { setFilter(undefined) }}>
-            <span>{l("ml.filter.all")}</span><span className="num">{pending ? "–" : `${all.length.toLocaleString("en-US")}${restricted ? "+" : ""}`}</span>
+            <span>{l("ml.filter.all")}</span><span className="num">{pending ? "–" : `${all.length.toLocaleString(localeOf(language))}${restricted ? "+" : ""}`}</span>
           </button>
           {LIFE_STATES.map((state) => {
             const unknown = pending || (state === "forgotten" && restricted)
@@ -398,7 +398,7 @@ export function MemoryLife({ api, space, memories, loading = false, features, no
                 title={unknown && !pending ? t("status.unavailable") : t(LIFE_HINT[state])}
                 onClick={() => { setFilter((current) => (current === state ? undefined : state)) }}
               >
-                <Glyph state={state} /><span>{t(LIFE_LABEL[state])}</span><span className="num">{unknown ? "–" : counts[state].toLocaleString("en-US")}</span>
+                <Glyph state={state} /><span>{t(LIFE_LABEL[state])}</span><span className="num">{unknown ? "–" : counts[state].toLocaleString(localeOf(language))}</span>
               </button>
             )
           })}

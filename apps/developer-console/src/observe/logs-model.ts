@@ -1,3 +1,4 @@
+import { formatDecimal, type Language } from "../i18n.ts"
 import type { RequestLog, RequestLogFilters } from "./types.ts"
 
 /**
@@ -80,9 +81,9 @@ export function playgroundTarget(log: RequestLog): { readonly mode: "search" | "
   return mode === undefined || log.trace_id === undefined ? undefined : { mode, trace: log.trace_id }
 }
 
-/** Latency: milliseconds under a second, seconds above. */
-export function formatLatency(ms: number): string {
-  return ms < 1000 ? `${String(ms)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`
+/** Latency: milliseconds under a second, seconds above, with the interface language's decimal mark. */
+export function formatLatency(ms: number, language: Language): string {
+  return ms < 1000 ? `${String(ms)} ms` : `${formatDecimal(ms / 1000, ms < 10_000 ? 2 : 1, language)} s`
 }
 
 /** The names of the common endpoints (`logs.endpoint.<n>`); other routes have no name and are shown as they are. */

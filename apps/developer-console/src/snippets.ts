@@ -1,4 +1,5 @@
 import { mcpUrl, type McpToolChoice } from "./mcp-toolsets.ts"
+import { formatDecimal, localeOf, type Language as UiLanguage } from "./i18n.ts"
 
 export type QuickstartInput = {
   readonly apiUrl: string
@@ -64,7 +65,8 @@ function contextBody(spaceId: string): string {
   return JSON.stringify({ task: LAUNCH_QUESTION, space_ids: [spaceId] })
 }
 
-export function formatBytes(bytes: number): string {
+/** `1023 B`, `1.5 KiB`, `12 MiB`: the decimal mark is the interface language's (`1,5 KiB` in Spanish). */
+export function formatBytes(bytes: number, language: UiLanguage): string {
   if (bytes < 1024) return `${bytes} B`
   const units = ["KiB", "MiB", "GiB", "TiB"]
   let value = bytes
@@ -73,11 +75,11 @@ export function formatBytes(bytes: number): string {
     value /= 1024
     unit += 1
   }
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit] ?? "TiB"}`
+  return `${formatDecimal(value, value >= 10 ? 0 : 1, language)} ${units[unit] ?? "TiB"}`
 }
 
-export function formatFigure(metric: string, value: number): string {
-  return metric.endsWith("bytes") ? formatBytes(value) : value.toLocaleString("en-US")
+export function formatFigure(metric: string, value: number, language: UiLanguage): string {
+  return metric.endsWith("bytes") ? formatBytes(value, language) : value.toLocaleString(localeOf(language))
 }
 
 export const DEFAULT_API_URL = "https://api.mirabase.io"

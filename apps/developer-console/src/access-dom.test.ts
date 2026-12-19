@@ -79,9 +79,9 @@ const settle = async () => { await act(async () => { await pause(25) }) }
 async function mount(component: ComponentType<Props>, props: Props, language: Language = "en"): Promise<HTMLElement> {
   const host = document.getElementById("root") as unknown as HTMLElement
   root = createRoot(host)
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   await act(async () => {
-    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, createElement(component, props)))
+    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, createElement(component, props)))
   })
   await settle()
   return host
@@ -591,7 +591,7 @@ test("the local edition has /team (Members) and /reviews; its /team page is Memb
 })
 
 test("the sidebar calls /team Members here, and shows the number of open proposals only once it has been read", async () => {
-  const shell = { mode: "docked", open: false, drawer: undefined, collapsed: false, expanded: true, apple: false, toggle: () => undefined, dismiss: () => undefined, navigated: () => undefined }
+  const shell = { mode: "docked", open: false, drawer: undefined, collapsed: false, expanded: true, apple: false, setLanguage: () => undefined, dismiss: () => undefined, navigated: () => undefined }
   const listed = routes.ROUTES.filter((route) => local.edition.hasRoute(route.path))
   const props = { shell, routes: listed, route: "/", go: () => undefined, session: SESSION, onSignOut: () => undefined, navRef: { current: null } }
   const host = await mount(Sidebar, props)

@@ -131,7 +131,7 @@ export function Quickstart({ api, session }: { readonly api: Api; readonly sessi
   const steps = space === undefined
     ? undefined
     : quickstartSteps({ apiUrl: api.baseUrl, spaceId: space.id, ...(issued?.token === undefined ? {} : { token: issued.token }) })
-  const pending = processing.checked ? pendingNote(processing.summary) : undefined
+  const pending = processing.checked ? pendingNote(processing.summary, language) : undefined
   const files = total(processing.summary.counts)
 
   const shell = t("code.shell")

@@ -189,7 +189,7 @@ export function Reviews({ api, session }: { readonly api: Api; readonly session:
           <h2 id="review-detail" ref={detailHeading} tabIndex={-1}>{t("reviews.detailTitle", { path: pathOf(detail.proposal) })}</h2>
           <p className="muted">
             {detail.row.space.name} · {t(`reviews.status.${detail.proposal.status}`)} · {personName(detail.proposal.author_principal_id)} · <Time value={detail.proposal.created_at} />
-            {detail.proposal.size_bytes !== undefined && <> · {formatBytes(detail.proposal.size_bytes)}</>}
+            {detail.proposal.size_bytes !== undefined && <> · {formatBytes(detail.proposal.size_bytes, language)}</>}
           </p>
           <ErrorNote>{detail.diffError}</ErrorNote>
           {detail.diff !== undefined && (

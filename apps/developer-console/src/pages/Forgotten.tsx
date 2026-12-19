@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 
 import { ConfirmPanel, type Notice } from "../actions.tsx"
 import type { Api, ForgetRequest, Space } from "../api.ts"
-import { useI18n } from "../i18n.ts"
+import { localeOf, useI18n } from "../i18n.ts"
 import { maskSecrets } from "../layers/memory-life.ts"
 import { ErrorState, Skeleton, StateBlock, Time, useErrorText } from "../ui.tsx"
 
@@ -23,7 +23,7 @@ export function Forgotten({ api, space, notify, onChanged }: {
   /** 撤销之后记忆列表要重新读。 */
   readonly onChanged: () => void
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const errorText = useErrorText()
   const [items, setItems] = useState<readonly ForgetRequest[] | undefined>(undefined)
   const [cursor, setCursor] = useState<string | undefined>(undefined)
@@ -177,7 +177,7 @@ export function Forgotten({ api, space, notify, onChanged }: {
         <span>{t("forgotten.foot")}</span>
         {cursor !== undefined && items !== undefined && (
           <>
-            <span className="muted">{t("forgotten.capped", { n: items.length.toLocaleString("en-US") })}</span>
+            <span className="muted">{t("forgotten.capped", { n: items.length.toLocaleString(localeOf(language)) })}</span>
             <button type="button" className="button button-small button-quiet" disabled={loadingMore} aria-busy={loadingMore} onClick={() => { void more() }}>
               {t("common.showMore")}
             </button>
