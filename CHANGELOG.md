@@ -23,6 +23,11 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+### Fixed
+
+- The TypeScript and Python SDKs refuse an empty path parameter with `missing_path_parameter` before sending a request,
+  as the Go SDK already does. `mb.jobs.get("")` used to call `/v2/jobs/` instead of failing.
+
 ## [0.11.7] - 2026-12-19
 
 This release publishes the packages that 0.11.6 could not, with the code of 0.11.6 and the two fixes below: the CLI

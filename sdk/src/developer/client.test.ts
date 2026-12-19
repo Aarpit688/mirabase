@@ -306,6 +306,13 @@ describe("errors", () => {
     expect(error).toMatchObject({ code: "http_403", requestId: "req_edge" });
   });
 
+  test("an empty path parameter fails before any request is sent", async () => {
+    const error = await failure(client().jobs.get(""));
+    expect(error).toBeInstanceOf(MirabaseConfigError);
+    expect(error).toMatchObject({ code: "missing_path_parameter", message: "Missing path parameter job_id." });
+    expect(server.requests).toEqual([]);
+  });
+
   test("the API key never appears in an error", async () => {
     server.route("GET", "/v2/whoami", apiError(401, "unauthorized", { action: "check_api_key" }));
     const error = await failure(client().whoami());

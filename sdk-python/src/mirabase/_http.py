@@ -200,7 +200,7 @@ def _encode_query(query: Mapping[str, Any]) -> str:
 def _expand_path(template: str, values: Mapping[str, Any]) -> str:
     def substitute(match: re.Match[str]) -> str:
         value = values.get(match.group(1))
-        if value is None:
+        if value is None or value == "":
             raise MirabaseConfigError(
                 "missing_path_parameter", f"Missing path parameter {match.group(1)}.", "fix_request"
             )

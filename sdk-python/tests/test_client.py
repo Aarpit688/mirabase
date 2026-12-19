@@ -459,6 +459,13 @@ class Errors(Base):
         self.assertEqual(error.operation, "Files_write")
         self.assertIn("llms.txt", error.doc_url or "")
 
+    def test_an_empty_path_parameter_fails_before_any_request(self) -> None:
+        with self.assertRaises(MirabaseConfigError) as caught:
+            self.client().jobs.get("")
+        self.assertEqual(caught.exception.code, "missing_path_parameter")
+        self.assertEqual(str(caught.exception), "Missing path parameter job_id.")
+        self.assertEqual(self.server.requests, [])
+
     def test_non_json_failure(self) -> None:
         self.server.route(
             "GET", "/v2/whoami", {"status": 403, "text": "<html>", "headers": {"X-Request-Id": "req_edge"}}
