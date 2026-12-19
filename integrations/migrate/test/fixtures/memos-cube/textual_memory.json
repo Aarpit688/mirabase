@@ -1,0 +1,64 @@
+{
+  "nodes": [
+    {
+      "id": "n1",
+      "memory": "Yusuf lives in Izmir",
+      "metadata": {
+        "memory_type": "LongTermMemory",
+        "user_id": "yusuf",
+        "session_id": "s-1",
+        "tags": [
+          "home"
+        ],
+        "created_at": "2026-04-01T00:00:00Z",
+        "status": "activated",
+        "key": "Home city"
+      }
+    },
+    {
+      "id": "n2",
+      "memory": "Yusuf prefers short answers",
+      "metadata": {
+        "memory_type": "UserMemory",
+        "user_id": "yusuf",
+        "preference_type": "explicit_preference",
+        "status": "activated"
+      }
+    },
+    {
+      "id": "n3",
+      "memory": "Draft reply to the landlord",
+      "metadata": {
+        "memory_type": "WorkingMemory",
+        "user_id": "yusuf",
+        "status": "activated"
+      }
+    },
+    {
+      "id": "n4",
+      "memory": "Use the weather tool with the city name",
+      "metadata": {
+        "memory_type": "ToolTrajectoryMemory",
+        "user_id": "yusuf",
+        "key": "Weather lookups",
+        "status": "activated"
+      }
+    },
+    {
+      "id": "n5",
+      "memory": "Yusuf lived in Ankara",
+      "metadata": {
+        "memory_type": "LongTermMemory",
+        "user_id": "yusuf",
+        "status": "archived"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "n1",
+      "target": "n5",
+      "type": "MERGED_TO"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "result": {
+    "points": [
+      {
+        "id": "6f0c3b9e-1111-4c1e-9d10-000000000001",
+        "payload": {
+          "data": "Likes jazz on Sunday mornings",
+          "hash": "aa11",
+          "user_id": "sofia",
+          "created_at": "2026-04-01T10:00:00-07:00",
+          "category": "music"
+        }
+      },
+      {
+        "id": "6f0c3b9e-1111-4c1e-9d10-000000000002",
+        "payload": {
+          "data": "Commutes by bike",
+          "hash": "bb22",
+          "user_id": "sofia",
+          "agent_id": "travel-agent",
+          "created_at": "2026-04-02T10:00:00-07:00"
+        }
+      },
+      {
+        "id": "6f0c3b9e-1111-4c1e-9d10-000000000003",
+        "payload": {
+          "data": "Works night shifts at the hospital",
+          "hash": "cc33",
+          "run_id": "onboarding-7",
+          "created_at": "2026-04-03T10:00:00-07:00",
+          "text_lemmatized": "work night shift hospital"
+        }
+      }
+    ]
+  },
+  "status": "ok",
+  "time": 0.002
+}

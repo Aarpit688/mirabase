@@ -55,8 +55,8 @@ beforeEach(() => {
 })
 
 function withLanguage(language: Language, node: ReactNode): ReactNode {
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
-  return createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, node)
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
+  return createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, node)
 }
 
 async function mount(language: Language, node: ReactNode): Promise<HTMLElement> {

@@ -110,9 +110,9 @@ const api = () => createApi(ENGINE, async (input, init) => {
 async function mount(page: ComponentType<Props>, props: Props, language: Language = "en"): Promise<HTMLElement> {
   const host = document.getElementById("root") as unknown as HTMLElement
   root = createRoot(host)
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   await act(async () => {
-    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, createElement(page, props)))
+    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, createElement(page, props)))
   })
   await settle()
   return host

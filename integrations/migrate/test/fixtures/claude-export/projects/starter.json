@@ -1,0 +1,11 @@
+{
+  "uuid": "p-0",
+  "name": "How to use Claude",
+  "is_starter_project": true,
+  "docs": [
+    {
+      "filename": "intro.md",
+      "content": "Hello"
+    }
+  ]
+}

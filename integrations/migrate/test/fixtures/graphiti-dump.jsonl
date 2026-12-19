@@ -1,0 +1,6 @@
+{"uuid": "ep-1", "name": "chat-1", "group_id": "household", "source": "message", "content": "Lena: We need a new kettle.", "valid_at": "2026-05-01T09:00:00Z", "created_at": "2026-05-01T09:00:01Z"}
+{"uuid": "ep-2", "name": "chat-2", "group_id": "household", "source": "message", "content": "assistant: The blue one is on sale.", "valid_at": "2026-05-01T09:00:10Z", "created_at": "2026-05-01T09:00:11Z"}
+{"uuid": "ep-3", "name": "note", "group_id": "household", "source": "text", "content": "Kettle warranty runs until 2028.", "valid_at": "2026-05-02T00:00:00Z", "created_at": "2026-05-02T00:00:01Z"}
+{"uuid": "edge-1", "name": "NEEDS", "group_id": "household", "fact": "The household needs a new kettle", "source_node_uuid": "n-1", "target_node_uuid": "n-2", "valid_at": "2026-05-01T09:00:00Z", "created_at": "2026-05-01T09:00:20Z"}
+{"uuid": "edge-2", "name": "OWNS", "group_id": "household", "fact": "The household owns a red kettle", "source_node_uuid": "n-1", "target_node_uuid": "n-3", "valid_at": "2024-01-01T00:00:00Z", "invalid_at": "2026-05-03T00:00:00Z", "created_at": "2026-05-01T09:00:21Z"}
+{"uuid": "edge-3", "name": "WORKS_AT", "group_id": "studio", "fact": "Tomas works at the print studio", "source_node_uuid": "n-4", "target_node_uuid": "n-5", "created_at": "2026-05-04T10:00:00Z"}

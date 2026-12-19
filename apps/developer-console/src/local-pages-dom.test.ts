@@ -187,8 +187,8 @@ async function render(node: ReactNode): Promise<HTMLElement> {
 /** One page, in a language, as the shell would draw it. */
 async function mountPage(loaded: Loaded, page: ComponentType<Props>, props: Props, language: Language = "en"): Promise<HTMLElement> {
   loaded.resetSpaceStore()
-  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
-  return render(createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), toggle: () => undefined } }, createElement(page, props)))
+  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
+  return render(createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), setLanguage: () => undefined } }, createElement(page, props)))
 }
 /** The whole console at an address, booted against the engine as `routes` describes it. */
 async function openConsole(path: string): Promise<{ readonly host: HTMLElement; readonly loaded: Loaded }> {
@@ -506,9 +506,9 @@ test("switching the language keeps the signed-in console: no new boot, the shell
     useEffect(() => { mounts += 1 }, [])
     return createElement("p", null, "signed in")
   }
-  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   const api = loaded.edition.createApi(() => () => undefined)
-  const tree = (language: Language) => createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), toggle: () => undefined } },
+  const tree = (language: Language) => createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), setLanguage: () => undefined } },
     createElement(loaded.edition.Console, { api, Shell, onSessionLost: () => () => undefined }))
   const host = await render(tree("en"))
   await until("the shell", () => /signed in/u.test(host.textContent ?? ""))
@@ -522,13 +522,13 @@ test("switching the language keeps the signed-in console: no new boot, the shell
 test("the boot failure joins its two sentences the way each language does: a space in English, none in Chinese", async () => {
   const loaded = await load()
   routes = { "GET /v2/whoami": () => json(500, { error: { code: "internal_error", message: "boom" } }) }
-  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = loaded.i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   const api = loaded.edition.createApi(() => () => undefined)
   const Shell = () => createElement("p", null, "signed in")
   for (const language of ["en", "zh"] as const) {
     if (root !== undefined) act(() => { root?.unmount() })
     document.body.innerHTML = '<div id="root"></div>'
-    const host = await render(createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), toggle: () => undefined } },
+    const host = await render(createElement(context.Provider, { value: { language, t: loaded.i18n.translator(language), setLanguage: () => undefined } },
       createElement(loaded.edition.Console, { api, Shell, onSessionLost: () => () => undefined })))
     const lead = loaded.i18n.translator(language)("local.other.body", { url: ENGINE })
     await until(`${language}: the failure`, () => (host.textContent ?? "").includes(lead))

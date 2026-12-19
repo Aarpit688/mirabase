@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { ConfirmPanel, NoticeBar, useCapabilities, type Notice } from "../actions.tsx"
 import { managesTeam, type Api, type Session, type Space } from "../api.ts"
 import { permissionsFor } from "../deletion.ts"
-import { lookup, useI18n } from "../i18n.ts"
+import { localeOf, lookup, useI18n } from "../i18n.ts"
 import { NextLink } from "../modules/kit/AppLink.tsx"
 import { navigateTo } from "../nav.ts"
 import { formatBytes } from "../snippets.ts"
@@ -253,8 +253,8 @@ export function Spaces({ api, session }: {
                       {space.description !== undefined && <div className="muted small prose">{space.description}</div>}
                     </td>
                     <td className="cell-badge">{lookup(language, `spaces.role.${space.access_role}`, space.access_role)}</td>
-                    <td className="num nowrap" data-label={t("spaces.files")}>{figure(figures?.get(space.id)?.files, (n) => n.toLocaleString("en-US"))}</td>
-                    <td className="num nowrap" data-label={t("spaces.storage")}>{figure(figures?.get(space.id)?.storageBytes, formatBytes)}</td>
+                    <td className="num nowrap" data-label={t("spaces.files")}>{figure(figures?.get(space.id)?.files, (n) => n.toLocaleString(localeOf(language)))}</td>
+                    <td className="num nowrap" data-label={t("spaces.storage")}>{figure(figures?.get(space.id)?.storageBytes, (n) => formatBytes(n, language))}</td>
                     <td className="nowrap" data-label={t("common.created")}>
                       <time dateTime={space.created_at} title={formatTimestamp(space.created_at, language)}>{formatDate(space.created_at, language)}</time>
                     </td>

@@ -19,7 +19,7 @@
  * the key's own list, and the only action is to revoke it.
  */
 import type { ApiKey, Capability, McpConnection, Session, Space } from "./api.ts"
-import { connectClient, parseConnectClient } from "./connect-clients.ts"
+import { connectClient, localText, parseConnectClient } from "./connect-clients.ts"
 import type { Language } from "./i18n.ts"
 import type { MetadataScope } from "./metadata-scope.ts"
 import type { AccessApi, AccessKey, LastRequest, MemberRole, Principal, SpaceMember, WriteMode } from "./access-api.ts"
@@ -70,7 +70,7 @@ export function keyAgentName(name: string, language: Language): string {
   const parts = agentKeyParts(name)
   const client = parseConnectClient(parts?.client)
   if (parts === undefined || client === undefined) return name
-  const label = connectClient(client).name[language]
+  const label = localText(connectClient(client).name, language)
   return parts.number === undefined ? label : `${label} (${String(parts.number)})`
 }
 

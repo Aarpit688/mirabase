@@ -1,0 +1,85 @@
+[
+  {
+    "id": "6750a1b2-0002",
+    "conversation_id": "6750a1b2-0002",
+    "title": "Sheet total",
+    "create_time": 1760100000,
+    "update_time": 1760100005,
+    "mapping": {
+      "r": {
+        "id": "r",
+        "message": null,
+        "parent": null,
+        "children": [
+          "q"
+        ]
+      },
+      "q": {
+        "id": "q",
+        "message": {
+          "id": "q",
+          "author": {
+            "role": "user"
+          },
+          "create_time": 1760100000,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Sum the column in this sheet."
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "r",
+        "children": [
+          "code"
+        ]
+      },
+      "code": {
+        "id": "code",
+        "message": {
+          "id": "code",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1760100001,
+          "content": {
+            "content_type": "code",
+            "text": "df.sum()"
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "python"
+        },
+        "parent": "q",
+        "children": [
+          "ans"
+        ]
+      },
+      "ans": {
+        "id": "ans",
+        "message": {
+          "id": "ans",
+          "author": {
+            "role": "assistant"
+          },
+          "create_time": 1760100005,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "The total is 412."
+            ]
+          },
+          "status": "finished_successfully",
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "code",
+        "children": []
+      }
+    },
+    "current_node": null
+  }
+]

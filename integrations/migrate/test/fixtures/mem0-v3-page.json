@@ -1,0 +1,31 @@
+{
+  "count": 3,
+  "next": "https://api.mem0.ai/v3/memories/?page=2&page_size=2",
+  "previous": null,
+  "results": [
+    {
+      "id": "c1",
+      "memory": "Prefers green tea",
+      "user_id": "mei",
+      "categories": [
+        "food"
+      ],
+      "metadata": {
+        "source": "chat",
+        "confidence": "high"
+      },
+      "created_at": "2026-05-01T00:00:00Z",
+      "updated_at": "2026-05-02T00:00:00Z"
+    },
+    {
+      "id": "c2",
+      "memory": "Planning a move to Lisbon",
+      "user_id": "mei",
+      "categories": [
+        "milestones"
+      ],
+      "created_at": "2026-05-03T00:00:00Z",
+      "synthesized": true
+    }
+  ]
+}

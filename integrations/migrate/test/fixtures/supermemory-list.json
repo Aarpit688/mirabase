@@ -1,0 +1,74 @@
+{
+  "memories": [
+    {
+      "id": "sm-1",
+      "memory": "Elif works remotely on Mondays",
+      "isStatic": false,
+      "isLatest": true,
+      "isForgotten": false,
+      "containerTags": [
+        "elif"
+      ],
+      "createdAt": "2026-09-01T00:00:00Z",
+      "updatedAt": "2026-09-01T00:00:00Z"
+    },
+    {
+      "id": "sm-2",
+      "memory": "Elif prefers tea to coffee",
+      "isStatic": true,
+      "isLatest": true,
+      "containerTags": [
+        "elif"
+      ],
+      "createdAt": "2026-09-02T00:00:00Z"
+    },
+    {
+      "id": "sm-3",
+      "memory": "Elif worked from the office on Mondays",
+      "isLatest": false,
+      "containerTags": [
+        "elif"
+      ]
+    },
+    {
+      "id": "sm-4",
+      "memory": "Elif might enjoy hiking",
+      "isInference": true,
+      "isLatest": true,
+      "containerTags": [
+        "elif"
+      ],
+      "createdAt": "2026-09-03T00:00:00Z"
+    },
+    {
+      "id": "sm-5",
+      "memory": "Elif has a dentist visit",
+      "isLatest": true,
+      "forgetAfter": "2026-09-10T00:00:00Z",
+      "containerTags": [
+        "elif"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "id": "doc-1",
+      "title": "Team offsite notes",
+      "content": "Offsite in Bursa, 3 to 5 October.",
+      "type": "text",
+      "url": "https://example.com/offsite",
+      "containerTags": [
+        "elif"
+      ],
+      "system": {
+        "createdAt": "2026-08-20T00:00:00Z"
+      }
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 1,
+    "totalItems": 6,
+    "limit": 50
+  }
+}

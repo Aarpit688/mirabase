@@ -7,14 +7,14 @@
  */
 import { useState } from "react"
 
-import { lookup } from "../i18n.ts"
+import { localeOf, lookup, type Language } from "../i18n.ts"
 import { selectionLabel } from "../knowledge-model.ts"
 import { KIND_MARK, kindOfSource, layerTotals, packShares, ruleParts, type Pack, type PackRoute } from "./context-layers.ts"
 import { Disclosure } from "./Disclosure.tsx"
 import { useLayerText } from "./strings.ts"
 import "./layers.css"
 
-const num = (value: number): string => Math.round(value).toLocaleString("en-US")
+const num = (value: number, language: Language): string => Math.round(value).toLocaleString(localeOf(language))
 
 type Look = (key: string, fallback: string) => string
 
@@ -54,7 +54,7 @@ function Rules({ rules }: { readonly rules: readonly string[] }) {
 }
 
 function SourceRows({ sources }: { readonly sources: NonNullable<PackRoute["sources"]> }) {
-  const { l, lookupL } = useLayerText()
+  const { l, language, lookupL } = useLayerText()
   return (
     <div className="cx-sources">
       <h4 className="cx-subtitle">{l("cx.sources")}</h4>
@@ -63,7 +63,7 @@ function SourceRows({ sources }: { readonly sources: NonNullable<PackRoute["sour
           <li key={source.source}>
             <span className="cx-source-name" title={source.source}>{sourceLabel(source.source, lookupL)}</span>
             <span className="cx-source-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (source.used / Math.max(source.budget, 1)) * 100).toFixed(1)}%` }} /></span>
-            <span className="small num">{l("cx.source.line", { used: num(source.used), budget: num(source.budget), picked: source.picked, omitted: source.omitted })}</span>
+            <span className="small num">{l("cx.source.line", { used: num(source.used, language), budget: num(source.budget, language), picked: source.picked, omitted: source.omitted })}</span>
             <span className="small muted" title={source.why}>{whyLabel(source.why, lookupL)}</span>
           </li>
         ))}
@@ -83,12 +83,12 @@ export function ContextStrip({ pack }: { readonly pack: Pack }) {
   const totals = layerTotals(shares)
   const pct = (value: number) => `${((value / shares.budget) * 100).toFixed(2)}%`
   const summary = [
-    ...(["files", "knowledge", "memory"] as const).map((layer) => `${l(`cx.layer.${layer}`)} ${num(totals[layer])}`),
-    `${l("cx.other")} ${num(shares.other)}`, `${l("cx.unused")} ${num(shares.unused)}`,
+    ...(["files", "knowledge", "memory"] as const).map((layer) => `${l(`cx.layer.${layer}`)} ${num(totals[layer], language)}`),
+    `${l("cx.other")} ${num(shares.other, language)}`, `${l("cx.unused")} ${num(shares.unused, language)}`,
   ].join(" · ")
   return (
     <section className="cx" aria-label={l("cx.title")}>
-      <h3 className="section-title is-sub cx-title">{l("cx.title")}<span className="small num muted cx-title-tokens">{l("cx.tokens", { used: num(pack.tokens_used), budget: num(pack.budget_tokens) })}</span></h3>
+      <h3 className="section-title is-sub cx-title">{l("cx.title")}<span className="small num muted cx-title-tokens">{l("cx.tokens", { used: num(pack.tokens_used, language), budget: num(pack.budget_tokens, language) })}</span></h3>
       <div className="cx-bar" role="img" aria-label={summary}>
         {shares.items.map((share) => (
           <span
@@ -105,10 +105,10 @@ export function ContextStrip({ pack }: { readonly pack: Pack }) {
       </div>
       <p className="cx-summary small" aria-hidden="true">
         {(["files", "knowledge", "memory"] as const).map((layer) => (
-          <span key={layer}><span className="cx-key" data-layer={layer} />{l(`cx.layer.${layer}`)} <span className="num">{num(totals[layer])}</span></span>
+          <span key={layer}><span className="cx-key" data-layer={layer} />{l(`cx.layer.${layer}`)} <span className="num">{num(totals[layer], language)}</span></span>
         ))}
-        <span title={l("cx.other.title")}><span className="cx-key" data-layer="other" />{l("cx.other")} <span className="num">{num(shares.other)}</span></span>
-        <span><span className="cx-key" data-layer="unused" />{l("cx.unused")} <span className="num">{num(shares.unused)}</span></span>
+        <span title={l("cx.other.title")}><span className="cx-key" data-layer="other" />{l("cx.other")} <span className="num">{num(shares.other, language)}</span></span>
+        <span><span className="cx-key" data-layer="unused" />{l("cx.unused")} <span className="num">{num(shares.unused, language)}</span></span>
       </p>
       <ol className="cx-items">
         {shares.items.map((share) => {
@@ -126,7 +126,7 @@ export function ContextStrip({ pack }: { readonly pack: Pack }) {
               <span className="kn-tag kn-tag-quiet">{lookupL(`cx.detail.${share.item.detail}`, l("cx.detail.full"))}</span>
               <span className="cx-why" title={why}>{why}</span>
               <span className="cx-name" title={name}>{name}</span>
-              <span className="cx-tokens num" title={l("cx.estimate")}><abbr title={l("cx.estimate")}>≈</abbr>{num(share.tokens)}</span>
+              <span className="cx-tokens num" title={l("cx.estimate")}><abbr title={l("cx.estimate")}>≈</abbr>{num(share.tokens, language)}</span>
             </li>
           )
         })}
@@ -150,13 +150,13 @@ export function TraceStrip({ sources, rules, used, budget }: {
   readonly used?: number | undefined
   readonly budget?: number | undefined
 }) {
-  const { l, lookupL } = useLayerText()
+  const { l, language, lookupL } = useLayerText()
   const total = Math.max(budget ?? 0, used ?? 0, 1)
   return (
     <section className="cx" aria-label={l("cx.title")}>
       {sources !== undefined && sources.length > 0 && (
         <>
-          <div className="cx-bar" role="img" aria-label={sources.map((source) => `${sourceLabel(source.source, lookupL)} ${num(source.used)}`).join(" · ")}>
+          <div className="cx-bar" role="img" aria-label={sources.map((source) => `${sourceLabel(source.source, lookupL)} ${num(source.used, language)}`).join(" · ")}>
             {sources.map((source) => (
               <span key={source.source} className="cx-seg" data-kind={kindOfSource(source.source)} style={{ flexBasis: `${((source.used / total) * 100).toFixed(2)}%` }}>
                 {source.used / total >= 0.035 && <span className="cx-seg-mark">{KIND_MARK[kindOfSource(source.source)]}</span>}

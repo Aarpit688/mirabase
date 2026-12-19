@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import {
-  AGENT_CLIENT_IDS, CONNECT_CLIENT_IDS, CONNECT_CLIENTS, connectClient, connectGuide, connectModeOf, cursorInstallLink, mcpAddress, parseConnectClient, vscodeInstallLink,
+  AGENT_CLIENT_IDS, CONNECT_CLIENT_IDS, CONNECT_CLIENTS, connectClient, connectGuide, connectModeOf, cursorInstallLink, localText, mcpAddress, parseConnectClient,
+  vscodeInstallLink, type LocalText,
 } from "./connect-clients.ts"
+import { LANGUAGES } from "./i18n.ts"
 
 const API = "https://api.mirabase.io"
 
@@ -23,19 +25,39 @@ function linksOf(text: string): readonly string[] {
   return [...text.matchAll(/\]\(([^)\s]+)\)|href="([^"]+)"/gu)].map((match) => (match[1] ?? match[2] ?? "").replaceAll("&amp;", "&"))
 }
 
-test("every tile of the picker has a client, with English and Chinese steps in both modes", () => {
+/** Whether a host's text is said in every language of the console. */
+function inEveryLanguage(text: LocalText): boolean {
+  return LANGUAGES.every((language) => text[language].trim() !== "")
+}
+
+test("every tile of the picker has a client, with its text in every console language in both modes", () => {
   assert.deepEqual(CONNECT_CLIENTS.map((client) => client.id), [...CONNECT_CLIENT_IDS])
   for (const client of CONNECT_CLIENTS) {
-    assert.ok(client.name.en !== "" && client.name.zh !== "", client.id)
-    assert.ok(client.hint.en !== "" && client.hint.zh !== "", client.id)
+    assert.ok(inEveryLanguage(client.name), client.id)
+    assert.ok(inEveryLanguage(client.hint), client.id)
     if (client.checkedOn !== undefined) assert.match(client.checkedOn, /^\d{4}-\d{2}-\d{2}$/u, client.id)
     for (const mode of ["cloud", "self-hosted"] as const) {
       const guide = connectGuide(client, { apiUrl: API, mode })
       assert.ok(guide.steps.length > 0, `${client.id} ${mode}`)
-      for (const step of guide.steps) assert.ok(step.en.length > 0 && step.zh.length > 0, `${client.id} ${mode}`)
+      for (const step of guide.steps) assert.ok(inEveryLanguage(step), `${client.id} ${mode}`)
+      if (guide.link !== undefined) assert.ok(inEveryLanguage(guide.link.label), `${client.id} ${mode}`)
     }
-    for (const requirement of client.requirements) assert.ok(requirement.en !== "" && requirement.zh !== "", client.id)
+    for (const requirement of client.requirements) assert.ok(inEveryLanguage(requirement), client.id)
+    for (const step of client.keySteps?.("https://api.mirabase.io/mcp") ?? []) assert.ok(inEveryLanguage(step), client.id)
   }
+})
+
+test("the Spanish steps keep the address, paths and code of the English ones", () => {
+  // What a person copies (the address, a config path, a header, a command name) is the same in every language.
+  const tokens = (text: string) => [...text.matchAll(/https?:\/\/\S+?(?=[\s)}"]|\.\s|\.$|$)|~\/[\w./-]+|\/mcp\S*|\bAuthorization\b|\bBearer\b|\bAGENT_KEY\b|\bmcpServers\b|\bserverUrl\b|--scope user/gu)].map((match) => match[0]).sort()
+  for (const client of CONNECT_CLIENTS) {
+    for (const mode of ["cloud", "self-hosted"] as const) {
+      const steps = [...connectGuide(client, { apiUrl: API, mode }).steps, ...client.requirements, ...(client.keySteps?.(`${API}/mcp`) ?? [])]
+      for (const step of steps) assert.deepEqual(tokens(step.es), tokens(step.en), `${client.id} ${mode}: ${step.es}`)
+    }
+  }
+  assert.equal(localText(connectClient("cursor").name, "es"), "Cursor")
+  assert.equal(localText(connectClient("other").name, "es"), "Otros clientes MCP")
 })
 
 test("the Cloud steps say where to approve without pointing at this page: a local console pointed at Cloud is not where approval happens", () => {
@@ -43,12 +65,14 @@ test("the Cloud steps say where to approve without pointing at this page: a loca
     for (const step of connectGuide(client, { apiUrl: API, mode: "cloud" }).steps) {
       assert.doesNotMatch(step.en, /\bhere\b/iu, `${client.id}: ${step.en}`)
       assert.doesNotMatch(step.zh, /这里/u, `${client.id}: ${step.zh}`)
+      assert.doesNotMatch(step.es, /\baquí\b/iu, `${client.id}: ${step.es}`)
     }
   }
   for (const id of ["claude", "chatgpt", "cursor", "vscode", "other"] as const) {
     const steps = connectGuide(connectClient(id), { apiUrl: API, mode: "cloud" }).steps
     assert.ok(steps.some((step) => /approve (?:on the Mirabase page|in the browser) that opens/u.test(step.en)), `${id} says where to approve`)
     assert.ok(steps.some((step) => /在打开的(?: Mirabase 页面上|浏览器里)批准/u.test(step.zh)), `${id} 说在哪批准`)
+    assert.ok(steps.some((step) => /aprueba en (?:la página de Mirabase|el navegador) que se abre/iu.test(step.es)), `${id}: dónde aprobar`)
   }
 })
 

@@ -134,9 +134,9 @@ Mirabase is an open-source context system for AI agents, licensed under Apache-2
 - **In code, with a Cloud key.** Use the [REST API or an SDK](docs/sdks.md).
 - **On your own machine.** Run it yourself, below.
 
-To try a write, version history and search without a model key, [run one Docker container](#run-it-in-one-container). To set up a coding assistant, [let your agent install the starter](#let-your-agent-set-it-up).
+**Coming from another memory system?** [Move your memories, conversations and documents over with one command](#migrate).
 
-**Coming from Mem0, Zep, Letta or Hindsight?** [Bring your data with one command](#migrate).
+To try a write, version history and search without a model key, [run one Docker container](#run-it-in-one-container). To set up a coding assistant, [let your agent install the starter](#let-your-agent-set-it-up).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-en-dark.svg">
@@ -150,6 +150,29 @@ To try a write, version history and search without a model key, [run one Docker 
 | Models | Local semantic search built in. Choose a language model for memories and cited answers: a provider key or Ollama | Included |
 | API address | `http://127.0.0.1:4010` | `https://api.mirabase.io` |
 | Good for | Full data control: from the local Docker quickstart to production on one server, on Kubernetes or in your own cloud account ([Deploy](#deploy)) | Using Mirabase without running a server |
+
+<a id="migrate"></a>
+### Migrate from Mem0, Zep, Letta, Hindsight and more
+
+`@mirabase/migrate` reads the export on your disk. It never contacts the other service or asks for its credentials. It shows exactly what it will write, and imports it when you add `--apply`. It never mixes two end users in one Space (`--space-per-user` gives each their own), carries source ids, categories and original times onto every item, and reads a sample back from Mirabase when it finishes.
+
+```bash
+npx @mirabase/migrate mem0 memories.json            # prints the plan; nothing is sent
+npx @mirabase/migrate mem0 memories.json --apply    # imports it into the account of MIRABASE_API_KEY
+```
+
+| From | You bring | Command | Mirabase keeps |
+| --- | --- | --- | --- |
+| Mem0 (Platform or open source) | memory lists, vector-store dumps | `npx @mirabase/migrate mem0 memories.json` | every memory under its user, agent, app or run, with categories and dates |
+| Zep, Graphiti | threads, facts, episodes | `npx @mirabase/migrate zep thread.json edges.json` | conversations with their times, current facts as memories, documents as text |
+| Letta | memory directory, agent backup or agent file | `npx @mirabase/migrate letta agent.af` | memory files as files with their folders, conversations, archival passages |
+| Hindsight | bank archive, pages | `npx @mirabase/migrate hindsight bank.zip` | original documents, sessions as conversations, pages as files |
+| MemOS, LangGraph and LangMem stores | memory dumps, store rows | `npx @mirabase/migrate memos textual_memory.json` | memories, preferences, structured profiles as files |
+| Supermemory, Cognee | saved lists, export folders | `npx @mirabase/migrate cognee ./export` | current memories, documents, episodes as conversations |
+| ChatGPT, Claude | your data export | `npx @mirabase/migrate chatgpt export.zip` | every conversation with its dates, custom instructions, project documents |
+| Anything else | JSON Lines | `npx @mirabase/migrate generic export.jsonl` | memories, conversations and documents |
+
+Run it again whenever the source has grown: new memories and messages are added, memories edited in the source (rows that carry an id) are corrected in place, and nothing is written twice. **What you gain in Mirabase:** imported documents and conversations become versioned files, and every memory distilled from them cites the file version and sentence it came from and follows the file when it changes. Node.js 22 or later. [Formats, export steps and options](integrations/migrate/) · [docs](https://mirabase.io/developers/integrations)
 
 ### Let your agent set it up
 
@@ -171,20 +194,6 @@ Explain each step; if a command fails, stop and explain why.
 ```
 
 The agent creates a dedicated, limited key for your MCP client. Restart the client, or start a new session, to load Mirabase.
-
-<a id="migrate"></a>
-### How do I migrate from Mem0, Zep, Letta or Hindsight?
-
-One command per source moves your data from Mem0, Zep, Letta or Hindsight into Mirabase and keeps memories, conversations and original documents. `@mirabase/migrate` previews the export on your disk before it writes anything; add `--apply` to import it. It needs no connection to the other service and none of its credentials, and running it again skips what it has already imported.
-
-```bash
-npx @mirabase/migrate mem0 memories.json           # every memory, under its user or agent
-npx @mirabase/migrate zep thread.json edges.json   # conversations with their times, and the facts that still hold
-npx @mirabase/migrate letta agent.af               # memory blocks as files, the conversation, archival passages
-npx @mirabase/migrate hindsight bank.zip           # every document's original text under its bank (--facts: its facts as memories)
-```
-
-**What you gain in Mirabase:** imported documents and conversations become versioned files, and every memory extracted from them cites the file version and sentence it came from and follows the file when it changes. Needs Node.js 22 or later. See [what each source keeps and how to resume an import](integrations/migrate/), or the [docs](https://mirabase.io/developers/integrations).
 
 ### Run the installer
 
@@ -413,6 +422,7 @@ Stop the starter with `docker compose -f compose.quickstart.yml down` (add `-v` 
 
 - **Get started**
   - [Quickstart](#quickstart)
+    - [Migrate from another memory system](#migrate)
     - [Let your agent set it up](#let-your-agent-set-it-up)
     - [Run the installer](#run-the-installer)
     - [Run it in one container](#run-it-in-one-container)
@@ -555,7 +565,7 @@ Request bodies differ by operation: search takes `query`, the Context Compiler t
 | Make your first calls from TypeScript, Python or curl | [docs/quickstart.md](docs/quickstart.md): write a file, find it with a search, get an answer that cites it, connect an agent over MCP |
 | Follow a longer walk-through | [docs/walkthrough.md](docs/walkthrough.md): write a file, edit it safely, read its history, work on a branch, search, ask a question |
 | Run it on your own infrastructure | [Self-hosting](docs/self-hosting.md) |
-| Move from Mem0, Zep, Letta or Hindsight | [One command per source](#migrate) with [@mirabase/migrate](integrations/migrate/): it imports the export on your disk and keeps memories, conversations and original documents |
+| Move from Mem0, Zep, Letta, Hindsight and more | [One command](#migrate) with [@mirabase/migrate](integrations/migrate/): it detects the export on your disk and keeps memories, conversations and original documents |
 | Move between Mirabase Cloud and your own server | Code moves unchanged; each file's latest version moves with a Space export and import, and the destination rebuilds memories from them with its own models ([what moves and what stays](docs/editions.md#moving-data-between-deployments)) |
 
 ## How it works
@@ -740,9 +750,9 @@ Mirabase keeps the source as well as the memory: one Apache-2.0 engine holds ver
 | Letta | 1 of 7 | [Mirabase vs Letta](https://mirabase.io/compare/letta) |
 | Mem0 | 0 of 7 | [Mirabase vs Mem0](https://mirabase.io/compare/mem0) |
 
-### Can I bring my data from Mem0, Zep, Letta or Hindsight?
+### Can I bring my data from Mem0, Zep, Letta, Hindsight or another memory system?
 
-Yes: `npx @mirabase/migrate` imports an export from Mem0, Zep, Letta or Hindsight with one command per source, and keeps memories, conversations and original documents. It reads the export on your disk, needs no credentials for the other service, and writes nothing until you add `--apply` ([how to migrate](#migrate)).
+Yes: one command, for Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee and ChatGPT or Claude exports, and for anything else in a documented JSON Lines format. `npx @mirabase/migrate <source> <export>` reads the export on your disk, never contacts the other service, prints what it will write, and imports it when you add `--apply`; running it again adds only what is new ([how to migrate](#migrate)).
 
 ### How does Mirabase perform on benchmarks?
 

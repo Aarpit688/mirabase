@@ -103,10 +103,10 @@ function fakeApi(rows: readonly RequestLog[]) {
 
 async function mount(props: Props, language: Language = "en"): Promise<HTMLElement> {
   const host = document.getElementById("root") as unknown as HTMLElement
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   await act(async () => {
     root = createRoot(host as unknown as Element)
-    root.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, createElement(Logs, props)))
+    root.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, createElement(Logs, props)))
   })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
   return host

@@ -19,7 +19,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { edition } from "#edition"
 import { ApiError, managesTeam, type Api, type Session } from "../api.ts"
 import { kindLabel } from "../board.tsx"
-import { lookup, useI18n, type MessageKey, type Translate } from "../i18n.ts"
+import { localeOf, lookup, useI18n, type MessageKey, type Translate } from "../i18n.ts"
 import {
   AGGREGATE_OPS, ATTENTION_KINDS, KNOWLEDGE_MAP_FEATURE, KNOWLEDGE_TOPICS_FEATURE, MEMORY_LINKING_FEATURE, SESSION_TABLE_AGGREGATE,
   aggregateRequestText, isKeyOnly, knowledgeApi,
@@ -222,9 +222,10 @@ function ConsoleLink({ href, children, className }: { readonly href: string; rea
 }
 
 function ListFoot({ paged, total, t }: { readonly paged: Paged<unknown>; readonly total: number | undefined; readonly t: Translate }) {
+  const { language } = useI18n()
   // Under an empty state there is nothing to total: no "0 shown".
   if (paged.items.length === 0 && !paged.more && paged.error === "") return null
-  const line = loadedLine(paged.items.length, total, paged.more)
+  const line = loadedLine(paged.items.length, total, paged.more, language)
   return (
     <div className="view-foot kn-foot" role="status" aria-live="polite">
       <span>{t(line.key, line.values)}</span>
@@ -270,19 +271,19 @@ function JumpLink({ href, className, onActivate, children }: { readonly href: st
  * the Summary's own stat.
  */
 export function KnowledgeStrip({ processing, map }: { readonly processing: SpaceProcessing; readonly map?: KnowledgeMap | undefined }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const counts = stripCounts(processing, map)
   const failedCount = counts.failed
   return (
     <p className={counts.busy ? "kn-strip is-busy" : "kn-strip"} role="status" aria-live="polite">
       <span className="kn-strip-mark" aria-hidden="true" />
-      <JumpLink href="#kn-pipeline" onActivate={() => { jump("kn-pipeline") }}>{t("kn.strip.processing", { n: exactText(counts.processing) })}</JumpLink>
+      <JumpLink href="#kn-pipeline" onActivate={() => { jump("kn-pipeline") }}>{t("kn.strip.processing", { n: exactText(counts.processing, language) })}</JumpLink>
       <span aria-hidden="true">·</span>
-      <JumpLink href="#kn-attention" className={failedCount > 0 ? "kn-alert" : undefined} onActivate={() => { jumpToAttention(map === undefined ? undefined : "failed") }}>{t("kn.strip.failed", { n: exactText(failedCount) })}</JumpLink>
+      <JumpLink href="#kn-attention" className={failedCount > 0 ? "kn-alert" : undefined} onActivate={() => { jumpToAttention(map === undefined ? undefined : "failed") }}>{t("kn.strip.failed", { n: exactText(failedCount, language) })}</JumpLink>
       {counts.extracting !== undefined && (
         <>
           <span aria-hidden="true">·</span>
-          <JumpLink href="#kn-overview" onActivate={() => { jump("kn-overview") }}>{t("kn.strip.extracting", { n: exactText(counts.extracting) })}</JumpLink>
+          <JumpLink href="#kn-overview" onActivate={() => { jump("kn-overview") }}>{t("kn.strip.extracting", { n: exactText(counts.extracting, language) })}</JumpLink>
         </>
       )}
       <span className="kn-strip-time muted">{t("kn.asOf")} <Time value={processing.as_of} /></span>
@@ -326,7 +327,7 @@ export function PipelineView({ processing }: { readonly processing: SpaceProcess
                     <i className="kn-bar-rest" style={{ flexGrow: 1 - count / all }} />
                   </span>
                 </td>
-                <td className={row === "failed" && count > 0 ? "num small kn-alert" : "num small"}>{exactText(count)}</td>
+                <td className={row === "failed" && count > 0 ? "num small kn-alert" : "num small"}>{exactText(count, language)}</td>
               </tr>
             ))}
           </tbody>
@@ -380,19 +381,19 @@ export function Overview({ map, stripTime }: { readonly map: KnowledgeMap; reado
     <>
       <dl className="stats kn-stats">
         <Stat
-          label="kn.stat.sources" value={mapCount(map, "sources.files", map.sources.files)} href="/files"
-          extra={t("kn.stat.independent", { n: mapCount(map, "sources.independent", map.sources.independent) })} extraTitle={t("kn.stat.distinctTitle")}
+          label="kn.stat.sources" value={mapCount(map, "sources.files", map.sources.files, language)} href="/files"
+          extra={t("kn.stat.independent", { n: mapCount(map, "sources.independent", map.sources.independent, language) })} extraTitle={t("kn.stat.distinctTitle")}
         />
-        <Stat label="kn.stat.facts" value={mapCount(map, "facts.count", map.facts.count)} onActivate={() => { jump("kn-facts") }} />
-        <Stat label="kn.stat.tables" value={mapCount(map, "tables.count", map.tables.count)} onActivate={() => { jump("kn-tables") }} />
-        <Stat label="kn.stat.attention" value={countText(attention)} onActivate={() => { jumpToAttention() }} tone={map.attention.failed > 0 ? "is-alert" : undefined} />
-        {share !== undefined && <Stat label="kn.stat.extracted" value={countText(share.extracted)} onActivate={() => { jumpToAttention("not_extracted") }} extra={t("kn.stat.of", { n: countText(share.of) })} />}
+        <Stat label="kn.stat.facts" value={mapCount(map, "facts.count", map.facts.count, language)} onActivate={() => { jump("kn-facts") }} />
+        <Stat label="kn.stat.tables" value={mapCount(map, "tables.count", map.tables.count, language)} onActivate={() => { jump("kn-tables") }} />
+        <Stat label="kn.stat.attention" value={countText(attention, language)} onActivate={() => { jumpToAttention() }} tone={map.attention.failed > 0 ? "is-alert" : undefined} />
+        {share !== undefined && <Stat label="kn.stat.extracted" value={countText(share.extracted, language)} onActivate={() => { jumpToAttention("not_extracted") }} extra={t("kn.stat.of", { n: countText(share.of, language) })} />}
       </dl>
       {share !== undefined && <p className="small muted kn-stat-note">{t("kn.stat.note")}</p>}
       {kinds.length > 0 && (
         <p className="kn-kinds small">
           <span>{t("kn.kinds")}</span>
-          {kinds.map(({ kind, count }) => <span key={kind}>{lookup(language, `kn.kind.${kind}`, kind)} <b>{mapCount(map, `sources.kinds.${kind}`, count)}</b></span>)}
+          {kinds.map(({ kind, count }) => <span key={kind}>{lookup(language, `kn.kind.${kind}`, kind)} <b>{mapCount(map, `sources.kinds.${kind}`, count, language)}</b></span>)}
         </p>
       )}
       {(asOf !== undefined || map.sources.last_written_at !== undefined || gaps.length > 0) && (
@@ -403,7 +404,7 @@ export function Overview({ map, stripTime }: { readonly map: KnowledgeMap; reado
             <span>
               {gaps.map(({ part, count }, index) => (
                 <span key={part} title={part === "pending" && coverage.oldest_pending_at !== undefined ? t("kn.gap.oldest", { time: formatTimestamp(coverage.oldest_pending_at, language) }) : undefined}>
-                  {index > 0 && " · "}{t(`kn.gap.${part}`, { n: countText(count) })}
+                  {index > 0 && " · "}{t(`kn.gap.${part}`, { n: countText(count, language) })}
                 </span>
               ))}
             </span>
@@ -416,14 +417,15 @@ export function Overview({ map, stripTime }: { readonly map: KnowledgeMap; reado
 
 /** The summary without the map: the processing summary only. */
 export function SessionOverview({ processing }: { readonly processing: SpaceProcessing | undefined }) {
+  const { language } = useI18n()
   return (
     <>
       {processing !== undefined && (
         <dl className="stats kn-stats">
-          <Stat label="kn.stat.sessionSources" value={exactText(processingTotal(processing))} />
-          <Stat label="kn.stat.searchable" value={exactText(processing.counts.searchable + processing.counts.ready)} />
-          <Stat label="kn.stat.extracting" value={exactText(processing.memory.pending)} onActivate={() => { jump("kn-pipeline") }} />
-          <Stat label="kn.stat.failed" value={exactText(processing.counts.failed)} onActivate={() => { jumpToAttention() }} tone={processing.counts.failed > 0 ? "is-alert" : undefined} />
+          <Stat label="kn.stat.sessionSources" value={exactText(processingTotal(processing), language)} />
+          <Stat label="kn.stat.searchable" value={exactText(processing.counts.searchable + processing.counts.ready, language)} />
+          <Stat label="kn.stat.extracting" value={exactText(processing.memory.pending, language)} onActivate={() => { jump("kn-pipeline") }} />
+          <Stat label="kn.stat.failed" value={exactText(processing.counts.failed, language)} onActivate={() => { jumpToAttention() }} tone={processing.counts.failed > 0 ? "is-alert" : undefined} />
         </dl>
       )}
     </>
@@ -480,7 +482,7 @@ export function FactCard({ fact }: { readonly fact: FactItem }) {
         <span className="kn-tag">{kindLabel(fact.kind, language)}</span>
         {/* There is no page that confirms facts: the tag says what it means in its title, and links nowhere. */}
         {fact.status === "candidate" && <span className="kn-tag kn-tag-quiet" title={t("kn.fact.candidateTitle")}>{t("kn.fact.candidate")}</span>}
-        <span className="kn-fact-sources small muted" title={t("kn.fact.sourcesTitle", { m: countText(fact.sources.independent) })}>{t("kn.fact.sources", { n: countText(fact.sources.files) })}</span>
+        <span className="kn-fact-sources small muted" title={t("kn.fact.sourcesTitle", { m: countText(fact.sources.independent, language) })}>{t("kn.fact.sources", { n: countText(fact.sources.files, language) })}</span>
       </div>
       {/* The clamp clips its box, so it sits inside: the button itself can reach past it for a fingertip (shell/touch.css). */}
       <button type="button" className="kn-fact-text" onClick={() => { chain.open({ kind: "fact", memoryId: fact.memory_id, text: fact.text }) }}><span className="kn-fact-clamp">{fact.text}</span></button>
@@ -520,7 +522,7 @@ function Facts({ client, map, linking }: { readonly client: KnowledgeApi; readon
   const [view, setView] = useState<FactsView>("cards")
   const state = spaceState(map)
   if (state === "off") return <StateBlock title={t("kn.empty.off")} />
-  if (state === "extracting") return <StateBlock title={t("kn.empty.extracting", { n: countText(map.sources.files) })} />
+  if (state === "extracting") return <StateBlock title={t("kn.empty.extracting", { n: countText(map.sources.files, language) })} />
   const graph = map.facts.count > 0
   return (
     <>
@@ -541,7 +543,7 @@ function Facts({ client, map, linking }: { readonly client: KnowledgeApi; readon
       )}
       <div id="kn-facts-panel" role={graph ? "tabpanel" : undefined} aria-labelledby={graph ? `kn-facts-tab-${view}` : undefined}>
         {view === "graph" && graph
-          ? <KnowledgeRelations client={client} spaceId={spaceId} linking={linking} embedded total={mapCount(map, "facts.count", map.facts.count)} />
+          ? <KnowledgeRelations client={client} spaceId={spaceId} linking={linking} embedded total={mapCount(map, "facts.count", map.facts.count, language)} />
           : <FactCards client={client} map={map} />}
       </div>
     </>
@@ -671,7 +673,7 @@ export function TableRow({ table, open, onToggle, children }: {
   readonly onToggle: () => void
   readonly children?: ReactNode
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { shown, more } = columnsShown(table.column_names)
   return (
     <>
@@ -680,7 +682,7 @@ export function TableRow({ table, open, onToggle, children }: {
           <FileLink entryId={table.entry_id} path={table.path} />
           {table.sheet !== undefined && <span className="small muted kn-sheet">{t("kn.tables.sheet", { name: table.sheet })}</span>}
         </td>
-        <td className="num small nowrap" data-label={t("kn.tables.shape")}>{t("kn.tables.size", { rows: table.rows.toLocaleString("en-US"), columns: table.columns.toLocaleString("en-US") })}</td>
+        <td className="num small nowrap" data-label={t("kn.tables.shape")}>{t("kn.tables.size", { rows: table.rows.toLocaleString(localeOf(language)), columns: table.columns.toLocaleString(localeOf(language)) })}</td>
         <td data-label={t("kn.tables.columns")}><div className="kn-columns">
           {!table.header_detected && <span className="kn-tag kn-tag-quiet" title={t("kn.tables.noHeaderTitle")}>{t("kn.tables.noHeader")}</span>}
           {shown.map((column, index) => <span key={`${column}-${String(index)}`} className="kn-column">{column}</span>)}
@@ -860,7 +862,7 @@ function AttentionTabs({ kind, counts, disabled, onPick }: {
 }
 
 function Attention({ client, map }: { readonly client: KnowledgeApi; readonly map: KnowledgeMap }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { spaceId } = useContext(ScopeContext)
   const first = ATTENTION_KINDS.find((kind) => attentionCount(map, kind) > 0) ?? "failed"
   const [kind, setKind] = useState<AttentionKind>(first)
@@ -872,7 +874,7 @@ function Attention({ client, map }: { readonly client: KnowledgeApi; readonly ma
   }, [])
   const paged = usePaged<AttentionItem>((cursor) => client.attention(spaceId, kind, cursor === undefined ? {} : { cursor }), `${spaceId}|${kind}`)
   if (attentionTotal(map) === 0) return <StateBlock title={t("kn.empty.attention")} />
-  const counts = Object.fromEntries(ATTENTION_KINDS.map((item) => [item, countText(attentionCount(map, item))]))
+  const counts = Object.fromEntries(ATTENTION_KINDS.map((item) => [item, countText(attentionCount(map, item), language)]))
   // `duplicate` counts groups, the list lists documents: no "n of total" for it.
   const total = kind === "duplicate" ? undefined : attentionCount(map, kind)
   // Sources only queued for extraction are progress, not a problem: the engine still lists them here.
@@ -917,7 +919,7 @@ export function TopicsView({ topics, swatch, selected, onSelect }: {
   readonly selected?: string | undefined
   readonly onSelect?: ((id: string | undefined) => void) | undefined
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   if (topics.items.length === 0) return <StateBlock title={t("kn.topics.empty")} />
   return (
     <>
@@ -940,13 +942,13 @@ export function TopicsView({ topics, swatch, selected, onSelect }: {
             {topic.description !== undefined && <p className="small muted kn-topic-text">{topic.description}</p>}
             <p className="small muted kn-topic-counts">
               {topic.facts === undefined
-                ? t("kn.topics.counts", { files: countText(topic.files), sources: countText(topic.sources) })
-                : t("kn.topics.countsFacts", { facts: countText(topic.facts), files: countText(topic.files) })}
+                ? t("kn.topics.counts", { files: countText(topic.files, language), sources: countText(topic.sources, language) })
+                : t("kn.topics.countsFacts", { facts: countText(topic.facts, language), files: countText(topic.files, language) })}
             </p>
           </li>
         ))}
       </ul>
-      {topics.count > topics.items.length && <p className="small muted">{t("kn.topics.more", { shown: countText(topics.items.length), n: countText(topics.count) })}</p>}
+      {topics.count > topics.items.length && <p className="small muted">{t("kn.topics.more", { shown: countText(topics.items.length, language), n: countText(topics.count, language) })}</p>}
     </>
   )
 }
@@ -957,7 +959,7 @@ export function TopicsView({ topics, swatch, selected, onSelect }: {
  * list is complete and holds fewer, the line under it says how many are visible of how many.
  */
 export function TopicFacts({ client, topic }: { readonly client: KnowledgeApi; readonly topic: KnowledgeTopic }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { spaceId } = useContext(ScopeContext)
   const paged = usePaged<FactItem>(
     (cursor) => client.facts(spaceId, { topic: topic.id, ...(cursor === undefined ? {} : { cursor }) }),
@@ -971,7 +973,7 @@ export function TopicFacts({ client, topic }: { readonly client: KnowledgeApi; r
       {paged.loading && paged.items.length === 0 && <FactsPending />}
       {paged.items.length > 0 && <ol className="kn-facts">{paged.items.map((fact) => <FactCard key={fact.id} fact={fact} />)}</ol>}
       {partial
-        ? <p className="view-foot kn-foot small muted" role="status">{t("kn.topics.visible", { n: countText(paged.items.length), total: countText(topic.facts ?? 0) })}</p>
+        ? <p className="view-foot kn-foot small muted" role="status">{t("kn.topics.visible", { n: countText(paged.items.length, language), total: countText(topic.facts ?? 0, language) })}</p>
         : <ListFoot paged={paged} total={topic.facts} t={t} />}
     </div>
   )
@@ -1016,7 +1018,7 @@ export function KnowledgeBody({ client, map, processing, topics = false, linking
   /** The map could not be read: its error and Retry, in the Summary in place of the session note. */
   readonly mapError?: ReactNode
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { access } = useContext(ScopeContext)
   const hasSources = map === undefined ? processing === undefined || processingTotal(processing) > 0 : map.sources.files > 0
   const offNote = access === "off" && (edition.name === "local"
@@ -1055,14 +1057,14 @@ export function KnowledgeBody({ client, map, processing, topics = false, linking
         {processing !== undefined && processingTotal(processing) > 0 && <PipelineView processing={processing} />}
       </Section>
       {mapTopics !== undefined && (
-        <Section id="kn-topics" title={t("kn.topics")} count={countText(mapTopics.count)}>
+        <Section id="kn-topics" title={t("kn.topics")} count={countText(mapTopics.count, language)}>
           {mapTopics.items.length === 0
             ? <TopicsView topics={mapTopics} />
             : (
               <TopicCloudSection
                 topics={mapTopics.items}
                 note={generated}
-                more={mapTopics.count > mapTopics.items.length ? t("kn.topics.more", { shown: countText(mapTopics.items.length), n: countText(mapTopics.count) }) : undefined}
+                more={mapTopics.count > mapTopics.items.length ? t("kn.topics.more", { shown: countText(mapTopics.items.length, language), n: countText(mapTopics.count, language) }) : undefined}
                 list={({ only, swatch, selected, onSelect }) => (
                   <TopicsView topics={only === undefined ? mapTopics : { count: 1, items: [only] }} swatch={swatch} selected={selected} onSelect={onSelect} />
                 )}
@@ -1072,17 +1074,17 @@ export function KnowledgeBody({ client, map, processing, topics = false, linking
         </Section>
       )}
       {map !== undefined && (
-        <Section id="kn-facts" title={t("kn.facts")} count={mapCount(map, "facts.count", map.facts.count)}>
+        <Section id="kn-facts" title={t("kn.facts")} count={mapCount(map, "facts.count", map.facts.count, language)}>
           <Facts client={client} map={map} linking={linking} />
         </Section>
       )}
       {map !== undefined && entities}
       {map !== undefined && (
-        <Section id="kn-tables" title={t("kn.tables")} count={mapCount(map, "tables.count", map.tables.count)}>
+        <Section id="kn-tables" title={t("kn.tables")} count={mapCount(map, "tables.count", map.tables.count, language)}>
           <Tables client={client} map={map} />
         </Section>
       )}
-      <Section id="kn-attention" title={t("kn.attention")} count={map === undefined ? undefined : countText(attentionTotal(map))}>
+      <Section id="kn-attention" title={t("kn.attention")} count={map === undefined ? undefined : countText(attentionTotal(map), language)}>
         {map === undefined ? <FailedSources client={client} processing={processing} /> : <Attention client={client} map={map} />}
       </Section>
     </>

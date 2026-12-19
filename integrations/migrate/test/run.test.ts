@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,10 +7,35 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { applyPlan, mergePlans, placementProblem, planLetta, planMem0, planZep, readState, type Target, writeState } from "../src/index.js";
+import {
+  applyPlan,
+  DestinationMismatchError,
+  digestOf,
+  idempotencyKeyOf,
+  keyOf,
+  mergePlans,
+  ownerNotes,
+  type Plan,
+  type PlanItem,
+  placementProblem,
+  planGeneric,
+  planLetta,
+  planMem0,
+  planZep,
+  provenance,
+  readState,
+  type Report,
+  StateLog,
+  type Target,
+  undoImport,
+  withOwner,
+  writeState,
+} from "../src/index.js";
 
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
 const now = new Date("2026-11-26T00:00:00Z");
+const tmp = () => mkdtempSync(join(tmpdir(), "mirabase-migrate-"));
+const destination = { api: "https://api.mirabase.io", placement: "default" };
 
 interface Call {
   readonly space: string;
@@ -18,31 +43,64 @@ interface Call {
   readonly args: unknown[];
 }
 
-/** A stand-in for the Mirabase client that records what it is asked to write. */
-function recorder(fail?: (call: Call) => unknown) {
+/** A stand-in for the Mirabase client that records what it is asked to do and answers like the API. */
+function recorder(fail?: (call: Call) => unknown, options: { createdAt?: string } = {}) {
   const calls: Call[] = [];
-  const made: string[] = [];
+  const made: { externalId: string; options: unknown }[] = [];
+  let serial = 0;
   const at = (space: string): Target => {
-    const record = (method: string) => async (...args: unknown[]) => {
-      const call = { space, method, args };
-      const error = fail?.(call);
-      if (error !== undefined) throw error;
-      calls.push(call);
-      return {};
-    };
+    const record =
+      (method: string, answer: (args: unknown[]) => unknown = () => ({})) =>
+      async (...args: unknown[]) => {
+        const call = { space, method, args };
+        const error = fail?.(call);
+        if (error !== undefined) throw error;
+        calls.push(call);
+        return answer(args);
+      };
     return {
-      memories: { create: record("memories.create") },
-      entries: { ingest: record("entries.ingest") },
-      conversations: { add: record("conversations.add") },
-      files: { write: record("files.write") },
+      memories: {
+        create: record("memories.create", (args) => {
+          serial += 1;
+          return { id: `mem_${String(serial)}`, entry_id: `ent_m${String(serial)}`, text: (args[0] as { text: string }).text, created_at: options.createdAt ?? new Date().toISOString() };
+        }),
+        correct: record("memories.correct", (args) => {
+          serial += 1;
+          return { id: `mem_${String(serial)}`, entry_id: `ent_m${String(serial)}`, text: args[1] };
+        }),
+        get: record("memories.get", (args) => ({ id: args[0], text: "Likes oolong tea" })),
+        forget: record("memories.forget"),
+      },
+      entries: {
+        ingest: record("entries.ingest", () => ({ entry_id: `ent_${String((serial += 1))}` })),
+        update: record("entries.update"),
+        get: record("entries.get", (args) => ({ id: args[0] })),
+        delete: record("entries.delete"),
+      },
+      conversations: { add: record("conversations.add", () => ({ entry_id: `ent_c${String((serial += 1))}` })) },
+      files: { write: record("files.write", () => ({ entry: { id: `ent_f${String((serial += 1))}` } })) },
+      spaces: { get: record("spaces.get") },
       space: (id) => at(id),
-      spaceFor: async (externalId) => {
-        made.push(externalId);
+      spaceFor: async (externalId, spaceOptions) => {
+        const error = fail?.({ space, method: "spaceFor", args: [externalId] });
+        if (error !== undefined) throw error;
+        made.push({ externalId, options: spaceOptions });
         return at(`for:${externalId}`);
       },
     };
   };
-  return { target: at("default"), calls, made };
+  return { target: at("default"), calls, made, methods: () => calls.map((call) => call.method) };
+}
+
+const apiError = (status: number, extra: Record<string, unknown> = {}) => Object.assign(new Error(`HTTP ${String(status)}`), { status, ...extra });
+const noSleep = { sleep: async () => undefined };
+const ledger = (file = join(tmp(), "state.json")) => StateLog.open(file, { source: "mem0", destination });
+
+/** read = written + updated + already + left out + failed + not attempted, for every run. */
+function reconciles(plan: Plan, report: Report): boolean {
+  const skipped = plan.skipped.reduce((sum, entry) => sum + entry.count, 0);
+  const leftOut = report.leftOut.reduce((sum, entry) => sum + entry.count, 0);
+  return plan.read === report.written + report.updated + report.alreadyDone + skipped + leftOut + report.failed.length + report.notAttempted;
 }
 
 describe("placement", () => {
@@ -60,22 +118,71 @@ describe("placement", () => {
     await expect(applyPlan(target, planMem0(fixture("mem0-list.json"), { now }))).rejects.toThrow(/different users/u);
     expect(calls).toEqual([]);
   });
+
+  test("items with no user id are named, and --owner files them under one user", () => {
+    const plan = planGeneric([{ text: "Prefers tea" }, { text: "Lives in Oslo" }]);
+    expect(ownerNotes(plan, {})).toEqual(["These items name no user and go into the default Space (pass --owner <id> to file them under one user)."]);
+    expect(ownerNotes(planGeneric([{ text: "Prefers tea" }, { text: "Lives in Oslo", user_id: "ana" }]), {})[0]).toBe(
+      "1 item names no user and goes into the default Space (pass --owner <id> to file it under one user).",
+    );
+    // A personal data export names no user, and needs no note about it.
+    expect(ownerNotes({ ...plan, source: "chatgpt" }, {})).toEqual([]);
+    expect(ownerNotes(plan, { space: "spc_1" })).toEqual([]);
+    const owned = withOwner(plan, "nora");
+    expect(owned.items.map((item) => item.owner)).toEqual(["nora", "nora"]);
+    expect(ownerNotes(owned, {})).toEqual([]);
+  });
 });
 
 describe("applying a plan", () => {
-  test("a Space per user, each memory with its idempotency key", async () => {
+  test("a Space per user, named after the source; each memory, then its provenance", async () => {
     const { target, calls, made } = recorder();
     const plan = planMem0(fixture("mem0-list.json"), { now });
     const report = await applyPlan(target, plan, { spacePerOwner: true, spacePrefix: "mem0:" });
-    expect(report).toEqual({ written: 4, alreadyDone: 0, failed: [] });
-    expect(made).toEqual(["mem0:nora", "mem0:omar", "mem0:agent:helpdesk"]);
+    expect(report).toMatchObject({ written: 4, updated: 0, alreadyDone: 0, failed: [], provenancePending: 0 });
+    expect(made).toEqual([
+      { externalId: "mem0:nora", options: { name: "Mem0 nora", description: "Imported from Mem0 with @mirabase/migrate." } },
+      { externalId: "mem0:omar", options: { name: "Mem0 omar", description: "Imported from Mem0 with @mirabase/migrate." } },
+      { externalId: "mem0:agent:helpdesk", options: { name: "Mem0 agent:helpdesk", description: "Imported from Mem0 with @mirabase/migrate." } },
+    ]);
     expect(calls.map((call) => [call.space, call.method])).toEqual([
       ["for:mem0:nora", "memories.create"],
+      ["for:mem0:nora", "entries.update"],
       ["for:mem0:nora", "memories.create"],
+      ["for:mem0:nora", "entries.update"],
       ["for:mem0:omar", "memories.create"],
+      ["for:mem0:omar", "entries.update"],
       ["for:mem0:agent:helpdesk", "memories.create"],
+      ["for:mem0:agent:helpdesk", "entries.update"],
     ]);
-    expect(calls[0]?.args).toEqual([{ scope: "project", kind: "preference", text: "Prefers window seats on long flights" }, { idempotencyKey: plan.items[0]?.key }]);
+    const item = plan.items[0] as PlanItem;
+    expect(calls[0]?.args).toEqual([{ scope: "project", kind: "preference", text: "Prefers window seats on long flights" }, { idempotencyKey: idempotencyKeyOf("mem0", item.key, item.digest) }]);
+    expect(calls[1]?.args).toEqual([
+      "ent_m1",
+      {
+        metadata_patch: {
+          imported_from: "mem0",
+          source_id: "7b1f3c1e-0001-4a10-9a01-000000000001",
+          source_owner: "nora",
+          source_categories: ["travel", "preferences"],
+          source_created_at: "2026-03-02T09:15:00.000Z",
+          source_updated_at: "2026-03-02T09:15:00.000Z",
+        },
+        occurred_at: "2026-03-02T09:15:00.000Z",
+      },
+    ]);
+    expect(report.spaces).toEqual([
+      { id: "ext:mem0:nora", externalId: "mem0:nora", written: 2 },
+      { id: "ext:mem0:omar", externalId: "mem0:omar", written: 1 },
+      { id: "ext:mem0:agent:helpdesk", externalId: "mem0:agent:helpdesk", written: 1 },
+    ].map((space) => ({ ...space, id: space.externalId })));
+    expect(reconciles(plan, report)).toBe(true);
+  });
+
+  test("--no-provenance writes one request per memory", async () => {
+    const { target, methods } = recorder();
+    await applyPlan(target, planMem0(fixture("mem0-array.json"), { now }), { provenance: false });
+    expect(methods()).toEqual(["memories.create", "entries.ingest"]);
   });
 
   test("conversations, texts and files carry where they came from; credentials are redacted unless told otherwise", async () => {
@@ -83,19 +190,46 @@ describe("applying a plan", () => {
     const plan = mergePlans([planZep(fixture("zep-bundle.json")), planZep(fixture("zep-thread-v3.json"), { name: "friday" })]);
     await applyPlan(target, plan, { space: "spc_nora" });
     expect(calls.map((call) => [call.space, call.method])).toEqual([
+      ["default", "spaces.get"],
       ["spc_nora", "conversations.add"],
       ["spc_nora", "memories.create"],
+      ["spc_nora", "entries.update"],
       ["spc_nora", "entries.ingest"],
       ["spc_nora", "conversations.add"],
     ]);
-    expect(calls[0]?.args[1]).toMatchObject({ sessionId: "zep-trip-planning", redactSecrets: true, metadata: { imported_from: "zep", source_id: "zep-trip-planning" } });
-    expect(calls[2]?.args[0]).toMatchObject({ kind: "text", title: "Zep episode: packing note", occurred_at: "2026-06-02T00:00:00.000Z", redact_secrets: true });
+    expect(calls[1]?.args[1]).toMatchObject({ sessionId: "zep-trip-planning", redactSecrets: true, metadata: { imported_from: "zep", source_id: "zep-trip-planning" } });
+    expect(calls[4]?.args[0]).toMatchObject({ kind: "text", title: "Zep episode: packing note", occurred_at: "2026-06-02T00:00:00.000Z", redact_secrets: true });
 
     const letta = recorder();
     await applyPlan(letta.target, planLetta(fixture("letta-agent-file.json")), { redactSecrets: false });
     expect(letta.calls.map((call) => call.method)).toEqual(["files.write", "files.write", "conversations.add", "files.write"]);
     expect(letta.calls[0]?.args.slice(0, 2)).toEqual(["/imports/letta/Travel-Buddy/human.md", "Name: Nora. Vegetarian. Prefers early dinners.\n"]);
+    expect(letta.calls[0]?.args[2]).toMatchObject({ metadata: { imported_from: "letta", source_owner: "agent:travel-buddy" } });
     expect(letta.calls[2]?.args[1]).toMatchObject({ redactSecrets: false });
+  });
+
+  test("provenance never carries an identity or reserved key, from any fixture", () => {
+    const hostile = planGeneric([
+      { text: "Prefers tea", user_id: "nora", metadata: { user_id: "x", tenantId: "t", roles: "admin", "mirabase.scope": "all", capabilities: "write", fine: "kept" } },
+    ]);
+    const plans: Plan[] = [
+      hostile,
+      planMem0(fixture("mem0-list.json"), { now }),
+      planMem0(fixture("mem0-array.json"), { now }),
+      planZep(fixture("zep-bundle.json")),
+      planZep(fixture("zep-edges-v4.json")),
+      planLetta(fixture("letta-agent-file.json")),
+      planLetta(fixture("letta-agent-file-v2.json")),
+    ];
+    const forbidden = /^(?:user_?id|tenant_?id|principal_?id|roles|entitlements|capabilities|mirabase\..*)$/iu;
+    for (const plan of plans) {
+      for (const item of plan.items) {
+        const keys = Object.keys(provenance(item, plan.source));
+        expect(keys.filter((key) => forbidden.test(key))).toEqual([]);
+        expect(keys.every((key) => /^[a-z0-9_.-]+$/u.test(key))).toBe(true);
+      }
+    }
+    expect(provenance(hostile.items[0] as PlanItem, "generic")).toMatchObject({ imported_from: "generic", source_owner: "nora" });
   });
 
   test("a session id that exceeds the metadata byte limit still identifies the conversation", async () => {
@@ -111,37 +245,34 @@ describe("applying a plan", () => {
     expect(calls[1]?.args[1]).not.toHaveProperty("metadata.source_id");
   });
 
+  test("a memory or file that looks like a credential is not sent, unless told otherwise", async () => {
+    const plan = planGeneric([
+      { id: "m1", text: "Prefers tea" },
+      { id: "m2", text: "The staging password is hunter2-staging" },
+      { id: "m3", text: "Deploy key sk-testABCDEFGHIJKLMNOPQRSTUV" },
+    ]);
+    const { target, calls } = recorder();
+    const report = await applyPlan(target, plan, { provenance: false });
+    expect(calls.map((call) => (call.args[0] as { text: string }).text)).toEqual(["Prefers tea"]);
+    expect(report.leftOut).toEqual([{ reason: "possible_credential", count: 2 }]);
+    expect(report.withheld).toEqual(["m2", "m3"]);
+    expect(reconciles(plan, report)).toBe(true);
+    const all = recorder();
+    expect((await applyPlan(all.target, plan, { provenance: false, redactSecrets: false })).written).toBe(3);
+  });
+
   test("a second run with the saved state writes nothing; a new row in the export is the only write", async () => {
     const done = new Set<string>();
     const first = recorder();
-    await applyPlan(first.target, planMem0(fixture("mem0-array.json"), { now }), { done });
+    await applyPlan(first.target, planMem0(fixture("mem0-array.json"), { now }), { done, provenance: false });
     expect(first.calls).toHaveLength(2);
     const second = recorder();
-    expect(await applyPlan(second.target, planMem0(fixture("mem0-array.json"), { now }), { done })).toEqual({ written: 0, alreadyDone: 2, failed: [] });
+    expect(await applyPlan(second.target, planMem0(fixture("mem0-array.json"), { now }), { done })).toMatchObject({ written: 0, alreadyDone: 2, failed: [] });
     expect(second.calls).toEqual([]);
     const grown = [...(fixture("mem0-array.json") as unknown[]), { id: "a9", memory: "Has a cat named Miso", user_id: "nora" }];
     const third = recorder();
-    expect((await applyPlan(third.target, planMem0(grown, { now }), { done })).written).toBe(1);
+    expect((await applyPlan(third.target, planMem0(grown, { now }), { done, provenance: false })).written).toBe(1);
     expect(third.calls[0]?.args[0]).toMatchObject({ text: "Has a cat named Miso" });
-  });
-
-  test("one failed item does not stop the rest, and is not marked done", async () => {
-    const done = new Set<string>();
-    const { target, calls } = recorder((call) => ((call.args[0] as { text?: string }).text === "Is allergic to shellfish" ? Object.assign(new Error("too many requests"), { status: 429 }) : undefined));
-    const plan = planMem0(fixture("mem0-list.json"), { now });
-    const report = await applyPlan(target, plan, { spacePerOwner: true, done });
-    expect(report.written).toBe(3);
-    expect(report.failed).toMatchObject([{ type: "memory", sourceId: "7b1f3c1e-0001-4a10-9a01-000000000002", message: "too many requests" }]);
-    expect(calls).toHaveLength(3);
-    expect(done.has(plan.items[1]?.key ?? "")).toBe(false);
-  });
-
-  test("a refused key stops the run at once", async () => {
-    const { target, calls } = recorder(() => Object.assign(new Error("invalid key"), { status: 401 }));
-    const report = await applyPlan(target, planMem0(fixture("mem0-array.json"), { now }));
-    expect(report).toMatchObject({ written: 0, stopped: "invalid key" });
-    expect(report.failed).toHaveLength(1);
-    expect(calls).toEqual([]);
   });
 
   test("a failure to save progress stops the run after the successful write", async () => {
@@ -149,29 +280,337 @@ describe("applying a plan", () => {
     const plan = planMem0(fixture("mem0-array.json"), { now });
     const done = new Set<string>();
     const error = new Error("disk full");
-    await expect(applyPlan(target, plan, { done, onWritten: () => { throw error; } })).rejects.toBe(error);
+    await expect(applyPlan(target, plan, { done, provenance: false, onWritten: () => { throw error; } })).rejects.toBe(error);
     expect(calls).toHaveLength(1);
     expect([...done]).toEqual([plan.items[0]?.key]);
-    expect(await applyPlan(target, plan, { done })).toEqual({ written: 1, alreadyDone: 1, failed: [] });
+    expect(await applyPlan(target, plan, { done, provenance: false })).toMatchObject({ written: 1, alreadyDone: 1, failed: [] });
     expect(calls.map((call) => call.method)).toEqual(["memories.create", "entries.ingest"]);
   });
 
-  test("saving progress leaves an unrelated sibling file intact", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "mirabase-migrate-")), "state.json");
-    writeFileSync(`${file}.tmp`, "other data");
-    writeState(file, new Set(["a"]));
-    expect(readFileSync(`${file}.tmp`, "utf8")).toBe("other data");
-    expect([...readState(file)]).toEqual(["a"]);
+  test("a stop signal finishes the item in flight and reports the rest as not attempted", async () => {
+    const controller = new AbortController();
+    const { target, calls } = recorder((call) => {
+      if (call.method === "memories.create") controller.abort();
+      return undefined;
+    });
+    const plan = planGeneric([{ text: "One" }, { text: "Two" }, { text: "Three" }]);
+    const report = await applyPlan(target, plan, { signal: controller.signal, provenance: false });
+    expect(report).toMatchObject({ written: 1, interrupted: true, notAttempted: 2 });
+    expect(calls).toHaveLength(1);
+    expect(reconciles(plan, report)).toBe(true);
   });
 
-  test("the state file round-trips and a foreign file is refused", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mirabase-migrate-"));
-    const file = join(dir, "state.json");
+  test("verification reads a sample of what was written back", async () => {
+    const { target, methods } = recorder();
+    const report = await applyPlan(target, planMem0(fixture("mem0-array.json"), { now }), { verify: true });
+    expect(report.verification).toEqual({ memories: { checked: 1, matched: 1 }, entries: { checked: 1, matched: 1 } });
+    expect(methods().filter((method) => method.endsWith(".get"))).toEqual(["memories.get", "entries.get"]);
+  });
+});
+
+describe("stopping instead of failing every item", () => {
+  const plan = () => planGeneric([{ text: "One" }, { text: "Two" }, { text: "Three" }]);
+
+  test.each([401, 402, 403])("%i stops at once", async (status) => {
+    const { target, calls } = recorder(() => apiError(status));
+    const report = await applyPlan(target, plan(), noSleep);
+    expect(report).toMatchObject({ written: 0, stopped: `HTTP ${String(status)}`, notAttempted: 2 });
+    expect(report.failed).toHaveLength(1);
+    expect(calls).toEqual([]);
+  });
+
+  test("a used-up monthly quota stops the run", async () => {
+    const { target } = recorder(() => apiError(429, { code: "quota_exceeded" }));
+    const report = await applyPlan(target, plan(), noSleep);
+    expect(report.stopped).toBe("Your plan's monthly write quota is used up.");
+    expect(report.notAttempted).toBe(2);
+  });
+
+  test("a rate limit is waited out and the same item retried", async () => {
+    let refusals = 2;
+    const waits: number[] = [];
+    const messages: string[] = [];
+    const { target, calls } = recorder((call) => (call.method === "memories.create" && refusals-- > 0 ? apiError(429, { retryAfterSeconds: 7 }) : undefined));
+    const report = await applyPlan(target, plan(), { provenance: false, sleep: async (ms) => void waits.push(ms), onWait: (message) => messages.push(message) });
+    expect(report).toMatchObject({ written: 3, failed: [], waitedSeconds: 14 });
+    expect(waits).toEqual([7000, 7000]);
+    expect(messages).toEqual(["Rate limited. Waiting 7 s.", "Rate limited. Waiting 7 s."]);
+    expect(calls).toHaveLength(3);
+  });
+
+  test("a busy Space is waited out like a rate limit, capped at ten minutes a wait", async () => {
+    let refusals = 1;
+    const waits: number[] = [];
+    const { target } = recorder(() => (refusals-- > 0 ? apiError(409, { code: "space_busy", retryAfterSeconds: 3600 }) : undefined));
+    expect((await applyPlan(target, plan(), { provenance: false, sleep: async (ms) => void waits.push(ms) })).written).toBe(3);
+    expect(waits).toEqual([600_000]);
+  });
+
+  test("a rate limit that does not lift after five waits stops the run", async () => {
+    const waits: number[] = [];
+    const { target } = recorder(() => apiError(429));
+    const report = await applyPlan(target, plan(), { sleep: async (ms) => void waits.push(ms) });
+    expect(waits).toEqual([5000, 5000, 5000, 5000, 5000]);
+    expect(report.stopped).toMatch(/rate limited/u);
+    expect(report.notAttempted).toBe(2);
+  });
+
+  test("a lost connection is retried after 2, 8 and 30 seconds, then the run stops", async () => {
+    const waits: number[] = [];
+    const { target } = recorder(() => Object.assign(new Error("socket hang up"), { status: 0, code: "connection_error" }));
+    const report = await applyPlan(target, plan(), { sleep: async (ms) => void waits.push(ms), apiOrigin: "https://api.mirabase.io" });
+    expect(waits).toEqual([2000, 8000, 30_000]);
+    expect(report.stopped).toBe("Cannot reach https://api.mirabase.io.");
+    expect(report.waitedSeconds).toBe(40);
+  });
+
+  test("one failed item does not stop the rest, and is not marked done", async () => {
+    const done = new Set<string>();
+    const { target, calls } = recorder((call) => ((call.args[0] as { text?: string }).text === "Is allergic to shellfish" ? apiError(400, { code: "invalid_request" }) : undefined));
+    const plan = planMem0(fixture("mem0-list.json"), { now });
+    const report = await applyPlan(target, plan, { spacePerOwner: true, done, provenance: false });
+    expect(report.written).toBe(3);
+    expect(report.failed).toMatchObject([{ type: "memory", sourceId: "7b1f3c1e-0001-4a10-9a01-000000000002", message: "HTTP 400", status: 400, code: "invalid_request" }]);
+    expect(calls).toHaveLength(3);
+    expect(done.has(plan.items[1]?.key ?? "")).toBe(false);
+    expect(reconciles(plan, report)).toBe(true);
+  });
+
+  test("five items in a row failing the same way stop the run", async () => {
+    const rows = Array.from({ length: 8 }, (_, index) => ({ text: `Memory ${String(index)}` }));
+    const { target } = recorder(() => apiError(500, { code: "internal" }));
+    const report = await applyPlan(target, planGeneric(rows), noSleep);
+    expect(report.failed).toHaveLength(5);
+    expect(report.notAttempted).toBe(3);
+    expect(report.stopped).toMatch(/Five items in a row/u);
+  });
+
+  test("a Space that cannot be found or made stops the run before anything is written", async () => {
+    const perUser = recorder((call) => (call.method === "spaceFor" && call.args[0] === "omar" ? apiError(400, { code: "invalid_external_id" }) : undefined));
+    await expect(applyPlan(perUser.target, planMem0(fixture("mem0-list.json"), { now }), { spacePerOwner: true })).rejects.toThrow(/The Space for omar cannot be found or made/u);
+    expect(perUser.calls).toEqual([]);
+    const pinned = recorder((call) => (call.method === "spaces.get" ? apiError(404, { code: "space_not_found" }) : undefined));
+    await expect(applyPlan(pinned.target, planMem0(fixture("mem0-array.json"), { now }), { space: "spc_gone" })).rejects.toThrow(/Space spc_gone cannot be used/u);
+    expect(pinned.calls).toEqual([]);
+  });
+});
+
+describe("the state file", () => {
+  test("is an append-only log, private to its owner, one line per write", async () => {
+    const file = join(tmp(), "state.json");
+    const state = ledger(file);
+    const { target } = recorder();
+    await applyPlan(target, planMem0(fixture("mem0-array.json"), { now }), { state });
+    const lines = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(lines[0]).toMatchObject({ mirabase_migrate_state: 2, source: "mem0", destination });
+    expect(lines.slice(1)).toMatchObject([
+      { t: "memory", sp: "", id: "mem_1", e: "ent_m1", p: 1, sid: "a1" },
+      { t: "text", sp: "", e: expect.stringMatching(/^ent_/u), sid: "a3" },
+    ]);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readState(file).size).toBe(2);
+  });
+
+  test("is tied to its destination: another API or placement is refused, not skipped", () => {
+    const file = join(tmp(), "state.json");
+    ledger(file);
+    expect(() => StateLog.open(file, { source: "mem0", destination: { api: "https://api.mirabase.io/", placement: "default" } })).not.toThrow();
+    expect(() => StateLog.open(file, { source: "mem0", destination: { api: "http://127.0.0.1:4010", placement: "default" } })).toThrow(DestinationMismatchError);
+    expect(() => StateLog.open(file, { source: "mem0", destination: { api: "https://api.mirabase.io", placement: "space:spc_1" } })).toThrow(
+      "This import was recorded for https://api.mirabase.io (default). You are now importing into https://api.mirabase.io (space:spc_1). Use --state <another file> to import the same export somewhere else.",
+    );
+  });
+
+  test("a 0.11.7 file is upgraded in place, kept as .v1.bak, and its keys still match", async () => {
+    const file = join(tmp(), "state.json");
+    const plan = planMem0(fixture("mem0-array.json"), { now });
+    // The keys 0.11.7 wrote: content in the key.
+    const old = [keyOf("mem0", "memory", "a1", "Likes oolong tea")];
+    writeState(file, new Set(old));
+    const state = ledger(file);
+    expect(existsSync(`${file}.v1.bak`)).toBe(true);
+    expect(JSON.parse(readFileSync(`${file}.v1.bak`, "utf8"))).toEqual({ version: 1, done: old });
+    expect(state.has(plan.items[0] as PlanItem)).toBe("done");
+    const { target, methods } = recorder();
+    expect(await applyPlan(target, plan, { state, provenance: false })).toMatchObject({ written: 1, alreadyDone: 1 });
+    expect(methods()).toEqual(["entries.ingest"]);
+  });
+
+  test("an edited memory is corrected in place, once", async () => {
+    const state = ledger();
+    const first = recorder();
+    await applyPlan(first.target, planMem0([{ id: "a1", memory: "Likes green tea", user_id: "nora" }]), { state, provenance: false });
+    const second = recorder();
+    const edited = planMem0([{ id: "a1", memory: "Likes oolong tea", user_id: "nora" }]);
+    expect(await applyPlan(second.target, edited, { state, provenance: false })).toMatchObject({ written: 0, updated: 1 });
+    expect(second.calls.map((call) => [call.method, ...call.args.slice(0, 2)])).toEqual([["memories.correct", "mem_1", "Likes oolong tea"]]);
+    const third = recorder();
+    expect(await applyPlan(third.target, edited, { state, provenance: false })).toMatchObject({ written: 0, updated: 0, alreadyDone: 1 });
+    expect(third.calls).toEqual([]);
+  });
+
+  test("an edited memory imported by 0.11.7 is written once more, with a note", async () => {
+    const file = join(tmp(), "state.json");
+    writeState(file, new Set([keyOf("mem0", "memory", "a1", "Likes green tea")]));
+    const state = ledger(file);
+    // The 0.11.7 key matched on content only; the identity key carries no record, so the edit is new.
+    const { target, methods } = recorder();
+    const report = await applyPlan(target, planMem0([{ id: "a1", memory: "Likes oolong tea", user_id: "nora" }]), { state, provenance: false });
+    expect(report.written).toBe(1);
+    expect(methods()).toEqual(["memories.create"]);
+  });
+
+  test("rows without ids keep their keys when reordered: nothing is written twice", async () => {
+    const state = ledger();
+    const rows = [{ memory: "Likes tea", user_id: "nora" }, { memory: "Lives in Oslo", user_id: "nora" }, { memory: "Has a cat", user_id: "nora" }];
+    await applyPlan(recorder().target, planMem0(rows), { state, provenance: false });
+    const again = recorder();
+    expect(await applyPlan(again.target, planMem0([...rows].reverse()), { state })).toMatchObject({ written: 0, alreadyDone: 3 });
+    expect(again.calls).toEqual([]);
+  });
+
+  test("a conversation that grew sends only its new messages: 3 to 4, and 450 to 451", async () => {
+    const say = (count: number) => Array.from({ length: count }, (_, index) => ({ role: index % 2 === 0 ? "user" : "assistant", content: `Message ${String(index)}` }));
+    for (const [before, after] of [
+      [3, 4],
+      [450, 451],
+    ] as const) {
+      const state = ledger();
+      const first = recorder();
+      await applyPlan(first.target, planZep({ thread_id: "trip", messages: say(before) }), { state });
+      expect(first.calls.map((call) => (call.args[0] as unknown[]).length)).toEqual(before === 3 ? [3] : [200, 200, 50]);
+      const second = recorder();
+      const grown = planZep({ thread_id: "trip", messages: say(after) });
+      const report = await applyPlan(second.target, grown, { state });
+      expect(second.calls).toHaveLength(1);
+      expect(second.calls[0]?.args[0]).toEqual([{ role: before % 2 === 0 ? "user" : "assistant", content: `Message ${String(before)}` }]);
+      expect(second.calls[0]?.args[1]).toMatchObject({ sessionId: "zep-trip" });
+      expect(report).toMatchObject({ written: 1, alreadyDone: before === 3 ? 0 : 2 });
+      // A third run with the same messages sends nothing.
+      const third = recorder();
+      await applyPlan(third.target, grown, { state });
+      expect(third.calls).toEqual([]);
+    }
+  });
+
+  test("a conversation whose earlier messages changed is left out, never resent", async () => {
+    const state = ledger();
+    await applyPlan(recorder().target, planZep({ thread_id: "trip", messages: [{ role: "user", content: "Kyoto" }, { role: "assistant", content: "Autumn" }] }), { state });
+    const again = recorder();
+    const plan = planZep({ thread_id: "trip", messages: [{ role: "user", content: "Osaka" }, { role: "assistant", content: "Autumn" }, { role: "user", content: "Thanks" }] });
+    const report = await applyPlan(again.target, plan, { state });
+    expect(again.calls).toEqual([]);
+    expect(report.leftOut).toEqual([{ reason: "changed_conversation", count: 1 }]);
+    expect(reconciles(plan, report)).toBe(true);
+  });
+
+  test("a changed text is left out; a changed file is written as a new version", async () => {
+    const state = ledger();
+    await applyPlan(recorder().target, planGeneric([{ id: "d1", type: "document", title: "Plan", text: "Version one" }]), { state });
+    const again = recorder();
+    const report = await applyPlan(again.target, planGeneric([{ id: "d1", type: "document", title: "Plan", text: "Version two" }]), { state });
+    expect(again.calls).toEqual([]);
+    expect(report.leftOut).toEqual([{ reason: "changed_text", count: 1 }]);
+
+    const files = ledger();
+    const block = (value: string) => planLetta({ agents: [{ id: "agent-7", name: "Helper", core_memory: [{ label: "persona", value }] }] });
+    await applyPlan(recorder().target, block("Calm"), { state: files });
+    const rewrite = recorder();
+    expect((await applyPlan(rewrite.target, block("Cheerful"), { state: files })).written).toBe(1);
+    expect(rewrite.calls[0]?.args.slice(0, 2)).toEqual(["/imports/letta/Helper/persona.md", "Cheerful\n"]);
+  });
+
+  test("a provenance update that failed is retried alone on the next run", async () => {
+    const state = ledger();
+    const first = recorder((call) => (call.method === "entries.update" ? apiError(500, { code: "internal" }) : undefined));
+    const plan = planMem0([{ id: "a1", memory: "Likes tea", user_id: "nora" }]);
+    expect(await applyPlan(first.target, plan, { state })).toMatchObject({ written: 1, provenancePending: 1, failed: [] });
+    const second = recorder();
+    expect(await applyPlan(second.target, plan, { state })).toMatchObject({ written: 0, alreadyDone: 1, provenancePending: 0 });
+    expect(second.calls.map((call) => [call.method, call.args[0]])).toEqual([["entries.update", "ent_m1"]]);
+    const third = recorder();
+    await applyPlan(third.target, plan, { state });
+    expect(third.calls).toEqual([]);
+  });
+
+  test("a memory that existed before the import keeps its own metadata and time", async () => {
+    const state = ledger();
+    const old = recorder(undefined, { createdAt: "2025-01-01T00:00:00Z" });
+    const report = await applyPlan(old.target, planGeneric([{ id: "m-1", text: "Likes tea", created_at: "2020-05-05T00:00:00Z" }]), { state });
+    expect(old.calls.map((call) => call.method)).toEqual(["memories.create"]);
+    expect(report.provenancePending).toBe(0);
+    // Nothing is owed on the next run either.
+    const again = recorder(undefined, { createdAt: "2025-01-01T00:00:00Z" });
+    await applyPlan(again.target, planGeneric([{ id: "m-1", text: "Likes tea", created_at: "2020-05-05T00:00:00Z" }]), { state });
+    expect(again.calls).toEqual([]);
+  });
+
+  test("a memory that grows past 2,000 characters becomes a text, and the old memory is forgotten", async () => {
+    const state = ledger();
+    const short = "a".repeat(1990);
+    const long = "a".repeat(2100);
+    await applyPlan(recorder().target, planMem0([{ id: "m-1", memory: short, user_id: "nora" }]), { state, provenance: false });
+    const grown = recorder();
+    const report = await applyPlan(grown.target, planMem0([{ id: "m-1", memory: long, user_id: "nora" }]), { state, provenance: false });
+    expect(grown.calls.map((call) => [call.method, call.args[0]])).toEqual([
+      ["entries.ingest", expect.objectContaining({ text: long })],
+      ["memories.forget", "mem_1"],
+    ]);
+    expect(report).toMatchObject({ written: 0, updated: 1 });
+    expect(report.notes.join(" ")).toContain("grew past 2,000 characters");
+    // And back: the text goes to the trash and a memory is written.
+    const shrunk = recorder();
+    await applyPlan(shrunk.target, planMem0([{ id: "m-1", memory: "Short again", user_id: "nora" }]), { state, provenance: false });
+    expect(shrunk.calls.map((call) => call.method)).toEqual(["memories.create", "entries.delete"]);
+  });
+
+  test("of two copies of an item in several files, the newer one is kept whatever the order", () => {
+    const old = planMem0([{ id: "m1", memory: "Lives in Berlin", user_id: "u1", updated_at: "2026-01-01T00:00:00Z" }]);
+    const fresh = planMem0([{ id: "m1", memory: "Moved to Zurich", user_id: "u1", updated_at: "2026-12-01T00:00:00Z" }]);
+    for (const plan of [mergePlans([old, fresh]), mergePlans([fresh, old])]) {
+      expect(plan.items.map((item) => (item.type === "memory" ? item.text : ""))).toEqual(["Moved to Zurich"]);
+      expect(plan.skipped).toEqual([{ reason: "superseded_copy", count: 1 }]);
+    }
+    // Without dates the first is kept, and counted apart from plain repeats.
+    const undated = planGeneric([
+      { id: "d", text: "A" },
+      { id: "d", text: "B" },
+    ]);
+    expect(undated.items.map((item) => (item.type === "memory" ? item.text : ""))).toEqual(["A"]);
+    expect(undated.skipped).toEqual([{ reason: "conflicting_copy", count: 1 }]);
+  });
+
+  test("a memory that existed before the import is marked, and undo leaves it", async () => {
+    const file = join(tmp(), "state.json");
+    const state = ledger(file);
+    const old = recorder(undefined, { createdAt: "2025-01-01T00:00:00Z" });
+    await applyPlan(old.target, planGeneric([{ id: "x", text: "Likes tea" }]), { state, provenance: false });
+    await applyPlan(recorder().target, planGeneric([{ id: "y", text: "Lives in Oslo" }, { id: "z", type: "document", title: "Notes", text: "Notes" }]), { state, provenance: false });
+    const read = StateLog.read(file);
+    const undo = recorder();
+    const report = await undoImport(undo.target, read.records(), { ...noSleep, onUndone: (key) => read.appendUndone(key) });
+    expect(report).toMatchObject({ forgotten: 1, deleted: 1, keptPreexisting: 1, failed: [] });
+    expect(undo.calls.map((call) => [call.method, call.args[0]])).toEqual([
+      ["memories.forget", "mem_1"],
+      ["entries.delete", "ent_2"],
+    ]);
+    expect(readFileSync(file, "utf8")).toContain('"undone":true');
+    expect([...StateLog.read(file).records()].map((record) => record.sid)).toEqual(["x"]);
+  });
+
+  test("the version 1 helpers keep working for library callers", () => {
+    const file = join(tmp(), "state.json");
+    writeFileSync(`${file}.tmp`, "other data");
     expect(readState(file).size).toBe(0);
     writeState(file, new Set(["a", "b"]));
+    expect(readFileSync(`${file}.tmp`, "utf8")).toBe("other data");
     expect([...readState(file)]).toEqual(["a", "b"]);
     copyFileSync(new URL("./fixtures/mem0-array.json", import.meta.url), file);
     expect(() => readState(file)).toThrow(/not an import state file/u);
+  });
+
+  test("a digest is the hash of the content", () => {
+    expect(digestOf("x")).toMatch(/^[0-9a-f]{64}$/u);
   });
 });
 
@@ -186,6 +625,8 @@ describe("the command", () => {
     dir = mkdtempSync(join(tmpdir(), "mirabase-migrate-cli-"));
     for (const name of ["mem0-list.json", "mem0-array.json"]) copyFileSync(new URL(`./fixtures/${name}`, import.meta.url), join(dir, name));
     requests = [];
+    let serial = 0;
+    const texts = new Map<string, string>();
     // A stand-in Mirabase API on loopback.
     server = createServer((request, response) => {
       let raw = "";
@@ -194,11 +635,20 @@ describe("the command", () => {
       });
       request.on("end", () => {
         const path = request.url ?? "";
-        requests.push({ method: request.method ?? "", path, key: request.headers.authorization, idempotency: request.headers["idempotency-key"] as string | undefined, body: raw === "" ? undefined : JSON.parse(raw) });
-        const reply = (status: number, body: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+        const method = request.method ?? "";
+        const body = raw === "" ? undefined : JSON.parse(raw);
+        requests.push({ method, path, key: request.headers.authorization, idempotency: request.headers["idempotency-key"] as string | undefined, body });
+        const reply = (status: number, value: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+        serial += 1;
         if (path === "/v2/spaces/default") return reply(200, { id: "spc_default", name: "Default", is_default: true });
-        if (path === "/v2/memories") return reply(201, { id: `mem_${String(requests.length)}`, scope: "project", kind: "decision", text: "x", status: "confirmed" });
-        if (path.endsWith("/ingest")) return reply(202, { entry_id: "ent_1", version_id: "ver_1", job_id: "job_1", knowledge: { state: "pending" } });
+        if (path === "/v2/limits") return reply(200, { data: [{ name: "writes_per_month", value: 10_000 }] });
+        if (method === "POST" && path === "/v2/memories") texts.set(`mem_${String(serial)}`, body.text);
+        if (method === "POST" && path === "/v2/memories") return reply(201, { id: `mem_${String(serial)}`, entry_id: `ent_${String(serial)}`, scope: "project", kind: "decision", text: body.text, status: "confirmed", created_at: new Date().toISOString() });
+        if (method === "GET" && path.startsWith("/v2/memories/")) return reply(200, { id: path.slice(13), text: texts.get(path.slice(13)) });
+        if (method === "PATCH" && path.startsWith("/v2/entries/")) return reply(200, { id: path.slice(12) });
+        if (method === "GET" && path.startsWith("/v2/entries/")) return reply(200, { id: path.slice(12) });
+        if (path.endsWith("/ingest")) return reply(202, { entry_id: `ent_${String(serial)}`, version_id: "ver_1", job_id: "job_1", knowledge: { state: "pending" } });
+        if (path.endsWith("/conversations")) return reply(202, { entry_id: `ent_${String(serial)}` });
         return reply(404, { error: { code: "not_found", message: "no route" } });
       });
     });
@@ -218,7 +668,18 @@ describe("the command", () => {
       });
     });
 
-  const env = () => ({ PATH: process.env.PATH ?? "", MIRABASE_API_KEY: "mb_test_local_only", MIRABASE_API_URL: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` });
+  const offline = () => ({ PATH: process.env.PATH ?? "" });
+  const env = () => ({ ...offline(), MIRABASE_API_KEY: "mb_test_local_only", MIRABASE_API_URL: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` });
+  const posts = () => requests.filter((request) => request.method !== "GET");
+
+  test("no arguments print the usage; --version prints the version", async () => {
+    const usage = await run([], offline());
+    expect(usage.status).toBe(0);
+    expect(usage.stdout).toContain("Usage:");
+    expect(usage.stdout).toContain("mirabase-migrate undo --state <file>");
+    const version = await run(["--version"], offline());
+    expect(version.stdout.trim()).toBe(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+  });
 
   test.each(["--state", "--space", "--space-prefix", "--api-url"])("%s rejects blank values and help flags before writing", async (flag) => {
     const before = readdirSync(dir);
@@ -231,6 +692,14 @@ describe("the command", () => {
     }
   });
 
+  test("--flag=value is the same as --flag value", async () => {
+    const result = await run(["mem0", "mem0-list.json", "--space-per-user", "--space-prefix=mem0:", "--show=2"], offline());
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Into: 3 Spaces, one per user (`mem0:<user>`)");
+    expect(result.stdout).toContain("First items:");
+    expect((await run(["mem0", "mem0-list.json", "--apply=yes"], offline())).stderr).toContain("--apply takes no value");
+  });
+
   test("a state path may start with a single dash and contain spaces", async () => {
     const file = "-history 1.json";
     const result = await run(["mem0", "mem0-array.json", "--apply", "--state", file], env());
@@ -239,14 +708,92 @@ describe("the command", () => {
   });
 
   test("without --apply it prints the plan, sends nothing and needs no key", async () => {
-    const { stdout: out } = await run(["mem0", join(dir, "mem0-list.json")], { PATH: process.env.PATH ?? "" });
-    expect(out).toContain("4 items from 1 file (mem0)");
-    expect(out).toContain("4 memories, 0 conversation batches");
-    expect(out).toContain("left out: 1 expired");
+    const { stdout: out } = await run(["mem0", join(dir, "mem0-list.json")], offline());
+    expect(out).toContain("Read 7 records from 1 input (Mem0):");
+    expect(out).toContain("  4 memories\n");
+    expect(out).toContain("3 users: nora (2), omar (1), agent:helpdesk (1)");
+    expect(out).toContain("Into: the default Space of https://api.mirabase.io");
+    expect(out).toContain("expired in the source: 1");
+    expect(out).toContain("replaced by a newer memory in the source: 1");
+    expect(out).toContain("About 8 write requests (4 items, 4 provenance updates).");
+    expect(out).toContain("On Mirabase Cloud's free plan (60 writes a minute) this takes about 1 minute.");
     expect(out).toContain("--space-per-user");
-    expect(out).toContain("Nothing was sent");
+    expect(out).toContain("Nothing was sent. Add --apply to import.");
     expect(requests).toEqual([]);
-    expect(existsSync(join(dir, "mem0-list.json.mirabase-import.json"))).toBe(false);
+    expect(existsSync(join(dir, "mem0-list.json.mirabase-import.state"))).toBe(false);
+  });
+
+  test("a self-hosted engine is not told about Mirabase Cloud's limits", async () => {
+    const { stdout: out } = await run(["mem0", "mem0-array.json"], { ...offline(), MIRABASE_API_URL: "http://127.0.0.1:4010" });
+    expect(out).toContain("About 3 write requests (2 items, 1 provenance update).");
+    expect(out).not.toContain("free plan");
+  });
+
+  test("--dry-run never writes, with --yes or without", async () => {
+    const result = await run(["mem0", "mem0-array.json", "--dry-run", "--yes"], env());
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Nothing was sent.");
+    expect(requests).toEqual([]);
+    expect(existsSync(join(dir, "mem0-array.json.mirabase-import.state"))).toBe(false);
+  });
+
+  test("a glob run again passes over the import's own log", async () => {
+    const first = await run(["mem0", "mem0-a*.json", "--apply"], env());
+    expect(first.status).toBe(0);
+    expect(existsSync(join(dir, "mem0-array.json.mirabase-import.state"))).toBe(true);
+    const again = await run(["mem0", "mem0-a*", "--apply"], env());
+    expect(again.status).toBe(0);
+    expect(again.stderr).toContain("Passed over mem0-array.json.mirabase-import.state: it is an import log, not an export.");
+    expect(again.stdout).toContain("already imported 2");
+  });
+
+  test("the source is detected when it is not named", async () => {
+    const result = await run(["mem0-list.json"], offline());
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Detected: Mem0 memory list.");
+    expect(result.stdout).toContain("4 memories");
+    write("notes.json", '{"hello":"world"}');
+    const unknown = await run(["notes.json"], offline());
+    expect(unknown.status).toBe(2);
+    expect(unknown.stderr).toContain("the format was not recognised");
+    expect(unknown.stderr).toContain("generic");
+  });
+
+  const write = (name: string, body: string) => writeFileSync(join(dir, name), body);
+
+  test("a named source that refuses a file says which source it looks like", async () => {
+    const result = await run(["zep", "mem0-list.json"], offline());
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("This looks like a Mem0 memory list export. Try: mirabase-migrate mem0 mem0-list.json");
+  });
+
+  test("a glob the shell did not expand is matched against the folder", async () => {
+    write("part-1.json", JSON.stringify([{ id: "p1", memory: "Likes tea", user_id: "nora" }]));
+    write("part-2.json", JSON.stringify([{ id: "p2", memory: "Lives in Oslo", user_id: "nora" }]));
+    const result = await run(["mem0", "part-*.json"], offline());
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("from 2 inputs");
+    expect(result.stdout).toContain("2 memories");
+    expect((await run(["mem0", "nothing-*.json"], offline())).stderr).toContain("nothing-*.json: no file matches.");
+  });
+
+  test("a folder is refused by a source that reads files", async () => {
+    const result = await run(["mem0", "."], offline());
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("is a folder. This source reads files; name them, or use *.json.");
+  });
+
+  test("--json prints errors as JSON on stdout", async () => {
+    const result = await run(["mem0", "missing.json", "--json"], offline());
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout)).toEqual({ error: { message: expect.stringContaining("missing.json") } });
+    expect(result.stderr).toBe("");
+  });
+
+  test("--apply without a key says where to get one", async () => {
+    const result = await run(["mem0", "mem0-array.json", "--apply"], offline());
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Set MIRABASE_API_KEY. Create a key at https://console.mirabase.io (Mirabase Cloud), or use your self-hosted key with --api-url.");
   });
 
   test("--apply sends nothing when the state directory is missing", async () => {
@@ -282,21 +829,58 @@ describe("the command", () => {
     }
   });
 
-  test("--apply writes through the SDK with idempotency keys, and a second run sends nothing", async () => {
+  test("--apply writes through the SDK with idempotency keys and provenance, verifies, and a second run sends nothing", async () => {
     const file = join(dir, "mem0-array.json");
     const first = JSON.parse((await run(["mem0", file, "--apply", "--json"], env())).stdout);
-    expect(first.report).toEqual({ written: 2, alreadyDone: 0, failed: [] });
-    const writes = requests.filter((request) => request.method === "POST");
-    expect(writes.map((request) => request.path)).toEqual(["/v2/memories", "/v2/spaces/spc_default/ingest"]);
+    expect(first.report).toMatchObject({ written: 2, alreadyDone: 0, failed: [], verification: { memories: { checked: 1, matched: 1 }, entries: { checked: 1, matched: 1 } } });
+    const writes = posts();
+    expect(writes.map((request) => `${request.method} ${request.path.replace(/ent_\d+/u, "ent_N")}`)).toEqual(["POST /v2/memories", "PATCH /v2/entries/ent_N", "POST /v2/spaces/spc_default/ingest"]);
     expect(writes.every((request) => request.key === "Bearer mb_test_local_only")).toBe(true);
-    expect(writes.map((request) => request.idempotency)).toEqual([expect.stringMatching(/^migrate-mem0-/u), expect.stringMatching(/^migrate-mem0-/u)]);
+    expect(writes.filter((request) => request.method === "POST").map((request) => request.idempotency)).toEqual([expect.stringMatching(/^migrate-mem0-[0-9a-f]{40}$/u), expect.stringMatching(/^migrate-mem0-[0-9a-f]{40}$/u)]);
     expect(writes[0]?.body).toEqual({ scope: "project", kind: "decision", text: "Likes oolong tea", space_id: "spc_default" });
-    expect(writes[1]?.body).toMatchObject({ kind: "text", occurred_at: "2026-02-03T10:00:00.000Z", redact_secrets: true, metadata: { imported_from: "mem0", source_id: "a3" } });
+    expect(writes[1]?.body).toEqual({ metadata_patch: { imported_from: "mem0", source_id: "a1", source_owner: "nora", source_created_at: "2026-02-01T00:00:00.000Z" }, occurred_at: "2026-02-01T00:00:00.000Z" });
+    expect(writes[2]?.body).toMatchObject({ kind: "text", occurred_at: "2026-02-03T10:00:00.000Z", redact_secrets: true, metadata: { imported_from: "mem0", source_id: "a3" } });
 
     requests.length = 0;
     const second = JSON.parse((await run(["mem0", file, "--apply", "--json"], env())).stdout);
-    expect(second.report).toEqual({ written: 0, alreadyDone: 2, failed: [] });
-    expect(requests.filter((request) => request.method === "POST")).toEqual([]);
+    expect(second.report).toMatchObject({ written: 0, alreadyDone: 2, failed: [] });
+    expect(posts()).toEqual([]);
+  });
+
+  test("the summary reconciles what was read, and names the state file and the undo command", async () => {
+    write("rows.json", JSON.stringify([{ id: "r1", memory: "Likes tea", user_id: "nora" }, { id: "r2", memory: "  ", user_id: "nora" }]));
+    const result = await run(["mem0", "rows.json", "--apply"], env());
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`Imported into Mirabase (${env().MIRABASE_API_URL})`);
+    expect(result.stdout).toContain("Read 2 · written 1 · updated 0 · already imported 0 · left out 1 · failed 0");
+    expect(result.stdout).toContain("Spaces: default (1)");
+    expect(result.stdout).toContain("Verified: 1 of 1 sampled memories and 0 of 0 sampled Entries read back from Mirabase.");
+    expect(result.stdout).toContain("State: rows.json.mirabase-import.state. Run the same command again to continue, or after the source has grown.");
+    expect(result.stdout).toContain("Undo: mirabase-migrate undo --state rows.json.mirabase-import.state");
+  });
+
+  test("a second destination with the same state file is refused", async () => {
+    const file = join(dir, "mem0-array.json");
+    expect((await run(["mem0", file, "--apply"], env())).status).toBe(0);
+    requests.length = 0;
+    const other = await run(["mem0", file, "--apply", "--space", "spc_other"], env());
+    expect(other.status).toBe(2);
+    expect(other.stderr).toContain("This import was recorded for");
+    expect(other.stderr).toContain("(space:spc_other)");
+    expect(requests).toEqual([]);
+  });
+
+  test("undo lists what it would take out, and takes it out with --apply", async () => {
+    const file = join(dir, "mem0-array.json");
+    await run(["mem0", file, "--apply"], env());
+    requests.length = 0;
+    const state = `${file}.mirabase-import.state`;
+    const dry = await run(["undo", "--state", state], env());
+    expect(dry.stdout).toContain("1 memory would be forgotten (restorable), 1 Entry moved to the trash.");
+    expect(requests).toEqual([]);
+    const done = await run(["undo", "--state", state, "--apply"], env());
+    expect(done.stdout).toContain("Forgot 1 memory and moved 1 Entry to the trash.");
+    expect(requests.map((request) => request.method)).toEqual(["DELETE", "DELETE"]);
   });
 
   test.each([
@@ -313,16 +897,16 @@ describe("the command", () => {
     expect(result.stderr).not.toContain("Q7PRIVATE");
     expect(result.stdout).toBe("");
     expect(requests).toEqual([]);
-    expect(existsSync(first + ".mirabase-import.json")).toBe(false);
+    expect(existsSync(`${first}.mirabase-import.state`)).toBe(false);
   });
 
   test("a UTF-8 byte order mark and a literal replacement character are valid input", async () => {
     const file = join(dir, "unicode.json");
-    const memory = "Tea 茶 \uFFFD";
-    writeFileSync(file, "\uFEFF" + JSON.stringify([{ memory }]));
-    const result = await run(["mem0", file, "--apply"], env());
+    const memory = "Tea 茶 �";
+    writeFileSync(file, `﻿${JSON.stringify([{ memory }])}`);
+    const result = await run(["mem0", file, "--apply", "--no-provenance"], env());
     expect(result.status).toBe(0);
-    expect(requests.filter((request) => request.method === "POST").map((request) => request.body.text)).toEqual([memory]);
+    expect(posts().map((request) => request.body.text)).toEqual([memory]);
   });
 
   test("renaming a Zep page keeps its session and resumes from the same state", async () => {
@@ -334,17 +918,15 @@ describe("the command", () => {
     const flags = ["--apply", "--state", state, "--json"];
     const first = await run(["zep", file, ...flags], env());
     expect(first.status).toBe(0);
-    expect(requests.filter((request) => request.method === "POST")).toMatchObject([
-      { body: { session_id: "zep-travel", metadata: { source_id: "zep-travel" } } },
-    ]);
+    expect(posts()).toMatchObject([{ body: { session_id: "zep-travel", metadata: { source_id: "zep-travel" } } }]);
     requests.length = 0;
     const retry = await run(["zep", renamed, ...flags], env());
     expect(retry.status).toBe(0);
-    expect(JSON.parse(retry.stdout).report).toEqual({ written: 0, alreadyDone: 1, failed: [] });
-    expect(requests).toEqual([]);
+    expect(JSON.parse(retry.stdout).report).toMatchObject({ written: 0, alreadyDone: 1, failed: [] });
+    expect(posts()).toEqual([]);
   });
 
-  test("conflicting Letta files stop the entire import before any request or progress update", async () => {
+  test("two Letta agents with the same name stop the import before any request", async () => {
     const files = ["Team Helper", "team-helper"].map((name, index) => {
       const file = join(dir, `agent-${String(index)}.af`);
       const block = { label: "persona", value: `Private note ${String(index)}` };
@@ -355,7 +937,7 @@ describe("the command", () => {
     for (const flags of [[], ["--apply"]]) {
       const result = await run(["letta", ...files, "--state", state, ...flags], env());
       expect(result.status).toBe(2);
-      expect(result.stderr).toContain("same file");
+      expect(result.stderr).toContain("Two agents are both named team-helper. Pass each file separately with --name <id>.");
       expect(result.stderr).not.toContain("Private note");
     }
     expect(requests).toEqual([]);
@@ -366,8 +948,10 @@ describe("the command", () => {
     const several = await run(["mem0", join(dir, "mem0-list.json"), "--apply"], env());
     expect(several.status).toBe(2);
     expect(several.stderr).toContain("different users");
-    expect((await run(["mem0", join(dir, "nope.json")], env())).status).toBe(2);
-    expect((await run(["notion", join(dir, "mem0-list.json")], env())).stderr).toContain("Name the source first");
-    expect(requests.filter((request) => request.method === "POST")).toEqual([]);
+    const missing = await run(["mem0", join(dir, "nope.json")], env());
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toContain("nope.json: no such file.");
+    expect((await run(["notion", join(dir, "mem0-list.json")], env())).stderr).toContain("Unknown source: notion.");
+    expect(posts()).toEqual([]);
   });
 });

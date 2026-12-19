@@ -1,4 +1,4 @@
-import { lookup, type Language, type Translate } from "./i18n.ts"
+import { localeOf, lookup, type Language, type Translate } from "./i18n.ts"
 import { formatBytes } from "./snippets.ts"
 
 // Names and values of the limits the Usage page lists. Shared by both editions, so nothing here belongs to billing.
@@ -15,8 +15,8 @@ export function limitLabel(name: string, language: Language): string | undefined
 
 /** A limit's value in its unit: bytes as KiB/MiB/GiB, days as days, micro-dollars as dollars, else a plain number. */
 export function formatLimit(name: string, value: number, language: Language, t: Translate): string {
-  const locale = language === "zh" ? "zh-CN" : "en-US"
-  if (name.endsWith("_bytes")) return formatBytes(value)
+  const locale = localeOf(language)
+  if (name.endsWith("_bytes")) return formatBytes(value, language)
   if (name.endsWith("_days")) return t("usage.limit.days", { n: value })
   if (name.includes("micro_usd")) return new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(value / 1_000_000)
   return new Intl.NumberFormat(locale).format(value)

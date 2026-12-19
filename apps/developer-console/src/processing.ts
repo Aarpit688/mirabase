@@ -14,7 +14,7 @@
 import type { EntryProcessing } from "./api.ts"
 import type { Translate } from "./i18n.ts"
 import type { Entry, KnowledgeState } from "./space-data.ts"
-import { lookup, translator, type Language, type MessageKey } from "./i18n.ts"
+import { localeOf, lookup, translator, type Language, type MessageKey } from "./i18n.ts"
 import { tallyOf, tallyText, type Tally } from "./tally.ts"
 
 /** Space 进度条上的五格。 */
@@ -314,11 +314,11 @@ export type ProcessingStatus = {
   readonly failed: string | undefined
 }
 
-export function processingStatus(summary: ProcessingSummary, etaSeconds: number | undefined): ProcessingStatus {
+export function processingStatus(summary: ProcessingSummary, etaSeconds: number | undefined, language: Language): ProcessingStatus {
   const facts = factsOf(summary)
   const text = tallyText
-  const n = text(facts.total)
-  const values = { n, x: text(facts.searchable), y: text(facts.waiting) }
+  const n = text(facts.total, language)
+  const values = { n, x: text(facts.searchable, language), y: text(facts.waiting, language) }
   let key: StatusKey
   if (facts.waiting.n > 0) {
     if (facts.searchable.n === 0) key = "process.none"
@@ -333,9 +333,9 @@ export function processingStatus(summary: ProcessingSummary, etaSeconds: number 
   return {
     headline: { key, values },
     eta: facts.waiting.n > 0 ? etaSeconds : undefined,
-    enriching: facts.enriching.n > 0 ? text(facts.enriching) : undefined,
+    enriching: facts.enriching.n > 0 ? text(facts.enriching, language) : undefined,
     memoryEta: facts.enriching.n > 0 ? summary.memory?.etaSeconds : undefined,
-    failed: facts.failed.n > 0 ? text(facts.failed) : undefined,
+    failed: facts.failed.n > 0 ? text(facts.failed, language) : undefined,
   }
 }
 
@@ -343,10 +343,10 @@ export function processingStatus(summary: ProcessingSummary, etaSeconds: number 
  * 第 5、6 步（提问、连接 Agent）上的一行：处理还没做完时说清楚回答会缺什么。不拦人，只提醒。
  * 还检索不到的优先说；都检索得到了、只是记忆还在提炼时说记忆不完整。
  */
-export function pendingNote(summary: ProcessingSummary): { readonly key: "onboard.pending.search" | "onboard.pending.memory"; readonly n: string } | undefined {
+export function pendingNote(summary: ProcessingSummary, language: Language): { readonly key: "onboard.pending.search" | "onboard.pending.memory"; readonly n: string } | undefined {
   const facts = factsOf(summary)
-  if (facts.waiting.n > 0) return { key: "onboard.pending.search", n: tallyText(facts.waiting) }
-  if (facts.enriching.n > 0) return { key: "onboard.pending.memory", n: tallyText(facts.enriching) }
+  if (facts.waiting.n > 0) return { key: "onboard.pending.search", n: tallyText(facts.waiting, language) }
+  if (facts.enriching.n > 0) return { key: "onboard.pending.memory", n: tallyText(facts.enriching, language) }
   return undefined
 }
 
@@ -406,7 +406,7 @@ export function processingSummaryText(counts: Counts, language: Language, option
   const t = translator(language)
   const sources = options.noun === "sources"
   const all = total(counts)
-  const n = (value: number) => value.toLocaleString("en-US")
+  const n = (value: number) => value.toLocaleString(localeOf(language))
   if (all === 0) {
     const text = t(sources ? "proc.summary.emptySources" : "proc.summary.empty")
     return { lead: text, segments: [], text }

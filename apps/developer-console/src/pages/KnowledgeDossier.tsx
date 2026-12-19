@@ -6,7 +6,7 @@
  * The parts are laid out by the Source chain drawer (`SourceChain.tsx`), in chain order; `DossierView` is all of them
  * in the dossier's own order.
  */
-import { lookup, useI18n, type Language } from "../i18n.ts"
+import { htmlLang, localeOf, lookup, useI18n, type Language } from "../i18n.ts"
 import type { Dossier as DossierData, DossierJob, DossierUsageGroup, DossierVersion } from "../knowledge-api.ts"
 import { formatDuration, formatPlainDate, labelPairs, orderedJobs, orderedRelations, processorParts } from "../knowledge-model.ts"
 import { useLayerText } from "../layers/strings.ts"
@@ -16,7 +16,7 @@ import { modalityOf } from "../space-data.ts"
 import { formatDateTime } from "../ui.tsx"
 
 /** A client as the dossier writes it: `claude-code 2.3.1`, `Console`. */
-function clientText(group: Pick<DossierVersion, "client" | "client_name" | "client_version">, language: "zh" | "en"): string | undefined {
+function clientText(group: Pick<DossierVersion, "client" | "client_name" | "client_version">, language: Language): string | undefined {
   const name = group.client_name ?? (group.client === undefined ? undefined : lookup(language, `kn.client.${group.client}`, group.client))
   if (name === undefined) return undefined
   return group.client_version === undefined ? name : `${name} ${group.client_version}`
@@ -25,14 +25,14 @@ function clientText(group: Pick<DossierVersion, "client" | "client_name" | "clie
 /** A language code (`en`, `zh-Hans`) as the interface language names it ("English", "英文"); the code when unknown. */
 export function languageName(code: string, language: Language): string {
   try {
-    return new Intl.DisplayNames([language === "zh" ? "zh-CN" : "en"], { type: "language" }).of(code) ?? code
+    return new Intl.DisplayNames([htmlLang(language)], { type: "language" }).of(code) ?? code
   } catch {
     return code
   }
 }
 
 /** A processor by what it does. Its figure (an embedding's dimensions) is technical and left out. */
-export function processorLabel(label: string, language: "zh" | "en"): string {
+export function processorLabel(label: string, language: Language): string {
   return lookup(language, `kn.proc.${processorParts(label).name}`, processorParts(label).name)
 }
 
@@ -41,7 +41,7 @@ export function Versions({ storedBy }: { readonly storedBy: DossierData["stored_
   const { lookupL } = useLayerText()
   return (
     <section className="kn-d-section" aria-labelledby="kn-d-who">
-      <h4 id="kn-d-who">{t("kn.d.who")} <span className="kn-count">{storedBy.versions.toLocaleString("en-US")}</span></h4>
+      <h4 id="kn-d-who">{t("kn.d.who")} <span className="kn-count">{storedBy.versions.toLocaleString(localeOf(language))}</span></h4>
       <ol className="kn-d-list">
         {storedBy.data.map((version, index) => {
           const client = clientText(version, language)
@@ -80,7 +80,7 @@ export function Meta({ meta }: { readonly meta: DossierData["metadata"] }) {
       <dl className="kn-d-dl">
         {/* The media type only in the tooltip: the kind says it in words. */}
         <dt>{t("kn.d.type")}</dt><dd title={meta.media_type}>{t(`kind.${kind}`)}</dd>
-        {meta.size_bytes !== undefined && <><dt>{t("kn.d.size")}</dt><dd>{formatBytes(meta.size_bytes)}</dd></>}
+        {meta.size_bytes !== undefined && <><dt>{t("kn.d.size")}</dt><dd>{formatBytes(meta.size_bytes, language)}</dd></>}
         {meta.url !== undefined && <><dt>{t("files.url")}</dt><dd><code className="kn-break">{meta.url}</code></dd></>}
         {meta.occurred_at !== undefined && <><dt>{t("kn.d.occurred")}</dt><dd>{formatPlainDate(meta.occurred_at.slice(0, 10), language)}</dd></>}
         <dt>{t("kn.d.labels")}</dt>
@@ -120,7 +120,7 @@ function Job({ job, errors = true }: { readonly job: DossierJob; readonly errors
         <p className="kn-d-line">
           <span>{stage}</span>
           <span className="kn-d-status">{t(`kn.job.${job.status}`)}</span>
-          {job.elapsed_ms !== undefined && <span className="small muted">{formatDuration(job.elapsed_ms)}</span>}
+          {job.elapsed_ms !== undefined && <span className="small muted">{formatDuration(job.elapsed_ms, language)}</span>}
           {job.attempts > 1 && <span className="small muted">{t("kn.d.attempts", { n: job.attempts })}</span>}
         </p>
         {processors.length > 0 && (
@@ -138,9 +138,9 @@ function Job({ job, errors = true }: { readonly job: DossierJob; readonly errors
  * step's reason and code, so the step here shows only its state and time.
  */
 export function IndexSteps({ processing, errors = true }: { readonly processing: DossierData["processing"]; readonly errors?: boolean }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { outputs } = processing
-  const n = (value: number) => value.toLocaleString("en-US")
+  const n = (value: number) => value.toLocaleString(localeOf(language))
   const built = [
     t("chain.out.passages", { n: n(outputs.chunks) }),
     ...(typeof outputs.outline === "number" ? [t("chain.out.headings", { n: n(outputs.outline) })] : []),
@@ -163,7 +163,7 @@ export function IndexSteps({ processing, errors = true }: { readonly processing:
 export function Processing({ processing, steps = true }: { readonly processing: DossierData["processing"]; readonly steps?: boolean }) {
   const { t, language } = useI18n()
   const { outputs } = processing
-  const n = (value: number) => value.toLocaleString("en-US")
+  const n = (value: number) => value.toLocaleString(localeOf(language))
   const produced = [
     ...(outputs.pages === undefined ? [] : [t("chain.out.pages", { n: n(outputs.pages) })]),
     ...(outputs.ocr === true ? [t("chain.out.ocr")] : []),
@@ -219,7 +219,7 @@ export function Time({ time }: { readonly time: DossierData["time"] }) {
             ? <span className="muted">{t("kn.d.noStated")}</span>
             : dates.map((date) => <span key={date} className="kn-d-chip">{formatPlainDate(date, language)}{date === stated.document_date && <span className="muted"> ({t("kn.d.documentDate")})</span>}</span>)}
         </dd>
-        {time.facts.superseded > 0 && <><dt>{t("kn.d.replacedFacts")}</dt><dd>{time.facts.superseded.toLocaleString("en-US")}</dd></>}
+        {time.facts.superseded > 0 && <><dt>{t("kn.d.replacedFacts")}</dt><dd>{time.facts.superseded.toLocaleString(localeOf(language))}</dd></>}
       </dl>
     </section>
   )
@@ -260,7 +260,7 @@ function UsageGroups({ groups }: { readonly groups: readonly DossierUsageGroup[]
         const client = clientText(group, language)
         return (
           <li key={`${group.key_name ?? ""}-${client ?? ""}-${String(index)}`}>
-            <p className="kn-d-line"><strong>{group.key_name ?? client ?? t("kn.d.unattributed")}</strong><span className="small muted">{t("kn.d.uses", { n: group.count.toLocaleString("en-US") })}</span></p>
+            <p className="kn-d-line"><strong>{group.key_name ?? client ?? t("kn.d.unattributed")}</strong><span className="small muted">{t("kn.d.uses", { n: group.count.toLocaleString(localeOf(language)) })}</span></p>
             <p className="small muted kn-d-meta">
               <time dateTime={group.last_at}>{t("kn.d.lastAt", { time: formatDateTime(group.last_at, language) })}</time>
               {group.key_name !== undefined && client !== undefined && <span>{client}</span>}
@@ -274,7 +274,7 @@ function UsageGroups({ groups }: { readonly groups: readonly DossierUsageGroup[]
 
 export function Usage({ usage }: { readonly usage: DossierData["usage"] }) {
   const { t, language } = useI18n()
-  const n = (value: number) => value.toLocaleString("en-US")
+  const n = (value: number) => value.toLocaleString(localeOf(language))
   return (
     <section className="kn-d-section" aria-labelledby="kn-d-use">
       <h4 id="kn-d-use">{t("kn.d.usage")}</h4>

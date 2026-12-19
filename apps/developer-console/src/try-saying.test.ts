@@ -2,12 +2,12 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
-import { TRY_EMPTY_FOLLOWUP, TRY_LINES, tryLines } from "./components/try-saying.ts"
+import { TRY_EMPTY_FOLLOWUP, TRY_LINES, tryLines, tryText } from "./components/try-saying.ts"
 import { firstRunSnippets } from "./snippets.ts"
 
 const guide = JSON.parse(readFileSync(new URL("../../../docs/agent-guide.json", import.meta.url), "utf8")) as {
-  tryAsking: { needs: string; when: string; en: string; zh: string }[]
-  emptyFollowup: { en: string; zh: string }
+  tryAsking: { needs: string; when: string; en: string; zh: string; es: string }[]
+  emptyFollowup: { en: string; zh: string; es: string }
 }
 
 test("the lines are the agent guide's, not a copy that can drift", () => {
@@ -32,14 +32,24 @@ test("a connection that cannot save is not asked to remember or save", () => {
   assert.ok(lines.every((line) => line.needs !== "remember" && line.needs !== "save"))
 })
 
-test("every line is in English and Chinese, and names Mirabase when it saves", () => {
+test("every line is in English, Chinese and Spanish, and names Mirabase when it saves", () => {
   for (const line of guide.tryAsking) {
-    assert.ok(line.en !== "" && line.zh !== "")
+    assert.ok(line.en !== "" && line.zh !== "" && line.es !== "", line.en)
     if (line.needs === "remember" || line.needs === "save") {
       assert.ok(line.en.includes("Mirabase"), line.en)
       assert.ok(line.zh.includes("Mirabase"), line.zh)
+      assert.ok(line.es.includes("Mirabase"), line.es)
     }
   }
+  assert.ok(guide.emptyFollowup.es !== "")
+})
+
+test("a line is shown in the interface language and marked with it", () => {
+  const [save] = TRY_LINES
+  assert.ok(save)
+  assert.deepEqual(tryText(save, "es"), { text: save.es, lang: "es" })
+  assert.deepEqual(tryText(save, "zh"), { text: save.zh, lang: "zh-CN" })
+  assert.deepEqual(tryText(TRY_EMPTY_FOLLOWUP, "en"), { text: guide.emptyFollowup.en, lang: "en" })
 })
 
 test("the console suggests the same first sentences as the server's getting-started hint: the save, then the find", () => {

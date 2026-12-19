@@ -140,10 +140,10 @@ const settle = async () => { await act(async () => { await new Promise((resolve)
 async function mount(language: Language = "en"): Promise<HTMLElement> {
   const host = document.getElementById("root") as unknown as HTMLElement
   root = createRoot(host)
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   const props = { api: edition.createApi(() => undefined), route: "/connections", session: { principal_id: "prn_owner" }, features: new Set<string>(), navigate: () => undefined }
   await act(async () => {
-    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), toggle: () => undefined } }, createElement(edition.Page, props)))
+    root?.render(createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, createElement(edition.Page, props)))
   })
   await settle()
   return host
@@ -382,10 +382,10 @@ test("where principals cannot be read, each key is one agent: its details offer 
 test("the page is drawn once: a placeholder until every read settles, then the diagram, never a section after it", async () => {
   const host = document.getElementById("root") as unknown as HTMLElement
   root = createRoot(host)
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; toggle: () => void }>
+  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
   const props = { api: edition.createApi(() => undefined), route: "/connections", session: { principal_id: "prn_owner" }, features: new Set<string>(), navigate: () => undefined }
   act(() => {
-    root?.render(createElement(context.Provider, { value: { language: "en", t: i18n.translator("en"), toggle: () => undefined } }, createElement(edition.Page, props)))
+    root?.render(createElement(context.Provider, { value: { language: "en", t: i18n.translator("en"), setLanguage: () => undefined } }, createElement(edition.Page, props)))
   })
   assert.equal(host.querySelector(".ag-section")?.getAttribute("aria-busy"), "true")
   assert.ok(host.querySelector(".ag-pending"), "the diagram's place is held")

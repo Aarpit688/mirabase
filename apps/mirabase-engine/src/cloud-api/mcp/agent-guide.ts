@@ -57,16 +57,18 @@ export const AGENT_GUIDE = {
   recallRule: "Look in Mirabase only for something from before this conversation that is not already in it. Not for this chat, git history or the host's own chat history.",
   // The first-run script leads, the same everywhere (the getting-started hint, the console): a save an empty library
   // can use, then the question that finds it once it is kept. The save says it is a test note, so it is never later
-  // taken for the person's own fact, and it is the sample note the console's first-run snippets write.
+  // taken for the person's own fact, and it is the sample note the console's first-run snippets write. These lines and
+  // the followup also carry Spanish (`es`) for the console, which shows them in its interface language; a hint sends
+  // the agent English and Chinese only (`tryAsking`, `gettingStartedHint`), as it does every `say`.
   tryAsking: [
-    { needs: "save", when: "any", en: "Save a test note to Mirabase: Quokka ships Friday.", zh: "存一条测试笔记到 Mirabase：Quokka 周五发布。" },
-    { needs: "search", when: "nonempty", en: "When does Quokka ship? Check Mirabase.", zh: "Quokka 哪天发布？查一下 Mirabase。" },
-    { needs: "remember", when: "any", en: "Remember in Mirabase that I prefer short answers.", zh: "在 Mirabase 里记住我喜欢简短的回答。" },
-    { needs: "save", when: "any", en: "Save this conversation's conclusion to Mirabase.", zh: "把这次讨论的结论存进 Mirabase。" },
-    { needs: "search", when: "nonempty", en: "What did we decide about the launch date?", zh: "我们之前定的发布日期是哪天？" },
-    { needs: "list", when: "nonempty", en: "What does Mirabase remember about me?", zh: "Mirabase 里记了我什么？" },
+    { needs: "save", when: "any", en: "Save a test note to Mirabase: Quokka ships Friday.", zh: "存一条测试笔记到 Mirabase：Quokka 周五发布。", es: "Guarda una nota de prueba en Mirabase: Quokka se lanza el viernes." },
+    { needs: "search", when: "nonempty", en: "When does Quokka ship? Check Mirabase.", zh: "Quokka 哪天发布？查一下 Mirabase。", es: "¿Cuándo se lanza Quokka? Consúltalo en Mirabase." },
+    { needs: "remember", when: "any", en: "Remember in Mirabase that I prefer short answers.", zh: "在 Mirabase 里记住我喜欢简短的回答。", es: "Recuerda en Mirabase que prefiero respuestas cortas." },
+    { needs: "save", when: "any", en: "Save this conversation's conclusion to Mirabase.", zh: "把这次讨论的结论存进 Mirabase。", es: "Guarda en Mirabase la conclusión de esta conversación." },
+    { needs: "search", when: "nonempty", en: "What did we decide about the launch date?", zh: "我们之前定的发布日期是哪天？", es: "¿Qué decidimos sobre la fecha de lanzamiento?" },
+    { needs: "list", when: "nonempty", en: "What does Mirabase remember about me?", zh: "Mirabase 里记了我什么？", es: "¿Qué recuerda Mirabase sobre mí?" },
   ],
-  emptyFollowup: { en: "Once something is saved, ask \"what did I…\" and I'll look it up first.", zh: "存了之后，问『我之前…』我会先去查。" },
+  emptyFollowup: { en: "Once something is saved, ask \"what did I…\" and I'll look it up first.", zh: "存了之后，问『我之前…』我会先去查。", es: "Cuando hayas guardado algo, pregunta “¿qué dije sobre…?” y lo buscaré primero." },
   glossary: {
     Space: { en: "library", zh: "资料库" },
     candidate: { en: "waiting for your OK", zh: "待确认" },
@@ -299,7 +301,7 @@ export function gettingStartedHint(
     data: {
       empty,
       try_asking: tryAsking(verbs, empty),
-      ...(empty ? { empty_followup: AGENT_GUIDE.emptyFollowup } : {}),
+      ...(empty ? { empty_followup: { en: AGENT_GUIDE.emptyFollowup.en, zh: AGENT_GUIDE.emptyFollowup.zh } } : {}),
     },
   })
 }

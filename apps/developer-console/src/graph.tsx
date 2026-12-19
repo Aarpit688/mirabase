@@ -551,7 +551,7 @@ export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey
   const pickRef = useRef(pick)
   pickRef.current = pick
 
-  const counts = graphCounts(graph)
+  const counts = graphCounts(graph, language)
   const memoryCount = graph.nodes.filter((node) => node.kind === "memory").length
   const summary = t("graph.summary", { m: memoryCount, s: graph.nodes.length - memoryCount, l: graph.edges.length })
   // The data is still read, or the worker is still laying out what there is: the frame holds a skeleton.

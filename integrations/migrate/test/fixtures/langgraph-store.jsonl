@@ -1,0 +1,4 @@
+{"namespace": ["memories", "kofi"], "key": "m-1", "value": {"content": "Kofi prefers morning meetings"}, "created_at": "2026-06-01T08:00:00Z", "updated_at": "2026-06-01T08:00:00Z"}
+{"namespace": ["memories", "kofi"], "key": "m-2", "value": {"kind": "Memory", "content": {"content": "Kofi is training for a half marathon"}}, "created_at": "2026-06-02T08:00:00Z", "updated_at": "2026-06-02T08:00:00Z"}
+{"namespace": ["profiles", "kofi"], "key": "profile", "value": {"name": "Kofi", "timezone": "Africa/Accra", "languages": ["English", "Twi"]}, "created_at": "2026-06-03T08:00:00Z", "updated_at": "2026-06-03T08:00:00Z"}
+{"prefix": "memories.kofi", "key": "m-3", "value": {"content": "Kofi's trial ends Friday"}, "created_at": "2026-06-04T08:00:00Z", "updated_at": "2026-06-04T08:00:00Z", "expires_at": "2026-06-10T00:00:00Z"}

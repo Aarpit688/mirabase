@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "logical_files": {
+    "conversations.json": {
+      "files": [
+        "conversations-000.json",
+        "conversations-001.json"
+      ],
+      "sharded": true,
+      "shard_count": 2
+    }
+  }
+}

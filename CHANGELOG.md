@@ -27,6 +27,67 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 - The TypeScript and Python SDKs refuse an empty path parameter with `missing_path_parameter` before sending a request,
   as the Go SDK already does. `mb.jobs.get("")` used to call `/v2/jobs/` instead of failing.
+### Added
+
+- `@mirabase/migrate` detects the source of an export: `npx @mirabase/migrate <export>` names the format it found
+  (`Detected: Mem0 memory list.`) and points at the right command when a named source does not fit.
+- `@mirabase/migrate` reads more sources: Graphiti (Cypher dumps of episodes and facts), ChatGPT and Claude data
+  exports, LangGraph and LangMem store rows, MemOS memory dumps and saved MemOS Cloud responses, Supermemory list
+  responses, Cognee migration exports (Open Memory Protocol and COGX), and a documented `generic` JSON Lines format
+  for any other system.
+- `@mirabase/migrate` reads folders, ZIP archives and large files: Letta memory folders (`letta memory export`) and
+  Cloud backups, ChatGPT and Claude export archives, Hindsight sessions and page bundles, Mem0 vector-store dumps
+  (Qdrant, pgvector), Zep v4 pages, and JSON arrays over 64 MiB, which are read one element at a time. Globs are
+  expanded by the command itself, so they work in PowerShell.
+- `@mirabase/migrate` carries provenance metadata (`imported_from`, `source_id`, `source_owner`,
+  `source_categories`, `source_session`, `source_created_at` and more) and original times onto memories, texts,
+  conversations and files, so `GET /v2/entries?metadata={"imported_from":"mem0"}` lists an import.
+- `@mirabase/migrate` shows progress, a summary that accounts for every record read, and reads a sample of the
+  written memories and Entries back from Mirabase. New options: `--owner`, `--name`, `--include-history`,
+  `--owner-from-tag`, `--show`, `--version`, `--no-provenance`, `--no-verify`, `--yes`; `--flag=value` works. In a
+  terminal the plan asks before importing.
+- `mirabase-migrate pull mem0`: a separate, read-only command that saves the full Mem0 Platform memory list (every
+  user, agent, app and run, every page) to a file with your own key from `MEM0_API_KEY`. Import itself still never
+  contacts the other service.
+- `mirabase-migrate undo --state <file>`: forgets the memories an import created (restorable) and moves the Entries
+  it created to the trash; memories that existed before the import are left in place.
+
+### Changed
+
+- `@mirabase/migrate`: the state file is now an append-only log, written after every item and tied to the API and
+  placement it was written for; importing into another destination with the same log is refused. State files of
+  0.11.7 are upgraded in place, and a `.v1.bak` copy is kept.
+- `@mirabase/migrate`: running an import again adds only new messages to a conversation that grew and corrects a
+  memory edited in the source in place (one with an id in the source), instead of writing it a second time. Rows without an id are recognised by
+  their content, so reordering an export writes nothing new.
+- `@mirabase/migrate`: Letta agents are named after the agent instead of the renumbered `agent-0`, and filed as
+  their own owner.
+- `@mirabase/migrate`: of two copies of an item with different content (an older and a newer export), the one the
+  source changed last is kept, whatever order the files are named in. Files whose names become the same path once
+  made safe, or differ only in case, each get a path of their own instead of overwriting each other.
+- `@mirabase/migrate`: Zep pages of one thread saved in several files become one conversation, and rows that name
+  their user, thread or graph only by uuid (v4) are filed under their owner.
+- `@mirabase/migrate`: memories and files that look like a credential are not sent unless `--no-redact-secrets` is
+  passed; the plan lists them.
+- `@mirabase/migrate`: a rate limit is waited out and the same item retried; a used-up quota, a lost connection and
+  five items in a row failing the same way stop the run instead of failing every remaining item. Every target
+  Space is resolved before the first write.
+
+### Fixed
+
+- `@mirabase/migrate`: two Letta agents exported with the same renumbered id shared one conversation.
+- `@mirabase/migrate`: importing the same export into a second destination skipped every item as already imported.
+- `@mirabase/migrate`: a conversation that grew was sent again in full.
+- `@mirabase/migrate`: Letta user messages whose text was JSON were dropped.
+- `@mirabase/migrate`: a Zep list that mixed messages, facts and other records was refused or read as memories.
+- `@mirabase/migrate`: Zep v4 pages (`items`, `next_cursor`) were refused.
+- `@mirabase/migrate`: Mem0 export-job files and raw vector-store rows were read as empty.
+- `@mirabase/migrate`: ZIP entries named with Windows separators were refused.
+- `@mirabase/migrate`: counts of one were worded as plurals ("1 items").
+- `@mirabase/migrate`: errors were printed as text under `--json`; they are now `{"error":{"message":…}}`.
+- `@mirabase/migrate`: a glob such as `*.json` run again picked up the import's own log as an export. The log is now
+  `<first input>.mirabase-import.state` (an existing `.mirabase-import.json` log is still used), and logs among the
+  inputs are passed over.
 
 ## [0.11.7] - 2026-12-19
 

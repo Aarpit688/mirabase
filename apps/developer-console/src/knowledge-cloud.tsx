@@ -134,16 +134,16 @@ function TopicCloud({ topics, selected, onSelect, width }: {
   readonly onSelect: (id: string | undefined) => void
   readonly width: number
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const uid = useId().replace(/[^a-zA-Z0-9_-]/gu, "")
   const height = canvasHeight(width)
   const aspect = quantizeCloudAspect(width / height)
   // The count under a name: facts for a topic of facts, files for a topic from an engine that grouped files.
   const filesText = useCallback((topic: Topic) => {
     const { basis, size } = topicMeasure(topic)
-    if (basis === "facts") return size === 1 ? t("kn.topics.fact") : t("kn.topics.facts", { n: countText(size) })
-    return size === 1 ? t("kn.topics.file") : t("kn.topics.files", { n: countText(size) })
-  }, [t])
+    if (basis === "facts") return size === 1 ? t("kn.topics.fact") : t("kn.topics.facts", { n: countText(size, language) })
+    return size === 1 ? t("kn.topics.file") : t("kn.topics.files", { n: countText(size, language) })
+  }, [t, language])
   const cloud = useMemo(() => topics.map(cloudTopic), [topics])
   const links = useMemo(() => linksOf(cloud), [cloud])
   const layout = useMemo(() => packCloud(cloud, links, aspect), [cloud, links, aspect])

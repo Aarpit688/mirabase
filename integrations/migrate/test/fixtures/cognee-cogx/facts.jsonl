@@ -1,0 +1,2 @@
+{"external_id": "cf-1", "subject_ref": "noor", "predicate": "lives_in", "object_ref": "amsterdam", "fact_text": "Noor lives in Amsterdam", "valid_at": "2026-10-05T00:00:00Z", "scope": {"user_id": "noor"}}
+{"external_id": "cf-2", "subject_ref": "noor", "predicate": "lives_in", "object_ref": "utrecht", "fact_text": "Noor lives in Utrecht", "valid_at": "2025-01-01T00:00:00Z", "invalid_at": "2026-10-05T00:00:00Z", "scope": {"user_id": "noor"}}

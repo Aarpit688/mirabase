@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import { connectClient, connectGuide, CONNECT_CLIENTS, type ConnectClientId, type ConnectMode } from "../../connect-clients.ts"
+import { connectClient, connectGuide, CONNECT_CLIENTS, localText, type ConnectClientId, type ConnectMode } from "../../connect-clients.ts"
 import { useI18n } from "../../i18n.ts"
 import { CodeBlock, repoDocUrl } from "../../ui.tsx"
 
@@ -36,8 +36,8 @@ export function ConnectClients({ apiUrl, mode, initial, onChoose, url, hideComma
             key={item.id} type="button" className="connect-tile" aria-pressed={chosen === item.id}
             onClick={() => { setChosen(item.id); onChoose?.(item.id) }}
           >
-            <span className="connect-tile-name">{item.name[language]}</span>
-            <span className="muted small">{item.hint[language]}</span>
+            <span className="connect-tile-name">{localText(item.name, language)}</span>
+            <span className="muted small">{localText(item.hint, language)}</span>
           </button>
         ))}
       </div>
@@ -47,16 +47,16 @@ export function ConnectClients({ apiUrl, mode, initial, onChoose, url, hideComma
           <p className="muted small">{t("connect.mcpHint")} {t(`connect.auth.${guide.auth}`)}</p>
           <h3 className="connect-sub">{t("connect.requirements")}</h3>
           <ul className="connect-requirements">
-            {client.requirements.map((item) => <li key={item.en}>{item[language]}</li>)}
+            {client.requirements.map((item) => <li key={item.en}>{localText(item, language)}</li>)}
           </ul>
           <h3 className="connect-sub">{t("connect.steps")}</h3>
           <ol className="connect-steps">
-            {guide.steps.map((step) => <li key={step.en}>{step[language]}</li>)}
+            {guide.steps.map((step) => <li key={step.en}>{localText(step, language)}</li>)}
           </ol>
-          {guide.command !== undefined && hideCommandFor?.includes(client.id) !== true && <CodeBlock code={guide.command} label={client.name[language]} />}
-          {guide.link !== undefined && <a className="button button-primary" href={guide.link.href} target="_blank" rel="noreferrer noopener">{guide.link.label[language]}</a>}
+          {guide.command !== undefined && hideCommandFor?.includes(client.id) !== true && <CodeBlock code={guide.command} label={localText(client.name, language)} />}
+          {guide.link !== undefined && <a className="button button-primary" href={guide.link.href} target="_blank" rel="noreferrer noopener">{localText(guide.link.label, language)}</a>}
           <p className="muted small">
-            {client.checkedOn === undefined ? t("connect.unchecked") : t("connect.checked", { name: client.name[language], date: client.checkedOn })}{" "}
+            {client.checkedOn === undefined ? t("connect.unchecked") : t("connect.checked", { name: localText(client.name, language), date: client.checkedOn })}{" "}
             <a href={repoDocUrl("mcp.md")} target="_blank" rel="noreferrer noopener">{t("connect.guide")}</a>
           </p>
         </div>

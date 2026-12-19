@@ -5,6 +5,8 @@
  * 总数来自服务端的汇总（处理进度）或已经读完的列表；列表还没读完时只能写成 `300+`，不能写成一个看着像总数的 300。
  */
 
+import { localeOf, type Language } from "./i18n.ts"
+
 export type Tally = { readonly n: number; readonly exact: boolean }
 
 export const exactly = (n: number): Tally => ({ n, exact: true })
@@ -15,9 +17,9 @@ export function tallyOf(n: number, complete: boolean): Tally {
   return complete ? exactly(n) : atLeast(n)
 }
 
-/** `1,234` 或 `300+`。数字一律用西文分组，中英文界面一样。 */
-export function tallyText(tally: Tally): string {
-  return `${tally.n.toLocaleString("en-US")}${tally.exact ? "" : "+"}`
+/** `1,234` or `300+`, grouped as the interface language writes numbers (`1.234` in Spanish). */
+export function tallyText(tally: Tally, language: Language): string {
+  return `${tally.n.toLocaleString(localeOf(language))}${tally.exact ? "" : "+"}`
 }
 
 export function addTallies(...tallies: readonly Tally[]): Tally {

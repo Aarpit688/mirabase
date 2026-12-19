@@ -51,23 +51,19 @@ pip install mirabase-crewai
 
 Two more tools are in the same folder. `@mirabase/mcp` adds Mirabase to the agent hosts on a machine. See [All clients on this machine](mcp.md#all-clients-on-this-machine).
 
-`@mirabase/migrate` imports memories, conversations and documents from local exports of Mem0, Zep, Letta and Hindsight:
-JSON, JSON Lines, or a Hindsight transfer archive. With Node.js 22 or newer, run
-`npx @mirabase/migrate <source> <file>` to preview the plan without sending any data. With `--apply`, the command
-saves progress locally so it can skip completed items on the next run. If it cannot save progress, it stops.
-See [the supported formats and how to resume an import](../integrations/migrate/README.md).
-
-Save each export as UTF-8 JSON. If any file contains invalid UTF-8 or JSON syntax, the CLI names the file and stops before sending any data.
-
-Zep and Letta message lists use the thread or agent ID when available. If you previously imported a conversation under a file name, check that session before importing it again under the corrected ID.
-
-If different Letta blocks would overwrite the same file in one run, the importer stops before writing. Rename the conflicting agent or block label in a copy of the export and preview it again.
+`@mirabase/migrate` moves memories, conversations and documents into Mirabase from Mem0, Zep, Graphiti, Letta,
+Hindsight, MemOS, LangGraph and LangMem stores, Supermemory, Cognee, and ChatGPT or Claude exports, and from any other
+system through a documented JSON Lines format. It reads JSON and JSON Lines files, folders and ZIP archives on your
+disk and never contacts the other service. With Node.js 22 or newer, `npx @mirabase/migrate <source> <export>` prints
+the plan without sending any data; `--apply` imports it. The command keeps a log of what it wrote, so running it again
+after the source has grown adds only new memories and messages and corrects memories edited in the source (rows that
+carry an id). Each end user can get a
+Space of their own (`--space-per-user`), and every item carries its source id, categories and original time. See
+[the formats, export steps and options](../integrations/migrate/README.md).
 
 ## Connect
 
 Every example reads the key from `MIRABASE_API_KEY`.
-
-When scripting `@mirabase/migrate`, omit optional flags such as `--api-url` and `--state` if their values are empty. The command rejects blank values before sending data.
 
 <!-- switch:hosted -->
 **Hosted (Mirabase Cloud)**

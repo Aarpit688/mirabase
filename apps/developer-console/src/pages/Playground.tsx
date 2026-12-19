@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { managesTeam, type Api, type Session } from "../api.ts"
-import { useI18n } from "../i18n.ts"
+import { localeOf, useI18n } from "../i18n.ts"
 import { formatPlainDate } from "../knowledge-model.ts"
 import { ContextStrip, ruleLabel, sourceLabel, whyLabel, type Pack } from "../layers/ContextStrip.tsx"
 import { Disclosure } from "../layers/Disclosure.tsx"
@@ -383,7 +383,7 @@ function Summary({ result, summary, route, mode }: {
   readonly route: RouteReport | undefined
   readonly mode: Mode
 }) {
-  const { o, lookupO } = useObserveText()
+  const { o, language, lookupO } = useObserveText()
   const { lookupL } = useLayerText()
   const traceId = (result.body["trace_id"] ?? result.body["pack_id"]) as string | undefined
   const tokens = result.body["tokens_used"] as number | undefined
@@ -392,7 +392,7 @@ function Summary({ result, summary, route, mode }: {
     <section className="panel pg-summary" aria-label={o("pg.results")}>
       <dl className="pg-facts">
         <div><dt>{o("pg.latency")}</dt><dd className="num">{result.ms} ms</dd></div>
-        {mode === "context" && tokens !== undefined && budget !== undefined && <div><dt>{o("pg.tokensLabel")}</dt><dd className="num">{o("pg.tokens", { used: tokens.toLocaleString("en-US"), budget: budget.toLocaleString("en-US") })}</dd></div>}
+        {mode === "context" && tokens !== undefined && budget !== undefined && <div><dt>{o("pg.tokensLabel")}</dt><dd className="num">{o("pg.tokens", { used: tokens.toLocaleString(localeOf(language)), budget: budget.toLocaleString(localeOf(language)) })}</dd></div>}
         {summary !== undefined && (
           <>
             <div><dt>{o("pg.terms")}</dt><dd className="obs-chips">{summary.terms.map((term) => <Chip key={term} tone="accent">{term}</Chip>)}</dd></div>

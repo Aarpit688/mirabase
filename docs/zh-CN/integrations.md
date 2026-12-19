@@ -51,22 +51,16 @@ pip install mirabase-crewai
 
 同一目录还有两个工具。`@mirabase/mcp` 把 Mirabase 添加到本机的 Agent 客户端，见 [本机的所有客户端](../mcp.md#all-clients-on-this-machine)。
 
-`@mirabase/migrate` 从 Mem0、Zep、Letta 和 Hindsight 的本地导出文件（JSON、JSON Lines 或 Hindsight 迁移包）中导入记忆、对话和文档。使用 Node.js 22 或更新版本，
-运行 `npx @mirabase/migrate <来源> <文件>` 可在本机预览计划，不会发送数据。加上 `--apply` 后，
-命令会在本地保存进度，下次运行时跳过已完成的项目。如果无法保存进度，导入会停止。
-参见[支持的文件格式和恢复导入的方法](../../integrations/migrate/README.md)。
-
-请将每份导出文件保存为 UTF-8 编码的 JSON。只要有一份文件的 UTF-8 编码或 JSON 语法有误，命令行工具就会指出文件名并停止，不会发送任何数据。
-
-Zep 和 Letta 消息列表优先使用导出数据里的线程或智能体 ID。如果之前按文件名导入过会话，请先核对旧会话，再决定是否按更正后的 ID 重新导入。
-
-如果同一次导入中，内容不同的 Letta 记忆块会写入同一文件，迁移工具会在写入前停止。请在导出文件的副本中修改冲突的智能体名称或记忆块标签，再次预览。
+`@mirabase/migrate` 把 Mem0、Zep、Graphiti、Letta、Hindsight、MemOS、LangGraph 和 LangMem 存储、Supermemory、Cognee 以及
+ChatGPT 或 Claude 账户导出中的记忆、对话和文档迁入 Mirabase；其他系统可使用文档规定的 JSON Lines 格式。它读取磁盘上的
+JSON 和 JSON Lines 文件、目录以及 ZIP 压缩包，从不连接原服务。使用 Node.js 22 或更新版本，运行 `npx @mirabase/migrate <来源> <导出文件>` 会打印导入计划，
+不发送任何数据；加上 `--apply` 后执行导入。命令记录已写入的内容，来源数据增加后再次运行只追加新的记忆和消息，并就地更正来源中修改过的记忆（带 ID 的记录）。
+可以为每位终端用户建立独立的 Space（`--space-per-user`），每一项都记录来源 ID、分类和原始时间。
+参见[格式、导出步骤与选项](../../integrations/migrate/README.md)。
 
 ## 连接
 
 所有示例都从 `MIRABASE_API_KEY` 读取 Key。
-
-在脚本里调用 `@mirabase/migrate` 时，如果 `--api-url`、`--state` 等可选参数的值为空，请省略该参数。命令遇到空白值会在发送数据前停止。
 
 <!-- switch:hosted -->
 **托管（Mirabase Cloud）**

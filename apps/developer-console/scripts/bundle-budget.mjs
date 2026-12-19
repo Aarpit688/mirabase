@@ -9,9 +9,10 @@
 // the static imports from the page's entry, adds up the bytes, and fails when they pass the budget. It also prints the
 // largest dynamic chunks, so a page that grows is visible in the log.
 //
-// What the budget is made of today (both editions): React DOM (about 200 kB) and the console's strings in both
-// languages (about 200 kB) are most of it; the shell (sidebar, palette, API client) is the rest. Raise the budget only
-// for something the first screen cannot do without; anything else belongs in a lazy chunk.
+// What the budget is made of today (both editions): React DOM (about 200 kB) and the console's strings in English
+// (about 150 kB) are most of it; the shell (sidebar, palette, API client) is the rest. The other languages are a lazy
+// chunk each, read when the console is first shown in them (src/locales/README.md). Raise the budget only for
+// something the first screen cannot do without; anything else belongs in a lazy chunk.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

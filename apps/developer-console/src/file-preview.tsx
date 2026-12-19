@@ -19,7 +19,7 @@ import {
   blobTypeOf, decodePreviewText, previewKindOf, previousVersionOf, readDiff, readRaw, readRecognized, readTable, readTextWindow,
   type EngineTable, type PreviewKind, type TextWindow, type VersionDiff,
 } from "./file-read.ts"
-import { lookup, useI18n } from "./i18n.ts"
+import { localeOf, lookup, useI18n } from "./i18n.ts"
 import { useFileHistory } from "./layers/FileHistory.tsx"
 import { historySteps, writerOf, type HistoryStep, type HistoryVersion } from "./layers/file-history.ts"
 import { useLayerText } from "./layers/strings.ts"
@@ -32,7 +32,6 @@ import { TableGrid } from "./table-view.tsx"
 import { ErrorNote, formatDateTime, useErrorText } from "./ui.tsx"
 import type { Transport } from "./upload.ts"
 
-const numberLocale = (language: string): string => (language === "zh" ? "zh-CN" : "en-US")
 
 const FAMILY: Readonly<Partial<Record<PreviewKind, string>>> = { image: "image/", pdf: "application/pdf", audio: "audio/", video: "video/" }
 
@@ -116,7 +115,7 @@ function ExtractedText({ transport, entry, version, onGone }: {
     <div className="stack">
       <pre className="md-pre preview-text" tabIndex={0}>{data.text}</pre>
       <div className="row">
-        <span className="small muted" role="status">{t("preview.window", { shown: data.shown.toLocaleString(numberLocale(language)), total: data.total.toLocaleString(numberLocale(language)) })}</span>
+        <span className="small muted" role="status">{t("preview.window", { shown: data.shown.toLocaleString(localeOf(language)), total: data.total.toLocaleString(localeOf(language)) })}</span>
         {data.next !== undefined && <button type="button" className="button button-small button-quiet" disabled={busy} onClick={() => { void more() }}>{t("preview.more")}</button>}
       </div>
     </div>
@@ -190,8 +189,8 @@ function TextBody({ transport, entry, version, kind, onFallback, onGone, onBytes
       {table !== undefined && rendered && (
         <>
           <TableGrid columns={table.header} rows={table.rows} label={path.split("/").pop() ?? entry.title} />
-          {table.truncated && <p className="small muted" role="status">{t("preview.rows", { shown: table.rows.length.toLocaleString(numberLocale(language)), total: table.total.toLocaleString(numberLocale(language)) })}</p>}
-          {table.columns > table.header.length && <p className="small muted" role="status">{t("preview.columns", { shown: table.header.length.toLocaleString(numberLocale(language)), total: table.columns.toLocaleString(numberLocale(language)) })}</p>}
+          {table.truncated && <p className="small muted" role="status">{t("preview.rows", { shown: table.rows.length.toLocaleString(localeOf(language)), total: table.total.toLocaleString(localeOf(language)) })}</p>}
+          {table.columns > table.header.length && <p className="small muted" role="status">{t("preview.columns", { shown: table.header.length.toLocaleString(localeOf(language)), total: table.columns.toLocaleString(localeOf(language)) })}</p>}
         </>
       )}
       {(kind === "text" || !rendered) && <pre className="md-pre preview-text" tabIndex={0}>{text}</pre>}
@@ -227,7 +226,7 @@ function EngineTableBody({ transport, entry, version, onGone }: {
     <div className="stack">
       <TableGrid columns={table.columns} rows={table.rows} label={entry.file?.path.split("/").pop() ?? entry.title} />
       {table.row_count > table.rows.length && (
-        <p className="small muted" role="status">{t("preview.rows", { shown: table.rows.length.toLocaleString(numberLocale(language)), total: table.row_count.toLocaleString(numberLocale(language)) })}</p>
+        <p className="small muted" role="status">{t("preview.rows", { shown: table.rows.length.toLocaleString(localeOf(language)), total: table.row_count.toLocaleString(localeOf(language)) })}</p>
       )}
     </div>
   )
@@ -408,7 +407,7 @@ function ContentBody({ transport, entry, version, onGone, onBytes }: {
   readonly onGone: () => void
   readonly onBytes: (bytes: Uint8Array<ArrayBuffer>) => void
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const [fallback, setFallback] = useState(false)
   const useExtracted = useCallback(() => { setFallback(true) }, [])
   const name = entry.file?.path.split("/").pop() ?? entry.title
@@ -431,7 +430,7 @@ function ContentBody({ transport, entry, version, onGone, onBytes }: {
     return <div className="stack">{drawable && <p className="note small" role="status">{t("preview.unsupported")}</p>}{text}</div>
   }
   if (size > limit) {
-    return <div className="stack"><p className="note small" role="status">{t("preview.tooLarge", { size: formatBytes(size), limit: formatBytes(limit) })}</p>{text}</div>
+    return <div className="stack"><p className="note small" role="status">{t("preview.tooLarge", { size: formatBytes(size, language), limit: formatBytes(limit, language) })}</p>{text}</div>
   }
   if (kind === "office") {
     const format = officeFormatOf(entry.file?.media_type ?? "", entry.file?.path ?? "") ?? "docx"
@@ -523,7 +522,7 @@ export function FilePreview({ api, entry, version, onVersion, onClose, details }
   const download = async () => {
     setNote("")
     const size = entry.file?.size ?? 0
-    const tooLarge = () => { setNote(t("preview.downloadTooLarge", { size: formatBytes(size), limit: formatBytes(PREVIEW_DOWNLOAD_MAX_BYTES) })) }
+    const tooLarge = () => { setNote(t("preview.downloadTooLarge", { size: formatBytes(size, language), limit: formatBytes(PREVIEW_DOWNLOAD_MAX_BYTES, language) })) }
     if (size > PREVIEW_DOWNLOAD_MAX_BYTES) { tooLarge(); return }
     try {
       const cached = read.current?.key === readKey ? read.current.bytes : undefined

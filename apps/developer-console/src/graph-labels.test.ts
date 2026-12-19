@@ -92,8 +92,8 @@ test("graph counts: named by scope and taken from the graph itself, with no Inde
     nodes: [{ kind: "memory" }, { kind: "memory" }, { kind: "memory" }, { kind: "file" }, { kind: "file" }],
     edges: [{}, {}, {}],
   }
-  assert.deepEqual(graphCounts(graph), [["graph.count.memories", "3"], ["graph.count.sources", "2"], ["graph.count.links", "3"]])
-  assert.deepEqual(graphCounts({ nodes: [{ kind: "memory" }], edges: [] }).map(([label]) => label), ["graph.count.memories", "graph.count.sources", "graph.count.links"])
+  assert.deepEqual(graphCounts(graph, "en"), [["graph.count.memories", "3"], ["graph.count.sources", "2"], ["graph.count.links", "3"]])
+  assert.deepEqual(graphCounts({ nodes: [{ kind: "memory" }], edges: [] }, "en").map(([label]) => label), ["graph.count.memories", "graph.count.sources", "graph.count.links"])
 })
 
 test("graph styles: one table for canvas and legend; a memory takes its state's style, a file its processing state", () => {

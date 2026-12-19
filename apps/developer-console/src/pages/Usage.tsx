@@ -4,7 +4,7 @@ import { edition } from "#edition"
 import type { Api, Limit, UsageFigure, UsageHistoryGroup, UsageHistoryRow } from "../api.ts"
 import { readBilling } from "../billing-gate.ts"
 import { saveFile } from "../download.ts"
-import { lookup, useI18n } from "../i18n.ts"
+import { localeOf, lookup, useI18n } from "../i18n.ts"
 import { keptRead, keptWrite } from "../kept.ts"
 import { formatLimit, limitLabel } from "../limits.ts"
 import { loadSpaces, useSpaces } from "../space-store.ts"
@@ -100,7 +100,7 @@ function History({ api, onReady }: { readonly api: Api; readonly onReady: () => 
     if (row.api_key_id === null || row.api_key_id === undefined) return t("usage.history.noKey")
     return keyNames.get(row.api_key_id) ?? row.api_key_id
   }
-  const number = (value: number | undefined): string => (value ?? 0).toLocaleString("en-US")
+  const number = (value: number | undefined): string => (value ?? 0).toLocaleString(localeOf(language))
   const total = historyTotal(shown)
   const firstColumn = byDay ? t("usage.history.column.day") : t(`usage.history.column.${group}`)
   const cells = (row: Omit<UsageHistoryRow, "day" | "api_key_id" | "operation">) => (

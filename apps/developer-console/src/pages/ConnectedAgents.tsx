@@ -8,7 +8,7 @@ import {
   type ReadOnlyReason,
 } from "../agents-model.ts"
 import { ApiError, type Api, type Capability, type McpConnection, type McpSettings, type Session, type Space } from "../api.ts"
-import { lookup, useI18n, type Language, type MessageKey, type Translate } from "../i18n.ts"
+import { joinNames, lookup, sentenceGap, useI18n, type Language, type MessageKey, type Translate } from "../i18n.ts"
 import { Disclosure } from "../layers/Disclosure.tsx"
 import { NextLink } from "../modules/kit/AppLink.tsx"
 import { formatShortDate } from "../time.ts"
@@ -117,7 +117,7 @@ export function ConnectedAgents({ api, session, manages, signIn, account, accoun
     <p className="small ag-howto">
       {t("agents.howTo")}
       {onConnect !== undefined && (
-        <>{language === "zh" ? "" : " "}<button type="button" className="text-link next-link link-button" onClick={onConnect}>{t("agents.connectAnother")}<span aria-hidden="true"> →</span></button></>
+        <>{sentenceGap(language)}<button type="button" className="text-link next-link link-button" onClick={onConnect}>{t("agents.connectAnother")}<span aria-hidden="true"> →</span></button></>
       )}
     </p>
   )
@@ -142,7 +142,7 @@ export function ConnectedAgents({ api, session, manages, signIn, account, accoun
   const twinNote = (agent: ConnectedAgent) => (agent.twin ? formatShortDate(agent.created_at, language) : undefined)
   const spacesText = (agent: ConnectedAgent) => agent.reach === "all"
     ? t("connections.allSpacesLong")
-    : agent.reach.length === 0 ? t("agentKeys.noSpaces") : agent.reach.map(spaceName).join(language === "zh" ? "、" : ", ")
+    : agent.reach.length === 0 ? t("agentKeys.noSpaces") : joinNames(agent.reach.map(spaceName), language)
   const links: readonly AgentLink[] = active.slice(0, GRAPH_AGENT_LIMIT).map((agent) => {
     const note = twinNote(agent)
     const meta = `${t(ACCESS_SHORT[agent.access])} · ${kindLabel(agent)}`
@@ -284,7 +284,7 @@ export function ConnectedAgents({ api, session, manages, signIn, account, accoun
       )}
       {active.length > 0 && empty.length > 0 && (
         <p className="small muted">
-          {t(groups.some((group) => group.kind === "all") ? "agents.spacesOnlyAll" : "agents.spacesWithoutAgents", { count: empty.length, names: empty.map(spaceName).join(language === "zh" ? "、" : ", ") })}
+          {t(groups.some((group) => group.kind === "all") ? "agents.spacesOnlyAll" : "agents.spacesWithoutAgents", { count: empty.length, names: joinNames(empty.map(spaceName), language) })}
         </p>
       )}
       {/* The card opens under the table, so the row that was clicked does not move away from the pointer. */}
@@ -478,8 +478,8 @@ function WritesSwitch({ settings, busy, summary, onChange, children }: {
       </div>
       <p className="small muted ag-writes-hint">
         {t("connections.writes.hint")}
-        {summary.total > 0 && <>{language === "zh" ? "" : " "}{t("agents.writesSummary", { writable: summary.writable, total: summary.total })}</>}
-        {summary.notGranted > 0 && <>{language === "zh" ? "" : " "}{t("agents.writesNotGranted", { count: summary.notGranted })}</>}
+        {summary.total > 0 && <>{sentenceGap(language)}{t("agents.writesSummary", { writable: summary.writable, total: summary.total })}</>}
+        {summary.notGranted > 0 && <>{sentenceGap(language)}{t("agents.writesNotGranted", { count: summary.notGranted })}</>}
       </p>
       {children}
     </div>
@@ -576,7 +576,7 @@ function ConnectionDetail({ connection, agent, access, person, newer, spaceName,
         <p className="small">
           {t("agents.reconnectHint")}
           {onConnect !== undefined && (
-            <>{language === "zh" ? "" : " "}<button type="button" className="text-link next-link link-button" onClick={onConnect}>{t("agents.reconnect")}<span aria-hidden="true"> →</span></button></>
+            <>{sentenceGap(language)}<button type="button" className="text-link next-link link-button" onClick={onConnect}>{t("agents.reconnect")}<span aria-hidden="true"> →</span></button></>
           )}
         </p>
       )}

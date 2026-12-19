@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react"
 import type { Api } from "../api.ts"
 import { kindLabel, StatusChip } from "../board.tsx"
 import { useFeatures } from "../features.ts"
-import { lookup, useI18n, type MessageKey } from "../i18n.ts"
+import { localeOf, lookup, useI18n, type Language, type MessageKey } from "../i18n.ts"
 import {
   MEMORY_LINKING_FEATURE, MEMORY_PROFILE_FEATURE, isUnavailable, knowledgeApi,
   type Profile, type RelatedMemories, type RelatedMemory,
@@ -117,7 +117,7 @@ const RELATION_LABEL: Readonly<Record<string, MessageKey>> = {
   "contradicts:out": "chain.rel.contradicts", "contradicts:in": "chain.rel.contradicts",
 }
 
-export function relationLabel(item: Pick<RelatedMemory, "relation" | "direction">, language: "zh" | "en"): string {
+export function relationLabel(item: Pick<RelatedMemory, "relation" | "direction">, language: Language): string {
   return lookup(language, RELATION_LABEL[`${item.relation}:${item.direction}`] ?? "", item.relation)
 }
 
@@ -132,7 +132,7 @@ export function RelatedView({ related, onSelect, exclude = [] }: {
   const items = related.data.filter((item) => !exclude.includes(item.memory.id))
   return (
     <>
-      <h4>{t("related.title", { count: `${items.length.toLocaleString("en-US")}${related.has_more ? "+" : ""}` })}</h4>
+      <h4>{t("related.title", { count: `${items.length.toLocaleString(localeOf(language))}${related.has_more ? "+" : ""}` })}</h4>
       {items.length === 0
         ? <p className="small muted">{t("chain.noRelated")}</p>
         : (

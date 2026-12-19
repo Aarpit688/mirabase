@@ -256,10 +256,10 @@ export function ProcessPanel({ state, memories, failedHref, onOpenFailed }: {
   readonly failedHref: string
   readonly onOpenFailed: (href: string) => void
 }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { summary, etaSeconds } = state
   const facts = factsOf(summary)
-  const status = processingStatus(summary, etaSeconds)
+  const status = processingStatus(summary, etaSeconds, language)
   const polling = summary.counts.queued + summary.counts.processing + summary.counts.searchable > 0
   // 预计时间两种接法：接在句中（“其余 246 个在处理，预计还需 4 分钟。”），或者另起一句（第一句不能改）。
   // 不到一分钟另有说法：“预计还需不到 1 分钟”“about less than a minute”都不通。
@@ -280,13 +280,13 @@ export function ProcessPanel({ state, memories, failedHref, onOpenFailed }: {
     <div className="stack process-panel">
       <dl className="wizard-counts process-counts" aria-label={t("process.counts")}>
         {counts.map(([label, tally, tone]) => (
-          <div key={label} className={tone}><dt>{t(label)}</dt><dd>{tallyText(tally)}</dd></div>
+          <div key={label} className={tone}><dt>{t(label)}</dt><dd>{tallyText(tally, language)}</dd></div>
         ))}
       </dl>
       {facts.total.n > 0 && (
         <div
           role="progressbar" aria-label={t("stat.searchable")} aria-valuemin={0} aria-valuemax={facts.total.n} aria-valuenow={facts.searchable.n}
-          aria-valuetext={`${tallyText(facts.searchable)} / ${tallyText(facts.total)}`}
+          aria-valuetext={`${tallyText(facts.searchable, language)} / ${tallyText(facts.total, language)}`}
         >
           <Bar summary={summary} />
         </div>
@@ -371,7 +371,7 @@ export function ProgressStrip({ state, nonFile, unavailable = false }: {
       )}
       {/* Until both the status and the count of links and conversations are read, the note's line is held, so the strip
           keeps its height and the note appears once, with its final count. */}
-      {ready && nonFile.n > 0 && <p className="muted small progress-note">{t("proc.includes", { n: tallyText(nonFile) })}</p>}
+      {ready && nonFile.n > 0 && <p className="muted small progress-note">{t("proc.includes", { n: tallyText(nonFile, language) })}</p>}
       {!ready && <p className="muted small progress-note" aria-hidden="true">{"\u00a0"}</p>}
     </section>
   )
