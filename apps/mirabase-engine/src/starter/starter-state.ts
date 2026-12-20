@@ -51,6 +51,11 @@ export function starterStateDir(storageRoot: string): string {
   return join(storageRoot, "starter")
 }
 
+/** Single-quoted for a POSIX shell. */
+export function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
 async function writePrivateJson(path: string, value: unknown): Promise<void> {
   const temporary = `${path}.${process.pid}.tmp`
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })

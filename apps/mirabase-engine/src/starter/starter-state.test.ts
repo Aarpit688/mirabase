@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 
 import { starterApiUrl, starterBanner, starterForm, usesStandInModel } from "./starter-serve.js"
-import { applySecrets, loadOrCreateSecrets, readCredentials, readSecrets, writeCredentials } from "./starter-state.js"
+import { applySecrets, loadOrCreateSecrets, readCredentials, readSecrets, shellQuote, writeCredentials } from "./starter-state.js"
 
 let dir: string
 
@@ -66,6 +66,14 @@ test("the seal ring is generated, added to a file written before it, and can be 
   const off: NodeJS.ProcessEnv = { MIRABASE_API_KEY_SEAL_KEYS: "" }
   applySecrets(off, upgraded.secrets)
   expect(off["MIRABASE_API_KEY_SEAL_KEYS"]).toBe("")
+})
+
+test("shellQuote keeps spaces, dollars and quotes literal in a POSIX shell", () => {
+  expect(shellQuote("plain")).toBe("'plain'")
+  expect(shellQuote("two words $HOME")).toBe("'two words $HOME'")
+  expect(shellQuote("a'b $HOME")).toBe("'a'\\''b $HOME'")
+  expect(shellQuote("it's Bob's")).toBe("'it'\\''s Bob'\\''s'")
+  expect(shellQuote("")).toBe("''")
 })
 
 test("credentials round-trip and are private", async () => {

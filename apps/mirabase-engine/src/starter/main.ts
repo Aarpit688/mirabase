@@ -19,7 +19,7 @@ import { runStarterDemo } from "./starter-demo.js"
 import { parseRedistillArgs, runStarterRedistill } from "./starter-redistill.js"
 import { prepareStarter, STAND_IN_NOTICE, starterApiUrl, starterBanner, starterForm, usesStandInModel } from "./starter-serve.js"
 import { compareWithCheckout, readEngineBuild, STARTER_CHECKOUT_DIR, staleImageWarning } from "./starter-build.js"
-import { readCredentials, starterStateDir } from "./starter-state.js"
+import { readCredentials, shellQuote, starterStateDir } from "./starter-state.js"
 
 /** The directory that holds `dist/` (`/app` in the image). */
 const APP_DIR = fileURLToPath(new URL("../..", import.meta.url))
@@ -42,12 +42,18 @@ async function credentialsOrExit() {
   return credentials
 }
 
-/** Single-quoted for a POSIX shell. */
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`
-}
+const STARTER_USAGE = `Usage: node dist/starter/main.js [serve|env|demo|redistill]
+
+  serve      migrate, open the local tenant on the first start, then serve
+  env        print export MIRABASE_API_URL=… MIRABASE_API_KEY=… for eval
+  demo       run the core loop against this engine
+  redistill  extract memories again from the files the stand-in model distilled`
 
 const command = process.argv[2] ?? "serve"
+if (command === "help" || command === "-h" || command === "--help") {
+  console.log(STARTER_USAGE)
+  process.exit(0)
+}
 try {
   if (command === "serve") {
     const prepared = await prepareStarter(process.env)
