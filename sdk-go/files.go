@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -266,6 +267,12 @@ type completedPart struct {
 // memory: the parts go straight to object storage on short-lived signed URLs that carry no API key. Write calls it
 // for bodies over MaxPutBytes. WaitSeconds does not apply.
 func (s *FilesService) Upload(ctx context.Context, path string, r io.ReaderAt, size int64, params *FileWriteParams, opts ...RequestOption) (*FileWrite, error) {
+	if size < 0 {
+		return nil, configError("invalid_upload_size", "The upload size must not be negative.", "fix_request")
+	}
+	if r == nil {
+		return nil, configError("unreadable_source", "The upload reader is nil.", "fix_request")
+	}
 	p := FileWriteParams{}
 	if params != nil {
 		p = *params
@@ -275,8 +282,12 @@ func (s *FilesService) Upload(ctx context.Context, path string, r io.ReaderAt, s
 		return nil, err
 	}
 	sum := sha256.New()
-	if _, err := io.Copy(sum, io.NewSectionReader(r, 0, size)); err != nil {
+	n, err := io.Copy(sum, io.NewSectionReader(r, 0, size))
+	if err != nil {
 		return nil, configError("unreadable_source", "Reading the file to upload failed: "+err.Error(), "fix_request")
+	}
+	if n != size {
+		return nil, configError("unreadable_source", "The file ended before the declared upload size.", "fix_request")
 	}
 	created := &upload{}
 	createBody := map[string]any{"path": path, "size": size, "media_type": contentTypeOr(p.ContentType), "checksum_sha256": base64.StdEncoding.EncodeToString(sum.Sum(nil))}
@@ -299,7 +310,14 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 	if up.PartSize <= 0 {
 		return nil, &Error{Code: "invalid_response", Message: "The upload session has no part size.", Operation: opUploadsCreate.id}
 	}
-	total := int((size + up.PartSize - 1) / up.PartSize)
+	var total int
+	if size > 0 {
+		total64 := (size-1)/up.PartSize + 1
+		if total64 > math.MaxInt {
+			return nil, &Error{Code: "invalid_response", Message: "The upload requires too many parts.", Operation: opUploadsCreate.id}
+		}
+		total = int(total64)
+	}
 	etags := map[int]string{}
 	var mu sync.Mutex
 	for first := 1; first <= total; first += partsPerRequest {
@@ -314,6 +332,16 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 		work := make(chan int, len(targets.Data))
 		urls := map[int]string{}
 		for _, target := range targets.Data {
+			if target.PartNumber < 1 || target.PartNumber > total {
+				return nil, &Error{
+					Code:      "invalid_response",
+					Message:   "The service returned an out-of-range upload part number: " + strconv.Itoa(target.PartNumber) + ".",
+					Operation: opUploadsParts.id,
+				}
+			}
+			if _, dup := urls[target.PartNumber]; dup {
+				continue
+			}
 			urls[target.PartNumber] = target.URL
 			work <- target.PartNumber
 		}
@@ -329,8 +357,14 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 					start := int64(n-1) * up.PartSize
 					end := min(size, start+up.PartSize)
 					body := make([]byte, end-start)
-					if _, err := r.ReadAt(body, start); err != nil && !errors.Is(err, io.EOF) {
-						errs <- configError("unreadable_source", "Reading the file to upload failed: "+err.Error(), "fix_request")
+					if nread, err := r.ReadAt(body, start); (err != nil && !errors.Is(err, io.EOF)) || nread != len(body) {
+						msg := "Reading the file to upload failed"
+						if err != nil {
+							msg += ": " + err.Error()
+						} else {
+							msg += ": short read"
+						}
+						errs <- configError("unreadable_source", msg, "fix_request")
 						cancel()
 						return
 					}
@@ -340,7 +374,11 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 						// URLs last five minutes, and a slow link can outlive them while waiting its turn.
 						fresh := &uploadParts{}
 						if _, ferr := s.c.t.call(partCtx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": []int{n}}, fresh, nil); ferr == nil && len(fresh.Data) > 0 {
-							etag, err = s.putPart(partCtx, fresh.Data[0].URL, body, targets.RequiredHeaders)
+							headers := fresh.RequiredHeaders
+							if headers == nil {
+								headers = targets.RequiredHeaders
+							}
+							etag, err = s.putPart(partCtx, fresh.Data[0].URL, body, headers)
 						}
 					}
 					if err != nil {

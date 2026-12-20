@@ -38,6 +38,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- Go SDK: `Files.Upload` now rejects negative sizes, nil readers, truncated sources, and out-of-range upload part
+  numbers instead of panicking on slice allocation, and sends the refreshed `required_headers` when re-signing an
+  expired part URL after HTTP 403.
 - TypeScript SDK: a per-request `headers` option can no longer replace `Authorization`; the base URL refuses
   `[::ffff:0.0.0.0]` and a bare trailing `?` or `#`.
 - Python SDK: per-request `headers` can no longer replace or duplicate `Authorization` (header names are matched

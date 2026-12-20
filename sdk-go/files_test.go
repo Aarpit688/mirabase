@@ -261,3 +261,66 @@ func TestUploadFailureAbortsTheSession(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestUploadRejectsNegativeSizeAndShortReader(t *testing.T) {
+	f := newFakeServer(t)
+	c, _ := newTestClient(t, f, WithSpace("spc_1"))
+	if _, err := c.Files.Upload(context.Background(), "/x", bytes.NewReader([]byte("abc")), -1, nil); err == nil {
+		t.Fatal("negative upload size was accepted")
+	}
+	if _, err := c.Files.Upload(context.Background(), "/x", nil, 3, nil); err == nil {
+		t.Fatal("nil upload reader was accepted")
+	}
+	if _, err := c.Files.Upload(context.Background(), "/x", bytes.NewReader([]byte("abc")), 10, nil); err == nil {
+		t.Fatal("upload size larger than reader was accepted")
+	}
+	if len(f.requests) != 0 {
+		t.Fatalf("unexpected requests sent for invalid upload source: %d", len(f.requests))
+	}
+}
+
+func TestUploadRejectsOutOfRangePartNumberAndAborts(t *testing.T) {
+	for _, badPart := range []int{0, -1, 5} {
+		t.Run("part_"+strconv.Itoa(badPart), func(t *testing.T) {
+			f := newFakeServer(t)
+			f.route("POST", "/v2/spaces/spc_1/uploads", jsonReply(201, `{"id":"upl_bad","path":"/x","part_size":4,"expires_at":"2026-11-22T00:00:00Z"}`))
+			f.route("POST", "/v2/uploads/upl_bad/parts", jsonReply(200, `{"data":[{"part_number":`+strconv.Itoa(badPart)+`,"url":"`+f.URL+`/store/p"}],"received":[],"expires_at":"2026-11-22T00:00:00Z","required_headers":{}}`))
+			f.route("POST", "/v2/uploads/upl_bad/abort", func(w http.ResponseWriter, _ *recorded) { w.WriteHeader(204) })
+			c, _ := newTestClient(t, f, WithSpace("spc_1"))
+			_, err := c.Files.Upload(context.Background(), "/x", bytes.NewReader([]byte("abcdef")), 6, nil)
+			var apiErr *Error
+			if !errors.As(err, &apiErr) || apiErr.Code != "invalid_response" {
+				t.Fatalf("err = %v, want invalid_response *Error", err)
+			}
+			if len(f.to("POST", "/v2/uploads/upl_bad/abort")) != 1 {
+				t.Fatalf("upload was not aborted on out-of-range part number %d", badPart)
+			}
+		})
+	}
+}
+
+func TestUploadRefreshAfter403UsesRefreshedHeaders(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/spaces/spc_1/uploads", jsonReply(201, `{"id":"upl_403","path":"/x","part_size":4,"expires_at":"2026-11-22T00:00:00Z"}`))
+	f.queue("POST", "/v2/uploads/upl_403/parts", jsonReply(200, `{"data":[{"part_number":1,"url":"`+f.URL+`/store/p1-old"}],"received":[],"expires_at":"2026-11-22T00:00:00Z","required_headers":{"x-upload-token":"stale"}}`))
+	f.queue("POST", "/v2/uploads/upl_403/parts", jsonReply(200, `{"data":[{"part_number":1,"url":"`+f.URL+`/store/p1-new"}],"received":[],"expires_at":"2026-11-22T00:00:00Z","required_headers":{"x-upload-token":"fresh"}}`))
+	f.route("PUT", "/store/p1-old", apiError(403, "expired", ""))
+	f.route("PUT", "/store/p1-new", func(w http.ResponseWriter, r *recorded) {
+		if r.Header.Get("X-Upload-Token") != "fresh" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("ETag", `"e1"`)
+	})
+	f.route("POST", "/v2/uploads/upl_403/complete", jsonReply(200, writeJSON))
+	f.route("POST", "/v2/uploads/upl_403/abort", func(w http.ResponseWriter, _ *recorded) { w.WriteHeader(204) })
+	c, _ := newTestClient(t, f, WithSpace("spc_1"))
+	res, err := c.Files.Upload(context.Background(), "/x", bytes.NewReader([]byte("abcd")), 4, nil)
+	if err != nil || res.VersionID != "ver_2" {
+		t.Fatalf("upload after 403 refresh failed: %v %+v", err, res)
+	}
+	puts := f.to("PUT", "/store/p1-new")
+	if len(puts) != 1 || puts[0].Header.Get("X-Upload-Token") != "fresh" {
+		t.Fatalf("refreshed PUT headers = %+v", puts)
+	}
+}
