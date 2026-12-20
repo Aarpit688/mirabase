@@ -225,6 +225,14 @@ func (s *AnswerStream) read() bool {
 			return false
 		}
 		if errors.Is(err, io.EOF) {
+			for _, ev := range s.parser.flush() {
+				if !s.handle(ev) {
+					return false
+				}
+				if ev.name == "final" {
+					return true
+				}
+			}
 			s.fail(s.ended(nil))
 		} else {
 			s.fail(s.ended(err))
@@ -337,35 +345,51 @@ func (p *sseParser) feed(chunk []byte) ([]sseEvent, error) {
 		} else {
 			start = end + 1
 		}
-		if line == "" {
-			if p.hasName || len(p.data) > 0 {
-				name := p.name
-				if !p.hasName {
-					name = "message"
-				}
-				events = append(events, sseEvent{name: name, data: strings.Join(p.data, "\n")})
-			}
-			p.name, p.hasName, p.data, p.size = "", false, nil, 0
-			continue
-		}
-		if line[0] == ':' {
-			continue
-		}
-		field, value := line, ""
-		if i := strings.IndexByte(line, ':'); i >= 0 {
-			field, value = line[:i], strings.TrimPrefix(line[i+1:], " ")
-		}
-		switch field {
-		case "event":
-			p.name, p.hasName = value, true
-		case "data":
-			p.data = append(p.data, value)
-			p.size += len(value)
-		}
+		p.processLine(line, &events)
 	}
 	p.held = append(p.held[:0:0], buf[start:]...)
 	if len(p.held)+p.size > sseMaxEvent {
 		return events, errors.New("server-sent event exceeds the size limit")
 	}
 	return events, nil
+}
+
+func (p *sseParser) processLine(line string, events *[]sseEvent) {
+	if line == "" {
+		if p.hasName || len(p.data) > 0 {
+			name := p.name
+			if !p.hasName {
+				name = "message"
+			}
+			*events = append(*events, sseEvent{name: name, data: strings.Join(p.data, "\n")})
+		}
+		p.name, p.hasName, p.data, p.size = "", false, nil, 0
+		return
+	}
+	if line[0] == ':' {
+		return
+	}
+	field, value := line, ""
+	if i := strings.IndexByte(line, ':'); i >= 0 {
+		field, value = line[:i], strings.TrimPrefix(line[i+1:], " ")
+	}
+	switch field {
+	case "event":
+		p.name, p.hasName = value, true
+	case "data":
+		p.data = append(p.data, value)
+		p.size += len(value)
+	}
+}
+
+// flush finalizes a trailing lone \r that feed held back waiting for a possible \n.
+func (p *sseParser) flush() []sseEvent {
+	if len(p.held) == 0 || p.held[len(p.held)-1] != '\r' {
+		return nil
+	}
+	line := string(p.held[:len(p.held)-1])
+	p.held = p.held[:0]
+	var events []sseEvent
+	p.processLine(line, &events)
+	return events
 }

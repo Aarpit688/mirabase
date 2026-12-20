@@ -368,3 +368,37 @@ func TestAnswerStreamOpensWithOneKeyOnEveryRetry(t *testing.T) {
 		t.Fatalf("requests %d, keys %q %q", len(reqs), reqs[0].Header.Get("Idempotency-Key"), reqs[len(reqs)-1].Header.Get("Idempotency-Key"))
 	}
 }
+
+func TestAnswerStreamTrailingCRBeforeEOF(t *testing.T) {
+	t.Run("final event terminated by double CR", func(t *testing.T) {
+		f := newFakeServer(t)
+		f.route("POST", "/v2/retrieval/answer", sse("event: final\rdata: "+finalJSON+"\r\r"))
+		c, _ := newTestClient(t, f)
+		stream, err := c.AnswerStream(context.Background(), "When do we ship?", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		answer, err := stream.FinalAnswer()
+		if err != nil {
+			t.Fatalf("CR-terminated final event failed at EOF: %v", err)
+		}
+		if answer.Answer != "We ship on Friday [c1]." {
+			t.Fatalf("got answer %q", answer.Answer)
+		}
+	})
+
+	t.Run("incomplete event with single trailing CR", func(t *testing.T) {
+		f := newFakeServer(t)
+		f.route("POST", "/v2/retrieval/answer", sse("event: final\rdata: "+finalJSON+"\r"))
+		c, _ := newTestClient(t, f)
+		stream, err := c.AnswerStream(context.Background(), "When do we ship?", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		if _, err := stream.FinalAnswer(); !errors.Is(err, ErrConnection) {
+			t.Fatalf("unterminated CR event: got err=%v, want ErrConnection", err)
+		}
+	})
+}
