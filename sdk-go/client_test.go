@@ -99,7 +99,8 @@ func TestBaseURLValidation(t *testing.T) {
 		"ftp://api.mirabase.io", "file:///etc/passwd", "api.mirabase.io", "https://", "https://user:pass@api.mirabase.io",
 		"https://api.mirabase.io?x=1", "https://api.mirabase.io#frag", "http://api.mirabase.io", "http://8.8.8.8",
 		"http://169.254.169.254", "https://169.254.169.254", "http://2852039166", "http://0xa9.0xfe.0xa9.0xfe",
-		"http://[fe80::1]", "http://0.0.0.0:4379", "javascript:alert(1)",
+		"http://[fe80::1]", "http://0.0.0.0:4379", "javascript:alert(1)", "https://api.mirabase.io#", "https://api.mirabase.io/#",
+		"https://api.mirabase.io?", "https://api.mirabase.io?#",
 	}
 	for _, in := range bad {
 		if _, err := usableBaseURL(in, false); !errors.Is(err, ErrConfig) {

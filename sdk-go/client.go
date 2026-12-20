@@ -328,7 +328,7 @@ func usableBaseURL(raw string, insecure bool) (string, error) {
 	if u.User != nil {
 		return "", invalid("must not contain a user name or password")
 	}
-	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
 		return "", invalid("must not have a query or a fragment")
 	}
 	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
