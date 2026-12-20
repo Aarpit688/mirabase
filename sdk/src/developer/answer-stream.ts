@@ -104,6 +104,13 @@ export class SseParser {
     return events;
   }
 
+  /** Call once when the stream ends: a held trailing `\r` is then a line ending, not the first half of `\r\n`. */
+  flush(): [string, string][] {
+    const last = this.held[this.held.length - 1];
+    if (last === undefined || !last.endsWith("\r")) return [];
+    return this.feed("\n");
+  }
+
   private hold(piece: string): void {
     this.held.push(piece);
     this.heldChars += piece.length;
@@ -232,10 +239,9 @@ export function createAnswerStream(
         clearTimeout(idle);
       }
       if (stopped()) return;
-      if (chunk.done) throw ended();
       let completed: [string, string][];
       try {
-        completed = parser.feed(decoder.decode(chunk.value, { stream: true }));
+        completed = chunk.done ? parser.flush() : parser.feed(decoder.decode(chunk.value, { stream: true }));
       } catch (error) {
         throw ended(error);
       }
@@ -263,6 +269,7 @@ export function createAnswerStream(
           throw errorFromBody(status, data, operation, response.headers);
         }
       }
+      if (chunk.done) throw ended();
     }
   }
 

@@ -59,6 +59,21 @@ class Parser(unittest.TestCase):
         self.assertEqual(self.parse([b"event: final\ndata: {}\n"]), [])
         self.assertEqual(self.parse([b"data:no space\n\ndata: a\ndata: b\n\n"]), [("message", "no space"), ("message", "a\nb")])
 
+    def test_a_final_event_ended_by_a_lone_cr_is_delivered_at_end_of_stream(self) -> None:
+        wire = b"event: final\rdata: {}\r\r"
+        for pieces in ([wire], [wire[:-1], wire[-1:]], [wire[:21], wire[21:]]):
+            parser = SSEParser()
+            events = [found for piece in pieces for found in parser.feed(piece)]
+            events.extend(parser.flush())
+            self.assertEqual(events, [("final", "{}")], pieces)
+        parser = SSEParser()
+        self.assertEqual(parser.feed(b"event: final\rdata: {}\r") + parser.flush(), [])
+
+    def test_lf_and_crlf_unterminated_events_survive_flush_as_nothing(self) -> None:
+        for wire in (b"event: final\ndata: {}\n", b"event: final\r\ndata: {}\r\n"):
+            parser = SSEParser()
+            self.assertEqual(parser.feed(wire) + parser.flush(), [], wire)
+
     def test_long_line_arriving_in_small_pieces(self) -> None:
         pieces = [b"event: delta\ndata: "] + [b"x" * 1024] * 2048 + [b"\r", b"\n\r\ndata: next\n\n"]
         started = time.process_time()
@@ -96,6 +111,27 @@ class Base(unittest.TestCase):
 
 
 class Streaming(Base):
+    def test_a_final_event_ended_by_a_lone_cr_is_delivered_at_eof(self) -> None:
+        wire = "event: final\rdata: " + json.dumps(FINAL) + "\r\r"
+        self.server.route("POST", ANSWER, {"chunks": [wire]})
+        with self.client().answer.stream("q") as stream:
+            self.assertEqual(list(stream), [{"type": "final", "answer": FINAL}])
+
+    def test_an_unterminated_event_ending_in_a_lone_cr_is_still_an_error(self) -> None:
+        wire = "event: final\rdata: " + json.dumps(FINAL) + "\r"
+        self.server.route("POST", ANSWER, {"chunks": [wire]})
+        with self.assertRaises(MirabaseConnectionError) as caught:
+            list(self.client().answer.stream("q"))
+        self.assertEqual(str(caught.exception), "The answer stream ended before its final event.")
+
+    def test_an_unterminated_lf_or_crlf_event_is_still_an_error(self) -> None:
+        for ending in ("\n", "\r\n"):
+            wire = "event: final" + ending + "data: " + json.dumps(FINAL) + ending
+            self.server.queue("POST", ANSWER, {"chunks": [wire]})
+            with self.assertRaises(MirabaseConnectionError) as caught:
+                list(self.client().answer.stream("q"))
+            self.assertEqual(str(caught.exception), "The answer stream ended before its final event.")
+
     def test_events_text_and_the_final_answer(self) -> None:
         # Cut into pieces that end mid-line, so the client has to put lines back together.
         self.server.route("POST", ANSWER, {"chunks": [WHOLE[index : index + 7] for index in range(0, len(WHOLE), 7)]})

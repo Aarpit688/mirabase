@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { SseParser } from "./answer-stream.js";
+import { createAnswerStream, SseParser } from "./answer-stream.js";
 
 // One long line fed in many pieces was rescanned from its start on every piece (1.7 s for 15 MiB).
 // The parser before the fix is kept here as the reference: same events for any split of the same text.
@@ -64,6 +64,60 @@ function random(seed: number): () => number {
 }
 
 describe("SseParser", () => {
+  const operation = { id: "Retrieval_answer", method: "POST", path: "/v2/retrieval/answer", stage: "live" } as never;
+  function streamFrom(wire: string) {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(wire));
+        controller.close();
+      },
+    });
+    const response = {
+      status: 200,
+      headers: new Headers({ "content-type": "text/event-stream" }),
+      body,
+      bytes: async () => new Uint8Array(),
+    };
+    return createAnswerStream(async () => response as never, operation, undefined, 100);
+  }
+
+  test("a final event ended by a lone CR at end of stream is delivered", async () => {
+    const parser = new SseParser();
+    const wire = "event: final\rdata: {}\r\r";
+    const parsed = [...parser.feed(wire), ...parser.flush()];
+    expect(parsed).toEqual([["final", "{}"]]);
+
+    const events: unknown[] = [];
+    for await (const event of streamFrom(wire)) events.push(event);
+    expect(events).toEqual([{ type: "final", answer: {} }]);
+  });
+
+  test("an unterminated event ending in a lone CR is dropped at end of stream", async () => {
+    const parser = new SseParser();
+    expect([...parser.feed("event: final\rdata: {}\r"), ...parser.flush()]).toEqual([]);
+
+    const stream = streamFrom("event: final\rdata: {}\r");
+    const events: unknown[] = [];
+    await expect((async () => {
+      for await (const event of stream) events.push(event);
+    })()).rejects.toThrow("ended before its final event");
+    expect(events).toEqual([]);
+  });
+
+  test("an unterminated event ending in LF or CRLF is dropped by flush", async () => {
+    for (const wire of ["event: final\ndata: {}\n", "event: final\r\ndata: {}\r\n"]) {
+      const parser = new SseParser();
+      expect([...parser.feed(wire), ...parser.flush()]).toEqual([]);
+
+      const stream = streamFrom(wire);
+      const events: unknown[] = [];
+      await expect((async () => {
+        for await (const event of stream) events.push(event);
+      })()).rejects.toThrow("ended before its final event");
+      expect(events).toEqual([]);
+    }
+  });
+
   test("the same events as before for any split, with \\n, \\r\\n and lone \\r", () => {
     const pieces = ["data: a", "data:b", "event: delta", ": ping", "id: 3", "\n", "\r\n", "\r", "\n\n", "x", "中", "😀", ""];
     let events = 0;

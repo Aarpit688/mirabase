@@ -58,6 +58,8 @@ Template for each release. Keep the headings in this order and leave out the emp
   `time.Duration` saturate to the largest duration instead of wrapping negative.
 - CLI: `mirabase pull` interrupted with Ctrl-C no longer crashes with `concurrent map writes`; files it had not reached
   are counted as failed and keep their manifest entries.
+- TypeScript and Python SDKs: the answer stream delivers a final event whose stream ends in a lone `\r` line ending
+  (`...\r\r`), instead of failing with "The answer stream ended before its final event."
 - TypeScript SDK: `Paginator.toArray(limit)` with a zero or negative limit returns `[]` without fetching a page, instead of treating a negative limit as an unlimited list.
 - TypeScript and Python SDKs: malformed `Retry-After` values such as `.5`, `5.`, `+5`, `-1`, `1.5.2` or `1,5`, and non-ASCII digits in Python, are ignored instead of being treated as a retry delay.
 - `models-check-cli.js` now prints usage for `--help` or `-h` and rejects unknown arguments before making any

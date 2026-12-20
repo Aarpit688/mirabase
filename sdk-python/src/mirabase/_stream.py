@@ -62,6 +62,12 @@ class SSEParser:
             raise MirabaseConnectionError("server-sent event exceeds the size limit", self._operation)
         return events
 
+    def flush(self) -> list[tuple[str, str]]:
+        """Call once when the stream ends: a held trailing ``\\r`` is then a line ending, not part of ``\\r\\n``."""
+        if not self._buffer.endswith(b"\r"):
+            return []
+        return self.feed(b"\n")
+
 
 AnswerEvent = dict[str, Any]
 """One event of a streamed answer, told apart by ``type``: ``{"type": "start", "request_id", "pack_id",
@@ -213,5 +219,9 @@ class AnswerStream:
                 raise error_from_body(status if isinstance(status, int) else 500, data, self._operation, headers)
             chunk = self._read()
             if not chunk:
-                raise self._ended()
+                flushed = self._parser.flush()
+                if not flushed:
+                    raise self._ended()
+                self._pending.extend(flushed)
+                continue
             self._pending.extend(self._parser.feed(chunk))
