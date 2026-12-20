@@ -40,3 +40,65 @@ func TestJobsWaitTimesOutWithAnError(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+const cancelledJobJSON = `{"id":"job_1","kind":"processing","status":"cancelled","stage":"index","created_at":"a","updated_at":"b"}`
+
+func TestJobsCancel(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/jobs/job_1/cancel", jsonReply(200, cancelledJobJSON, "X-Request-Id", "req_cancel"))
+	c, _ := newTestClient(t, f)
+	job, err := c.Jobs.Cancel(context.Background(), "job_1")
+	if err != nil || job.ID != "job_1" || job.Status != "cancelled" || !job.Settled() || job.Meta.RequestID != "req_cancel" {
+		t.Fatalf("job %+v err %v", job, err)
+	}
+	requests := f.to("POST", "/v2/jobs/job_1/cancel")
+	if len(requests) != 1 {
+		t.Fatalf("requests %d, want 1", len(requests))
+	}
+	if key := requests[0].Header.Get("Idempotency-Key"); key != "" {
+		t.Fatalf("sent an Idempotency-Key: %q", key)
+	}
+}
+
+func TestJobsCancelRetriesAServerError(t *testing.T) {
+	f := newFakeServer(t)
+	f.queue("POST", "/v2/jobs/job_1/cancel", apiError(503, "unavailable", "")).
+		route("POST", "/v2/jobs/job_1/cancel", jsonReply(200, cancelledJobJSON))
+	c, sleeps := newTestClient(t, f)
+	job, err := c.Jobs.Cancel(context.Background(), "job_1")
+	if err != nil || job.Status != "cancelled" {
+		t.Fatalf("job %+v err %v", job, err)
+	}
+	if requests := f.to("POST", "/v2/jobs/job_1/cancel"); len(requests) != 2 || len(*sleeps) != 1 {
+		t.Fatalf("requests %d sleeps %v, want 2 and one retry", len(requests), *sleeps)
+	}
+}
+
+func TestJobsCancelErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		code   string
+		check  func(error) bool
+	}{
+		{"not found", 404, "not_found", func(err error) bool {
+			var apiErr *Error
+			return errors.Is(err, ErrNotFound) && errors.As(err, &apiErr) && apiErr.Code == "not_found"
+		}},
+		{"conflict", 409, "conflict", func(err error) bool {
+			var apiErr *Error
+			return errors.Is(err, ErrConflict) && errors.As(err, &apiErr) && apiErr.Code == "conflict"
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeServer(t)
+			f.route("POST", "/v2/jobs/job_1/cancel", apiError(tt.status, tt.code, ""))
+			c, _ := newTestClient(t, f)
+			_, err := c.Jobs.Cancel(context.Background(), "job_1")
+			if err == nil || !tt.check(err) {
+				t.Fatalf("err %v", err)
+			}
+		})
+	}
+}
