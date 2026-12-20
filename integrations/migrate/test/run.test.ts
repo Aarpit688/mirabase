@@ -677,8 +677,12 @@ describe("the command", () => {
     expect(usage.status).toBe(0);
     expect(usage.stdout).toContain("Usage:");
     expect(usage.stdout).toContain("mirabase-migrate undo --state <file>");
-    const version = await run(["--version"], offline());
-    expect(version.stdout.trim()).toBe(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+    const expected = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
+    for (const args of [["--version"], ["undo", "--state", "f", "--version"], ["pull", "--version"]]) {
+      const version = await run(args, offline());
+      expect(version.status).toBe(0);
+      expect(version.stdout.trim()).toBe(expected);
+    }
   });
 
   test("pull and undo answer --help and help without reading a key or state", async () => {
@@ -689,6 +693,8 @@ describe("the command", () => {
       [["pull", "-h"], "MEM0_API_KEY"],
       [["undo", "--help"], "--apply"],
       [["undo", "-h"], "--json"],
+      [["undo", "--help", "--yes"], "--apply"],
+      [["pull", "--help", "--apply"], "MEM0_API_KEY"],
       [["help", "pull"], "MEM0_API_KEY"],
       [["help", "undo"], "--api-url"],
     ] as const;
@@ -713,9 +719,38 @@ describe("the command", () => {
     expect(undo.stderr).toContain("Name the state file of the import to undo");
   });
 
+  test("commands refuse flags they do not read", async () => {
+    const before = readdirSync(dir);
+    const cases: [string[], string][] = [
+      [["mem0", "mem0-array.json", "--space-prefix", "mem0:"], "--space-prefix applies with --space-per-user only."],
+      [["mem0", "mem0-array.json", "--out", "out.jsonl"], "pull mem0"],
+      [["mem0", "mem0-array.json", "--source-url", "http://127.0.0.1:4010"], "pull mem0"],
+      [["undo", "--state", "missing.json", "--yes"], "use --apply"],
+      [["undo", "--state", "missing.json", "--space", "spc_x"], "--space does not apply to undo."],
+      [["pull", "mem0", "--apply"], "--apply does not apply to pull."],
+      [["pull", "mem0", "--space", "spc_x"], "--space does not apply to pull."],
+    ];
+    for (const [args, message] of cases) {
+      const result = await run(args, offline());
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(message);
+    }
+    // A --json error stays JSON, as the README promises for every command.
+    const json = await run(["pull", "mem0", "--out", "out.jsonl", "--json"], offline());
+    expect(json.status).toBe(2);
+    expect(json.stderr).toBe("");
+    expect(JSON.parse(json.stdout).error.message).toContain("--json does not apply to pull.");
+    const sourced = await run(["pull", "mem0", "--out", "out.jsonl", "--source-url", "http://127.0.0.1:9"], offline());
+    expect(sourced.status).toBe(2);
+    expect(sourced.stderr).toContain("Set MEM0_API_KEY");
+    expect(requests).toEqual([]);
+    expect(readdirSync(dir)).toEqual(before);
+  });
+
   test.each(["--state", "--space", "--space-prefix", "--api-url"])("%s rejects blank values and help flags before writing", async (flag) => {
     const before = readdirSync(dir);
-    for (const value of ["", " \t ", "-h", "--help"]) {
+    for (const value of ["", " \t ", "-h", "--help", "--version"]) {
       const result = await run(["mem0", "mem0-array.json", "--apply", flag, value], env());
       expect(result.status).toBe(2);
       expect(result.stderr).toContain(`${flag} needs a value`);
@@ -952,6 +987,10 @@ describe("the command", () => {
     const state = `${file}.mirabase-import.state`;
     const dry = await run(["undo", "--state", state], env());
     expect(dry.stdout).toContain("1 memory would be forgotten (restorable), 1 Entry moved to the trash.");
+    expect(requests).toEqual([]);
+    // undo reads --json and --api-url; they must survive the unused-flag check.
+    const json = await run(["undo", "--state", state, "--json", "--api-url", "http://127.0.0.1:9"], env());
+    expect(JSON.parse(json.stdout)).toMatchObject({ applied: false, memories: 1, entries: 1 });
     expect(requests).toEqual([]);
     const done = await run(["undo", "--state", state, "--apply"], env());
     expect(done.stdout).toContain("Forgot 1 memory and moved 1 Entry to the trash.");

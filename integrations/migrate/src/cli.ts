@@ -116,6 +116,20 @@ function parse(args: readonly string[]) {
   return { positional, values, switches };
 }
 
+/** Refuse every known flag the command does not read, instead of accepting and silently ignoring it. */
+function refuseUnusedFlags(parsed: ReturnType<typeof parse>, command: string, allowedValues: readonly string[], allowedSwitches: readonly string[]): void {
+  const values = new Set(allowedValues);
+  const switches = new Set(allowedSwitches);
+  for (const flag of parsed.values.keys()) {
+    if (!values.has(flag)) throw new UsageError(`${flag} does not apply to ${command}.`);
+  }
+  for (const flag of parsed.switches) {
+    if (switches.has(flag)) continue;
+    if (flag === "--yes" && command === "undo") throw new UsageError("--yes does not apply to undo; use --apply.");
+    throw new UsageError(`${flag} does not apply to ${command}.`);
+  }
+}
+
 function version(): string {
   try {
     const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: string };
@@ -286,11 +300,13 @@ function apiOf(values: Map<string, string>): string {
 }
 
 async function pullCommand(args: readonly string[]): Promise<number> {
-  const { positional, values, switches } = parse(args);
+  const parsed = parse(args);
+  const { positional, values, switches } = parsed;
   if (switches.has("--help") || switches.has("-h")) {
     console.log(PULL_HELP);
     return 0;
   }
+  refuseUnusedFlags(parsed, "pull", ["--out", "--source-url"], ["--help", "-h"]);
   if (positional[0] !== "mem0" || positional.length !== 1) throw new UsageError(`Usage: ${PULL_USAGE}`);
   const out = values.get("--out");
   if (out === undefined) throw new UsageError("Name the file to save to: --out <file.jsonl>.");
@@ -301,11 +317,13 @@ async function pullCommand(args: readonly string[]): Promise<number> {
 }
 
 async function undoCommand(args: readonly string[]): Promise<number> {
-  const { positional, values, switches } = parse(args);
+  const parsed = parse(args);
+  const { positional, values, switches } = parsed;
   if (switches.has("--help") || switches.has("-h")) {
     console.log(UNDO_HELP);
     return 0;
   }
+  refuseUnusedFlags(parsed, "undo", ["--state", "--api-url"], ["--apply", "--json", "--help", "-h"]);
   if (positional.length > 0) throw new UsageError(`Usage: ${UNDO_USAGE}`);
   const file = values.get("--state");
   if (file === undefined) throw new UsageError("Name the state file of the import to undo: --state <file>.");
@@ -361,6 +379,11 @@ function plan(source: Source, inputs: readonly Input[], options: Parameters<type
 }
 
 async function main(args: readonly string[]): Promise<number> {
+  // A --version right after a value flag is that flag's missing value, not a request for the version.
+  if (args.some((arg, index) => arg === "--version" && !VALUE_FLAGS.has(args[index - 1] ?? ""))) {
+    console.log(version());
+    return 0;
+  }
   if (args[0] === "pull") return pullCommand(args.slice(1));
   if (args[0] === "undo") return undoCommand(args.slice(1));
   if (args[0] === "help") {
@@ -379,14 +402,12 @@ async function main(args: readonly string[]): Promise<number> {
     throw new UsageError("Usage: mirabase-migrate help [pull|undo]");
   }
   const { positional, values, switches } = parse(args);
-  if (switches.has("--version")) {
-    console.log(version());
-    return 0;
-  }
   if (switches.has("--help") || switches.has("-h") || args.length === 0) {
     console.log(USAGE);
     return 0;
   }
+  if (values.has("--out") || values.has("--source-url")) throw new UsageError("--out and --source-url apply to `pull mem0`, not an import.");
+  if (values.has("--space-prefix") && !switches.has("--space-per-user")) throw new UsageError("--space-prefix applies with --space-per-user only.");
   const first = positional[0];
   const alias = first !== undefined && Object.hasOwn(SOURCE_ALIASES, first) ? SOURCE_ALIASES[first] : undefined;
   const named = first !== undefined && (SOURCES.includes(first as Source) || alias !== undefined);
