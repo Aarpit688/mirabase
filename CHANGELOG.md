@@ -49,6 +49,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- CLI: `MIRABASE_API_URL` refuses query strings, fragments, link-local and unspecified addresses, and treats numeric
+  IPv4 forms (`134744072`, `127.1`) as the addresses they are.
+- CLI: `Retry-After` parsing trims whitespace, accepts fractional seconds (`1.5`) and HTTP-date values, ignores
+  negative or malformed values, and saturates overflowing durations.
 - Python SDK: `Paginator.to_list()` and `take()` return `[]` without fetching for a `NaN` or below-1 limit and round
   a fractional limit down, instead of reading extra items or every page.
 - Go SDK: `Pager.From(cursor)` now seeds the starting cursor in its visited-cursor set so a server repeating or

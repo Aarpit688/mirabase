@@ -36,24 +36,75 @@ func TestNotSent(t *testing.T) {
 // The key is sent only where it cannot be read on the way: https, or plain http on a host that stays private.
 func TestBaseURLRefusesPlainHTTPToAPublicHost(t *testing.T) {
 	for _, ok := range []string{
-		"https://api.mirabase.io", "https://kb.example.com/prefix", "http://127.0.0.1:4010", "http://localhost:4379",
-		"http://[::1]:4010", "http://192.168.1.20:4010", "http://10.0.0.5", "http://mirabase:4010", "http://kb.internal",
+		"https://api.mirabase.io", "https://kb.example.com/prefix", "https://kb.example.com/a%23b",
+		"http://127.0.0.1:4010", "http://127.1:4010", "http://0177.1", "http://0x7f.1",
+		"http://localhost:4379", "http://[::1]:4010", "http://192.168.1.20:4010", "http://10.0.0.5",
+		"http://mirabase:4010", "http://kb.internal",
 	} {
 		if err := checkBaseURL(ok); err != nil {
 			t.Errorf("%s refused: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{
-		"http://kb.example.com", "http://8.8.8.8:4010", "ftp://127.0.0.1", "https://user:secret@kb.example.com", "kb.example.com", "",
+	for _, tc := range []struct {
+		raw  string
+		want string
+	}{
+		{"http://kb.example.com", "plain http on a public host"},
+		{"http://8.8.8.8:4010", "plain http on a public host"},
+		{"http://134744072", "plain http on a public host"},
+		{"http://256.1.1.1", "plain http on a public host"},
+		{"http://266.0.0.1", "plain http on a public host"},
+		{"http://1.16777216", "plain http on a public host"},
+		{"http://10.16777216", "plain http on a public host"},
+		{"http://127.0.0.1.0", "plain http on a public host"},
+		{"ftp://127.0.0.1", "must start with https:// or http://"},
+		{"https://user:secret@kb.example.com", "must not contain a user name or password"},
+		{"kb.example.com", "is not an address"},
+		{"", "is not an address"},
+		{"https://api.mirabase.io?foo=bar", "query or fragment"},
+		{"https://api.mirabase.io?", "query or fragment"},
+		{"https://api.mirabase.io#frag", "query or fragment"},
+		{"https://api.mirabase.io#", "query or fragment"},
+		{"https://api.mirabase.io/#", "query or fragment"},
+		{"https://169.254.169.254", "link-local or unspecified"},
+		{"https://169.254.169.254.", "link-local or unspecified"},
+		{"https://0251.0376.0251.0376", "link-local or unspecified"},
+		{"http://169.254.169.254", "link-local or unspecified"},
+		{"https://[fe80::1]", "link-local or unspecified"},
+		{"https://[fe80::1%25eth0]", "link-local or unspecified"},
+		{"http://[fe80::1%25eth0]", "link-local or unspecified"},
+		{"https://[ff02::1]", "link-local or unspecified"},
+		{"https://[::ffff:169.254.169.254]", "link-local or unspecified"},
+		{"https://0.0.0.0", "link-local or unspecified"},
+		{"https://[::]", "link-local or unspecified"},
+		{"https://[::ffff:0.0.0.0]", "link-local or unspecified"},
+		{"https://2852039166", "link-local or unspecified"},
+		{"http://2852039166", "link-local or unspecified"},
+		{"https://0xa9.0xfe.0xa9.0xfe", "link-local or unspecified"},
+		{"http://0", "link-local or unspecified"},
 	} {
-		err := checkBaseURL(bad)
+		err := checkBaseURL(tc.raw)
 		if err == nil {
-			t.Errorf("%q accepted", bad)
+			t.Errorf("%q accepted", tc.raw)
 			continue
 		}
-		if bad != "" && strings.Contains(err.Error(), "secret") {
+		if !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q error = %q, want substring %q", tc.raw, err.Error(), tc.want)
+		}
+		if tc.raw != "" && strings.Contains(err.Error(), "secret") {
 			t.Errorf("the message repeats the URL: %v", err)
 		}
+	}
+	for _, host := range []string{"bad:host", "bad%zone", "256.1.1.1", "266.0.0.1", "1.16777216", "10.16777216"} {
+		if ip := literalIP(host); ip != nil {
+			t.Errorf("literalIP(%q) = %v, want nil", host, ip)
+		}
+		if privateHost(host) {
+			t.Errorf("privateHost(%q) = true, want false", host)
+		}
+	}
+	if ip := literalIP("127.1"); ip == nil || !ip.IsLoopback() {
+		t.Errorf("literalIP(127.1) = %v, want loopback", ip)
 	}
 	t.Setenv("MIRABASE_API_KEY", "k")
 	t.Setenv("MIRABASE_API_URL", "http://kb.example.com")

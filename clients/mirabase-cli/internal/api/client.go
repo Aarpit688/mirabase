@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -72,7 +73,8 @@ func EnvBaseURL() string {
 
 // checkBaseURL refuses an address that would send the key where it can be read: the rule of the SDKs. https anywhere;
 // plain http only on hosts that stay private (loopback, private addresses, .localhost, .local, .internal and one-label
-// service names). The message never repeats the URL, which may hold a secret.
+// service names); never a query, fragment, link-local, or unspecified address. The message never repeats the URL, which
+// may hold a secret.
 func checkBaseURL(raw string) error {
 	invalid := func(why string) error {
 		return errors.New("MIRABASE_API_URL " + why)
@@ -87,16 +89,78 @@ func checkBaseURL(raw string) error {
 	if u.User != nil {
 		return invalid("must not contain a user name or password; the key goes in MIRABASE_API_KEY")
 	}
-	if u.Scheme == "http" && !privateHost(strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))) {
+	if u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
+		return invalid("must not contain a query or fragment")
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if ip := literalIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()) {
+		return invalid("points at a link-local or unspecified address")
+	}
+	if u.Scheme == "http" && !privateHost(host) {
 		return invalid("uses plain http on a public host, which would send the API key and your files unencrypted; use https")
 	}
 	return nil
 }
 
+// literalIP parses an IP literal, including the forms the system resolver reads as IPv4 without a lookup
+// (`2852039166`, `0xa9.0xfe.0xa9.0xfe`). Nil for a host name. A zone ID on an IPv6 literal (`fe80::1%en0`) is
+// dropped first, since net.ParseIP does not read one and the address would otherwise skip the checks below.
+func literalIP(host string) net.IP {
+	if i := strings.IndexByte(host, '%'); i >= 0 && strings.Contains(host, ":") {
+		host = host[:i]
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip
+	}
+	parts := strings.Split(host, ".")
+	if len(parts) > 4 {
+		return nil
+	}
+	values := make([]uint64, len(parts))
+	for i, part := range parts {
+		base := 10
+		digits := part
+		switch {
+		case strings.HasPrefix(part, "0x") || strings.HasPrefix(part, "0X"):
+			base, digits = 16, part[2:]
+		case len(part) > 1 && part[0] == '0':
+			base, digits = 8, part[1:]
+		}
+		if digits == "" && base != 8 {
+			return nil
+		}
+		if digits == "" {
+			digits = "0"
+		}
+		value, err := strconv.ParseUint(digits, base, 32)
+		if err != nil {
+			return nil
+		}
+		values[i] = value
+	}
+	// a, a.b (b is 24 bits), a.b.c (c is 16 bits), a.b.c.d: inet_aton's forms.
+	var n uint64
+	last := len(values) - 1
+	for i, value := range values[:last] {
+		if value > 255 {
+			return nil
+		}
+		n |= value << (24 - 8*uint(i))
+	}
+	if values[last] >= 1<<(8*uint(4-last)) {
+		return nil
+	}
+	n |= values[last]
+	return net.IPv4(byte(n>>24), byte(n>>16), byte(n>>8), byte(n))
+}
+
 // privateHost reports whether plain http to host stays on this machine or a private network.
 func privateHost(host string) bool {
-	if ip := net.ParseIP(host); ip != nil {
+	if ip := literalIP(host); ip != nil {
 		return ip.IsLoopback() || ip.IsPrivate()
+	}
+	if strings.ContainsAny(host, ":%") {
+		return false
 	}
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") ||
 		strings.HasSuffix(host, ".internal") {
@@ -260,12 +324,66 @@ func parseError(resp *http.Response) error {
 	}
 	e.Status = resp.StatusCode
 	if ra := resp.Header.Get("Retry-After"); ra != "" {
-		if n, err := strconv.Atoi(ra); err == nil {
-			e.RetryAfter = time.Duration(n) * time.Second
-		}
+		e.RetryAfter = parseRetryAfter(ra, time.Now())
 	}
 	e.Raw = body
 	return e
+}
+
+// parseRetryAfter parses an RFC 9110 Retry-After value (non-negative decimal seconds such as "5" or "1.5",
+// or an HTTP-date). Overflowing durations saturate at math.MaxInt64, matching sdk-go; negative, malformed,
+// and past-date values return 0 so callers fall back to their normal backoff.
+func parseRetryAfter(raw string, now time.Time) time.Duration {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0
+	}
+	if isDecimalSeconds(s) {
+		seconds, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			if errors.Is(err, strconv.ErrRange) {
+				return time.Duration(math.MaxInt64)
+			}
+			return 0
+		}
+		ns := seconds * float64(time.Second)
+		if math.IsInf(ns, 0) || ns >= float64(math.MaxInt64) {
+			return time.Duration(math.MaxInt64)
+		}
+		return time.Duration(ns)
+	}
+	if at, err := http.ParseTime(s); err == nil {
+		if wait := at.Sub(now); wait > 0 {
+			return wait
+		}
+	}
+	return 0
+}
+
+func isDecimalSeconds(s string) bool {
+	if s == "" {
+		return false
+	}
+	dot := false
+	digitsBefore := false
+	digitsAfter := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			if dot {
+				digitsAfter = true
+			} else {
+				digitsBefore = true
+			}
+			continue
+		}
+		if c == '.' && !dot && digitsBefore {
+			dot = true
+			continue
+		}
+		return false
+	}
+	return digitsBefore && (!dot || digitsAfter)
 }
 
 func (c *Client) json(ctx context.Context, method, p string, q url.Values, idem string, in, out any) error {
