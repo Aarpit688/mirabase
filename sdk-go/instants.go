@@ -11,8 +11,9 @@ import (
 // the same list against it). The SDK's own time.Time fields always go out with seconds; this list is for the raw
 // JSON a caller passes, such as RetrievalParams.Filter.
 var instantFields = map[string]bool{
-	"expires_at": true, "occurred_at": true, "occurred_from": true, "occurred_to": true, "reference_time": true,
-	"since": true, "timestamp": true, "until": true, "valid_to": true,
+	"as_of": true, "ended_at": true, "expires_at": true, "occurred_at": true, "occurred_from": true,
+	"occurred_to": true, "reference_time": true, "since": true, "started_at": true, "timestamp": true,
+	"until": true, "valid_to": true,
 }
 
 var withoutSeconds = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2})([Zz]|[+-]\d{2}:?\d{2})$`)
