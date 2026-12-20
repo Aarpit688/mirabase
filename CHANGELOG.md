@@ -72,6 +72,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - CLI: an error from a response that carries no request id, such as a proxy's plain-text error page, no longer ends
   in an empty `(request )`. The CLI trims white space around `MIRABASE_API_KEY` and `MIRABASE_API_URL`, as the Go SDK
   does, so a key or address pasted with a trailing line break works, `drain` included.
+- CLI: `mirabase branch` now reports an unknown subcommand before checking required Space configuration, instead of misleadingly reporting that `--space` is required.
 
 ### Security
 
