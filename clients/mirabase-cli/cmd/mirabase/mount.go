@@ -68,7 +68,7 @@ func cmdMount(ctx context.Context, args []string) error {
 	setUsage(fs, mountUsage)
 	pos := parseFlags(fs, args)
 	if len(pos) != 1 || *space == "" {
-		return errors.New("usage: mirabase mount <dir> --space s [--branch b] [--read-only]")
+		return usageError{errors.New("usage: mirabase mount <dir> --space s [--branch b] [--read-only]")}
 	}
 	c, err := api.FromEnv()
 	if err != nil {

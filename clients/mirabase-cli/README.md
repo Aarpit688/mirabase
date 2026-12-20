@@ -52,6 +52,9 @@ and `mirabase <command> --help` a command's flags.
 `--timeout` ran out, and 3 when a write made here was overwritten by another machine, or a file changed on both sides
 and sync kept both (yours as "name (conflict host time).ext").
 
+A command line that cannot be run as written (a missing argument or `--space`, an unknown `git` subcommand) exits
+with 2; other failures, such as a server refusal or a missing `MIRABASE_API_KEY`, exit with 1.
+
 ## Git checkpoints
 
 `mirabase git` saves a Git repository into a Space as checkpoints of a branch, and restores it elsewhere, such as in

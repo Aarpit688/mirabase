@@ -48,7 +48,7 @@ func (l *listFlag) Set(s string) error { *l = append(*l, s); return nil }
 
 func cmdBranch(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New(branchUsage)
+		return usageError{errors.New(branchUsage)}
 	}
 	if isHelp(args) {
 		fmt.Println(branchUsage)
@@ -86,7 +86,7 @@ func cmdBranch(ctx context.Context, args []string) error {
 	setUsage(fs, branchUsage)
 	pos := parseFlags(fs, args[1:])
 	if *space == "" {
-		return errors.New("--space is required")
+		return usageError{errors.New("--space is required")}
 	}
 	c, err := api.FromEnv()
 	if err != nil {
@@ -94,7 +94,7 @@ func cmdBranch(ctx context.Context, args []string) error {
 	}
 	need := func(n int) error {
 		if len(pos) < n {
-			return errors.New(branchUsage)
+			return usageError{errors.New(branchUsage)}
 		}
 		return nil
 	}
@@ -139,7 +139,7 @@ func cmdBranch(ctx context.Context, args []string) error {
 			return err
 		}
 		if *ttl <= 0 {
-			return errors.New("--ttl-days is required: the number of days from now until the branch expires")
+			return usageError{errors.New("--ttl-days is required: the number of days from now until the branch expires")}
 		}
 		b, err := c.PatchBranch(ctx, *space, pos[0], api.PatchBranchRequest{TTLDays: int64(*ttl)})
 		if err != nil {
@@ -199,7 +199,7 @@ func cmdBranch(ctx context.Context, args []string) error {
 			return err
 		}
 		if *message == "" {
-			return errors.New("--message is required")
+			return usageError{errors.New("--message is required")}
 		}
 		r, err := c.Merge(ctx, *space, pos[0], api.MergeRequest{
 			Message: *message, Paths: paths, OnConflict: *onConflict,
@@ -218,7 +218,7 @@ func cmdBranch(ctx context.Context, args []string) error {
 		}
 		return c.AbandonBranch(ctx, *space, pos[0])
 	default:
-		return errors.New(branchUsage)
+		return usageError{errors.New(branchUsage)}
 	}
 	return nil
 }
@@ -236,7 +236,7 @@ files are not saved by default.`
 
 func cmdGit(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New(gitUsage)
+		return usageError{errors.New(gitUsage)}
 	}
 	if isHelp(args) {
 		fmt.Println(gitUsage)
@@ -253,7 +253,7 @@ func cmdGit(ctx context.Context, args []string) error {
 	dir := fs.String("dir", ".", "repository directory")
 	pos := parseFlags(fs, args[1:])
 	if *space == "" {
-		return errors.New("--space is required")
+		return usageError{errors.New("--space is required")}
 	}
 	c, err := api.FromEnv()
 	if err != nil {
@@ -291,7 +291,7 @@ func cmdGit(ctx context.Context, args []string) error {
 			cp.ID, g.Branch, st.Head, len(st.Bundles), len(st.Overlay.Entries))
 	case "restore":
 		if len(pos) != 2 {
-			return errors.New(gitUsage)
+			return usageError{errors.New(gitUsage)}
 		}
 		st, err := g.Restore(ctx, pos[0], pos[1])
 		if err != nil {
@@ -300,7 +300,7 @@ func cmdGit(ctx context.Context, args []string) error {
 		logx.Printf("restored to %s, HEAD %s, verified", pos[1], st.Head)
 	case "worktree":
 		if len(pos) != 2 || *ref == "" {
-			return errors.New(gitUsage)
+			return usageError{errors.New(gitUsage)}
 		}
 		base, err := g.Worktree(ctx, pos[0], pos[1], *ref)
 		if err != nil {
@@ -308,7 +308,7 @@ func cmdGit(ctx context.Context, args []string) error {
 		}
 		logx.Printf("restored to %s; %s checked out at %s", base, *ref, pos[1])
 	default:
-		return errors.New(gitUsage)
+		return usageError{errors.New(gitUsage)}
 	}
 	return nil
 }

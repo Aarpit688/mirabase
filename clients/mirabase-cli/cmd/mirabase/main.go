@@ -230,7 +230,7 @@ func noticeIgnored() {
 
 func cmdUnmount(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: mirabase unmount <dir>")
+		return usageError{errors.New("usage: mirabase unmount <dir>")}
 	}
 	return unmount(args[0])
 }

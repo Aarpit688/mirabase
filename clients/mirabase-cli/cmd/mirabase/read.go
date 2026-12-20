@@ -98,7 +98,7 @@ func cmdLs(ctx context.Context, args []string) error {
 	setUsage(fs, lsUsage+"\n\nList a directory of main (the root without a path). No branch is created; a read-only key is enough.\nOne path per line, directories with a trailing slash. Examples:\n  mirabase ls --space default\n  mirabase ls /notes --space default -R --long")
 	pos := parseFlags(fs, args)
 	if len(pos) > 1 || o.space == "" {
-		return errors.New(lsUsage + "\n--space (or MIRABASE_SPACE) is required")
+		return usageError{errors.New(lsUsage + "\n--space (or MIRABASE_SPACE) is required")}
 	}
 	o.path = "/"
 	if len(pos) == 1 {

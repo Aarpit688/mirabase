@@ -79,6 +79,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   twice; `error_from_body` tolerates a non-mapping `remediation` field; `Paginator.to_list()` with a limit of 0 or less
   returns `[]` without fetching.
 - `mirabase-migrate` refuses options the chosen command does not read (`--space-prefix` without `--space-per-user`, `--out` or `--source-url` on an import, and flags `undo` and `pull` ignore) with exit 2, instead of ignoring them.
+- CLI: `ls`, `mount`, `unmount`, `branch` and `git` now exit with 2 when the command line cannot be run as
+  written (a missing argument or `--space`, an unknown `git` subcommand), as `cat` already did, instead of 1;
+  server and environment errors still exit with 1.
 - Go SDK: `AnswerStream` delivers a final event whose stream ends in a lone `\r` line ending (`...\r\r`) instead of
   failing with `stream_ended`.
 - Go SDK: `Retry-After` is read as seconds only when it is plain digits with an optional fraction (`5`, `1.5`), matching
