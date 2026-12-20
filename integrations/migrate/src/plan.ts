@@ -17,6 +17,7 @@ export type Source =
   | "memos"
   | "supermemory"
   | "cognee"
+  | "markdown"
   | "generic";
 
 /** Provenance carried onto Mirabase metadata: string values, or lists of them. */
@@ -254,15 +255,23 @@ export function fileItem(
   source: Source,
   path: string,
   body: string,
-  options: { owner?: string | undefined; sourceId?: string | undefined; occurredAt?: string | undefined; meta?: Meta | undefined; legacyKey?: string | undefined } = {},
+  options: {
+    owner?: string | undefined;
+    sourceId?: string | undefined;
+    occurredAt?: string | undefined;
+    meta?: Meta | undefined;
+    legacyKey?: string | undefined;
+    aliases?: readonly string[] | undefined;
+  } = {},
 ): PlanItem {
+  const aliases = [...new Set([options.legacyKey ?? keyOf(source, "file", path, body), ...(options.aliases ?? [])])];
   return {
     type: "file",
     key: identityKey(source, "file", path),
     digest: digestOf(body),
     path,
     text: body,
-    aliases: [options.legacyKey ?? keyOf(source, "file", path, body)],
+    aliases,
     ...optional("owner", options.owner),
     ...optional("sourceId", options.sourceId),
     ...(options.meta === undefined || Object.keys(options.meta).length === 0 ? {} : { meta: options.meta }),
@@ -391,9 +400,16 @@ export function separateFiles(source: Source, items: readonly PlanItem[]): { ite
     const tag = digestOf(item.sourceId ?? item.text).slice(0, 8);
     let path = withSuffix(item.path, tag);
     for (let n = 2; taken.has(pathKey(path)); n += 1) path = withSuffix(item.path, `${tag}-${String(n)}`);
-    // No alias: version 0.11.7 wrote this file over the first one, so it is written again under its own name.
+    // No 0.11.7 alias: version 0.11.7 wrote this file over the first one, so it is written again under its own name.
+    // `markdown` and `generic` folder imports still recognise each other's renamed key so switching between them stays idempotent.
     const { aliases: _aliases, ...rest } = item;
-    const moved: PlanItem & { type: "file" } = { ...rest, path, key: identityKey(source, "file", path) };
+    const mirrorSource: Source | undefined = source === "markdown" ? "generic" : source === "generic" ? "markdown" : undefined;
+    const moved: PlanItem & { type: "file" } = {
+      ...rest,
+      path,
+      key: identityKey(source, "file", path),
+      ...(mirrorSource === undefined ? {} : { aliases: [identityKey(mirrorSource, "file", path)] }),
+    };
     taken.set(pathKey(path), moved);
     renamed.push(`${item.sourceId ?? item.path} → ${path}`);
     out.push(moved);

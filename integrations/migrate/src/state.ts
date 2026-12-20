@@ -181,6 +181,7 @@ function parse(file: string): Parsed | undefined {
         throw new Error(`${file}: line ${String(index + 1)} is not valid JSON. It is not an import state file this version can read.`);
       }
       if (!isObject(record) || typeof record.k !== "string") throw new Error(`${file}: line ${String(index + 1)} is not an import state record.`);
+      records.delete(record.k);
       records.set(record.k, record as unknown as StateRecord);
     }
     return { version: 2, header: first, records };
@@ -200,6 +201,8 @@ function parse(file: string): Parsed | undefined {
 /** The log of one import, open for appending. */
 export class StateLog {
   private readonly live = new Map<string, StateRecord>();
+  private readonly order = new Map<string, number>();
+  private sequence = 0;
 
   private constructor(
     readonly file: string,
@@ -207,7 +210,12 @@ export class StateLog {
     records: Map<string, StateRecord>,
     private readonly writable: boolean,
   ) {
-    for (const [key, record] of records) if (record.undone !== true) this.live.set(key, record);
+    for (const [key, record] of records) {
+      if (record.undone !== true) {
+        this.live.set(key, record);
+        this.order.set(key, (this.sequence += 1));
+      }
+    }
   }
 
   /**
@@ -261,35 +269,47 @@ export class StateLog {
     return new StateLog(file, parsed.header, parsed.records, false);
   }
 
-  /** The record of an item, by its key or one of its earlier keys. */
+  /** The most recent live record of an item, across its key and earlier aliases. */
   recordOf(item: Pick<PlanItem, "key" | "aliases">): StateRecord | undefined {
-    const own = this.live.get(item.key);
-    if (own !== undefined) return own;
-    for (const alias of item.aliases ?? []) {
-      const found = this.live.get(alias);
-      if (found !== undefined) return found;
+    let latest: StateRecord | undefined;
+    let latestOrder = -1;
+    for (const key of [item.key, ...(item.aliases ?? [])]) {
+      const record = this.live.get(key);
+      if (record === undefined) continue;
+      const order = this.order.get(key) ?? 0;
+      if (order > latestOrder) {
+        latest = record;
+        latestOrder = order;
+      }
     }
-    return undefined;
+    return latest;
   }
 
   has(item: Pick<PlanItem, "key" | "aliases" | "digest">): ItemState {
     const record = this.recordOf(item);
     if (record === undefined) return "new";
-    if (record.d === undefined || record.d === digestMark(item.digest)) return "done";
-    return "changed";
+    if (record.d === undefined) return "done";
+    return record.d === digestMark(item.digest) ? "done" : "changed";
   }
 
   record(record: StateRecord): void {
     if (!this.writable) throw new Error("The state file is open for reading only.");
     appendFileSync(this.file, `${JSON.stringify(record)}\n`, { mode: 0o600 });
-    if (record.undone === true) this.live.delete(record.k);
-    else this.live.set(record.k, record);
+    if (record.undone === true) {
+      this.live.delete(record.k);
+      this.order.delete(record.k);
+    } else {
+      this.live.delete(record.k);
+      this.live.set(record.k, record);
+      this.order.set(record.k, (this.sequence += 1));
+    }
   }
 
   /** Appends without the read-only check: undo writes its lines to a log it opened with {@link read}. */
   appendUndone(key: string): void {
     appendFileSync(this.file, `${JSON.stringify({ k: key, undone: true })}\n`, { mode: 0o600 });
     this.live.delete(key);
+    this.order.delete(key);
   }
 
   records(): Iterable<StateRecord> {

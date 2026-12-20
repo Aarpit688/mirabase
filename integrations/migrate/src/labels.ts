@@ -13,6 +13,7 @@ export const SOURCE_LABELS: Record<Source, string> = {
   memos: "MemOS",
   supermemory: "Supermemory",
   cognee: "Cognee",
+  markdown: "Markdown",
   generic: "Generic",
 };
 
@@ -95,6 +96,7 @@ const LABELS: Record<string, string> = {
   starter_project: "starter projects",
   attachment_without_text: "attachments without extracted text",
   not_text: "files that are not UTF-8 text",
+  hidden_folder: "in hidden folders (.obsidian, .trash, …)",
   too_large: "files over 16 MiB",
   chunk: "chunks (the documents are imported)",
   forgotten: "forgotten in the source",

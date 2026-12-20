@@ -8,7 +8,7 @@ import { isObject, pageNotes, type Plan, type Source } from "./plan.js";
 import { planChatgpt, planChatgptBundle, planChatgptText } from "./sources/chatgpt.js";
 import { planClaude, planClaudeBundle } from "./sources/claude.js";
 import { planCognee, planCogneeFolder } from "./sources/cognee.js";
-import { planGeneric, planGenericFolder } from "./sources/generic.js";
+import { planGeneric, planGenericFolder, planMarkdownFolder } from "./sources/generic.js";
 import { planHindsight, readHindsightArchive } from "./sources/hindsight.js";
 import { planLanggraph } from "./sources/langgraph.js";
 import { lettaAgents, planLetta, planLettaFolder } from "./sources/letta.js";
@@ -33,7 +33,7 @@ export interface LoadOptions {
 }
 
 /** Sources that read folders (and archives) as well as files. */
-export const FOLDER_SOURCES = new Set<Source>(["letta", "chatgpt", "claude", "memos", "generic", "cognee"]);
+export const FOLDER_SOURCES = new Set<Source>(["letta", "chatgpt", "claude", "memos", "generic", "cognee", "markdown"]);
 
 function named<T>(file: string, read: () => T): T {
   try {
@@ -140,6 +140,8 @@ function planOne(source: Source, input: Input, options: LoadOptions): Plan {
     }
     case "memos":
       return input.kind === "file" ? planMemos(readExport(input.path)) : withBundle(input, planMemosFolder);
+    case "markdown":
+      return withBundle(input, planMarkdownFolder);
     case "generic":
       return input.kind === "file" ? planGeneric(readExport(input.path), { name }) : withBundle(input, planGenericFolder);
     case "cognee":

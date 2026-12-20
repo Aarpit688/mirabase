@@ -4,11 +4,14 @@ All notable changes to the Mirabase Go SDK. The version follows the TypeScript a
 
 ## Unreleased
 
+- `Jobs.Cancel` stops a running job. It sends no `Idempotency-Key` (cancelling a finished job returns it unchanged) and is retried like a read.
 - Webhooks: `VerifyWebhookSignature` and `ParseWebhook` check the `Mirabase-Signature` header (HMAC-SHA256, a five-minute tolerance, key rotation), so a Go service no longer writes the check itself.
 - `Spaces.Update` renames a Space or changes its description, external id, extraction settings or
   `RequireIfMatchForAgents` (`PATCH /v2/spaces/{space_id}`), as the TypeScript and Python SDKs already do.
 - `SearchParams.Output` (`"memories"` returns the memory statements the hits stand for, in `SearchResult.Memories`)
   and `Weights` (`ContextWeights`) on `ContextParams` and `AnswerParams`, as the TypeScript and Python SDKs have them.
+- `Files.Versions` lists a file's versions by path (`GET /v2/spaces/{space_id}/files/versions`), newest first, as the
+  TypeScript SDK's `files.versions` does.
 
 ## 0.11.8
 

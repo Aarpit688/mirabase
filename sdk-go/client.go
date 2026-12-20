@@ -344,8 +344,12 @@ func usableBaseURL(raw string, insecure bool) (string, error) {
 }
 
 // literalIP parses an IP literal, including the forms the system resolver reads as IPv4 without a lookup
-// (`2852039166`, `0xa9.0xfe.0xa9.0xfe`). Nil for a host name.
+// (`2852039166`, `0xa9.0xfe.0xa9.0xfe`). Nil for a host name. A zone ID on an IPv6 literal (`fe80::1%en0`) is
+// dropped first, since net.ParseIP does not read one and the address would otherwise skip the checks below.
 func literalIP(host string) net.IP {
+	if i := strings.IndexByte(host, '%'); i >= 0 && strings.Contains(host, ":") {
+		host = host[:i]
+	}
 	if ip := net.ParseIP(host); ip != nil {
 		return ip
 	}

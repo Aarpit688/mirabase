@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -449,7 +449,7 @@ describe("the state file", () => {
     expect(third.calls).toEqual([]);
   });
 
-  test("an edited memory imported by 0.11.7 is written once more, with a note", async () => {
+  test("an edited memory imported by 0.11.7 is written once more, and reverting it updates Mirabase again", async () => {
     const file = join(tmp(), "state.json");
     writeState(file, new Set([keyOf("mem0", "memory", "a1", "Likes green tea")]));
     const state = ledger(file);
@@ -458,6 +458,17 @@ describe("the state file", () => {
     const report = await applyPlan(target, planMem0([{ id: "a1", memory: "Likes oolong tea", user_id: "nora" }]), { state, provenance: false });
     expect(report.written).toBe(1);
     expect(methods()).toEqual(["memories.create"]);
+
+    // Reverting back to the 0.11.7 text must not be masked by the stale v1 alias record.
+    const reverted = recorder();
+    const revertPlan = planMem0([{ id: "a1", memory: "Likes green tea", user_id: "nora" }]);
+    expect(await applyPlan(reverted.target, revertPlan, { state: ledger(file), provenance: false })).toMatchObject({ written: 0, updated: 1, alreadyDone: 0 });
+    expect(reverted.calls.map((call) => [call.method, ...call.args.slice(0, 2)])).toEqual([["memories.correct", "mem_1", "Likes green tea"]]);
+
+    // And a re-run after reverting writes nothing.
+    const again = recorder();
+    expect(await applyPlan(again.target, revertPlan, { state: ledger(file), provenance: false })).toMatchObject({ written: 0, updated: 0, alreadyDone: 1 });
+    expect(again.calls).toEqual([]);
   });
 
   test("rows without ids keep their keys when reordered: nothing is written twice", async () => {
@@ -636,7 +647,8 @@ describe("the command", () => {
       request.on("end", () => {
         const path = request.url ?? "";
         const method = request.method ?? "";
-        const body = raw === "" ? undefined : JSON.parse(raw);
+        const isJson = (request.headers["content-type"] ?? "").includes("json");
+        const body = raw === "" ? undefined : isJson ? JSON.parse(raw) : raw;
         requests.push({ method, path, key: request.headers.authorization, idempotency: request.headers["idempotency-key"] as string | undefined, body });
         const reply = (status: number, value: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
         serial += 1;
@@ -647,6 +659,7 @@ describe("the command", () => {
         if (method === "GET" && path.startsWith("/v2/memories/")) return reply(200, { id: path.slice(13), text: texts.get(path.slice(13)) });
         if (method === "PATCH" && path.startsWith("/v2/entries/")) return reply(200, { id: path.slice(12) });
         if (method === "GET" && path.startsWith("/v2/entries/")) return reply(200, { id: path.slice(12) });
+        if (method === "PUT" && path.includes("/files")) return reply(200, { entry_id: `ent_${String(serial)}`, version_id: "ver_1", etag: '"e1"' });
         if (path.endsWith("/ingest")) return reply(202, { entry_id: `ent_${String(serial)}`, version_id: "ver_1", job_id: "job_1", knowledge: { state: "pending" } });
         if (path.endsWith("/conversations")) return reply(202, { entry_id: `ent_${String(serial)}` });
         return reply(404, { error: { code: "not_found", message: "no route" } });
@@ -660,9 +673,9 @@ describe("the command", () => {
   });
 
   // Asynchronous on purpose: the stand-in API runs in this process and must be able to answer while the command runs.
-  const run = (args: string[], environment: Record<string, string>) =>
+  const run = (args: string[], environment: Record<string, string>, cwd = dir) =>
     new Promise<{ status: number; stdout: string; stderr: string }>((resolve) => {
-      execFile(process.execPath, [cli, ...args], { cwd: dir, encoding: "utf8", env: environment, timeout: 10_000 }, (error, stdout, stderr) => {
+      execFile(process.execPath, [cli, ...args], { cwd, encoding: "utf8", env: environment, timeout: 10_000 }, (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
         resolve({ status: code, stdout, stderr });
       });
@@ -1056,6 +1069,185 @@ describe("the command", () => {
     }
     expect(requests).toEqual([]);
     expect(existsSync(state)).toBe(false);
+  });
+
+  test("markdown-vault fixture works with markdown, obsidian alias, auto-detection, and natural wrong-source hint", async () => {
+    const vault = fileURLToPath(new URL("./fixtures/markdown-vault", import.meta.url));
+    for (const sourceArg of ["markdown", "obsidian"]) {
+      const explicit = await run([sourceArg, vault], offline());
+      expect(explicit.status).toBe(0);
+      expect(explicit.stdout).toContain("Read 5 records from 1 input (Markdown):");
+      expect(explicit.stdout).toContain("  2 files\n");
+      expect(explicit.stdout).toContain("in hidden folders (.obsidian, .trash, …): 2");
+      expect(explicit.stdout).toContain("files that are not UTF-8 text: 1");
+      expect(explicit.stdout).not.toContain("Deleted Draft");
+      expect(explicit.stdout).toContain("Nothing was sent. Add --apply to import.");
+    }
+
+    const usage = await run(["--help"], offline());
+    expect(usage.stdout).toContain("markdown (or obsidian)");
+
+    const wrong = await run(["mem0", vault], offline());
+    expect(wrong.status).toBe(2);
+    expect(wrong.stderr).toContain(`This looks like an Obsidian vault. Try: mirabase-migrate markdown ${vault}`);
+
+    const lettaBackup = fileURLToPath(new URL("./fixtures/letta-backup", import.meta.url));
+    const wrongBackup = await run(["mem0", lettaBackup], offline());
+    expect(wrongBackup.status).toBe(2);
+    expect(wrongBackup.stderr).toContain(`This looks like a Letta agent backup. Try: mirabase-migrate letta ${lettaBackup}`);
+
+    const detected = await run([`${vault}/`, "--json"], offline());
+    expect(detected.status).toBe(0);
+    const parsed = JSON.parse(detected.stdout);
+    expect(parsed.detected).toBe("Obsidian vault");
+    expect(parsed.summary.source).toBe("markdown");
+    expect(parsed.summary.byType.file).toBe(2);
+    expect(parsed.summary.skipped).toEqual([
+      { reason: "hidden_folder", count: 2 },
+      { reason: "not_text", count: 1 },
+    ]);
+    expect(requests).toEqual([]);
+  });
+
+  test("folder imports stay idempotent both ways between generic and markdown (including colliding names), write only edited notes, and ignore .trash additions", async () => {
+    const notes = join(dir, "Notes");
+    mkdirSync(join(notes, "sub"), { recursive: true });
+    writeFileSync(join(notes, "a.md"), "# Note A\n");
+    writeFileSync(join(notes, "sub", "b.md"), "# Note B\n");
+    writeFileSync(join(notes, "c.txt"), "Plain text note\n");
+    writeFileSync(join(notes, "a b.md"), "# Space name\n");
+    writeFileSync(join(notes, "a-b.md"), "# Dash name\n");
+
+    // 1. Import as generic (5 files, including colliding pair a b.md + a-b.md).
+    const first = await run(["generic", notes, "--apply", "--json"], env());
+    expect(first.status).toBe(0);
+    expect(JSON.parse(first.stdout).report).toMatchObject({ written: 5, updated: 0, alreadyDone: 0, failed: [] });
+    expect(posts()).toHaveLength(5);
+
+    // 2. Re-running without a source (auto-detected as markdown) writes nothing, including the renamed collision file.
+    requests.length = 0;
+    const rerun = await run([notes, "--apply", "--json"], env());
+    expect(rerun.status).toBe(0);
+    const rerunJson = JSON.parse(rerun.stdout);
+    expect(rerunJson.summary.source).toBe("markdown");
+    expect(rerunJson.report).toMatchObject({ written: 0, updated: 0, alreadyDone: 5, failed: [] });
+    expect(posts()).toEqual([]);
+    expect(readState(`${notes}.mirabase-import.state`).size).toBe(5);
+
+    // 3. Editing one note writes only that file, and switching back to generic writes nothing.
+    requests.length = 0;
+    writeFileSync(join(notes, "a.md"), "# Note A (updated)\n");
+    const edited = await run([notes, "--apply", "--json"], env());
+    expect(edited.status).toBe(0);
+    expect(JSON.parse(edited.stdout).report).toMatchObject({ written: 1, updated: 0, alreadyDone: 4, failed: [] });
+    expect(posts()).toHaveLength(1);
+
+    requests.length = 0;
+    const backToGeneric = await run(["generic", notes, "--apply", "--json"], env());
+    expect(backToGeneric.status).toBe(0);
+    expect(JSON.parse(backToGeneric.stdout).report).toMatchObject({ written: 0, updated: 0, alreadyDone: 5, failed: [] });
+    expect(posts()).toEqual([]);
+
+    // 3b. Reverting the edited note back to its original text writes it once (not masked by the older generic record), then 0 on re-run under either source.
+    requests.length = 0;
+    writeFileSync(join(notes, "a.md"), "# Note A\n");
+    const revertedAsGeneric = await run(["generic", notes, "--apply", "--json"], env());
+    expect(revertedAsGeneric.status).toBe(0);
+    expect(JSON.parse(revertedAsGeneric.stdout).report).toMatchObject({ written: 1, updated: 0, alreadyDone: 4, failed: [] });
+    expect(posts()).toHaveLength(1);
+
+    requests.length = 0;
+    const afterRevertGeneric = await run(["generic", notes, "--apply", "--json"], env());
+    expect(afterRevertGeneric.status).toBe(0);
+    expect(JSON.parse(afterRevertGeneric.stdout).report).toMatchObject({ written: 0, updated: 0, alreadyDone: 5, failed: [] });
+    const afterRevertAuto = await run([notes, "--apply", "--json"], env());
+    expect(afterRevertAuto.status).toBe(0);
+    expect(JSON.parse(afterRevertAuto.stdout).report).toMatchObject({ written: 0, updated: 0, alreadyDone: 5, failed: [] });
+    expect(posts()).toEqual([]);
+
+    // 4. Adding a note under .trash/ writes nothing and counts it under hidden_folder.
+    requests.length = 0;
+    mkdirSync(join(notes, ".trash"), { recursive: true });
+    writeFileSync(join(notes, ".trash", "discarded.md"), "# Discarded\n");
+    const trashed = await run([notes, "--apply", "--json"], env());
+    expect(trashed.status).toBe(0);
+    const trashedJson = JSON.parse(trashed.stdout);
+    expect(trashedJson.report).toMatchObject({ written: 0, updated: 0, alreadyDone: 5, failed: [] });
+    expect(trashedJson.summary.skipped).toEqual([{ reason: "hidden_folder", count: 1 }]);
+    expect(posts()).toEqual([]);
+
+    // 5. Reverse direction: fresh folder imported via auto-detect (markdown), re-run as generic -> 0 writes, edit -> generic writes 1 -> auto writes 0.
+    const vault = join(dir, "VaultReverse");
+    mkdirSync(vault);
+    writeFileSync(join(vault, "one.md"), "# One\n");
+    writeFileSync(join(vault, "a b.md"), "# Space\n");
+    writeFileSync(join(vault, "a-b.md"), "# Dash\n");
+    requests.length = 0;
+    const mdFirst = await run([vault, "--apply", "--json"], env());
+    expect(mdFirst.status).toBe(0);
+    expect(JSON.parse(mdFirst.stdout).summary.source).toBe("markdown");
+    expect(JSON.parse(mdFirst.stdout).report).toMatchObject({ written: 3, updated: 0, alreadyDone: 0, failed: [] });
+
+    requests.length = 0;
+    const genRerun = await run(["generic", vault, "--apply", "--json"], env());
+    expect(genRerun.status).toBe(0);
+    expect(JSON.parse(genRerun.stdout).report).toMatchObject({ written: 0, updated: 0, alreadyDone: 3, failed: [] });
+    expect(posts()).toEqual([]);
+    expect(readState(`${vault}.mirabase-import.state`).size).toBe(3);
+
+    requests.length = 0;
+    writeFileSync(join(vault, "one.md"), "# One (edited)\n");
+    const genEdited = await run(["generic", vault, "--apply", "--json"], env());
+    expect(genEdited.status).toBe(0);
+    expect(JSON.parse(genEdited.stdout).report).toMatchObject({ written: 1, updated: 0, alreadyDone: 2, failed: [] });
+    expect(posts()).toHaveLength(1);
+
+    requests.length = 0;
+    const backToAuto = await run([vault, "--apply", "--json"], env());
+    expect(backToAuto.status).toBe(0);
+    expect(JSON.parse(backToAuto.stdout).report).toMatchObject({ written: 0, updated: 0, alreadyDone: 3, failed: [] });
+    expect(posts()).toEqual([]);
+
+    // Reverting back to the original content writes 1 under auto (markdown), then 0 on subsequent runs under either source.
+    requests.length = 0;
+    writeFileSync(join(vault, "one.md"), "# One\n");
+    const revertedAsAuto = await run([vault, "--apply", "--json"], env());
+    expect(revertedAsAuto.status).toBe(0);
+    expect(JSON.parse(revertedAsAuto.stdout).report).toMatchObject({ written: 1, updated: 0, alreadyDone: 2, failed: [] });
+    expect(posts()).toHaveLength(1);
+
+    requests.length = 0;
+    const afterVaultRevertAuto = await run([vault, "--apply", "--json"], env());
+    expect(afterVaultRevertAuto.status).toBe(0);
+    expect(JSON.parse(afterVaultRevertAuto.stdout).report).toMatchObject({ written: 0, updated: 0, alreadyDone: 3, failed: [] });
+    const afterVaultRevertGeneric = await run(["generic", vault, "--apply", "--json"], env());
+    expect(afterVaultRevertGeneric.status).toBe(0);
+    expect(JSON.parse(afterVaultRevertGeneric.stdout).report).toMatchObject({ written: 0, updated: 0, alreadyDone: 3, failed: [] });
+    expect(posts()).toEqual([]);
+  });
+
+  test("separate single-file Markdown imports from different folders write to distinct parent-named paths, including relative paths", async () => {
+    const projA = join(dir, "projA");
+    const projB = join(dir, "projB");
+    mkdirSync(projA);
+    mkdirSync(projB);
+    const fileA = join(projA, "CLAUDE.md");
+    const fileB = join(projB, "CLAUDE.md");
+    writeFileSync(fileA, "# Project A\n");
+    writeFileSync(fileB, "# Project B\n");
+
+    const first = await run(["CLAUDE.md", "--apply", "--json"], env(), projA);
+    expect(first.status).toBe(0);
+    expect(JSON.parse(first.stdout).report).toMatchObject({ written: 1, alreadyDone: 0, failed: [] });
+    const second = await run([fileB, "--apply", "--json"], env());
+    expect(second.status).toBe(0);
+    expect(JSON.parse(second.stdout).report).toMatchObject({ written: 1, alreadyDone: 0, failed: [] });
+
+    const paths = posts().map((request) => decodeURIComponent(request.path));
+    expect(paths).toEqual([
+      expect.stringContaining("/imports/projA/CLAUDE.md"),
+      expect.stringContaining("/imports/projB/CLAUDE.md"),
+    ]);
   });
 
   test("several users without a placement, a missing file and an unknown source are errors that write nothing", async () => {

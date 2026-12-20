@@ -1,7 +1,7 @@
 {
   "name": "@mirabase/migrate",
   "version": "0.11.8",
-  "description": "Move memories, conversations and documents into Mirabase from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee and ChatGPT or Claude exports",
+  "description": "Move memories, conversations and documents into Mirabase from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee, ChatGPT or Claude exports, and Markdown folders or Obsidian vaults",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -47,6 +47,8 @@
     "cognee",
     "chatgpt",
     "claude",
+    "markdown",
+    "obsidian",
     "export"
   ],
   "scripts": {

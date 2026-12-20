@@ -101,6 +101,8 @@ func TestBaseURLValidation(t *testing.T) {
 		"http://169.254.169.254", "https://169.254.169.254", "http://2852039166", "http://0xa9.0xfe.0xa9.0xfe",
 		"http://[fe80::1]", "http://0.0.0.0:4379", "javascript:alert(1)", "https://api.mirabase.io#", "https://api.mirabase.io/#",
 		"https://api.mirabase.io?", "https://api.mirabase.io?#",
+		// A link-local IPv6 address with a zone ID is still link-local.
+		"http://[fe80::1%25en0]", "http://[fe80::1%25en0]:8080/",
 	}
 	for _, in := range bad {
 		if _, err := usableBaseURL(in, false); !errors.Is(err, ErrConfig) {
@@ -118,6 +120,17 @@ func TestBaseURLValidation(t *testing.T) {
 	}
 	if _, err := NewClient(WithAPIKey(testKey), WithBaseURL("http://api.example.com")); !errors.Is(err, ErrConfig) {
 		t.Fatalf("NewClient accepted plain http: %v", err)
+	}
+	_, plain := usableBaseURL("http://[fe80::1]", false)
+	for _, in := range []string{"http://[fe80::1%25en0]", "http://[fe80::1%25en0]:8080/"} {
+		_, err := usableBaseURL(in, false)
+		if err == nil || plain == nil || err.Error() != plain.Error() {
+			t.Fatalf("%q: %v, want the same refusal as http://[fe80::1]: %v", in, err, plain)
+		}
+		var mbErr *Error
+		if !errors.As(err, &mbErr) || mbErr.Code != CodeInvalidBaseURL {
+			t.Fatalf("%q: %v, want code %s", in, err, CodeInvalidBaseURL)
+		}
 	}
 }
 

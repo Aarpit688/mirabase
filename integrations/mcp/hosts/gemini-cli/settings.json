@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "mirabase": {
+      "httpUrl": "https://api.mirabase.io/mcp/lean",
+      "headers": {
+        "Authorization": "Bearer $AGENT_KEY"
+      }
+    }
+  }
+}

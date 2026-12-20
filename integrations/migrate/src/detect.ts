@@ -7,6 +7,7 @@ import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { isJsonLines, parseJsonLinesBytes, splitTopLevelArray } from "./files.js";
 import { entryBase, type Input, openArchive, openFolder } from "./inputs.js";
 import { type Fields, isObject, type Source } from "./plan.js";
+import { isInHiddenFolder } from "./sources/generic.js";
 
 export interface Detection {
   readonly source: Source;
@@ -152,24 +153,50 @@ function classifyText(head: string): Detection | undefined {
   return undefined;
 }
 
+const IGNORED_OS_FILES = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
+
+function isIgnoredForDetection(name: string): boolean {
+  const base = entryBase(name).toLowerCase();
+  return base.startsWith(".") || IGNORED_OS_FILES.has(base);
+}
+
 function classifyNames(names: readonly string[], read: (name: string) => Buffer | undefined, kind: "zip" | "dir"): Detection | undefined {
-  const bases = new Set(names.map(entryBase));
-  const set = new Set(names);
-  if (kind === "zip" && set.has("manifest.json") && names.some((name) => name.startsWith("documents/"))) return sure("hindsight", "Hindsight bank archive");
+  if (names.some((name) => /(?:^|\/)\.obsidian\//u.test(name))) return sure("markdown", "Obsidian vault");
+  const visible = names.filter((name) => !isInHiddenFolder(name));
+  const bases = new Set(visible.map(entryBase));
+  const set = new Set(visible);
+  if (kind === "zip" && set.has("manifest.json") && visible.some((name) => name.startsWith("documents/"))) return sure("hindsight", "Hindsight bank archive");
   if (set.has("manifest.json") && set.has("agent.json")) return sure("letta", "Letta agent backup");
   if (bases.has("MEMORY.md") || bases.has("memory.md")) return sure("letta", "Letta memory folder");
   if (bases.has("textual_memory.json")) return sure("memos", "MemOS MemCube dump");
-  const conversations = names.find((name) => entryBase(name) === "conversations.json" || entryBase(name) === "conversations-000.json");
+  const conversations = visible.find((name) => entryBase(name) === "conversations.json" || entryBase(name) === "conversations-000.json");
   if (bases.has("export_manifest.json") || bases.has("chat.html") || bases.has("conversations-000.json")) return sure("chatgpt", "ChatGPT data export");
   if (conversations !== undefined) {
     const head = read(conversations)?.toString("utf8") ?? "";
     if (head.includes('"mapping"')) return sure("chatgpt", "ChatGPT data export");
     if (head.includes('"chat_messages"')) return sure("claude", "Claude data export");
   }
-  if (names.some((name) => /(?:^|\/)(?:projects|memories)\/[^/]+\.json$/u.test(name))) return sure("claude", "Claude data export");
-  const manifest = names.find((name) => entryBase(name) === "manifest.json");
-  if (manifest !== undefined && (set.has("memories.jsonl") || names.some((name) => entryBase(name) === "memories.jsonl"))) return sure("cognee", "Cognee memory export");
-  if (names.length > 0 && names.every((name) => /\.(?:md|txt)$/iu.test(name))) return guess("generic", "folder of Markdown and text files");
+  if (visible.some((name) => /(?:^|\/)(?:projects|memories)\/[^/]+\.json$/u.test(name))) return sure("claude", "Claude data export");
+  const manifest = visible.find((name) => entryBase(name) === "manifest.json");
+  if (manifest !== undefined && (set.has("memories.jsonl") || visible.some((name) => entryBase(name) === "memories.jsonl"))) return sure("cognee", "Cognee memory export");
+  const content = visible.filter((name) => !isIgnoredForDetection(name));
+  if (content.length > 0) {
+    let markdownFiles = 0;
+    let textFiles = 0;
+    for (const name of content) {
+      if (/\.md$/iu.test(name)) {
+        markdownFiles += 1;
+        textFiles += 1;
+      } else if (/\.txt$/iu.test(name)) {
+        textFiles += 1;
+      }
+    }
+    if (markdownFiles > 0 && textFiles === content.length) {
+      return guess("markdown", markdownFiles === content.length ? "Markdown folder" : "folder of Markdown and text files");
+    }
+    if (textFiles === content.length) return guess("generic", "folder of text files");
+    if (markdownFiles > 0 && markdownFiles * 2 > content.length) return guess("markdown", "Markdown folder");
+  }
   return undefined;
 }
 
@@ -179,6 +206,7 @@ export function detectSource(input: Input, head?: Buffer): Detection | undefined
     const bytes = head ?? readHead(input.path);
     const complete = bytes.length >= size;
     if (/\.txt$/iu.test(input.path)) return guess("chatgpt", "list of saved memories");
+    if (/\.md$/iu.test(input.path)) return guess("markdown", "Markdown file");
     const parsed = sample(input.path, bytes, complete);
     const found = parsed === undefined ? undefined : classify(parsed);
     return found ?? classifyText(new TextDecoder("utf-8").decode(bytes));

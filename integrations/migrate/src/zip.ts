@@ -191,14 +191,14 @@ function directory(fd: number, fileSize: number, limits: ZipLimits): Map<string,
     const extraLength = central.readUInt16LE(at + 30);
     const next = at + 46 + nameLength + extraLength + central.readUInt16LE(at + 32);
     if (next > central.length) throw new Error("Not a readable ZIP archive: its directory is damaged.");
-    let name: string;
+    let rawName: string;
     try {
       // Archives made on Windows can separate folders with a backslash.
-      name = decoder.decode(central.subarray(at + 46, at + 46 + nameLength)).replaceAll("\\", "/");
+      rawName = decoder.decode(central.subarray(at + 46, at + 46 + nameLength)).replaceAll("\\", "/");
     } catch {
       throw new Error("The archive has an entry whose name is not UTF-8.");
     }
-    if (unsafeName(name)) throw new Error("The archive has an entry whose name is absolute or leaves the archive. It was not read.");
+    if (unsafeName(rawName)) throw new Error("The archive has an entry whose name is absolute or leaves the archive. It was not read.");
     let compressedSize = central.readUInt32LE(at + 20);
     let entrySize = central.readUInt32LE(at + 24);
     let entryOffset = central.readUInt32LE(at + 42);
@@ -223,7 +223,10 @@ function directory(fd: number, fileSize: number, limits: ZipLimits): Map<string,
       }
       extra += 4 + length;
     }
-    if (!name.endsWith("/")) {
+    if (!rawName.endsWith("/")) {
+      // Strip leading `./` segments (written by bsdtar `tar -a -cf x.zip .` and Python's zipfile) so detection and every reader see the same names.
+      const name = rawName.replace(/^(?:\.\/)+/u, "");
+      if (unsafeName(name)) throw new Error("The archive has an entry whose name is absolute or leaves the archive. It was not read.");
       if (entries.has(name)) throw new Error(`The archive lists ${name} twice.`);
       entries.set(name, { name, flags: central.readUInt16LE(at + 8), method: central.readUInt16LE(at + 10), crc: central.readUInt32LE(at + 16), compressedSize, size: entrySize, offset: entryOffset });
     }

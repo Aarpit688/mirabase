@@ -12,11 +12,12 @@ var (
 	opSpacesDelete = &operation{id: "Spaces_delete", method: "DELETE", path: "/v2/spaces/{space_id}", idempotencyKey: true}
 	opSpacesUpdate = &operation{id: "Spaces_update", method: "PATCH", path: "/v2/spaces/{space_id}", idempotencyKey: true}
 
-	opFilesWrite  = &operation{id: "Files_write", method: "PUT", path: "/v2/spaces/{space_id}/files", idempotencyKey: true}
-	opFilesRead   = &operation{id: "Files_read", method: "GET", path: "/v2/spaces/{space_id}/files"}
-	opFilesHead   = &operation{id: "Files_head", method: "HEAD", path: "/v2/spaces/{space_id}/files"}
-	opFilesDelete = &operation{id: "Files_delete", method: "DELETE", path: "/v2/spaces/{space_id}/files"}
-	opTreeList    = &operation{id: "Tree_list", method: "GET", path: "/v2/spaces/{space_id}/tree"}
+	opFilesWrite    = &operation{id: "Files_write", method: "PUT", path: "/v2/spaces/{space_id}/files", idempotencyKey: true}
+	opFilesRead     = &operation{id: "Files_read", method: "GET", path: "/v2/spaces/{space_id}/files"}
+	opFilesHead     = &operation{id: "Files_head", method: "HEAD", path: "/v2/spaces/{space_id}/files"}
+	opFilesDelete   = &operation{id: "Files_delete", method: "DELETE", path: "/v2/spaces/{space_id}/files"}
+	opFilesVersions = &operation{id: "Files_versions", method: "GET", path: "/v2/spaces/{space_id}/files/versions"}
+	opTreeList      = &operation{id: "Tree_list", method: "GET", path: "/v2/spaces/{space_id}/tree"}
 
 	opUploadsCreate   = &operation{id: "Uploads_create", method: "POST", path: "/v2/spaces/{space_id}/uploads", idempotencyKey: true}
 	opUploadsParts    = &operation{id: "Uploads_parts", method: "POST", path: "/v2/uploads/{upload_id}/parts"}
@@ -43,7 +44,8 @@ var (
 	opMemoriesForget  = &operation{id: "Memories_forget", method: "DELETE", path: "/v2/memories/{memory_id}"}
 	opMemoriesRestore = &operation{id: "Memories_restore", method: "POST", path: "/v2/memories/{memory_id}/restore"}
 
-	opJobsRead = &operation{id: "Jobs_read", method: "GET", path: "/v2/jobs/{job_id}"}
+	opJobsRead   = &operation{id: "Jobs_read", method: "GET", path: "/v2/jobs/{job_id}"}
+	opJobsCancel = &operation{id: "Jobs_cancel", method: "POST", path: "/v2/jobs/{job_id}/cancel"}
 
 	opKeysList = &operation{id: "ApiKeys_list", method: "GET", path: "/v2/api-keys"}
 	opKeysRead = &operation{id: "ApiKeys_read", method: "GET", path: "/v2/api-keys/{key_id}"}
@@ -58,11 +60,11 @@ var (
 // allOperations lists every operation above, for the specification check.
 var allOperations = []*operation{
 	opWhoami, opSpacesList, opSpacesRead, opSpacesCreate, opSpacesEnsure, opSpacesDelete, opSpacesUpdate,
-	opFilesWrite, opFilesRead, opFilesHead, opFilesDelete, opTreeList,
+	opFilesWrite, opFilesRead, opFilesHead, opFilesDelete, opFilesVersions, opTreeList,
 	opUploadsCreate, opUploadsParts, opUploadsComplete, opUploadsAbort,
 	opEntriesList, opEntriesRead, opEntriesDelete, opEntriesRestore, opEntriesRevert, opEntriesListVersions, opIngest,
 	opSearch, opContext, opContextFeedback, opAnswer,
 	opMemoriesList, opMemoriesCreate, opMemoriesRead, opMemoriesForget, opMemoriesRestore,
 	opKeysList, opKeysRead, opBillingBalance, opBillingLedger, opUsage, opLimits,
-	opJobsRead,
+	opJobsRead, opJobsCancel,
 }
