@@ -33,5 +33,8 @@ func boolParam(b *bool) string {
 // Bool returns a pointer to b, for optional boolean params.
 func Bool(b bool) *bool { return &b }
 
+// String returns a pointer to s, for optional string params.
+func String(s string) *string { return &s }
+
 // Float returns a pointer to f, for optional number params.
 func Float(f float64) *float64 { return &f }

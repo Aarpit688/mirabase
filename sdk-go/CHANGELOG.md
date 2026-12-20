@@ -5,6 +5,8 @@ All notable changes to the Mirabase Go SDK. The version follows the TypeScript a
 ## Unreleased
 
 - Webhooks: `VerifyWebhookSignature` and `ParseWebhook` check the `Mirabase-Signature` header (HMAC-SHA256, a five-minute tolerance, key rotation), so a Go service no longer writes the check itself.
+- `Spaces.Update` renames a Space or changes its description, external id, extraction settings or
+  `RequireIfMatchForAgents` (`PATCH /v2/spaces/{space_id}`), as the TypeScript and Python SDKs already do.
 
 ## 0.11.8
 

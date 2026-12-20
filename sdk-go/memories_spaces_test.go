@@ -158,3 +158,107 @@ func TestSpacesDelete(t *testing.T) {
 		t.Fatal("Delete sent no Idempotency-Key")
 	}
 }
+
+const updatedSpaceJSON = `{"id":"spc_1","name":"Launch notes","external_id":"team-7","is_default":false,"access_role":"owner"}`
+
+// patchedBody decodes the body of the one PATCH /v2/spaces/spc_1 the fake server got.
+func patchedBody(t *testing.T, f *fakeServer) map[string]any {
+	t.Helper()
+	reqs := f.to("PATCH", "/v2/spaces/spc_1")
+	if len(reqs) != 1 {
+		t.Fatalf("PATCH /v2/spaces/spc_1 sent %d times, want 1", len(reqs))
+	}
+	if reqs[0].Header.Get("Idempotency-Key") == "" {
+		t.Fatal("Update sent no Idempotency-Key")
+	}
+	var body map[string]any
+	if err := json.Unmarshal(reqs[0].Body, &body); err != nil {
+		t.Fatalf("body %s: %v", reqs[0].Body, err)
+	}
+	return body
+}
+
+func TestSpacesUpdateSendsOnlyTheChanges(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("PATCH", "/v2/spaces/spc_1", jsonReply(200, updatedSpaceJSON))
+	c, _ := newTestClient(t, f)
+	space, err := c.Spaces.Update(context.Background(), "spc_1",
+		UpdateSpaceParams{Name: "Launch notes", ExternalID: String("team-7"), RequireIfMatchForAgents: Bool(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if space.ID != "spc_1" || space.Name != "Launch notes" || space.ExternalID != "team-7" {
+		t.Fatalf("space %+v", space)
+	}
+	body := patchedBody(t, f)
+	want := map[string]any{"name": "Launch notes", "external_id": "team-7", "require_if_match_for_agents": true}
+	if len(body) != len(want) {
+		t.Fatalf("body %v, want only %v", body, want)
+	}
+	for k, v := range want {
+		if body[k] != v {
+			t.Fatalf("%s = %v, want %v (body %v)", k, body[k], v, body)
+		}
+	}
+}
+
+// A field to clear goes as null; a field left out is not sent.
+func TestSpacesUpdateClearsWithNull(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("PATCH", "/v2/spaces/spc_1", jsonReply(200, updatedSpaceJSON))
+	c, _ := newTestClient(t, f)
+	_, err := c.Spaces.Update(context.Background(), "spc_1", UpdateSpaceParams{
+		Description: String("ignored when cleared"), ClearDescription: true,
+		ClearExternalID: true,
+		Extraction:      json.RawMessage(`null`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := patchedBody(t, f)
+	for _, k := range []string{"description", "external_id", "extraction"} {
+		v, ok := body[k]
+		if !ok || v != nil {
+			t.Fatalf("%s = %v (present %v), want null", k, v, ok)
+		}
+	}
+	for _, k := range []string{"name", "require_if_match_for_agents"} {
+		if _, ok := body[k]; ok {
+			t.Fatalf("%s was sent although it was not set: %v", k, body)
+		}
+	}
+}
+
+func TestSpacesUpdateSendsExtractionAsGiven(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("PATCH", "/v2/spaces/spc_1", jsonReply(200, updatedSpaceJSON))
+	c, _ := newTestClient(t, f)
+	extraction := `{"instructions":"Keep decisions.","types":[{"name":"decision","description":"A choice the team made"}]}`
+	if _, err := c.Spaces.Update(context.Background(), "spc_1",
+		UpdateSpaceParams{Description: String("Notes for the launch"), Extraction: json.RawMessage(extraction)}); err != nil {
+		t.Fatal(err)
+	}
+	body := patchedBody(t, f)
+	if body["description"] != "Notes for the launch" {
+		t.Fatalf("description = %v", body["description"])
+	}
+	got, err := json.Marshal(body["extraction"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wantV, gotV any
+	_ = json.Unmarshal([]byte(extraction), &wantV)
+	_ = json.Unmarshal(got, &gotV)
+	if string(mustJSON(t, wantV)) != string(mustJSON(t, gotV)) {
+		t.Fatalf("extraction = %s, want %s", got, extraction)
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
