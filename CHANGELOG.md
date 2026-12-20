@@ -49,6 +49,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- Python SDK: `Paginator.to_list()` and `take()` return `[]` without fetching for a `NaN` or below-1 limit and round
+  a fractional limit down, instead of reading extra items or every page.
 - Go SDK: `Pager.From(cursor)` now seeds the starting cursor in its visited-cursor set so a server repeating or
   cycling back to the starting cursor stops with `pagination_cursor_repeated` instead of fetching that page twice.
 - Go SDK: the list of date-time request fields now matches the specification and the TypeScript and Python SDKs (no

@@ -3,6 +3,7 @@ from __future__ import annotations
 import http.client
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -776,15 +777,19 @@ class Paginator(Iterable[T]):
     def take(self, count: int) -> list[T]:
         """The first ``count`` items, fetching no more pages than that takes. A list method's own ``limit`` is
         the page size, not a total: this is how to ask for a total."""
-        return self.to_list(max(0, count))
+        if count is None:
+            raise TypeError("count must be a number, not None")
+        return self.to_list(count)
 
     def to_list(self, limit: int | None = None) -> list[T]:
-        """Everything, or the first ``limit`` items."""
+        """Everything, or the first ``limit`` items. ``NaN`` and limits below 1 return ``[]``; positive
+        fractional limits round down."""
         items: list[T] = []
-        if limit is not None and limit <= 0:
+        if limit is not None and not (limit >= 1):
             return items
+        cap = None if limit is None or limit == math.inf else math.floor(limit)
         for item in self:
             items.append(item)
-            if limit is not None and len(items) >= limit:
+            if cap is not None and len(items) >= cap:
                 break
         return items
