@@ -52,6 +52,13 @@ Template for each release. Keep the headings in this order and leave out the emp
   in an empty `(request )`. The CLI trims white space around `MIRABASE_API_KEY` and `MIRABASE_API_URL`, as the Go SDK
   does, so a key or address pasted with a trailing line break works, `drain` included.
 
+### Security
+
+- Webhook verification in the TypeScript and Python SDKs and the engine's reference verifier rejects an empty secret,
+  so a receiver whose secret is unset no longer accepts payloads signed with an empty key. In TypeScript the verifiers
+  return `false` instead of throwing; Standard Webhooks secrets that decode to no bytes, such as a bare `whsec_`, are
+  rejected too.
+
 ## [0.11.8] - 2026-12-19
 
 This release adds sources to `@mirabase/migrate` and puts the console in three languages. `npx @mirabase/migrate`

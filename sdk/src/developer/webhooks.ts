@@ -32,9 +32,13 @@ function sameText(left: string, right: string): boolean {
   return difference === 0;
 }
 
-/** True when the header is a valid, fresh signature of this body. Several `v1` values (a future rotation) are fine. */
+/**
+ * True when the header is a valid, fresh signature of this body. Several `v1` values (a future rotation) are fine. An
+ * empty secret never verifies.
+ */
 export async function verifyWebhookSignature(options: VerifyWebhookOptions): Promise<boolean> {
-  if (options.header == null) return false;
+  // An unset secret must not become an empty HMAC key that anyone can sign with (Web Crypto would throw on it).
+  if (options.header == null || !options.secret) return false;
   const parts = options.header.split(",").map((part) => part.trim().split("="));
   const timestamp = parts.find(([name]) => name === "t")?.[1];
   if (timestamp === undefined || !/^\d{1,12}$/u.test(timestamp)) return false;
@@ -106,6 +110,8 @@ export async function verifyStandardWebhook(options: VerifyStandardWebhookOption
   } catch {
     return false;
   }
+  // "" or a bare "whsec_" decodes to no key at all: never verifies (Web Crypto would throw on a zero-length key).
+  if (keyBytes.length === 0) return false;
   const body = typeof options.body === "string" ? encoder.encode(options.body) : options.body;
   const prefix = encoder.encode(`${id}.${timestamp}.`);
   const signed = new Uint8Array(prefix.length + body.length);

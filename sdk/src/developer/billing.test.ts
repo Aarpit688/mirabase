@@ -56,3 +56,15 @@ test("billing alerts verify with Standard Webhooks; a changed body, another secr
   expect(await verifyStandardWebhook({ ...base, nowSeconds: 1_700_000_301 })).toBe(false);
   expect((await parseBillingAlert(base)).alert.kind).toBe("debt");
 });
+
+test("an empty Standard Webhooks secret never verifies, and does not throw", async () => {
+  // Signed with an empty key: what anyone can sign when the receiver's secret is unset.
+  const body = JSON.stringify({ type: "billing.alert", account_id: "t", alert: { id: "bal_1", kind: "debt", created_at: "x", data: {} }, title: "a", message: "b" });
+  const signature = createHmac("sha256", "").update(`bal_1.1700000000.${body}`).digest("base64");
+  const headers = { "webhook-id": "bal_1", "webhook-timestamp": "1700000000", "webhook-signature": `v1,${signature}` };
+  for (const secret of ["", "whsec_"]) {
+    const options = { secret, headers, body, nowSeconds: 1_700_000_100 };
+    expect(await verifyStandardWebhook(options)).toBe(false);
+    await expect(parseBillingAlert(options)).rejects.toThrow(/signature/u);
+  }
+});

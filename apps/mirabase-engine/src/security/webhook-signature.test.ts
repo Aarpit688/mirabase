@@ -40,3 +40,10 @@ test("malformed headers fail closed", () => {
   expect(verifyWebhookSignature({ secret: SECRET, header: `t=${T},v1=${"0".repeat(64)},v1=${digest}`, body: BODY, nowSeconds: T })).toBe(true)
   expect(() => signWebhookPayload(SECRET, -1, BODY)).toThrow(RangeError)
 })
+
+test("an empty secret never verifies, even against a header signed with an empty key", () => {
+  // What anyone can sign when the receiver's secret is unset.
+  const forged = signWebhookPayload("", T, BODY)
+  expect(verifyWebhookSignature({ secret: "", header: forged, body: BODY, nowSeconds: T })).toBe(false)
+  expect(verifyWebhookSignature({ secret: SECRET, header: signWebhookPayload(SECRET, T, BODY), body: BODY, nowSeconds: T })).toBe(true)
+})

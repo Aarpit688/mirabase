@@ -1492,3 +1492,14 @@ class Webhooks(Base):
                 parse_webhook(header=header, **base)
         # A malformed value next to a good one does not hide the good one.
         self.assertTrue(verify_webhook_signature(header=f"t=1700000000,v1=é,v1={good}", **base))
+
+    def test_an_empty_secret_never_verifies(self) -> None:
+        # HMAC-SHA256("", "1700000000." + body): what anyone can sign when the receiver's secret is unset.
+        body = '{"type":"space.changes"}'
+        header = "t=1700000000,v1=994fdaa5b27d996bae6cdf8283469e732cc52c0815fa10a9556b132223fe5b82"
+        base = {"secret": "", "header": header, "body": body, "now_seconds": 1_700_000_100}
+        self.assertFalse(verify_webhook_signature(**base))
+        with self.assertRaises(ValueError):
+            parse_webhook(**base)
+        good = "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579"
+        self.assertTrue(verify_webhook_signature(**{**base, "secret": "whsec_test", "header": good}))

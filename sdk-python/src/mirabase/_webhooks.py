@@ -30,8 +30,10 @@ def verify_webhook_signature(
     tolerance_seconds: int = 300,
     now_seconds: int | None = None,
 ) -> bool:
-    """True when ``header`` is a valid, fresh signature of ``body``. Several ``v1`` values (a future rotation) are fine."""
-    if header is None:
+    """True when ``header`` is a valid, fresh signature of ``body``. Several ``v1`` values (a future rotation) are fine.
+    An empty secret never verifies."""
+    # An unset secret (``os.getenv`` returning "") must not turn into an empty HMAC key that anyone can sign with.
+    if header is None or not secret:
         return False
     parts = [part.strip().split("=", 1) for part in header.split(",")]
     timestamp = next((part[1] for part in parts if len(part) == 2 and part[0] == "t"), None)
@@ -94,6 +96,9 @@ def verify_standard_webhook(
     try:
         key = base64.b64decode(secret[len("whsec_"):] if secret.startswith("whsec_") else secret, validate=True)
     except (ValueError, binascii.Error):
+        return False
+    # "" or a bare "whsec_" decodes to no key at all: an empty HMAC key is one anyone can sign with.
+    if not key:
         return False
     raw = body.encode("utf-8") if isinstance(body, str) else body
     expected = base64.b64encode(hmac.new(key, f"{message_id}.{timestamp}.".encode("utf-8") + raw, hashlib.sha256).digest()).decode("ascii")

@@ -59,6 +59,16 @@ class StandardWebhooks(unittest.TestCase):
         alert = mirabase.parse_billing_alert(secret=secret, headers=headers, body=body, now_seconds=1_700_000_100)
         self.assertEqual(alert["type"], "billing.alert")
 
+    def test_an_empty_secret_never_verifies(self) -> None:
+        # Signed with an empty key: what anyone can sign when the receiver's secret is unset.
+        body = json.dumps({"type": "billing.alert", "alert": {"id": "bal_1", "kind": "debt"}})
+        signature = base64.b64encode(hmac.new(b"", f"bal_1.1700000000.{body}".encode(), hashlib.sha256).digest()).decode()
+        headers = {"webhook-id": "bal_1", "webhook-timestamp": "1700000000", "webhook-signature": f"v1,{signature}"}
+        for secret in ("", "whsec_"):
+            self.assertFalse(mirabase.verify_standard_webhook(secret=secret, headers=headers, body=body, now_seconds=1_700_000_100), secret)
+            with self.assertRaises(ValueError):
+                mirabase.parse_billing_alert(secret=secret, headers=headers, body=body, now_seconds=1_700_000_100)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,6 +31,8 @@ export function verifyWebhookSignature(input: {
   readonly nowSeconds: number
   readonly toleranceSeconds?: number
 }): boolean {
+  // An empty secret (an unset environment variable) is an HMAC key anyone can sign with: it never verifies.
+  if (input.secret.length === 0) return false
   const tolerance = input.toleranceSeconds ?? WEBHOOK_SIGNATURE_TOLERANCE_SECONDS
   if (!Number.isFinite(tolerance) || tolerance < 0 || !Number.isFinite(input.nowSeconds)) return false
   if (input.header.length > 1_024) return false

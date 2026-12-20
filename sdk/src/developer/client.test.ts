@@ -691,6 +691,17 @@ describe("not live yet", () => {
     await expect(parseWebhook({ ...base, secret: "whsec_other" })).rejects.toThrow(/signature/u);
   });
 
+  test("an empty webhook secret never verifies, and does not throw", async () => {
+    // HMAC-SHA256("", "1700000000." + body): what anyone can sign when the receiver's secret is unset.
+    const body = '{"type":"space.changes"}';
+    const header = "t=1700000000,v1=994fdaa5b27d996bae6cdf8283469e732cc52c0815fa10a9556b132223fe5b82";
+    const base = { secret: "", header, body, nowSeconds: 1_700_000_100 };
+    expect(await verifyWebhookSignature(base)).toBe(false);
+    await expect(parseWebhook(base)).rejects.toThrow(/signature/u);
+    const good = "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579";
+    expect(await verifyWebhookSignature({ ...base, secret: "whsec_test", header: good })).toBe(true);
+  });
+
   test("snapshots: create, list, read and delete; snapshot reads pass the ref through", async () => {
     server
       .withDefaultSpace()
