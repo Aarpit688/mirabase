@@ -45,6 +45,9 @@ func (p *Pager[T]) Pages(ctx context.Context) iter.Seq2[*Page[T], error] {
 	return func(yield func(*Page[T], error) bool) {
 		cursor := p.start
 		seen := map[string]bool{}
+		if cursor != "" {
+			seen[cursor] = true
+		}
 		for {
 			page, err := p.fetch(ctx, cursor)
 			if err != nil {

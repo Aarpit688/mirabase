@@ -146,3 +146,36 @@ func TestPagerFromResumesAtACursor(t *testing.T) {
 		t.Fatalf("the original pager changed: %v", all)
 	}
 }
+
+func TestPagerFromStopsWhenServerRepeatsStartingCursor(t *testing.T) {
+	calls := 0
+	p := newPager(func(_ context.Context, cursor string) (*Page[int], error) {
+		calls++
+		return &Page[int]{Data: []int{10}, NextCursor: cursor}, nil
+	})
+	items, err := p.From("c2").Collect(context.Background())
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeCursorRepeated {
+		t.Fatalf("err = %v, want %s", err, CodeCursorRepeated)
+	}
+	if calls != 1 || len(items) != 1 || items[0] != 10 {
+		t.Fatalf("calls = %d, items = %v, want 1 fetch and [10] without duplicate page", calls, items)
+	}
+
+	// A multi-page cycle back to the starting cursor must also stop without re-fetching it.
+	var seenCursors []string
+	cycle := newPager(func(_ context.Context, cursor string) (*Page[int], error) {
+		seenCursors = append(seenCursors, cursor)
+		if cursor == "c2" {
+			return &Page[int]{Data: []int{10}, NextCursor: "c3"}, nil
+		}
+		return &Page[int]{Data: []int{20}, NextCursor: "c2"}, nil
+	})
+	items, err = cycle.From("c2").Collect(context.Background())
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeCursorRepeated {
+		t.Fatalf("cycle err = %v, want %s", err, CodeCursorRepeated)
+	}
+	if len(seenCursors) != 2 || seenCursors[0] != "c2" || seenCursors[1] != "c3" || len(items) != 2 {
+		t.Fatalf("cycle cursors = %v, items = %v, want [c2 c3] and [10 20]", seenCursors, items)
+	}
+}
