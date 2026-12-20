@@ -40,7 +40,8 @@
     "claude",
     "codex",
     "windsurf",
-    "deepseek-harness"
+    "deepseek-harness",
+    "gemini-cli"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
