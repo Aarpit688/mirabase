@@ -136,6 +136,41 @@ export function buildMatchLesson(bots, botName) {
   return { botName, rating, baselineRating, aboveBaseline, summary };
 }
 
+// The arena sends JSON in an MCP text block. A tool error can also arrive
+// in a successful HTTP response.
+async function readArenaTool(client, name, args = {}) {
+  const result = await client.callTool(name, args);
+  if (result?.isError) throw new Error(`battle.training ${name} failed`);
+  const text = result?.content?.find((part) => part.type === "text")?.text;
+  if (!text) throw new Error(`battle.training ${name} returned no data`);
+  return JSON.parse(text);
+}
+
+/** Compare the first rated competitor on the public ladder with the starter. */
+export async function loadLiveLesson(client) {
+  const { entries } = await readArenaTool(client, "get_ladder");
+  const starter = "house-starter";
+  const leader = entries?.find(
+    (row) => row.bot && !row.house && row.bot !== starter && Number.isFinite(row.rating),
+  );
+  if (!leader) throw new Error("No rated competitor on the battle.training ladder");
+
+  // The public ladder is capped. A profile also lists retired versions,
+  // whose ratings no longer represent the bot on the ladder.
+  let baseline = entries.find((row) => row.bot === starter)?.rating;
+  if (!Number.isFinite(baseline)) {
+    const profile = await readArenaTool(client, "get_bot", { name: starter });
+    baseline = profile.versions?.find((version) => version.active)?.rating;
+    if (profile.name !== starter || !Number.isFinite(baseline)) {
+      throw new Error("No active house-starter rating on battle.training");
+    }
+  }
+  return buildMatchLesson(
+    [{ name: leader.bot, rating: leader.rating }, { name: starter, rating: baseline }],
+    leader.bot,
+  );
+}
+
 /**
  * Persist a tactical lesson into a Mirabase Space via its Streamable HTTP MCP endpoint.
  */

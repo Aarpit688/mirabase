@@ -5,7 +5,7 @@ Connects a coding agent to the [battle.training](https://battle.training) Stream
 ## What it shows
 
 1. **Streamable HTTP MCP client (`arena-client.mjs`)**: zero-dependency Node.js ESM client supporting both `application/json` and `text/event-stream` (SSE) MCP responses.
-2. **Tactical telemetry & reflection**: inspects `battle.training` tools, fetches leaderboard snapshots, computes match strategy briefs, and persists structured lessons to Mirabase (`MIRABASE_API_URL` + `AGENT_KEY`).
+2. **Live ratings**: `--live` compares the first rated competitor on the public ladder with `house-starter`. If the starter is missing from the ladder, the demo looks up its active version with `get_bot`. It prints the comparison even without Mirabase credentials. If either rating is unavailable, it stops before writing a note.
 3. **Deterministic offline tests (`arena-client.test.mjs`)**: spins up local mock Streamable HTTP MCP servers on `127.0.0.1` so `node --test` runs keyless with zero external network calls.
 
 ## Run
@@ -16,10 +16,10 @@ Connects a coding agent to the [battle.training](https://battle.training) Stream
 # Or directly with Node:
 node --test examples/battle-training-mcp/arena-client.test.mjs
 
-# Run live discovery against https://api.battle.training/mcp
+# Read live ratings from https://api.battle.training/mcp
 node examples/battle-training-mcp/demo.mjs --live
 
-# Optional: persist lesson summary into your Mirabase Space
+# Optional: set MIRABASE_API_URL and AGENT_KEY in the copy to save the note
 cp examples/battle-training-mcp/.env.example examples/battle-training-mcp/.env
 node --env-file-if-exists=examples/battle-training-mcp/.env examples/battle-training-mcp/demo.mjs --live
 ```

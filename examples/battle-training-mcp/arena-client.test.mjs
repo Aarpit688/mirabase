@@ -4,11 +4,12 @@ import { test } from "node:test";
 import {
   StreamableMcpClient,
   buildMatchLesson,
+  loadLiveLesson,
   parseMcpResponse,
   saveLessonToMirabase,
 } from "./arena-client.mjs";
 
-function startMockMcpServer({ sse = false, tools = [], toolError = "" } = {}) {
+function startMockMcpServer({ sse = false, tools = [], toolError = "", replies = {} } = {}) {
   const recordedCalls = [];
   const server = http.createServer((req, res) => {
     let raw = "";
@@ -24,9 +25,10 @@ function startMockMcpServer({ sse = false, tools = [], toolError = "" } = {}) {
       } else if (msg.method === "tools/list") {
         result = { tools };
       } else if (msg.method === "tools/call") {
+        const data = replies[msg.params.name] ?? { ok: true, tool: msg.params.name };
         result = toolError
           ? { isError: true, content: [{ type: "text", text: toolError }] }
-          : { content: [{ type: "text", text: JSON.stringify({ ok: true, tool: msg.params.name }) }] };
+          : { content: [{ type: "text", text: JSON.stringify(data) }] };
       }
       const payload = JSON.stringify({ jsonrpc: "2.0", id: msg.id, result });
       if (sse) {
@@ -87,6 +89,52 @@ test("buildMatchLesson compares bot rating against house-starter baseline", () =
   assert.equal(report.rating, 1210);
   assert.equal(report.baselineRating, 850);
   assert.match(report.summary, /outperforming baseline/);
+});
+
+test("loadLiveLesson reads the active starter version when the ladder omits it", async (t) => {
+  const mock = await startMockMcpServer({
+    sse: true,
+    replies: {
+      get_ladder: { entries: [{ bot: "racer", rating: 1340, score: 1290 }] },
+      get_bot: {
+        name: "house-starter",
+        versions: [{ active: false, rating: 1500 }, { active: true, rating: 910 }],
+      },
+    },
+  });
+  t.after(() => mock.server.close());
+  const lesson = await loadLiveLesson(new StreamableMcpClient(mock.url));
+  assert.equal(lesson.botName, "racer");
+  assert.equal(lesson.rating, 1340);
+  assert.equal(lesson.baselineRating, 910);
+  assert.equal(lesson.aboveBaseline, true);
+  assert.deepEqual(mock.recordedCalls.map((call) => call.params), [
+    { name: "get_ladder", arguments: {} },
+    { name: "get_bot", arguments: { name: "house-starter" } },
+  ]);
+});
+
+test("loadLiveLesson uses one snapshot when both ratings are on the ladder", async (t) => {
+  const entries = [{ bot: "house-starter", rating: 950 }, { bot: "racer", rating: 900 }];
+  const mock = await startMockMcpServer({ replies: { get_ladder: { entries } } });
+  t.after(() => mock.server.close());
+  const lesson = await loadLiveLesson(new StreamableMcpClient(mock.url));
+  assert.equal(lesson.botName, "racer");
+  assert.equal(lesson.aboveBaseline, false);
+  assert.equal(mock.recordedCalls.length, 1);
+});
+
+test("loadLiveLesson rejects a failed read or a missing rating", async () => {
+  const client = { callTool: async () => ({ isError: true }) };
+  await assert.rejects(loadLiveLesson(client), /get_ladder failed/);
+  const reply = (data) => ({ content: [{ type: "text", text: JSON.stringify(data) }] });
+  await assert.rejects(loadLiveLesson({ callTool: async () => reply({ entries: [] }) }), /No rated competitor/);
+  const ladder = { entries: [{ bot: "racer", rating: 1000 }] };
+  const profile = { name: "house-starter", versions: [{ active: false, rating: 880 }] };
+  await assert.rejects(
+    loadLiveLesson({ callTool: async (name) => reply(name === "get_ladder" ? ladder : profile) }),
+    /No active house-starter rating/,
+  );
 });
 
 test("saveLessonToMirabase writes match lesson via Mirabase MCP write tool", async () => {

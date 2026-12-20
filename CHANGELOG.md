@@ -57,6 +57,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Go SDK: `Files.Upload` now rejects negative sizes, nil readers, truncated sources, and out-of-range upload part
   numbers instead of panicking on slice allocation, and sends the refreshed `required_headers` when re-signing an
   expired part URL after HTTP 403.
+- The battle.training MCP example reads current ratings in `--live` mode and skips the write when a rating is missing.
 - TypeScript SDK: a per-request `headers` option can no longer replace `Authorization`; the base URL refuses
   `[::ffff:0.0.0.0]` and a bare trailing `?` or `#`.
 - Go SDK: a base URL that ends in a bare `#` is refused, like other fragments; before, it was accepted.
