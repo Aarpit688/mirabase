@@ -13,7 +13,7 @@
  * without --auth it does what it always did: an entry that names the key's variable, and no network request.
  */
 import { spawn } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -40,12 +40,31 @@ it uses the flags:
   --write-key       With --auth key: write the key itself into the configuration files (plain text).
   --hosts a,b       Applications to connect (--host <name> repeats). Default: the ones found on this computer.
   --keep-existing   Keep an entry of the same name that is already there instead of replacing it.
+  --yes, -y         With install: write without asking. Without a terminal, nothing is written unless it is given.
+  --dry-run         With install: show the plan and write nothing.
+  --project         With install: write the repository files in the current directory instead of user configs.
+  --tools lean|full Which tools to offer: lean (default, /mcp/lean) or full (/mcp with a key, /mcp/full with sign-in).
+  --api-url <url>   The server's API base URL (default https://api.mirabase.io).
+  --url <url>       The MCP URL to use instead of the one built from --api-url and --tools.
+  --name <name>     The MCP server name in the configurations (default mirabase).
+  --key-env <VAR>   The environment variable that holds the key (default MIRABASE_API_KEY).
+  --write-configs <dir>  The earlier form of write-configs <dir>.
+  --version         Print the version.
 Without --auth, the entries name the key's variable and nothing is sent over the network.
 
 Hosts: ${HOSTS.join(", ")}`;
 
+function version(): string {
+  try {
+    const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: string };
+    return manifest.version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 const VALUE_FLAGS = new Set(["--url", "--api-url", "--name", "--key-env", "--tools", "--host", "--hosts", "--auth", "--write-configs"]);
-const SWITCHES = new Set(["--yes", "-y", "--dry-run", "--project", "--write-key", "--keep-existing", "--no-verify", "--help", "-h"]);
+const SWITCHES = new Set(["--yes", "-y", "--dry-run", "--project", "--write-key", "--keep-existing", "--no-verify", "--version", "--help", "-h"]);
 
 interface Parsed {
   readonly positional: string[];
@@ -247,11 +266,19 @@ async function runInstall(parsed: Parsed): Promise<number> {
 
 async function main(args: readonly string[]): Promise<number> {
   const parsed = parse(args);
+  if (parsed.switches.has("--version")) {
+    console.log(version());
+    return 0;
+  }
   if (parsed.switches.has("--help") || parsed.switches.has("-h")) {
     console.log(USAGE);
     return 0;
   }
   const [command, target] = parsed.positional;
+  if (command === "help") {
+    console.log(USAGE);
+    return 0;
+  }
   // The earlier form: `--write-configs <dir>`, and no command printing the links.
   const out = command === "write-configs" ? target : one(parsed, "--write-configs");
   if (command === "write-configs" || out !== undefined) {
