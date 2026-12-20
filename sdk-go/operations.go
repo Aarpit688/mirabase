@@ -10,6 +10,7 @@ var (
 	opSpacesCreate = &operation{id: "Spaces_create", method: "POST", path: "/v2/spaces", idempotencyKey: true}
 	opSpacesEnsure = &operation{id: "Spaces_ensure", method: "PUT", path: "/v2/spaces/{space_id}"}
 	opSpacesDelete = &operation{id: "Spaces_delete", method: "DELETE", path: "/v2/spaces/{space_id}", idempotencyKey: true}
+	opSpacesUpdate = &operation{id: "Spaces_update", method: "PATCH", path: "/v2/spaces/{space_id}", idempotencyKey: true}
 
 	opFilesWrite  = &operation{id: "Files_write", method: "PUT", path: "/v2/spaces/{space_id}/files", idempotencyKey: true}
 	opFilesRead   = &operation{id: "Files_read", method: "GET", path: "/v2/spaces/{space_id}/files"}
@@ -56,7 +57,7 @@ var (
 
 // allOperations lists every operation above, for the specification check.
 var allOperations = []*operation{
-	opWhoami, opSpacesList, opSpacesRead, opSpacesCreate, opSpacesEnsure, opSpacesDelete,
+	opWhoami, opSpacesList, opSpacesRead, opSpacesCreate, opSpacesEnsure, opSpacesDelete, opSpacesUpdate,
 	opFilesWrite, opFilesRead, opFilesHead, opFilesDelete, opTreeList,
 	opUploadsCreate, opUploadsParts, opUploadsComplete, opUploadsAbort,
 	opEntriesList, opEntriesRead, opEntriesDelete, opEntriesRestore, opEntriesRevert, opEntriesListVersions, opIngest,
