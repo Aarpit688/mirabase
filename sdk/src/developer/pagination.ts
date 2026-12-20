@@ -37,7 +37,7 @@ export class Paginator<T> implements AsyncIterable<T> {
   /** Everything, or the first `limit` items. */
   async toArray(limit?: number): Promise<T[]> {
     const items: T[] = [];
-    if (limit === 0) return items;
+    if (limit !== undefined && limit <= 0) return items;
     for await (const item of this) {
       items.push(item);
       if (items.length === limit) break;

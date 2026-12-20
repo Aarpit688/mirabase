@@ -430,6 +430,13 @@ describe("pagination", () => {
     expect(server.to("GET", "/v2/principals")).toHaveLength(1);
   });
 
+  test("a zero or negative limit returns no items without fetching a page", async () => {
+    server.route("GET", "/v2/principals", { json: { data: [{ id: "1" }], next_cursor: "more" } });
+    await expect(client().principals.list().toArray(0)).resolves.toEqual([]);
+    await expect(client().principals.list().toArray(-1)).resolves.toEqual([]);
+    expect(server.to("GET", "/v2/principals")).toHaveLength(0);
+  });
+
   test("usage gathers all pages and keeps the totals from the first", async () => {
     server
       .queue("GET", "/v2/usage", {
