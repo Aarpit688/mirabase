@@ -23,6 +23,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+### Added
+
+- Go SDK: `VerifyWebhookSignature` and `ParseWebhook` check the `Mirabase-Signature` header (HMAC-SHA256, a five-minute tolerance, key rotation, an empty secret fails closed), so a Go service no longer writes the check itself.
+
 ### Changed
 
 - Python SDK: `Mirabase.space_id()` can be called without an argument, like `mb.spaceId()` in TypeScript, and

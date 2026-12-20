@@ -2,6 +2,10 @@
 
 All notable changes to the Mirabase Go SDK. The version follows the TypeScript and Python SDKs of the same release.
 
+## Unreleased
+
+- Webhooks: `VerifyWebhookSignature` and `ParseWebhook` check the `Mirabase-Signature` header (HMAC-SHA256, a five-minute tolerance, key rotation), so a Go service no longer writes the check itself.
+
 ## 0.11.8
 
 - No changes in the Go SDK; released with Mirabase 0.11.8.

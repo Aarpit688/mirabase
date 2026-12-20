@@ -105,7 +105,7 @@ Writes larger than 16 MiB (`MaxPutBytes`) switch to the multipart upload flow on
 object storage on short-lived signed URLs that never carry your API key.
 
 Not in the Go SDK yet (the TypeScript and Python SDKs have them): branches and proposals, diffs and reading one version,
-edits and batch writes, snapshots, webhooks and their verification, the change feed, key creation and
+edits and batch writes, snapshots, webhooks (managing them: create, list, rotate, deliveries), the change feed, key creation and
 rotation, billing alerts and controls, memory review, correction and undo, and the LLM client wrappers. Except for
 the wrappers, which are SDK code, each of these is an operation of the HTTP API: call it with `net/http` meanwhile.
 
@@ -151,10 +151,35 @@ first10, err := mb.Entries.List(nil).Take(ctx, 10) // Limit is the page size, Ta
 page's `NextCursor` and resume with `.From(cursor)` (in another process, too). `Limit` in the params is the page size;
 `Take(ctx, n)` caps the total.
 
+## Receiving webhooks
+
+Mirabase signs every webhook with `Mirabase-Signature: t=<unix seconds>,v1=<hex>`. Verify the raw body before parsing:
+
+```go
+func handler(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	var event struct {
+		Type string `json:"type"`
+	}
+	err = mirabase.ParseWebhook(os.Getenv("MIRABASE_WEBHOOK_SECRET"), r.Header.Get("Mirabase-Signature"), body, &event, nil)
+	if err != nil {
+		http.Error(w, "bad signature", http.StatusUnauthorized)
+		return
+	}
+	// ...
+}
+```
+
+`VerifyWebhookSignature` does the check on its own. Both allow five minutes of clock skew by default; `WebhookVerifyParams` sets `Tolerance` (zero keeps the default, a negative value rejects every request) and `Now`. An empty secret never verifies: `ParseWebhook` returns `ErrEmptyWebhookSecret`, so an unset variable fails closed. Dedupe on `Mirabase-Delivery-Id`: a retry resends the same batch.
+
 ## Errors
 
 Every failure is an `*mirabase.Error`, except a cancelled or expired `context`, which is returned as the context's own
-error. `errors.As` gives the details, `errors.Is` matches the class:
+error, and `ParseWebhook`, which returns `ErrEmptyWebhookSecret`, `ErrInvalidWebhookSignature` or the JSON error. `errors.As` gives the details, `errors.Is` matches the class:
 
 ```go
 _, err := mb.Answer(ctx, "...", nil)
