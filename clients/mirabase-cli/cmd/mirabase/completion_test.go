@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/connect"
 )
 
 // The completion table and the usage text list the same commands and subcommands.
@@ -31,7 +33,12 @@ func TestCompletionTableMatchesUsage(t *testing.T) {
 		t.Fatalf("completion commands %v, usage commands %v", got, fromUsage)
 	}
 	for _, c := range commands {
-		if want := subs[c.name]; !reflect.DeepEqual(c.sub, want) {
+		want := subs[c.name]
+		// connect's hosts are in its own list, not the usage synopsis.
+		if c.name == "connect" {
+			want = connect.Hosts
+		}
+		if !reflect.DeepEqual(c.sub, want) {
 			t.Errorf("%s: completion offers %v, usage lists %v", c.name, c.sub, want)
 		}
 		if strings.ContainsAny(c.about, "':") {
@@ -90,6 +97,7 @@ func TestBashCompletionCompletes(t *testing.T) {
 		{"mirabase br", 1, []string{"branch"}},
 		{"mirabase co", 1, []string{"connect", "completion"}},
 		{"mirabase branch che", 2, []string{"checkpoint", "checkpoints"}},
+		{"mirabase connect cl", 2, []string{"claude-code", "claude-desktop"}},
 		{"mirabase git w", 2, []string{"worktree"}},
 		{"mirabase branch merge x", 3, nil},
 		{"mirabase sync " + strings.ReplaceAll(filepath.Join(dir, "sub"), " ", `\ `), 2, []string{filepath.Join(dir, "sub dir")}},

@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/connect"
 )
 
 // command is a top-level command as the completion scripts offer it: its name, the line they show for it, and what
-// its arguments complete to (subcommands, or directories for the commands that take one).
+// its arguments complete to (subcommands, the host names connect takes, or directories for the commands that take one).
 type command struct {
 	name, about string
 	sub         []string
@@ -21,7 +23,7 @@ var commands = []command{
 	{name: "ls", about: "list a directory of main"},
 	{name: "cat", about: "write a file of main to standard output"},
 	{name: "pull", about: "download main into a directory", dirs: true},
-	{name: "connect", about: "add the MCP endpoint to an agent host"},
+	{name: "connect", about: "add the MCP endpoint to an agent host", sub: connect.Hosts},
 	{name: "web", about: "start the console in the browser"},
 	{name: "mount", about: "mount a Space with FUSE", dirs: true},
 	{name: "sync", about: "pull, watch and push a directory, without FUSE", dirs: true},
@@ -37,7 +39,8 @@ var commands = []command{
 const completionUsage = "usage: mirabase completion bash|zsh|fish"
 
 // cmdCompletion writes the completion script of one shell. The scripts are static: they complete the commands, their
-// subcommands and directory arguments, so they never run mirabase while a line is being completed. That is also why
+// subcommands or host names and directory arguments, so they never run mirabase while a line is being completed.
+// That is also why
 // Homebrew installs them as files (.goreleaser.yaml) instead of running the binary, which is not notarized yet and
 // would still be quarantined at that point of the install.
 func cmdCompletion(args []string, out io.Writer) (int, error) {
