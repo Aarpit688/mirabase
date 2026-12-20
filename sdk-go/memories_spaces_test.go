@@ -262,3 +262,39 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// A Space carries its extraction settings and require_if_match_for_agents back, so Get can read both.
+func TestSpacesGetReadsExtractionAndRequireIfMatch(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("GET", "/v2/spaces/spc_1", jsonReply(200, `{"id":"spc_1","name":"Docs","is_default":false,"access_role":"owner","extraction":{"enabled":true},"require_if_match_for_agents":true}`))
+	c, _ := newTestClient(t, f)
+	space, err := c.Spaces.Get(context.Background(), "spc_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(space.Extraction) != `{"enabled":true}` {
+		t.Fatalf("extraction = %s, want the settings as sent", space.Extraction)
+	}
+	if !space.RequireIfMatchForAgents {
+		t.Fatalf("space %+v, want RequireIfMatchForAgents true", space)
+	}
+}
+
+// Update returns the Space as the API sends it, extraction and
+// require_if_match_for_agents included.
+func TestSpacesUpdateReadsExtractionAndRequireIfMatch(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("PATCH", "/v2/spaces/spc_1", jsonReply(200, `{"id":"spc_1","name":"Docs","is_default":false,"access_role":"owner","extraction":{"enabled":true},"require_if_match_for_agents":true}`))
+	c, _ := newTestClient(t, f)
+	space, err := c.Spaces.Update(context.Background(), "spc_1",
+		UpdateSpaceParams{RequireIfMatchForAgents: Bool(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(space.Extraction) != `{"enabled":true}` {
+		t.Fatalf("extraction = %s, want the settings as sent", space.Extraction)
+	}
+	if !space.RequireIfMatchForAgents {
+		t.Fatalf("space %+v, want RequireIfMatchForAgents true", space)
+	}
+}

@@ -11,18 +11,21 @@ import (
 // Metadata is an Entry's metadata: string values by key.
 type Metadata map[string]string
 
-// Space is a container of files, knowledge and memories.
+// Space is a container of files, knowledge and memories. Extraction holds the Space's extraction settings,
+// kept raw as the API sends them.
 type Space struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	ExternalID  string    `json:"external_id,omitempty"`
-	IsDefault   bool      `json:"is_default"`
-	AccessRole  string    `json:"access_role"`
-	ReadRoot    string    `json:"read_root,omitempty"`
-	WriteRoot   string    `json:"write_root,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                      string          `json:"id"`
+	Name                    string          `json:"name"`
+	Description             string          `json:"description,omitempty"`
+	ExternalID              string          `json:"external_id,omitempty"`
+	IsDefault               bool            `json:"is_default"`
+	AccessRole              string          `json:"access_role"`
+	ReadRoot                string          `json:"read_root,omitempty"`
+	WriteRoot               string          `json:"write_root,omitempty"`
+	Extraction              json.RawMessage `json:"extraction,omitempty"`
+	RequireIfMatchForAgents bool            `json:"require_if_match_for_agents"`
+	CreatedAt               time.Time       `json:"created_at"`
+	UpdatedAt               time.Time       `json:"updated_at"`
 
 	Meta ResponseMeta `json:"-"`
 }
