@@ -90,6 +90,14 @@ export async function uploadLargeFile(
   const signalOnly = request.signal === undefined ? {} : { signal: request.signal };
   const pathParams = { upload_id: upload.id };
   try {
+    if (!Number.isSafeInteger(upload.part_size) || upload.part_size <= 0) {
+      throw new MirabaseError({
+        status: 0,
+        code: "invalid_response",
+        message: "The upload session has no valid part size.",
+        retryable: false,
+      });
+    }
     const total = Math.ceil(source.size / upload.part_size);
     const etags = new Map<number, string>();
     for (let first = 1; first <= total; first += PARTS_PER_REQUEST) {
@@ -101,7 +109,21 @@ export async function uploadLargeFile(
         { pathParams, body: { part_numbers: numbers } },
         { ...signalOnly, repeatable: true },
       );
-      const queue = [...targets.data];
+      const seen = new Set<number>();
+      const queue: typeof targets.data = [];
+      for (const target of targets.data) {
+        if (!Number.isSafeInteger(target.part_number) || target.part_number < 1 || target.part_number > total) {
+          throw new MirabaseError({
+            status: 0,
+            code: "invalid_response",
+            message: `The service returned an out-of-range upload part number: ${target.part_number}.`,
+            retryable: false,
+          });
+        }
+        if (seen.has(target.part_number)) continue;
+        seen.add(target.part_number);
+        queue.push(target);
+      }
       const worker = async () => {
         for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
           const start = (target.part_number - 1) * upload.part_size;
@@ -119,7 +141,8 @@ export async function uploadLargeFile(
               );
               const url = fresh.data[0]?.url;
               if (url === undefined) throw error;
-              return context.http.putPart(url, body, headers, request.signal);
+              const freshHeaders = fresh.required_headers !== undefined ? { ...fresh.required_headers } : headers;
+              return context.http.putPart(url, body, freshHeaders, request.signal);
             }),
           );
         }
