@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://mirabase.io"><img src="https://mirabase.io/media/christmas-2026.gif" alt="Mirabase가 전하는 메리 크리스마스" width="360"></a></p>
 
-**입력 토큰 82% 절감, 전체 컨텍스트 정확도의 96%.** Claude Haiku가 답변한 [LoCoMo](#벤치마크)의 비적대적 질문 1,540개에서 Mirabase 컨텍스트 팩은 질문당 입력 토큰을 82% 줄였고(31,299개 대신 5,510개), 전체 컨텍스트 정확도의 96%를 유지했습니다(86.10% 대비 82.92%). 합성 프로젝트 홀드아웃 질문 세트에서는 총 8,829 토큰으로 22문항 중 22문항을 맞혔고, 상위 20개 구절 검색은 18,856 토큰으로 22문항 중 18문항을 맞혔습니다. EverOS 평가 프레임워크에서 Mirabase(v1 API, Mirabase가 실행)는 LoCoMo 82.21%를 기록해, EverMemOS 논문(arXiv 2601.02163, 표 1)이 보고한 MemOS 80.76%와 Mem0 64.20%를 앞섰습니다.
+**입력 토큰 82% 절감, 전체 컨텍스트 정확도의 96%.** Claude Haiku가 답변한 [LoCoMo](#벤치마크)의 비적대적 질문 1,540개에서 Mirabase 컨텍스트 팩은 질문당 입력 토큰을 82% 줄였고(31,299개 대신 5,510개), 전체 컨텍스트 정확도의 96%를 유지했습니다(86.10% 대비 82.92%). 합성 프로젝트 홀드아웃 질문 세트에서는 Mirabase 컨텍스트 팩이 총 8,829 토큰으로 22문항을 모두 맞혔고, 상위 20개 구절 검색은 18,856 토큰으로 22문항 중 18문항을 맞혔습니다. EverOS 평가 프레임워크의 LoCoMo 1,540문항에서 모든 시스템에 같은 답변 모델(gpt-4.1-mini)을 사용했을 때 Mirabase는 82.21%를 기록해, EverMemOS 논문(arXiv 2601.02163, 표 1)이 보고한 MemOS 80.76%와 Mem0 64.20%를 앞섰습니다.
 
 [로컬에서 실행하기](#하나의-컨테이너에서-실행하기) · [에이전트 연결하기](#에이전트나-코드-연결하기) · [Mirabase 셀프 호스팅하기](#배포) · [벤치마크 보기](docs/benchmarks.md)
 
@@ -117,14 +117,16 @@ Mirabase는 Apache-2.0 라이선스로 공개된, AI 에이전트를 위한 오�
 
 **파일이 바뀌면 에이전트들은 어떻게 동기화를 유지할까요?** 팀이 `launch.md`의 출시일을 금요일에서 월요일로 바꿨다고 해 봅시다. 다음 에이전트는 현재 버전에서 월요일을 찾고, diff를 확인한 뒤 `POST /v2/retrieval/context`를 호출해 토큰 예산 안에서 출처가 달린 구절을 받습니다. 언어 모델을 연결하면 Mirabase는 백그라운드에서 메모리를 추출해 각각을 출처 버전과 문장에 연결하고, 파일이 바뀌면 갱신합니다.
 
-**컨텍스트를 한곳에서, 에이전트 바깥에서.** Mirabase는 에이전트 바깥의 한곳에서 컨텍스트를 관리합니다. 파일, 지식, 메모리를 같은 데이터 위에 구축하고 Claude Code, Codex 및 기타 MCP 클라이언트가 같은 Space를 읽고 씁니다. 에이전트를 바꾸거나 작업을 넘겨도 다음 에이전트는 같은 파일, 지식, 메모리에서 시작합니다. 이 계층이 없으면 에이전트의 컨텍스트는 파일, 지식, 메모리에 흩어지고, 작업을 분담하는 에이전트들 사이에도 분산됩니다. 각 부분이 저마다의 저장소에 놓여 시간이 지나면서 최신 상태와 어긋납니다.
+**원본과 연결된 하나의 컨텍스트 계층.** Mirabase는 파일, 지식, 메모리를 같은 데이터 위에 구축하고, 파일이 바뀔 때마다 백그라운드에서 메모리를 갱신합니다. 그래서 Claude Code, Codex 및 기타 MCP 클라이언트가 같은 Space를 읽고 씁니다. 에이전트를 바꾸거나 작업을 넘겨도 다음 에이전트는 같은 파일, 지식, 메모리에서 시작합니다. 이 계층이 없으면 파일, 검색 인덱스, 메모리 스토어, 에이전트별 메모가 따로 보관됩니다. 원본 파일이 바뀌어도 거기서 만든 메모리는 갱신되지 않고, 같은 네트워크의 에이전트들이 서로 다른 사실을 바탕으로 움직이게 됩니다.
 
-- **버전 관리 파일.** 변경할 때마다 불변 버전이 생기며, 에이전트는 main에서든 브랜치에서든 비교하고 되돌릴 수 있습니다. 파일과 대화는 REST 또는 MCP로 들어옵니다.
-- **추출된 지식.** main에 쓴 텍스트는 다음 요청부터 단어로 검색할 수 있습니다. 이어서 워커가 표를 포함해 모든 파일 버전을 파싱하고 전문 검색과 시맨틱 검색을 위해 색인합니다.
-- **출처가 있는 메모리.** 파일과 대화에서 추출한 각 메모리는 출처 버전과 문장을 인용하고 파일이 바뀌면 그에 맞춰 바뀝니다. 대체된 사실은 기록에 남습니다. 직접 쓰는 메모리에도 출처를 붙일 수 있습니다.
+- **파일 시스템.** 변경할 때마다 불변 버전이 생기며, 에이전트는 main에서든 브랜치에서든 비교하고 되돌릴 수 있습니다. 파일과 대화는 REST 또는 MCP로 들어옵니다.
+- **지식 베이스.** main에 쓴 텍스트는 다음 요청부터 단어로 검색할 수 있습니다. 이어서 워커가 표를 포함해 모든 파일 버전을 파싱하고 전문 검색과 시맨틱 검색을 위해 색인합니다.
+- **장기 메모리.** 파일과 대화에서 추출한 각 메모리는 출처 버전과 문장을 인용하고 파일이 바뀌면 그에 맞춰 바뀝니다. 대체된 사실은 기록에 남습니다. 직접 쓰는 메모리에도 출처를 붙일 수 있습니다.
 - **Context Compiler.** 한 번의 호출로 작업에 필요한 출처가 달린 구절과 메모리를 토큰 예산 안에서 돌려줍니다. LoCoMo 질문 1,540개에서 전체 컨텍스트보다 입력 토큰이 82% 적었고, 정확도는 그 96%였습니다([벤치마크](#벤치마크)).
 
-<img alt="영상: 'Memory and'와 'for agents.' 사이의 파란색 단어가 files, versions, branches, permissions, Spaces, knowledge로 차례로 바뀌고 마지막에 more에서 멈춥니다. 이어서 네 개의 제목에 맞춰 아키텍처 다이어그램의 각 부분이 차례로 강조됩니다. Files first(버전 관리 파일), Indexed history(추출된 지식), Cited memory(출처가 있는 메모리), Compiled to fit(Context Compiler) 순입니다. 컴파일러에서 'Your agent or app'으로 돌아가는 화살표는 작업마다 토큰 예산 안에서 컨텍스트 팩 하나가 반환되고, 팩의 모든 항목에 출처가 표시된다는 뜻입니다. 마지막에 'Optimal context for your agents.'와 mirabase.io가 나옵니다." src="docs/assets/films/00-layers-compiler.gif" width="820">
+**Mirabase는 다른 메모리 시스템과 비교해 어떤가요?** [mirabase.io/compare](https://mirabase.io/compare)가 각 벤더의 공개 문서와 대조해 확인하는 파일과 메모리 기능 일곱 가지 가운데 Mirabase는 일곱 가지를 모두 지원합니다. Hindsight는 세 가지, Zep은 두 가지, Letta는 한 가지를 지원하고 Mem0은 지원하는 항목이 없습니다([자주 묻는 질문](#faq)).
+
+<img alt="영상: 'Memory and'와 'for agents.' 사이의 파란색 단어가 files, versions, branches, permissions, Spaces, knowledge로 차례로 바뀌고 마지막에 more에서 멈춥니다. 이어서 네 개의 제목에 맞춰 아키텍처 다이어그램의 각 부분이 차례로 강조됩니다. Files first(파일 시스템), Indexed history(지식 베이스), Cited memory(장기 메모리), Compiled to fit(Context Compiler) 순입니다. 컴파일러에서 'Your agent or app'으로 돌아가는 화살표는 작업마다 토큰 예산 안에서 컨텍스트 팩 하나가 반환되고, 팩의 모든 항목에 출처가 표시된다는 뜻입니다. 마지막에 'Optimal context for your agents.'와 mirabase.io가 나옵니다." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
 ## 빠른 시작
 
@@ -136,7 +138,7 @@ Mirabase는 Apache-2.0 라이선스로 공개된, AI 에이전트를 위한 오�
 
 모델 키 없이 쓰기, 버전 기록, 검색을 시험해 보려면 [Docker 컨테이너 하나를 실행하세요](#하나의-컨테이너에서-실행하기). 코딩 어시스턴트를 설정하려면 [에이전트에게 스타터 설치를 맡기세요](#에이전트에게-설정-맡기기).
 
-**Mem0, Zep, Letta, Hindsight를 쓰고 계신가요?** [명령 하나로 데이터를 옮길 수 있습니다](#migrate).
+**다른 메모리 시스템을 쓰고 계신가요?** [명령 하나로 메모리, 대화, 문서를 옮길 수 있습니다](#migrate).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-ko-dark.svg">
@@ -147,9 +149,33 @@ Mirabase는 Apache-2.0 라이선스로 공개된, AI 에이전트를 위한 오�
 | --- | --- | --- |
 | 시작 방법 | [에이전트에게 설정 맡기기](#에이전트에게-설정-맡기기) 또는 [설치 스크립트 실행하기](#설치-스크립트-실행하기) | [GitHub 또는 이메일로 로그인](https://console.mirabase.io)하고 API 키 만들기([자세히](#mirabase-cloud-사용하기)) |
 | 필요한 것 | 메모리 6 GiB와 여유 디스크 12 GB를 갖춘 Docker | GitHub 계정 또는 이메일 주소 |
-| 모델 | 로컬 시맨틱 검색 내장. 메모리와 출처가 달린 답변에 쓸 언어 모델을 고르세요: 공급자 키 또는 Ollama | 포함 |
+| 모델 | 로컬 시맨틱 검색 내장. 메모리와 출처가 달린 답변에 쓸 언어 모델을 고르세요: 공급자 키 또는 Ollama | 포함: 가입 직후부터 시맨틱 검색, 메모리 추출, 출처가 달린 답변을 쓸 수 있습니다 |
 | API 주소 | `http://127.0.0.1:4010` | `https://api.mirabase.io` |
-| 적합한 경우 | 데이터를 완전히 직접 관리: 로컬 Docker 빠른 시작부터 서버 한 대, Kubernetes, 자체 클라우드 계정의 프로덕션까지([배포](#배포)) | 서버를 운영하지 않고 Mirabase 사용 |
+| 적합한 경우 | 데이터를 완전히 직접 관리: 로컬 Docker 빠른 시작부터 서버 한 대, Kubernetes, 자체 클라우드 계정의 프로덕션까지([배포](#배포)) | 같은 엔진과 API를 관리형 서비스로 사용: 모델 포함, MCP 클라이언트는 OAuth로 로그인, 운영할 서버 없음 |
+| 비용 | Apache-2.0 오픈 소스로 무료. 스토리지와 월간 쓰기 할당량 없음, 사용 텔레메트리 없음 | 무료 플랜: 스토리지 1 GiB, 월 10,000회 쓰기, 월 1,000만 모델 토큰. 카드 불필요([요금](https://mirabase.io/pricing)) |
+
+<a id="migrate"></a>
+### Mem0, Zep, Letta, Hindsight 등에서 옮겨 오기
+
+`@mirabase/migrate`는 디스크에 있는 내보내기 파일을 읽습니다. 다른 서비스에 접속하지 않으며 그 서비스의 자격 증명도 요구하지 않습니다. 무엇을 쓸지 정확히 보여 주고, `--apply`를 붙이면 가져옵니다. 최종 사용자 두 명을 한 Space에 섞지 않으며(`--space-per-user`는 사용자마다 전용 Space를 만듭니다), 모든 항목에 원본 ID, 카테고리, 원래 시각을 그대로 옮기고, 끝나면 Mirabase에서 샘플을 다시 읽어 확인합니다.
+
+```bash
+npx @mirabase/migrate mem0 memories.json            # 계획을 출력합니다. 아무것도 보내지 않습니다
+npx @mirabase/migrate mem0 memories.json --apply    # MIRABASE_API_KEY의 계정으로 가져옵니다
+```
+
+| 원본 | 준비할 것 | 명령 | Mirabase가 보존하는 내용 |
+| --- | --- | --- | --- |
+| Mem0(Platform 또는 오픈 소스) | 메모리 목록, 벡터 스토어 덤프 | `npx @mirabase/migrate mem0 memories.json` | 모든 메모리를 사용자, 에이전트, 앱 또는 실행별로, 카테고리와 날짜와 함께 |
+| Zep, Graphiti | 스레드, 사실, 에피소드 | `npx @mirabase/migrate zep thread.json edges.json` | 시각이 포함된 대화, 현재 유효한 사실은 메모리로, 문서는 텍스트로 |
+| Letta | 메모리 디렉터리, 에이전트 백업 또는 에이전트 파일 | `npx @mirabase/migrate letta agent.af` | 메모리 파일은 폴더 구조 그대로 파일로, 대화, 아카이브 구절 |
+| Hindsight | 뱅크 아카이브, 페이지 | `npx @mirabase/migrate hindsight bank.zip` | 원본 문서, 세션은 대화로, 페이지는 파일로 |
+| MemOS, LangGraph 및 LangMem 스토어 | 메모리 덤프, 스토어 행 | `npx @mirabase/migrate memos textual_memory.json` | 메모리, 선호 설정, 구조화된 프로필은 파일로 |
+| Supermemory, Cognee | 저장된 목록, 내보내기 폴더 | `npx @mirabase/migrate cognee ./export` | 현재 메모리, 문서, 에피소드는 대화로 |
+| ChatGPT, Claude | 데이터 내보내기 파일 | `npx @mirabase/migrate chatgpt export.zip` | 날짜가 포함된 모든 대화, 사용자 지정 지침, 프로젝트 문서 |
+| 그 밖의 시스템 | JSON Lines | `npx @mirabase/migrate generic export.jsonl` | 메모리, 대화, 문서 |
+
+원본 데이터가 늘어나면 언제든 다시 실행하세요. 새 메모리와 메시지가 추가되고, 원본에서 수정된 메모리(ID가 있는 행)는 제자리에서 고쳐지며, 어떤 것도 두 번 쓰이지 않습니다. **Mirabase에서 얻는 것:** 가져온 문서와 대화는 버전 관리되는 파일이 되고, 그로부터 추출된 각 메모리는 근거가 된 파일 버전과 문장을 인용하며 파일이 바뀌면 그에 맞춰 바뀝니다. Node.js 22 이상이 필요합니다. [형식, 내보내기 절차, 옵션](integrations/migrate/) · [문서](https://mirabase.io/developers/integrations)
 
 ### 에이전트에게 설정 맡기기
 
@@ -169,21 +195,7 @@ docs/mcp.md 문서를 따라 default Space에 대해 해당 권한의 전용 API
 각 단계를 설명하고, 명령이 실패하면 중단한 뒤 원인을 설명하세요.
 ```
 
-에이전트가 MCP 클라이언트용으로 권한이 제한된 전용 키를 만듭니다. Mirabase를 불러오려면 클라이언트를 다시 시작하거나 새 세션을 여세요.
-
-<a id="migrate"></a>
-### Mem0, Zep, Letta, Hindsight에서 어떻게 옮겨 오나요?
-
-원본마다 명령 하나로 Mem0, Zep, Letta, Hindsight의 데이터를 Mirabase로 옮길 수 있으며, 메모리와 대화, 원본 문서가 그대로 보존됩니다. `@mirabase/migrate`는 아무것도 쓰기 전에 디스크에 있는 내보내기 파일을 미리 보여 주고, `--apply`를 붙이면 가져옵니다. 다른 서비스에 연결할 필요도, 그 자격 증명도 필요 없으며, 다시 실행하면 이미 가져온 항목은 건너뜁니다.
-
-```bash
-npx @mirabase/migrate mem0 memories.json           # 모든 메모리, 사용자 또는 에이전트별로 정리
-npx @mirabase/migrate zep thread.json edges.json   # 대화와 그 시각, 지금도 유효한 사실
-npx @mirabase/migrate letta agent.af               # 메모리 블록은 파일로, 대화와 아카이브 구절도 함께
-npx @mirabase/migrate hindsight bank.zip           # 모든 문서의 원문, 뱅크별로 정리(--facts: 사실을 메모리로)
-```
-
-**Mirabase에서 얻는 것:** 가져온 문서와 대화는 버전 관리되는 파일이 되고, 그로부터 추출된 각 메모리는 근거가 된 파일 버전과 문장을 인용하며 파일이 바뀌면 그에 맞춰 바뀝니다. Node.js 22 이상이 필요합니다. [원본별로 보존되는 항목과 가져오기를 이어서 하는 방법](integrations/migrate/) 또는 [문서](https://mirabase.io/developers/integrations)를 참고하세요.
+에이전트가 MCP 클라이언트용으로, 선택한 접근 권한 그대로의 전용 키를 만듭니다. Mirabase를 불러오려면 클라이언트를 다시 시작하거나 새 세션을 여세요.
 
 ### 설치 스크립트 실행하기
 
@@ -203,7 +215,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 
 첫 시작 때는 엔진 이미지(약 600 MB)를 가져오고, 동시에 소형 임베딩 모델(610 MiB)을 한 번 내려받으므로 키 없이도 의미에 따라 검색 결과를 정렬합니다. 이후 시작에서는 둘 다 재사용하며 몇 초면 됩니다. 설치 스크립트는 무엇이든 내려받기 전에 Docker, 포트, 남은 디스크 공간을 확인하고, 시작에 실패하면 `./scripts/self-host.sh doctor --starter`를 실행해 원인과 해결 방법을 알려 줍니다. 문제를 고친 뒤 설치 스크립트를 다시 실행하세요. 이미 내려받은 것은 유지됩니다.
 
-엔진 이미지는 릴리스 노트에 "Also on Docker Hub"라고 적힌 릴리스의 경우 Docker Hub에도 [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)으로 게시됩니다. Docker Hub의 이미지로 스타터를 시작하려면 `mirabase` 디렉터리에서 다음을 실행하세요:
+엔진 이미지는 Docker Hub에도 [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)으로 게시됩니다. Docker Hub의 이미지로 스타터를 시작하려면 `mirabase` 디렉터리에서 다음을 실행하세요:
 
 ```bash
 echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
@@ -220,9 +232,9 @@ docker compose -f compose.quickstart.yml up -d --wait
 `agent`는 키를 본인만 읽을 수 있는 `~/.config/mirabase/agent.env`에 저장하며 화면에 출력하지 않습니다. `--read-only`는 읽기 전용 키를 발급하고, `--space ext:<저장소 이름>`은 에이전트 전용 Space를 만들며, `--name`으로 다른 에이전트를 연결합니다. 콘솔에는 각 에이전트와 그 Space, 키가 표시됩니다.
 
 > [!IMPORTANT]
-> **언어 모델 없이 무엇이 작동하나요?** 스타터(에이전트나 설치 스크립트가 설정)는 파일을 저장하고 버전을 관리하며, 소형 로컬 임베딩 모델로 의미 기반 검색을 하고, 컨텍스트 팩을 만듭니다. 메모리 추출과 출처가 달린 답변을 켜려면 공급자 키를 export하거나 Ollama를 실행한 다음 `./scripts/setup-models.sh`를 실행하세요(아래 **메모리와 답변용 모델 설정하기**). 그 전까지 답변은 `503 answer_not_configured`를 반환합니다.
+> **언어 모델 없이 무엇이 작동하나요?** 스타터(에이전트나 설치 스크립트가 설정)는 파일을 저장하고 버전을 관리하며, 소형 로컬 임베딩 모델로 의미 기반 검색을 하고, 컨텍스트 팩을 만듭니다. 메모리 추출과 출처가 달린 답변을 켜려면 공급자 키를 export하거나 Ollama를 실행한 다음 `./scripts/setup-models.sh`를 실행하세요(아래 **메모리와 답변용 모델 설정하기**).
 >
-> **로컬 평가에서 프로덕션으로.** 빠른 시작 스택은 로컬 평가를 위해 `127.0.0.1`에서 수신합니다. 데이터베이스 비밀번호가 고정되어 있으므로 실제 데이터를 넣지 마세요. 자동 TLS, 생성된 시크릿, 벡터 인덱스, 오브젝트 스토어를 갖춘 프로덕션에는 `./scripts/self-host.sh up`을 실행하세요([배포](#배포) 참고). `env` 줄로 불러오는 `MIRABASE_API_KEY`는 루트 키입니다. 에이전트에게 절대 넘기지 말고, 그 셸에서 코딩 에이전트를 시작하지 마세요.
+> **로컬 평가에서 프로덕션으로.** 빠른 시작 스택은 로컬 평가용 구성입니다. `127.0.0.1`에서 수신하고 미리 설정된 데이터베이스 비밀번호를 사용합니다. 실제 데이터와 프로덕션에는 `./scripts/self-host.sh up`을 실행하세요. 시크릿을 생성하고 벡터 인덱스, 오브젝트 스토어, 도메인용 자동 TLS를 추가합니다([배포](#배포) 참고). `env` 줄로 불러오는 `MIRABASE_API_KEY`는 루트 키입니다. 에이전트에게 절대 넘기지 말고, 그 셸에서 코딩 에이전트를 시작하지 마세요.
 
 ### 하나의 컨테이너에서 실행하기
 
@@ -234,11 +246,11 @@ docker logs -f mirabase                                               # "Mirabas
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-이 예시는 올인원 이미지 `0.11.6`을 사용합니다. Docker Hub의 올인원 이미지 중 가장 최신이며, 엔진의 더 새로운 릴리스는 [릴리스 페이지](https://github.com/mirabase/mirabase/releases/latest)에 있습니다. 이미지를 게시하는 릴리스는 릴리스 노트에 그 사실("All-in-one image")을 밝히며, 그때 이 줄도 그 버전으로 바뀝니다.
+올인원 이미지는 Docker Hub에 게시됩니다. 이 명령은 `0.11.6`을 실행하며, 엔진의 모든 릴리스는 [릴리스 페이지](https://github.com/mirabase/mirabase/releases)에 있습니다.
 
 첫 시작 때 임베딩 모델(610 MiB)이 볼륨에 내려받아집니다. 데모는 `/demo/launch.md`를 쓰고 수정하며, 4단계에서 수정된 버전과 "We ship the Quokka release on Monday."를 보여 줍니다. 언어 모델을 연결하면 메모리와 답변 단계도 실행됩니다.
 
-정상 종료에 필요한 시간을 주도록 `docker stop -t 90 mirabase`로 멈추세요. 데이터 볼륨은 유지됩니다. 정상 종료에는 30초 정도 걸릴 수 있으며, Docker 기본값인 10초로는 컨테이너가 종료 코드 137로 끝날 수 있습니다. 이 경우에도 다음 시작 때 데이터베이스가 로그에서 복구됩니다. `docker run`에 `--stop-timeout 90`을 주면 모든 `docker stop`에 같은 대기 시간이 적용됩니다.
+`docker stop -t 90 mirabase`로 멈추세요. 데이터베이스가 정상 종료할 시간을 확보하며, 데이터 볼륨은 유지됩니다. `docker run`에 `--stop-timeout 90`을 주면 모든 `docker stop`에 같은 대기 시간이 적용됩니다.
 
 이 이미지는 로컬 개발과 평가에 쓰고, 프로덕션에는 전체 스택을 쓰세요([배포](#배포)). 모델을 추가하려면 [docker run에 모델 설정을 넘기고](docs/self-hosting.md#the-all-in-one-image) 같은 볼륨을 다시 사용하세요. SDK나 CLI가 필요하면 별도의 관리용 셸에서 루트 키를 불러오세요. 에이전트 설정에는 넣지 마세요.
 
@@ -256,7 +268,8 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
 
 | 클라이언트 | 명령 | 필요한 것 |
 | --- | --- | --- |
-| 코딩 에이전트의 MCP | `npx @mirabase/mcp install` | Node.js 22 이상. Mirabase Cloud에서는 에이전트가 OAuth로 로그인할지 API 키를 사용할지 설치 프로그램이 묻습니다. 직접 운영하는 엔진에는 API 키와 `--api-url`을 지정([자세히](docs/mcp.md#all-clients-on-this-machine)) |
+| 셀프 호스팅 MCP | `npx @mirabase/mcp install --api-url "${MIRABASE_API_URL:?}" --key-env AGENT_KEY --dry-run` | Node.js 22 이상. [에이전트 전용 키를 발급](docs/mcp.md#give-the-agent-its-own-key)하고 미리 보기의 주소를 확인한 다음 `--dry-run`을 빼세요 |
+| Mirabase Cloud MCP | `npx @mirabase/mcp install` | Node.js 22 이상. 어떤 에이전트를 연결할지, OAuth로 로그인할지 API 키를 사용할지 묻습니다([자세히](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`. 직접 운영하는 엔진에는 `MIRABASE_API_URL`도 설정([코드에서 사용하기](#코드에서-사용하기)) |
 | CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS 또는 Linux, `MIRABASE_API_KEY`. 직접 운영하는 엔진에는 `MIRABASE_API_URL`도 설정([CLI](docs/sdks.md#cli)) |
 
@@ -266,11 +279,11 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
 
 제공자 키 하나(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, …)를 export하거나 Ollama를 실행한 뒤 `./scripts/setup-models.sh`를 실행합니다. 찾은 모델을 나열하고, 어느 것을 쓸지 묻고, `.env`를 쓰고, 엔진을 다시 시작한 다음 각 모델을 실제로 호출해 확인합니다([설정 가이드](docs/configuration.md#models)).
 
-모델 없이 전체 흐름을 보려면 `./scripts/setup-models.sh --provider stand-in`으로 대체 모델을 연결하세요. 출처 문장을 그대로 인용해 돌려주므로 모든 단계를 살펴볼 수 있습니다. 언어 모델은 실행하지 않으므로, 자신의 파일을 처리하기 전에 실제 모델을 연결하세요.
+모델 없이 전체 흐름을 보려면 `./scripts/setup-models.sh --provider stand-in`으로 대체 모델을 연결하세요. 출처 문장을 그대로 인용해 돌려주므로 모든 단계를 살펴볼 수 있습니다. 언어 모델은 실행하지 않습니다. 자신의 파일을 처리하기 전에 사용할 언어 모델을 연결하세요.
 
 **이전에 저장한 파일의 메모리.** `./scripts/setup-models.sh`가 실제 모델을 연결하면, 모델을 연결하기 전에 저장했거나 대체 모델이 처리한 파일을 세고 그 메모리를 추출하거나 새로 고칠지 제안합니다(`docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js redistill`: 파일당 모델 호출 한 번, 백그라운드 실행).
 
-DashScope 프리셋은 싱가포르(국제) 리전을 사용합니다. 중국 본토(베이징) 리전의 키라면 `401`을 피하도록 [설정](docs/configuration.md#dashscope-keys-from-mainland-china)의 안내를 따르세요.
+DashScope 프리셋은 싱가포르(국제) 리전을 사용합니다. 중국 본토(베이징) 리전의 키라면 [설정](docs/configuration.md#dashscope-keys-from-mainland-china)의 안내를 따르세요.
 
 Mirabase가 어떤 모델을 쓰는지, 어떤 모델이 선택 사항인지, 무엇이 어디에 설치되는지는 [모델과 설치되는 항목](docs/models.md)을 참고하세요.
 
@@ -316,9 +329,9 @@ Claude Code에서 세션이 바뀌어도 기억하게 하려면 대화를 저장
 
 - 설치 스크립트를 쓰려면 `curl`과 `tar`, 클론에서 시작하려면 Git
 - Docker Engine 20.10 이상과 Compose 2.24 이상(macOS는 Docker Desktop, OrbStack 또는 Colima, Linux는 `docker-ce`와 `docker-compose-plugin`), Docker 메모리 6 GiB와 여유 디스크 12 GB
-- Bash 호환 셸(Windows에서는 Docker Desktop 연동 WSL 2를 사용하고, WSL 안에서 WSL의 `git`으로 클론하세요. [필요한 것](docs/self-hosting.md#what-you-need) 참고). WSL 없이도 스타터는 PowerShell에서 실행할 수 있습니다. 다만 이 README의 `git clone`, `eval`, `curl` 줄은 Bash용입니다. 대신 실행할 명령은 [WSL 없는 Windows](docs/configuration.md#windows-without-wsl)를 참고하세요
+- Bash 호환 셸(Windows에서는 Docker Desktop 연동 WSL 2를 사용하고, WSL 안에서 WSL의 `git`으로 클론하세요. [필요한 것](docs/self-hosting.md#what-you-need) 참고). 스타터는 PowerShell에서도 실행할 수 있습니다. 이 README의 `git clone`, `eval`, `curl` 줄에 해당하는 PowerShell 명령은 [WSL 없는 Windows](docs/configuration.md#windows-without-wsl)에 있습니다
 - [docs/mcp.md](docs/mcp.md)의 키 관련 명령에 필요한 `jq`
-- 실행하는 데 모델 API 키나 로컬 Node.js 설치는 필요 없습니다. 스타터는 Docker에서 실행되며 작은 로컬 임베딩 모델을 사용하므로 파일, 버전, 검색은 바로 동작합니다. 답변과 메모리 추출에는 직접 선택한 언어 모델이 필요합니다(위 안내 참고. [코드에서 사용하기](#코드에서-사용하기)의 예제에는 Node.js 24와 pnpm, 또는 Python이나 Go가 필요합니다). 전체 목록은 [필요한 것](docs/self-hosting.md#what-you-need)에 있고 `./scripts/self-host.sh doctor --starter`가 확인해 줍니다
+- 실행하는 데 모델 API 키나 로컬 Node.js 설치는 필요 없습니다. 스타터는 Docker에서 실행되며 작은 로컬 임베딩 모델을 사용하므로 파일, 버전, 검색은 바로 동작합니다. 답변과 메모리 추출에는 직접 선택한 언어 모델이 필요합니다(위 안내 참고. [코드에서 사용하기](#코드에서-사용하기)의 예제에는 Node.js 20.3 이상, Python 3.11 이상 또는 Go가 필요합니다). 전체 목록은 [필요한 것](docs/self-hosting.md#what-you-need)에 있고 `./scripts/self-host.sh doctor --starter`가 확인해 줍니다
 
 </details>
 
@@ -333,7 +346,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-클론하는 것은 릴리스 태그이므로 스타터는 그 릴리스의 게시된 이미지를 받습니다. 코드를 수정하려면 대신 `main`을 클론하세요(`--branch`와 `--depth` 없이). `main`도 보통은 최신 릴리스의 게시된 이미지를 가리킵니다. 다만 새 릴리스를 게시하는 동안에는 아직 없는 그 릴리스의 이미지를 가리키므로 Compose가 체크아웃에서 엔진을 빌드합니다. 체크아웃에서 빌드한 엔진을 실행하려면 `MIRABASE_IMAGE=mirabase-engine:local`을 설정하고 `up` 명령에 `--build`를 붙이세요. 빌드는 머신과 네트워크에 따라 약 6~15분 걸리고 12 GB 디스크와 6 GiB 메모리가 필요합니다. 대신 Docker Hub에서 이미지를 받으려면 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6`을 설정하세요(방법은 위와 같습니다). [Docker Hub에 더 새로운 버전이 있으면](https://hub.docker.com/r/mirabase/mirabase-engine/tags) 그 버전을 쓰세요.
+클론하는 것은 릴리스 태그이므로 스타터는 그 릴리스의 게시된 이미지를 받습니다. 코드를 수정하려면 대신 `main`을 클론하세요(`--branch`와 `--depth` 없이). `main`도 최신 릴리스의 게시된 이미지를 가리킵니다. 체크아웃에서 빌드한 엔진을 실행하려면 `MIRABASE_IMAGE=mirabase-engine:local`을 설정하고 `up` 명령에 `--build`를 붙이세요. 빌드는 머신과 네트워크에 따라 약 6~15분 걸리고 12 GB 디스크와 6 GiB 메모리가 필요합니다. 대신 Docker Hub에서 이미지를 받으려면 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6`을 설정하세요(방법은 위와 같습니다). [Docker Hub에 더 새로운 버전이 있으면](https://hub.docker.com/r/mirabase/mirabase-engine/tags) 그 버전을 쓰세요.
 
 </details>
 
@@ -410,6 +423,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 
 - **시작하기**
   - [빠른 시작](#빠른-시작)
+    - [다른 메모리 시스템에서 옮겨 오기](#migrate)
     - [에이전트에게 설정 맡기기](#에이전트에게-설정-맡기기)
     - [설치 스크립트 실행하기](#설치-스크립트-실행하기)
     - [하나의 컨테이너에서 실행하기](#하나의-컨테이너에서-실행하기)
@@ -420,9 +434,9 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
   - [다른 시작점](#다른-시작점)
 - **이해하기**
   - [동작 방식](#동작-방식)
-    - [버전 관리 파일](#1-버전-관리-파일)
-    - [추출된 지식](#2-추출된-지식)
-    - [출처가 있는 메모리](#3-출처가-있는-메모리)
+    - [파일 시스템](#1-파일-시스템)
+    - [지식 베이스](#2-지식-베이스)
+    - [장기 메모리](#3-장기-메모리)
     - [Context Compiler](#context-compiler)
     - [왜 파일 중심인가](#왜-파일-중심인가)
   - [여러 에이전트가 Space 공유하기](#여러-에이전트가-space-공유하기)
@@ -479,7 +493,7 @@ const pack = await mb.context("when do we ship, and who owns it?", {
 console.log(pack.rendered?.text); // passages and memories, within 2,000 tokens
 ```
 
-SDK는 ES 모듈이며 이 스니펫은 최상위 `await`를 사용합니다. Node.js 20.3 이상에서 이름이 `.mjs`(TypeScript는 `.mts`)로 끝나는 파일로 실행하거나, `package.json`에 `"type": "module"`이 있는 프로젝트에서 실행하세요. CommonJS 프로젝트의 `.js` 또는 `.ts` 파일로 실행하면 `Cannot use import statement outside a module`로 멈춥니다.
+SDK는 ES 모듈이며 이 스니펫은 최상위 `await`를 사용합니다. Node.js 20.3 이상에서 이름이 `.mjs`(TypeScript는 `.mts`)로 끝나는 파일로 실행하거나, `package.json`에 `"type": "module"`이 있는 프로젝트에서 실행하세요.
 
 </details>
 
@@ -552,7 +566,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 | TypeScript, Python, curl로 첫 호출 해 보기 | [docs/quickstart.md](docs/quickstart.md): 파일 작성, 검색으로 해당 파일 찾기, 그 파일을 인용한 답변 받기, MCP로 에이전트 연결 |
 | 더 긴 단계별 안내 따라 하기 | [docs/walkthrough.md](docs/walkthrough.md): 파일 작성, 안전한 수정, 이력 조회, 브랜치 작업, 검색, 질문 |
 | 직접 운영하는 인프라에서 실행하기 | [셀프 호스팅](docs/self-hosting.md) |
-| Mem0, Zep, Letta, Hindsight에서 옮겨 오기 | [@mirabase/migrate](integrations/migrate/)로 [원본마다 명령 하나](#migrate). 디스크에 있는 내보내기 파일을 가져오고 메모리, 대화, 원본 문서를 보존합니다 |
+| Mem0, Zep, Letta, Hindsight 등에서 옮겨 오기 | [@mirabase/migrate](integrations/migrate/)로 [명령 하나](#migrate). 디스크에 있는 내보내기 파일을 감지하고 메모리, 대화, 원본 문서를 보존합니다 |
 | Mirabase Cloud와 내 서버 사이에서 옮기기 | 코드는 그대로 옮겨집니다. 각 파일의 최신 버전은 Space 내보내기와 가져오기로 옮기며, 대상 쪽이 자체 모델로 그로부터 메모리를 다시 구축합니다([옮겨지는 것과 남는 것](docs/editions.md#moving-data-between-deployments)) |
 
 ## 동작 방식
@@ -564,7 +578,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 
 **Mirabase는 파일을 어떻게 에이전트 컨텍스트로 바꿀까요?** Space는 같은 원본 데이터로 서로 연결된 세 층, 즉 버전 관리 파일, 색인된 지식, 장기 메모리를 만듭니다. Context Compiler는 세 층을 모두 읽어 작업마다 출처가 달린 컨텍스트 팩 하나를 돌려줍니다.
 
-### 1. 버전 관리 파일
+### 1. 파일 시스템
 
 <img alt="영상: 에이전트 세 개가 하나의 Space를 공유하며, 각자 자기 키와 역할을 가집니다. 코더는 코드를 바로 쓰고, 리서처가 계획을 수정한 내용은 승인을 기다리며, 모든 변경은 변경 피드에 기록되고, 파일 하나가 이전 버전으로 되돌려집니다." src="docs/assets/films/01-file-system.gif" width="820">
 
@@ -576,7 +590,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 
 </details>
 
-### 2. 추출된 지식
+### 2. 지식 베이스
 
 <img alt="영상: 지식 맵이 Space의 사실을 주제별로 묶고, 같은 사람과 회사를 언급하는 파일을 연결하고, 중복과 대체된 계약에 표시하고, 모델 없이 표의 열을 합산하고, 버전 2의 launch.md를 인용한 사실을 돌려줍니다." src="docs/assets/films/02-knowledge-base.gif" width="820">
 
@@ -588,7 +602,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 
 </details>
 
-### 3. 출처가 있는 메모리
+### 3. 장기 메모리
 
 <img alt="영상: 채팅 문장이 출처를 인용하는 메모리가 됩니다. 베를린에서 리스본으로 이사한 뒤 베를린 메모리는 이력에 남고, 조회 시에는 리스본이 반환됩니다. 전화번호를 잊어 달라고 요청하면 되돌릴 수 있는 방식으로 그 번호가 숨겨지고, 새 세션은 저장된 선호 설정을 사용합니다." src="docs/assets/films/03-memory.gif" width="820">
 
@@ -638,17 +652,17 @@ Mirabase는 원본 파일을 기준으로 삼고 그로부터 버전, 검색 구
 
 ## 여러 에이전트가 Space 공유하기
 
-**여러 에이전트가 서로의 작업을 덮어쓰지 않고 어떻게 컨텍스트를 공유할까요?** 에이전트마다 자신의 키와 viewer 또는 editor 역할을 가질 수 있고, 다른 에이전트와 같은 파일, 지식, 메모리로 작업합니다.
+**여러 에이전트가 서로의 작업을 덮어쓰지 않고 어떻게 컨텍스트를 공유할까요?** 에이전트마다 자신의 키와 viewer 또는 editor 역할을 가질 수 있고, 다른 에이전트와 같은 파일, 지식, 메모리로 작업합니다. 조건부 쓰기(`If-Match`)는 오래된 버전을 기반으로 한 편집을 거부하며, Space 소유자는 에이전트에게 이를 필수로 지정할 수 있습니다.
 
 - **모든 클라이언트에 같은 데이터.** Claude Code, Codex, Cursor 및 기타 MCP 클라이언트는 `/mcp`에서 같은 Space에 연결하며, SDK와 REST API도 같은 데이터에 접근합니다.
 - **덮어쓰기 전에 확인하기.** 파일을 읽어 `etag`를 받고(MCP에서는 `mira.files.read`), 쓸 때 `If-Match`(MCP에서는 `if_match`)로 보냅니다. 그 사이에 다른 버전이 기록되었다면 쓰기는 `412 precondition_failed`로 실패하고 아무것도 덮어쓰지 않습니다.
   Space 소유자는 `require_if_match_for_agents`를 켤 수 있습니다. 켜면 `If-Match` 없이 기존 파일을 덮어쓰는 에이전트는 `428 precondition_required`를 받고, 다시 읽은 뒤 재시도하라는 안내를 받습니다.
-- **누가 무엇을 바꿨는지 확인하기.** 새 버전에는 작성자가 기록됩니다. 버전이 들어온 연결(MCP 연결, 위임 또는 키)과 그 시점의 연결 키 이름(예: "Claude", "Cursor")입니다. 이름은 언제나 키의 이름이며, 클라이언트가 스스로 밝힌 내용은 쓰지 않습니다. 따라서 세션에서 쓰는 사람이나 위임에는 이름이 없습니다. 승인된 제안에는 제안한 연결의 이름이 남습니다. Space를 읽을 수 있는 사람은 누구나 버전 목록과 파일 쓰기 영수증(`written_by`), 그리고 `/mcp/lean`의 `mira_history`와 `mira_save`에서 이름을 볼 수 있으며, 키와 클라이언트의 세부 정보는 테넌트 관리자에게만 표시됩니다. 작성자를 기록하기 전에 쓰인 버전은 `written_by: null`("작성자가 기록되지 않음")로 표시됩니다.
-  파일 쓰기(`PUT` 또는 `PATCH files`, 또는 `mira_save`)에는 한 줄짜리 `message`와 기반으로 삼은 버전(`If-Match`, 또는 기록만 하고 강제하지 않는 `base_version_id`)을 함께 보낼 수 있습니다. 기반 버전이 최신 버전이 아니었던 쓰기에는 `stale_base` 표시가 붙습니다. 이런 쓰기는 1 MiB 이하 텍스트 파일에 대해 추가하고 삭제한 줄 수도 기록합니다. 업로드, 되돌리기, 엔트리 쓰기는 줄 수를 기록하지 않으며, 너무 여러 곳에 흩어져 셀 수 없는 변경도 마찬가지입니다.
-  변경 피드는 변경 사항을 나열하고, 활동(MCP에서는 `mira.activity`)은 최근 변경을 연결이 아니라 주체(principal)별로 묶어 보여 줍니다. 같은 사람으로 연결된 에이전트는 그 사람으로 표시됩니다. 두 기능 모두 `actor_id`, `exclude_actor`, `session_id` 필터를 지원하고 주체의 표시 이름을 보여 줍니다(변경 피드에서는 `actor_display_name`). `session_id`를 지정하지 않으면 활동은 412 또는 428로 거부된 쓰기도 집계합니다(하한값).
+- **누가 무엇을 바꿨는지 확인하기.** 새 버전에는 작성자가 기록됩니다. 버전이 들어온 연결(MCP 연결, 위임 또는 키)과 그 시점의 연결 키 이름(예: "Claude", "Cursor")입니다. 이름은 언제나 키의 이름이며, 클라이언트가 스스로 밝힌 내용은 쓰지 않습니다. 사람이 세션이나 위임으로 쓴 경우에는 변경 피드와 활동에 주체의 표시 이름이 나타납니다. 승인된 제안에는 제안한 연결의 이름이 남습니다. Space를 읽을 수 있는 사람은 누구나 버전 목록과 파일 쓰기 영수증(`written_by`), 그리고 `/mcp/lean`의 `mira_history`와 `mira_save`에서 이름을 볼 수 있으며, 키와 클라이언트의 세부 정보는 테넌트 관리자에게만 표시됩니다.
+  파일 쓰기(`PUT` 또는 `PATCH files`, 또는 `mira_save`)에는 한 줄짜리 `message`와 기반으로 삼은 버전(강제하는 `If-Match`, 또는 기록하는 `base_version_id`)을 함께 보낼 수 있습니다. 기반 버전이 최신 버전이 아니었던 쓰기에는 `stale_base` 표시가 붙습니다. 이런 쓰기는 1 MiB 이하 텍스트 파일에 대해 추가하고 삭제한 줄 수도 기록합니다([자세히](docs/api.md#several-agents-in-one-space)).
+  변경 피드는 변경 사항을 나열하고, 활동(MCP에서는 `mira.activity`)은 최근 변경을 연결이 아니라 주체(principal)별로 묶어 보여 줍니다. 같은 사람으로 연결된 에이전트는 그 사람으로 표시됩니다. 두 기능 모두 `actor_id`, `exclude_actor`, `session_id` 필터를 지원하고 주체의 표시 이름을 보여 줍니다(변경 피드에서는 `actor_display_name`). `session_id`를 지정하지 않으면 활동은 412 또는 428로 거부된 쓰기도 집계합니다.
 - **세션에 컨텍스트 가져오기.** Claude Code 플러그인을 사용하면 세션이 Mirabase가 기억하는 내용과 최근 3일 동안의 변경을 불러온 상태로 시작하고, 대화는 Space에 저장됩니다.
   플러그인의 `mirabase-team` 스크립트로 설정한 체크아웃에서는 Claude Code와 Codex 세션이 중지, 압축, 종료될 때 인계 기록(작업, 마지막 메모, 편집한 파일, 커밋되지 않은 변경, 남은 항목)도 작성하며, 다음 세션은 직전 인계 기록과 다른 에이전트의 최근 인계 기록을 불러온 상태로 시작합니다.
-  이 체크아웃에서는 각 세션이 변경하는 파일에 편집 임대를 잡습니다. 기본적으로, 다른 세션이 편집 중인 파일에 대한 첫 변경이 기록되기 전에 중단되고, 에이전트는 사용자에게 확인하라는 안내를 받습니다. 임대는 훅을 실행하는 에이전트에만 적용되며 사람의 편집은 막지 않습니다.
+  이 체크아웃에서는 각 세션이 변경하는 파일에 편집 임대를 잡습니다. 기본적으로, 다른 세션이 편집 중인 파일에 대한 첫 변경이 기록되기 전에 중단되고, 에이전트는 사용자에게 확인하라는 안내를 받습니다. 임대는 훅을 실행하는 에이전트들의 작업을 조율하며, 사람은 언제든 자유롭게 편집할 수 있습니다.
 
 <details><summary>클라이언트별 차이</summary>
 
@@ -675,14 +689,14 @@ Mirabase는 원본 파일을 기준으로 삼고 그로부터 버전, 검색 구
 </tr>
 </table>
 
-**에이전트 메모리와 RAG에 왜 Mirabase를 쓸까요?** Apache-2.0 엔진 하나가 원본 파일의 버전을 관리하고, 내용을 색인하고, 추출한 각 메모리를 근거 문장에 연결하고, 출처가 달린 컨텍스트를 토큰 예산 안에서 만듭니다. 메모리 서비스, 파일 스토리지, RAG 파이프라인을 따로 엮을 필요가 없습니다([비교](https://mirabase.io/compare)).
+**에이전트 메모리와 RAG에 왜 Mirabase를 쓸까요?** Mirabase는 따로 엮어 쓰던 메모리 서비스, 파일 스토리지, RAG 파이프라인을 Apache-2.0 엔진 하나로 대체합니다. 원본 파일의 버전을 관리하고, 내용을 색인하고, 추출한 각 메모리를 근거 문장에 연결하고, 출처가 달린 컨텍스트를 토큰 예산 안에서 만듭니다([비교](https://mirabase.io/compare)).
 
 <details><summary>Mirabase를 선택하는 다섯 가지 이유</summary>
 
 - **diff, 브랜치, 롤백을 지원하는 버전 관리 파일.** 변경할 때마다 목록을 보고, 비교하고, 되돌릴 수 있는 불변 버전이 생기며, 브랜치, 스냅샷, 휴지통도 있습니다. Mirabase는 텍스트, Markdown, PDF, Office 문서, 웹 페이지를 파싱하고, OCR과 전사를 설정하면 이미지와 오디오도 파싱합니다.
 - **출처에 연결되어 검토, 수정, 복원할 수 있는 메모리.** 파일과 대화에서 추출한 메모리는 근거가 된 버전과 문장을 인용하고 파일이 바뀌면 그에 맞춰 바뀝니다. 직접 쓰는 메모리에는 출처를 붙일 수 있습니다. 에이전트가 MCP 도구로 쓴 파일, 텍스트, 웹 페이지에서 추출된 메모리는 검색 대상 밖의 후보로 시작하며, `memory:confirm` 권한이 있는 사람이 검색 대상으로 확정하거나 거부합니다. 사실이 바뀌면("베를린에 산다" 다음에 "리스본으로 이사했다") 이전 메모리는 `replaced_by`와 함께 기록에 남고, 읽기에서는 현재 값이 먼저 반환됩니다. 메모리는 수정하거나, 잊게 하거나(기본적으로 30일 안에 복원 가능), 영구히 지울 수 있습니다.
 - **에이전트가 받는 컨텍스트를 정확히 확인.** 콘솔(Mirabase Cloud 또는 내 컴퓨터의 `mirabase web`)에서 사람은 파일과 버전, 출처가 있는 메모리, 질문에 대해 에이전트가 받는 내용을 살펴봅니다. 에이전트는 토큰 예산 안의 컨텍스트 팩을 받으며, 각 항목은 파일 버전을 인용하고 호출자의 접근 권한으로 다시 확인됩니다. File Card는 에이전트가 파일을 읽기 전에 파일에 무엇이 있는지 알려 줍니다. `POST /v2/retrieval/answer`는 파일 버전을 인용하고, 저장된 내용이 답변을 뒷받침하지 않으면 `status: "abstained"`를 반환합니다.
-- **전체 볼륨 백업과 파일 내보내기를 갖춘 셀프 호스팅.** 엔진은 Apache-2.0이며 사용 텔레메트리를 보내지 않습니다. 같은 이미지로 컴퓨터 한 대나 자체 클러스터에서 실행하세요. 스타터와 단일 머신 스택에서는 `./scripts/self-host.sh backup`과 `restore`가 모든 데이터 볼륨을 복사하므로(스타터에서는 `--starter` 추가), 메모리와 버전 기록도 포함됩니다. 다른 배포로 옮길 때는 Space 내보내기가 각 파일의 최신 버전(최대 10,000개 파일)을 tar로 묶고, 대상 쪽이 메모리를 다시 추출합니다. 이전 버전, 그리고 `ingest`로 추가한 텍스트와 대화는 원본 배포에 남습니다.
+- **전체 볼륨 백업과 파일 내보내기를 갖춘 셀프 호스팅.** 엔진은 Apache-2.0이며 사용 텔레메트리를 보내지 않습니다. 같은 이미지로 컴퓨터 한 대나 자체 클러스터에서 실행하세요. 스타터와 단일 머신 스택에서는 `./scripts/self-host.sh backup`과 `restore`가 모든 데이터 볼륨을 복사하므로(스타터에서는 `--starter` 추가), 메모리와 버전 기록도 포함됩니다. 다른 배포로 옮길 때는 Space 내보내기가 각 파일의 최신 버전을 tar로 묶고, 대상 쪽이 자체 모델로 메모리를 다시 구축합니다([옮겨지는 내용](docs/editions.md#moving-data-between-deployments)).
 - **모델, 검색, 파일 처리를 위한 열린 모듈식 확장.** 모델, 임베딩, 리랭커, OCR, 전사는 타입이 지정된 포트 뒤에 있습니다. OpenAI 호환 엔드포인트나 Ollama를 쓰거나 플러그인을 추가하세요. 밀집 검색은 벡터 인덱스에서 실행되며, 작은 배포에서는 메인 데이터베이스 안에서 실행됩니다. 파일은 오브젝트 스토어나 로컬 디스크에 저장되고, SDK, CLI, 프레임워크 연동은 이 저장소에 있습니다. [Mirabase 확장하기](docs/architecture.md#extending-mirabase)를 참고하세요.
 
 </details>
@@ -690,7 +704,7 @@ Mirabase는 원본 파일을 기준으로 삼고 그로부터 버전, 검색 구
 <a id="benchmarks"></a>
 ## 벤치마크
 
-Mirabase는 작업에 필요한 것을 더 적은 토큰으로 에이전트에게 줍니다. LoCoMo 질문 1,540개에서 컨텍스트 팩은 전체 대화보다 입력 토큰을 82% 적게 썼고(질문당 31,299개 대신 5,510개) 전체 컨텍스트 정확도의 96%를 유지했습니다. 합성 프로젝트 홀드아웃 질문 세트에서는 컨텍스트 팩이 총 8,829 토큰으로 22문항 중 22문항을 맞혔고, 상위 20개 구절 검색은 18,856 토큰으로 22문항 중 18문항을 맞혔습니다. 모든 결과의 설정과 방법론: [docs/benchmarks.md](docs/benchmarks.md).
+Mirabase는 작업에 필요한 것을 더 적은 토큰으로 에이전트에게 줍니다. LoCoMo 질문 1,540개에서 컨텍스트 팩은 전체 대화보다 입력 토큰을 82% 적게 썼고(질문당 31,299개 대신 5,510개) 전체 컨텍스트 정확도의 96%를 유지했습니다. 합성 프로젝트 홀드아웃 질문 세트에서는 컨텍스트 팩이 총 8,829 토큰으로 22문항 중 22문항을 맞혔고, 상위 20개 구절 검색은 18,856 토큰으로 22문항 중 18문항을 맞혔습니다. MCP에서는 core와 memory 툴셋만 불러오면 에이전트가 연결마다 불러오는 도구 정의가 약 40% 줄어듭니다. 모든 결과의 설정과 방법론: [docs/benchmarks.md](docs/benchmarks.md).
 
 ### Mirabase는 LoCoMo에서 입력 토큰을 얼마나 줄일까요?
 
@@ -699,7 +713,7 @@ Mirabase는 작업에 필요한 것을 더 적은 토큰으로 에이전트에�
 | **Mirabase 컨텍스트**(deep 티어, 4,000 토큰 예산) | **5,510** | 82.92% |
 | 프롬프트에 전체 대화 포함 | 31,299 | 86.10% |
 
-**방법론.** Mirabase가 두 조건을 같은 질문, 답변 프롬프트, 답변 모델, 채점 모델(Claude Haiku 5.5, 채점 3회)로 실행했습니다. Mirabase 쪽은 이 저장소의 `/v2` API로 2026-12-02에, 전체 대화 쪽은 2026-11-13에 실행했습니다. 입력 토큰에는 전체 답변 프롬프트(지침, 질문, 컨텍스트)가 포함되므로 4,000 토큰 컨텍스트 예산에서 입력 토큰은 5,510개가 됩니다. **범위.** 비적대적 질문 1,540개가 대상이며, EverOS 프레임워크와 마찬가지로 적대적 질문 446개는 제외했고, LoCoMo에는 홀드아웃 분할이 없습니다. 차트는 [살펴보기](#살펴보기)에 있습니다.
+**방법론.** Mirabase가 두 조건을 같은 질문, 답변 프롬프트, 답변 모델, 채점 모델(Claude Haiku 5.5, 채점 3회)로 실행했습니다. Mirabase 쪽은 이 저장소의 `/v2` API로 2026-12-02에, 전체 대화 쪽은 2026-11-13에 실행했습니다. 입력 토큰에는 전체 답변 프롬프트(지침, 질문, 컨텍스트)가 포함되므로 4,000 토큰 컨텍스트 예산에서 입력 토큰은 5,510개가 됩니다. **범위.** 비적대적 질문 1,540개가 대상입니다. EverOS 프레임워크가 평가하는 질문 세트이며, 적대적 질문 446개는 포함하지 않습니다. 차트는 [살펴보기](#살펴보기)에 있습니다.
 
 ### 컨텍스트 팩은 기본 검색과 비교해 어떨까요?
 
@@ -710,11 +724,11 @@ Mirabase는 작업에 필요한 것을 더 적은 토큰으로 에이전트에�
 | Mirabase 컨텍스트 팩, 질문당 호출 한 번 | 22 / 22 | 8,829 |
 | 기본 검색(상위 20개 구절) | 18 / 22 | 18,856 |
 
-**지식 층을 켜면 컨텍스트 팩은 토큰을 18% 더 줄였고 여전히 22문항 중 22문항을 맞혔습니다.** 임베딩과 리랭킹이 단어 기반 대체물이었는데도 컨텍스트 팩은 22문항 중 22문항을 맞혔습니다. 설정: Mirabase가 2026-12-02에 이 저장소의 빌드로 실행했고, Claude Haiku 5.5가 추출, 답변, 채점을 맡았습니다([설정과 방법론](docs/benchmarks.md#layered-evaluation-files-knowledge-memory-context-and-handoff)). 관련 파일을 통째로 읽는 방식도 22문항 중 22문항을 맞혔지만(6,717 토큰), 에이전트가 어떤 파일을 열어야 하는지 미리 알 때만 쓸 수 있고, 컨텍스트 팩이 22번 호출할 때 52번 호출했습니다.
+**지식 층을 켜면 컨텍스트 팩은 토큰을 18% 더 줄였고 이번에도 22문항을 모두 맞혔습니다.** 임베딩 모델과 리랭킹 모델 대신 단어 기반 대체물을 쓴 구성에서 컨텍스트 팩은 22문항 중 22문항을 맞혔습니다. 설정: Mirabase가 2026-12-02에 이 저장소의 빌드로 실행했고, Claude Haiku 5.5가 추출, 답변, 채점을 맡았습니다([설정과 방법론](docs/benchmarks.md#layered-evaluation-files-knowledge-memory-context-and-handoff)). 컨텍스트 팩은 질문당 한 번(총 22번) 호출했고, 답이 어디에 있는지 미리 알 필요가 없었습니다. 관련 파일을 통째로 읽는 방식도 같은 22문항 중 22문항을 맞혔지만(6,717 토큰), 52번 호출해야 했고 에이전트가 어떤 파일을 열어야 하는지 미리 알 때만 쓸 수 있습니다.
 
 ### LoCoMo에서 Mirabase의 정확도는 MemOS, Mem0과 비교해 어떤가요?
 
-EverOS 평가 프레임워크의 LoCoMo 1,540문항에서 모든 시스템에 같은 답변 모델을 사용했을 때, Mirabase(v1 API, Mirabase가 실행)는 82.21%를 기록해 EverMemOS 논문(arXiv 2601.02163, 표 1)이 보고한 MemOS의 80.76%와 Mem0의 64.20%를 앞섰습니다.
+EverOS 평가 프레임워크의 LoCoMo 1,540문항에서 모든 시스템에 같은 답변 모델을 사용했을 때, Mirabase는 82.21%를 기록해 EverMemOS 논문(arXiv 2601.02163, 표 1)이 보고한 MemOS의 80.76%와 Mem0의 64.20%를 앞섰습니다.
 
 | 시스템(LoCoMo, 1,540문항) | 정확도 | 실행 주체 |
 | --- | --- | --- |
@@ -722,16 +736,16 @@ EverOS 평가 프레임워크의 LoCoMo 1,540문항에서 모든 시스템에 �
 | MemOS | 80.76% | EverMemOS 논문(arXiv 2601.02163, 표 1) |
 | Mem0 | 64.20% | EverMemOS 논문(arXiv 2601.02163, 표 1) |
 
-세 시스템 모두 EverOS 평가 프레임워크에서 동일한 답변 모델인 gpt-4.1-mini로 실행되었으며, gpt-4o-mini로 채점되었습니다(MemOS와 Mem0은 논문에 보고된 대로 추가 채점 모델 두 개와 평균을 냈습니다). Mirabase의 점수는 이 저장소 `/v2` API의 이전 세대인 v1 API에서 나온 것입니다. LoCoMo에는 홀드아웃 분할이 없습니다([방법론 참고 사항](docs/benchmarks.md#locomo-everos-framework)).
+세 시스템 모두 EverOS 평가 프레임워크에서 동일한 답변 모델인 gpt-4.1-mini로 실행되었으며, gpt-4o-mini로 채점되었습니다(MemOS와 Mem0은 논문에 보고된 대로 추가 채점 모델 두 개와 평균을 냈습니다). Mirabase는 이 점수를 이 저장소 `/v2` API의 이전 세대인 v1 API로 기록했으며, 같은 답변 모델 조건에서 두 시스템을 앞섭니다([방법론 참고 사항](docs/benchmarks.md#locomo-everos-framework)).
 
 <a id="faq"></a>
 ## 자주 묻는 질문
 
 ### Mirabase는 Mem0, Zep, Letta, Hindsight와 무엇이 다른가요?
 
-Mirabase는 메모리와 함께 그 출처도 보관합니다. 하나의 Apache-2.0 엔진에 버전 관리되는 파일, 지식 베이스, 장기 메모리, Context Compiler가 들어 있어, 추출된 각 메모리는 근거가 된 파일 버전과 문장을 인용하고 파일이 바뀌면 그에 맞춰 바뀝니다. [mirabase.io/compare의 비교](https://mirabase.io/compare)는 파일과 메모리에 관한 일곱 가지 기능을 각 벤더의 공개 문서와 대조해 확인합니다(2026-11-26 기준). 경로 기반 파일 접근, 버전 기록과 롤백, 메모리 출처, 버전과 구절 수준의 출처, 원본 변경 전파, 되돌릴 수 있는 삭제, 범위가 지정된 권한입니다. Mirabase는 일곱 가지 모두 "Yes"입니다.
+Mirabase는 메모리와 함께 그 출처도 보관합니다. 하나의 Apache-2.0 엔진에 버전 관리되는 파일, 지식 베이스, 장기 메모리, Context Compiler가 들어 있어, 추출된 각 메모리는 근거가 된 파일 버전과 문장을 인용하고 파일이 바뀌면 그에 맞춰 바뀝니다. [mirabase.io/compare의 비교](https://mirabase.io/compare)는 파일과 메모리에 관한 일곱 가지 기능을 각 벤더의 공개 문서와 대조해 확인합니다(2026-11-26 기준). 경로 기반 파일 접근, 버전 기록과 롤백, 메모리 출처, 버전과 구절 수준의 출처, 원본 변경 전파, 되돌릴 수 있는 삭제, 범위가 지정된 권한입니다. Mirabase는 일곱 가지를 모두 지원하며, 비교 대상인 다른 시스템은 많아야 세 가지를 지원합니다.
 
-| 시스템 | "Yes"로 표시된 기능 | 일대일 비교 |
+| 시스템 | 지원하는 기능 | 일대일 비교 |
 | --- | --- | --- |
 | **Mirabase** | **7 / 7** | [전체 비교](https://mirabase.io/compare) |
 | Hindsight | 3 / 7 | [Mirabase와 Hindsight](https://mirabase.io/compare/hindsight) |
@@ -739,13 +753,13 @@ Mirabase는 메모리와 함께 그 출처도 보관합니다. 하나의 Apache-
 | Letta | 1 / 7 | [Mirabase와 Letta](https://mirabase.io/compare/letta) |
 | Mem0 | 0 / 7 | [Mirabase와 Mem0](https://mirabase.io/compare/mem0) |
 
-### Mem0, Zep, Letta, Hindsight의 데이터를 가져올 수 있나요?
+### Mem0, Zep, Letta, Hindsight나 다른 메모리 시스템의 데이터를 가져올 수 있나요?
 
-네. `npx @mirabase/migrate`는 Mem0, Zep, Letta, Hindsight에서 내보낸 데이터를 원본마다 명령 하나로 가져오고, 메모리와 대화, 원본 문서를 보존합니다. 디스크에 있는 내보내기 파일만 읽고, 다른 서비스의 자격 증명이 필요 없으며, `--apply`를 붙이기 전에는 아무것도 쓰지 않습니다([옮겨 오는 방법](#migrate)).
+네. 명령 하나로 Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph 및 LangMem 스토어, Supermemory, Cognee, ChatGPT와 Claude 내보내기를 지원하며, 그 밖의 시스템은 문서화된 JSON Lines 형식으로 가져올 수 있습니다. `npx @mirabase/migrate <원본> <내보내기 파일>`은 디스크에 있는 내보내기 파일을 읽고, 다른 서비스에 접속하지 않으며, 무엇을 쓸지 출력하고, `--apply`를 붙이면 가져옵니다. 다시 실행하면 새 항목을 추가하고, 수정된 메모리를 제자리에서 고치며, 어떤 것도 두 번 쓰지 않습니다([옮겨 오는 방법](#migrate)).
 
 ### Mirabase의 벤치마크 결과는 어떤가요?
 
-Claude Haiku가 답변한 [LoCoMo](#벤치마크)의 비적대적 질문 1,540개에서 Mirabase 컨텍스트 팩은 질문당 입력 토큰을 82% 줄였고(31,299개 대신 5,510개), 전체 컨텍스트 정확도의 96%를 유지했습니다(86.10% 대비 82.92%). 합성 프로젝트 홀드아웃 질문 세트에서는 총 8,829 토큰으로 22문항 중 22문항을 맞혔고, 상위 20개 구절 검색은 18,856 토큰으로 22문항 중 18문항을 맞혔습니다. EverOS 평가 프레임워크에서 Mirabase(v1 API, Mirabase가 실행)는 LoCoMo 82.21%를 기록해, EverMemOS 논문(arXiv 2601.02163, 표 1)이 보고한 MemOS 80.76%와 Mem0 64.20%를 앞섰습니다. 설정과 방법은 [벤치마크](#벤치마크)에 있습니다.
+Claude Haiku가 답변한 [LoCoMo](#벤치마크)의 비적대적 질문 1,540개에서 Mirabase 컨텍스트 팩은 질문당 입력 토큰을 82% 줄였고(31,299개 대신 5,510개), 전체 컨텍스트 정확도의 96%를 유지했습니다(86.10% 대비 82.92%). 합성 프로젝트 홀드아웃 질문 세트에서는 Mirabase 컨텍스트 팩이 총 8,829 토큰으로 22문항을 모두 맞혔고, 상위 20개 구절 검색은 18,856 토큰으로 22문항 중 18문항을 맞혔습니다. EverOS 평가 프레임워크의 LoCoMo 1,540문항에서 모든 시스템에 같은 답변 모델(gpt-4.1-mini)을 사용했을 때 Mirabase는 82.21%를 기록해, EverMemOS 논문(arXiv 2601.02163, 표 1)이 보고한 MemOS 80.76%와 Mem0 64.20%를 앞섰습니다. 설정과 방법은 [벤치마크](#벤치마크)에 있습니다.
 
 ### Mirabase 비용은 얼마인가요?
 
@@ -753,7 +767,7 @@ Mirabase 엔진은 무료입니다. Apache-2.0 오픈 소스이며, 셀프 호�
 
 ### Mirabase를 셀프 호스팅할 수 있나요?
 
-네. 엔진 전체가 이 저장소에 Apache-2.0으로 공개되어 있고, 사용 텔레메트리를 보내지 않습니다. 하나의 컨테이너, 한 대의 머신에서 Docker Compose, Helm 차트를 사용한 Kubernetes, 템플릿을 사용한 자체 클라우드 계정 중 어디에서든 같은 이미지로 실행할 수 있습니다([배포](#배포), [셀프 호스팅](docs/self-hosting.md)).
+네. 엔진 전체가 이 저장소에 Apache-2.0으로 공개되어 있고, 사용 텔레메트리를 보내지 않습니다. 하나의 컨테이너, 한 대의 머신에서 Docker Compose, Helm 차트를 사용한 Kubernetes, 템플릿을 사용한 자체 클라우드 계정 중 어디에서든 같은 엔진이 실행됩니다([배포](#배포), [셀프 호스팅](docs/self-hosting.md)).
 
 ### Mirabase와 Mirabase Cloud의 차이는 무엇인가요?
 
@@ -788,7 +802,7 @@ mirabase web --open
 ```
 
 1. `./scripts/self-host.sh up`은 시크릿을 생성하고 스택을 시작한 뒤 루트 키를 저장합니다. 처음 시작할 때 엔진 이미지와 610 MiB 임베딩 모델을 내려받습니다. 자동 HTTPS 도메인을 쓰려면 이 첫 `up` 전에 `.env`에 `MIRABASE_DOMAIN`을 넣으세요(아래 운영 환경 참고).
-2. `./scripts/self-host.sh models`는 메모리와 답변을 위한 모델을 설정합니다. 먼저 제공업체 키(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY` 등)를 export하거나 Ollama를 시작하세요. 변경하기 전에 먼저 묻습니다. 의미 검색은 모델 없이도 동작합니다.
+2. `./scripts/self-host.sh models`는 메모리와 답변을 위한 모델을 설정합니다. 먼저 제공업체 키(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY` 등)를 export하거나 Ollama를 시작하세요. 변경하기 전에 먼저 묻습니다. 의미 검색은 이 모델 없이도 동작합니다.
 3. `eval "$(./scripts/self-host.sh client-env)"`는 API 주소와 루트 키를 이 셸에 불러와 CLI와 SDK에서 쓸 수 있게 합니다. 루트 키는 모든 작업을 할 수 있으므로 이 셸은 Mirabase 관리에만 쓰고, 에이전트마다 별도의 키를 주세요(아래 운영 환경 참고).
 4. `mirabase web --open`은 실행한 머신의 `http://127.0.0.1:4011`에서 콘솔을 띄우고 브라우저에서 엽니다. 파일과 버전, 메모리와 출처, 질문에 대해 에이전트가 받는 내용, 연결된 에이전트와 그 Space, 키, 멤버, 처리 대기열을 볼 수 있습니다. 먼저 CLI를 설치하세요: `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` 또는 `npm install -g @mirabase/cli`. 엔진이 서버에 있다면 서버의 API 주소와 키로 내 컴퓨터에서 실행하세요.
 
@@ -813,7 +827,7 @@ mirabase web --open
 | 구성 | 엔진, 데이터베이스, 소형 임베딩 모델. 원본은 로컬 볼륨, 검색은 데이터베이스 안 | 엔진, 데이터베이스, 벡터 인덱스, 오브젝트 스토어, 선택적 TLS 프록시 | API 및 워커 레플리카, 직접 준비한 관리형 데이터베이스 및 스토리지 | 관리형 컨테이너 서비스, 관리형 데이터베이스, 오브젝트 스토리지, 로드 밸런서 |
 | 시작 | [명령 하나, 또는 클론에서 명령 세 줄](#빠른-시작) | [`./scripts/self-host.sh up`](docs/self-hosting.md#docker-compose-one-machine) (또는 단계별로: `init`, `docker compose up -d --wait`, 그다음 `docker compose run --rm -T bootstrap`) | [Secret 두 개 생성 후 `helm install`](docs/self-hosting.md#kubernetes) | [스택 배포 후 1회성 작업 세 가지 실행](docs/self-hosting.md#aws) |
 | 모델 | 소형 로컬 임베딩 모델. 답변 모델은 `./scripts/setup-models.sh`로 선택 | 소형 로컬 임베딩 모델. 채팅 모델은 `./scripts/self-host.sh models`로 추가 | 시맨틱 검색과 메모리를 위해 `config`에 지정하는 엔드포인트, 또는 시맨틱 검색용 차트 내장 임베딩 모델(`embeddings.enabled=true`). 그 전에는 단어 기반 검색이 작동 | 시맨틱 검색과 메모리를 위해 스택 파라미터로 지정하는 엔드포인트. 그 전에는 단어 기반 검색이 작동 |
-| 확장성 | 단일 프로세스. 밀집 검색은 검색 범위당 약 50,000개 청크까지, 그 이후는 텍스트 검색 | 단일 머신. 부하가 늘면 워커 프로세스 추가 | API와 워커를 독립적으로 확장 | `VectorIndexUrl`이 있으면 Kubernetes와 같음. 없으면 스타터처럼 범위당 약 50,000개 청크까지 밀집 검색 |
+| 확장성 | 단일 프로세스. 정확한 밀집 검색은 기본으로 검색 범위당 50,000개 청크까지, 더 큰 범위에는 단일 머신 스택의 벡터 인덱스 | 단일 머신. 부하가 늘면 워커 프로세스 추가 | API와 워커를 독립적으로 확장 | Kubernetes처럼 API와 워커를 독립적으로 확장. 검색 범위가 50,000개 청크를 넘으면 `VectorIndexUrl` 지정 |
 | 가이드 | [스타터](docs/self-hosting.md#starter) | [Docker Compose](docs/self-hosting.md#docker-compose-one-machine) | [Kubernetes](docs/self-hosting.md#kubernetes) | [자체 클라우드 계정](docs/self-hosting.md#aws) |
 
 </details>
@@ -822,10 +836,10 @@ mirabase web --open
 
 | 플랫폼 | 스타터 및 Compose | 비고 |
 |---|---|---|
-| macOS(Apple silicon 및 Intel) | 지원 | Docker Desktop, OrbStack 또는 Colima. CLI는 Homebrew나 npm으로 설치하며 두 아키텍처용으로 빌드됩니다. 메인테이너가 Apple silicon에서 스타터와 Compose를 실행합니다 |
+| macOS(Apple silicon 및 Intel) | 지원 | Docker Desktop, OrbStack 또는 Colima. CLI는 Homebrew나 npm으로 설치하며 두 아키텍처용으로 빌드됩니다. 스타터와 Compose는 Apple silicon에서 테스트되었습니다 |
 | Linux x86-64 및 arm64 | 지원 | 서명된 멀티 아키텍처 엔진 이미지(amd64 및 arm64), SBOM 포함. CI가 변경마다 x86-64에서, 릴리스마다 x86-64와 arm64 모두에서 빠른 시작을 실행합니다 |
 | Windows 11 | WSL 2 사용 | Docker Desktop 연동 WSL 2로 지원(스타터는 PowerShell에서도 실행 가능: [docs/configuration.md](docs/configuration.md#windows-without-wsl)) |
-| Kubernetes 1.28 이상 | Helm 차트 | 공식 Helm 차트. 릴리스마다 OCI 아티팩트로 게시합니다. 차트가 바뀔 때마다 CI가 Kubernetes 클러스터에 설치해 테넌트 생성, 쓰기, 검색, 업그레이드까지 실행하고, 매니페스트를 Kubernetes 1.28 스키마로 검증합니다. 메인테이너도 실제 클러스터에서 실행해 검증했습니다 |
+| Kubernetes 1.28 이상 | Helm 차트 | 공식 Helm 차트. 릴리스마다 OCI 아티팩트로 게시합니다. 차트가 바뀔 때마다 CI가 Kubernetes 클러스터에 설치해 테넌트 생성, 쓰기, 검색, 업그레이드까지 실행하고, 매니페스트를 Kubernetes 1.28 스키마로 검증합니다. 차트는 실제 클러스터에서도 검증되었습니다 |
 
 </details>
 

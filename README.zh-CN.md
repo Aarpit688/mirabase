@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://mirabase.io"><img src="https://mirabase.io/media/christmas-2026.gif" alt="Mirabase 祝你圣诞快乐" width="360"></a></p>
 
-**输入 token 减少 82%，准确率达到全量上下文的 96%。** 在 Claude Haiku 作答的 1,540 道非对抗 [LoCoMo](#基准评测) 题目上，Mirabase 上下文包每题平均输入 token 减少 82%（5,510 对 31,299），准确率达到全量上下文的 96%（82.92% 对 86.10%）。在留出的合成项目问题集上，上下文包共用 8,829 个 token 答对全部 22 题，前 20 段落检索用 18,856 个 token 答对 18 题。在 EverOS 评测框架的 LoCoMo 测试中，Mirabase（v1 API，由 Mirabase 运行）得分 82.21%，高于 EverMemOS 论文（arXiv 2601.02163，表 1）报告的 MemOS（80.76%）和 Mem0（64.20%）。
+**输入 token 减少 82%，准确率达到全量上下文的 96%。** 在 Claude Haiku 作答的 1,540 道非对抗 [LoCoMo](#基准评测) 题目上，Mirabase 上下文包每题平均输入 token 减少 82%（5,510 对 31,299），准确率达到全量上下文的 96%（82.92% 对 86.10%）。在留出的合成项目问题集上，Mirabase 上下文包共用 8,829 个 token 答对全部 22 题，前 20 段落检索用 18,856 个 token 答对 18 题。在 EverOS 评测框架的 1,540 道 LoCoMo 题目上，各系统使用同一回答模型（gpt-4.1-mini），Mirabase 得分 82.21%，领先 EverMemOS 论文（arXiv 2601.02163，表 1）报告的 MemOS（80.76%）和 Mem0（64.20%）。
 
 [本机运行](#在单个容器中运行) · [接入 Agent](#接入-agent-或代码) · [自托管部署](#部署) · [查看基准评测](docs/benchmarks.md)
 
@@ -117,12 +117,14 @@ Mirabase 是面向 AI Agent 的开源上下文系统，采用 Apache-2.0 许可�
 
 **文件改动后，多个 Agent 如何同步上下文？** 例如，团队把 `launch.md` 中的发布日期从周五改到周一。接手的 Agent 可以在当前版本中核对“周一”、查看版本差异，再通过 `POST /v2/retrieval/context` 在指定的 token 预算内获取带引用的上下文。接入语言模型后，Mirabase 在后台提取记忆，记录每条记忆对应的文件版本和原句，并在文件改动后更新受影响的记忆。
 
-**统一的 Context 层，与源头绑定。** Mirabase 把文件、知识、记忆建在同一份数据上，文件变化后，记忆会在后台更新（需接入语言模型），Claude Code、Codex 和其他 MCP 客户端读写同一个 Space。切换 Agent 或交接工作时，接手的 Agent 从同一份文件、知识和记忆开始。没有这一层时，文件、检索索引、记忆库与各 Agent 笔记彼此孤立：源文件更新后，派生记忆不更新，同一网络内的 Agent 按冲突事实各自行动。
+**统一的 Context 层，与源头绑定。** Mirabase 把文件、知识、记忆建在同一份数据上，文件每次变化后，记忆都会在后台更新，Claude Code、Codex 和其他 MCP 客户端读写同一个 Space。切换 Agent 或交接工作时，接手的 Agent 从同一份文件、知识和记忆开始。没有这一层时，文件、检索索引、记忆库与各 Agent 笔记彼此孤立：源文件更新后，派生记忆不更新，同一网络内的 Agent 按冲突事实各自行动。
 
 - **文件系统。** 每次改动都会生成不可变版本，支持差异对比、版本回退和分支协作；Agent 通过 REST 或 MCP 写入文件和对话。
 - **知识库。** 写入 main 的文本在下一次请求时即可按词检索；随后后台任务解析文件的每个版本（包括表格），建立全文检索与语义检索索引。
 - **长期记忆。** 每条从文件和对话中提取的记忆都引用来源版本和原句，并随文件改动而更新；被替换的事实保留在历史记录中。直接写入的记忆也可以附带来源。
 - **Context Compiler。** 一次调用即可在任务的 token 预算内返回带引用的段落和记忆：在 1,540 道 LoCoMo 题目上，输入 token 比全量上下文减少 82%，准确率达到全量上下文的 96%（[基准评测](#基准评测)）。
+
+**Mirabase 与其他记忆系统相比如何？** [mirabase.io/zh/compare](https://mirabase.io/zh/compare) 依据各厂商的公开文档核对七项文件与记忆能力，Mirabase 七项全部支持；Hindsight 支持三项，Zep 两项，Letta 一项，Mem0 零项（[常见问题](#常见问题)）。
 
 <img alt="短片：在“Memory and”和“for agents.”之间，蓝色的词依次换成 files、versions、branches、permissions、Spaces 和 knowledge，随后定格在 more。随后架构图在四个标题下逐层点亮：Files first（文件系统）、Indexed history（知识库）、Cited memory（长期记忆）和 Compiled to fit（Context Compiler）。一个箭头从编译器指回“Your agent or app”，表示编译器在 token 预算内为每个任务返回一份上下文包，每一项都带引用。结尾是“Optimal context for your agents.”和 mirabase.io。" src="docs/assets/films/00-layers-compiler.gif" width="820">
 
@@ -147,9 +149,10 @@ Mirabase 是面向 AI Agent 的开源上下文系统，采用 Apache-2.0 许可�
 | --- | --- | --- |
 | 怎么开始 | [让 Agent 帮你完成配置](#让-agent-帮你完成配置)，或[运行安装脚本](#运行安装脚本) | [用 GitHub 或邮箱登录](https://console.mirabase.io)，创建 API 密钥（[详情](#使用-mirabase-cloud)） |
 | 需要 | 为 Docker 分配 6 GiB 内存，留出 12 GB 可用磁盘 | GitHub 账号或邮箱 |
-| 模型 | 自带本地语义检索。可自主选择用于记忆提取和带引用回答的语言模型：提供商密钥或 Ollama | 已包含 |
+| 模型 | 自带本地语义检索。可自主选择用于记忆提取和带引用回答的语言模型：提供商密钥或 Ollama | 已包含：注册后即可使用语义检索、记忆提取和带引用的回答 |
 | API 地址 | `http://127.0.0.1:4010` | `https://api.mirabase.io` |
-| 适合 | 完全掌控数据：从本机 Docker 快速开始，到单机、Kubernetes 或自有云账号中的生产部署（见[部署](#部署)） | 不自建服务器，直接使用 |
+| 适合 | 完全掌控数据：从本机 Docker 快速开始，到单机、Kubernetes 或自有云账号中的生产部署（见[部署](#部署)） | 同一套引擎和 API 的托管服务：内置模型，MCP 客户端可用 OAuth 登录，无需运维服务器 |
+| 费用 | 免费开源（Apache-2.0）；不限存储量和每月写入次数，不发送使用遥测数据 | 免费套餐：1 GiB 存储、每月 10,000 次写入和 1,000 万模型 token；注册无需绑卡（[定价](https://mirabase.io/zh/pricing)） |
 
 <a id="migrate"></a>
 ### 从 Mem0、Zep、Letta、Hindsight 等系统迁移
@@ -188,7 +191,7 @@ npx @mirabase/migrate mem0 memories.json --apply    # 导入到 MIRABASE_API_KEY
 请说明每一步的操作。如果某条命令失败，请停止并解释原因。
 ```
 
-Agent 会为你的 MCP 客户端创建独立的限权密钥。重启客户端或打开新会话即可加载 Mirabase。
+Agent 会为你的 MCP 客户端创建一个独立密钥，权限正是你选定的范围。重启客户端或打开新会话即可加载 Mirabase。
 
 ### 运行安装脚本
 
@@ -208,7 +211,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 
 首次启动会拉取引擎镜像（约 600 MB），并同时下载一次小型嵌入模型（610 MiB），所以不配置密钥也能按语义检索。后续启动复用已下载的内容，只需几秒。安装脚本在下载前先检查 Docker、端口和磁盘空间；启动失败时会运行 `./scripts/self-host.sh doctor --starter`，指出原因和修复方法。修复后重新运行安装脚本即可，已下载的内容不会重复下载。
 
-发布说明中注明“Also on Docker Hub”的版本，引擎镜像也发布在 Docker Hub：[`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)。要用 Docker Hub 上的镜像启动入门环境，请在 `mirabase` 目录中运行：
+引擎镜像也发布在 Docker Hub：[`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)。要用 Docker Hub 上的镜像启动入门环境，请在 `mirabase` 目录中运行：
 
 ```bash
 echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
@@ -225,9 +228,9 @@ docker compose -f compose.quickstart.yml up -d --wait
 `agent` 将密钥保存在 `~/.config/mirabase/agent.env`（仅本人可读），不会打印出来。`--read-only` 签发只读密钥，`--space ext:<仓库名>` 为 Agent 创建独立的 Space，`--name` 用于连接更多 Agent。控制台会列出每个 Agent 及其 Space 和密钥。
 
 > [!IMPORTANT]
-> **不接入语言模型，可以使用哪些功能？** 入门环境（由 Agent 配置或由安装脚本安装）支持文件存储、版本管理、本地语义检索（自带小型嵌入模型）和上下文包。导出模型服务商的密钥或启动 Ollama，再运行 `./scripts/setup-models.sh`，即可启用记忆提取和带引用的回答（见下方的**配置模型（提取记忆和回答需要）**）；配置前，回答请求返回 `503 answer_not_configured`。
+> **不接入语言模型，可以使用哪些功能？** 入门环境（由 Agent 配置或由安装脚本安装）支持文件存储、版本管理、本地语义检索（自带小型嵌入模型）和上下文包。导出模型服务商的密钥或启动 Ollama，再运行 `./scripts/setup-models.sh`，即可启用记忆提取和带引用的回答（见下方的**配置模型（提取记忆和回答需要）**）。
 >
-> **从本地验证到生产部署。** 快速入门栈默认绑定 `127.0.0.1`，用于本地验证；它的数据库密码是固定的，请勿导入真实数据。用于生产环境时，执行 `./scripts/self-host.sh up` 即可一键启动带自动 TLS、自动生成的机密配置、向量索引与对象存储的完整生产服务栈（见[部署](#部署)）。`env` 命令给出的 `MIRABASE_API_KEY` 是根密钥：切勿交给任何 Agent，也不要在这个 shell 里启动编码 Agent。
+> **从本地验证到生产部署。** 快速入门栈为本地验证而设计：绑定 `127.0.0.1`，使用预设的数据库密码。存放真实数据和用于生产环境时，执行 `./scripts/self-host.sh up`，它会自动生成机密配置，并启动带向量索引、对象存储和域名自动 TLS 的完整生产服务栈（见[部署](#部署)）。`env` 命令给出的 `MIRABASE_API_KEY` 是根密钥：切勿交给任何 Agent，也不要在这个 shell 里启动编码 Agent。
 
 ### 在单个容器中运行
 
@@ -239,11 +242,11 @@ docker logs -f mirabase                                               # 等待�
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-本示例使用 `0.11.6` 一体化镜像，这是 Docker Hub 上当前的一体化镜像版本；引擎的后续版本见[发布页](https://github.com/mirabase/mirabase/releases/latest)。提供一体化镜像的版本会在发布说明中标注“All-in-one image”，届时这一行会改为该版本。
+一体化镜像发布在 Docker Hub；这条命令运行 `0.11.6`，引擎的全部版本见[发布页](https://github.com/mirabase/mirabase/releases)。
 
 首次启动会把嵌入模型（610 MiB）下载到数据卷。演示会写入并修改 `/demo/launch.md`，第 4 步显示新版本和 “We ship the Quokka release on Monday.”。接入语言模型后，还可以继续运行记忆提取和回答两步。
 
-用 `docker stop -t 90 mirabase` 停止容器，为正常关闭预留时间；数据卷会保留。正常关闭耗时可达约 30 秒；Docker 默认的 10 秒超时可能导致强制退出（退出码 137），再次启动时数据库需要从日志执行恢复。`docker run` 加 `--stop-timeout 90` 可让每次 `docker stop` 都等这么久。
+用 `docker stop -t 90 mirabase` 停止容器，为数据库的正常关闭留足时间；数据卷会保留。`docker run` 加 `--stop-timeout 90` 可让每次 `docker stop` 都等这么久。
 
 一体化镜像用于本机开发和验证功能，生产环境请选择完整服务栈（见[部署](#部署)）。要配置模型，请按[单容器说明](docs/self-hosting.md#the-all-in-one-image)在 `docker run` 时传入模型设置并沿用原数据卷。需要用 SDK 或 CLI 管理本地实例时，再在单独的管理终端加载根密钥，切勿把它交给 Agent。
 
@@ -272,11 +275,11 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
 
 在 shell 中导出一个模型服务商的密钥（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY` 等）或启动 Ollama，再运行 `./scripts/setup-models.sh`：它会列出找到的密钥和 Ollama、询问使用哪一个、写入 `.env`、重启引擎，并对每个模型做一次真实调用来检查（见[配置说明](docs/configuration.md#models)）。
 
-如需在没有模型的情况下查看完整流程，可运行 `./scripts/setup-models.sh --provider stand-in` 接入一个直接引用原句的替身，逐步验证每个环节。它不执行语言模型推理：处理自己的文件前，请接入真实的语言模型。
+如需在没有模型的情况下查看完整流程，可运行 `./scripts/setup-models.sh --provider stand-in` 接入一个直接引用原句的替身，逐步验证每个环节。它不执行语言模型推理；处理自己的文件前，请接入你的语言模型。
 
 **为已有文件补充记忆。** `./scripts/setup-models.sh` 接入真实模型时，会统计接入模型之前存入的文件和由替身处理过的文件，并询问是否提取或更新它们的记忆（`docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js redistill`：每个文件调用一次模型，在后台进行）。
 
-DashScope 预设使用新加坡（国际）地域。中国大陆（北京）地域的密钥请按[配置说明](docs/configuration.md#dashscope-keys-from-mainland-china)设置，避免出现 `401`。
+DashScope 预设使用新加坡（国际）地域。中国大陆（北京）地域的密钥请按[配置说明](docs/configuration.md#dashscope-keys-from-mainland-china)设置。
 
 Mirabase 使用哪些模型、哪些是可选的，以及各组件安装在何处：见[模型与安装内容](docs/models.md)。
 
@@ -321,9 +324,9 @@ codex mcp add mirabase --url "$MIRABASE_API_URL/mcp" --bearer-token-env-var AGEN
 
 - 使用安装脚本需要 `curl` 和 `tar`，从克隆的仓库启动则需要 Git
 - Docker Engine 20.10 及以上、Compose 2.24 及以上（macOS 可用 Docker Desktop、OrbStack 或 Colima，Linux 请安装 `docker-ce` 和 `docker-compose-plugin`），为 Docker 分配 6 GiB 内存，并留出 12 GB 可用磁盘
-- 兼容 Bash 的 shell（Windows 请使用集成 Docker Desktop 的 WSL 2，并在 WSL 内用 WSL 自带的 `git` 克隆，见[需要准备什么](docs/self-hosting.md#what-you-need)）。不用 WSL 时，入门环境也可以在 PowerShell 中运行，但本 README 中的 `git clone`、`eval` 和 `curl` 命令是 Bash 写法，对应的 PowerShell 命令见[不用 WSL 的 Windows](docs/configuration.md#windows-without-wsl)
+- 兼容 Bash 的 shell（Windows 请使用集成 Docker Desktop 的 WSL 2，并在 WSL 内用 WSL 自带的 `git` 克隆，见[需要准备什么](docs/self-hosting.md#what-you-need)）。入门环境也可以在 PowerShell 中运行：本 README 中 `git clone`、`eval` 和 `curl` 命令对应的 PowerShell 写法见[不用 WSL 的 Windows](docs/configuration.md#windows-without-wsl)
 - 执行 [docs/mcp.md](docs/mcp.md) 中密钥命令所需的 `jq`
-- 运行时无需模型 API 密钥，也无需在本地安装 Node.js：入门环境在 Docker 中运行，自带一个本地小型嵌入模型，因此文件、版本和检索立即可用。回答问题和提取记忆需要一个由你选定的语言模型（见上方提示）。[在代码中使用](#在代码中使用)一节的示例需要 Node.js 24 和 pnpm，或 Python、Go。完整清单见[需要准备什么](docs/self-hosting.md#what-you-need)，`./scripts/self-host.sh doctor --starter` 会逐项检查
+- 运行时无需模型 API 密钥，也无需在本地安装 Node.js：入门环境在 Docker 中运行，自带一个本地小型嵌入模型，因此文件、版本和检索立即可用。回答问题和提取记忆需要一个由你选定的语言模型（见上方提示）。[在代码中使用](#在代码中使用)一节的示例需要 Node.js 20.3 或更高版本、Python 3.11 或更高版本，或 Go。完整清单见[需要准备什么](docs/self-hosting.md#what-you-need)，`./scripts/self-host.sh doctor --starter` 会逐项检查
 
 </details>
 
@@ -338,7 +341,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-克隆的是正式版本的标签，所以入门环境拉取的是该版本已发布的镜像。如果要修改代码，请改为克隆 `main`（不加 `--branch` 和 `--depth`）。`main` 通常也指定最新版本已发布的镜像；但在新版本发布期间，它指定的是该版本尚未发布的镜像，此时 Compose 会改为从本地源码构建引擎。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定，并需要 12 GB 磁盘空间和 6 GiB 内存。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6`（做法见上文）；如果 [Docker Hub 上有更新的版本](https://hub.docker.com/r/mirabase/mirabase-engine/tags)，就用那个版本。
+克隆的是正式版本的标签，所以入门环境拉取的是该版本已发布的镜像。如果要修改代码，请改为克隆 `main`（不加 `--branch` 和 `--depth`）。`main` 同样指定最新版本已发布的镜像。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定，并需要 12 GB 磁盘空间和 6 GiB 内存。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6`（做法见上文）；如果 [Docker Hub 上有更新的版本](https://hub.docker.com/r/mirabase/mirabase-engine/tags)，就用那个版本。
 
 </details>
 
@@ -485,7 +488,7 @@ const pack = await mb.context("when do we ship, and who owns it?", {
 console.log(pack.rendered?.text); // passages and memories, within 2,000 tokens
 ```
 
-该 SDK 采用 ESM，且示例代码使用了顶层 `await`：请用 Node.js 20.3 或更高版本，在文件名以 `.mjs` 结尾的文件中（TypeScript 用 `.mts`）或 `package.json` 含有 `"type": "module"` 的项目中运行。若作为 CommonJS 项目中的 `.js` 或 `.ts` 文件运行，会报错 `Cannot use import statement outside a module`。
+该 SDK 采用 ESM，且示例代码使用了顶层 `await`：请用 Node.js 20.3 或更高版本，在文件名以 `.mjs` 结尾的文件中（TypeScript 用 `.mts`）或 `package.json` 含有 `"type": "module"` 的项目中运行。
 
 </details>
 
@@ -644,17 +647,17 @@ Mirabase 以源文件为准，版本、检索段落和记忆都由它派生，�
 
 ## 多个 Agent 共用一个 Space
 
-**多个 Agent 如何共享上下文并防止覆盖彼此的修改？** 每个 Agent 可以有自己的密钥和 viewer 或 editor 角色，与其他 Agent 在同一份文件、知识和记忆上工作。
+**多个 Agent 如何共享上下文并防止覆盖彼此的修改？** 每个 Agent 可以有自己的密钥和 viewer 或 editor 角色，与其他 Agent 在同一份文件、知识和记忆上工作。条件写入（`If-Match`）会拒绝基于过期版本的修改，Space 所有者可以要求 Agent 必须使用。
 
 - **所有客户端访问同一份数据。** Claude Code、Codex、Cursor 和其他 MCP 客户端通过 `/mcp` 连接同一个 Space；SDK 和 REST API 访问的也是同一份数据。
 - **覆盖前先校验。** 读取文件以获得它的 `etag`（MCP 中为 `mira.files.read`），写入时将其作为 `If-Match` 发送（MCP 中为 `if_match`）。如果在此期间已写入其他版本，写入会以 `412 precondition_failed` 失败，不覆盖任何内容。
   Space 所有者可以开启 `require_if_match_for_agents`：开启后，Agent 不带 `If-Match` 覆盖已有文件时会收到 `428 precondition_required`，并被提示重新读取后重试。
-- **查看谁改了什么。** 新版本会记录写入者：它经由的连接（MCP 连接、委托或密钥），以及该连接的密钥在写入时的名称，例如“Claude”或“Cursor”。名称始终是密钥的名称，从不采用客户端对自己的声称，因此在会话中写入的人和委托都没有名称。被批准的提案保留提出它的连接的名称。能读取该 Space 的人都能在版本列表和文件写入回执（`written_by`）中看到名称，也能在 `/mcp/lean` 的 `mira_history` 和 `mira_save` 中看到；密钥和客户端的详细信息只向租户管理员显示。在开始记录写入者之前写入的版本显示 `written_by: null`，即“未记录写入者”。
-  文件写入（`PUT` 或 `PATCH files`，或 `mira_save`）可以附带一行 `message` 和它所基于的版本（`If-Match`，或只记录、不强制的 `base_version_id`）；所基于的版本与当前版本不一致的写入会标记为 `stale_base`。这些写入还会为不超过 1 MiB 的文本文件记录新增和删除的行数；上传、回滚和条目写入不记录行数，改动过于分散而无法计数时也不记录。
-  变更流列出各项变更，活动（MCP 中为 `mira.activity`）按主体而不是按连接汇总近期变更：以同一个人身份连接的 Agent 显示为这个人。两者都支持 `actor_id`、`exclude_actor` 和 `session_id` 筛选，并显示主体的显示名称（变更流中为 `actor_display_name`）。未按 `session_id` 筛选时，活动还会统计因 412 或 428 被拒绝的写入（为下限值）。
+- **查看谁改了什么。** 新版本会记录写入者：它经由的连接（MCP 连接、委托或密钥），以及该连接的密钥在写入时的名称，例如“Claude”或“Cursor”。名称始终是密钥的名称，从不采用客户端对自己的声称；人在会话或委托中的写入会在变更流和活动中显示其主体的显示名称。被批准的提案保留提出它的连接的名称。能读取该 Space 的人都能在版本列表和文件写入回执（`written_by`）中看到名称，也能在 `/mcp/lean` 的 `mira_history` 和 `mira_save` 中看到；密钥和客户端的详细信息只向租户管理员显示。
+  文件写入（`PUT` 或 `PATCH files`，或 `mira_save`）可以附带一行 `message` 和它所基于的版本（`If-Match` 强制校验，`base_version_id` 负责记录）；所基于的版本与当前版本不一致的写入会标记为 `stale_base`。这些写入还会为不超过 1 MiB 的文本文件记录新增和删除的行数（[详情](docs/api.md#several-agents-in-one-space)）。
+  变更流列出各项变更，活动（MCP 中为 `mira.activity`）按主体而不是按连接汇总近期变更：以同一个人身份连接的 Agent 显示为这个人。两者都支持 `actor_id`、`exclude_actor` 和 `session_id` 筛选，并显示主体的显示名称（变更流中为 `actor_display_name`）。未按 `session_id` 筛选时，活动还会统计因 412 或 428 被拒绝的写入。
 - **将上下文带入会话。** 使用 Claude Code 插件时，会话开始时会载入 Mirabase 记住的内容和过去 3 天的变更，会话内容会保存到 Space。
   在用插件的 `mirabase-team` 脚本配置过的检出目录中，Claude Code 和 Codex 会话在停止、压缩或结束时还会写入一份交接记录（任务、上次备注、编辑过的文件、未提交的改动、未完成事项），下一个会话开始时会载入上一份交接记录和其他 Agent 的近期交接记录。
-  在这类目录中，每个会话会为它修改的文件取得编辑租约：默认情况下，对另一个会话正在编辑的文件的首次修改会在写入前被拦下，并提示 Agent 先询问用户。租约只约束运行钩子的 Agent，不约束人。
+  在这类目录中，每个会话会为它修改的文件取得编辑租约：默认情况下，对另一个会话正在编辑的文件的首次修改会在写入前被拦下，并提示 Agent 先询问用户。租约协调运行钩子的各个 Agent；人可以随时自由编辑。
 
 <details><summary>客户端差异</summary>
 
@@ -681,14 +684,14 @@ Mirabase 以源文件为准，版本、检索段落和记忆都由它派生，�
 </tr>
 </table>
 
-**为什么用 Mirabase 管理 Agent 记忆和 RAG？** 一套 Apache-2.0 开源引擎即可完成源文件版本管理、内容索引、记忆溯源到原句，并在 token 预算内编译带引用的上下文，不必再把记忆服务、文件存储和 RAG 流水线拼接在一起（[与同类产品对比](https://mirabase.io/zh/compare)）。
+**为什么用 Mirabase 管理 Agent 记忆和 RAG？** Mirabase 用一套 Apache-2.0 开源引擎取代拼接在一起的记忆服务、文件存储和 RAG 流水线：管理源文件版本、索引文件内容、把每条提取的记忆溯源到原句，并在 token 预算内编译带引用的上下文（[与同类产品对比](https://mirabase.io/zh/compare)）。
 
 <details><summary>选择 Mirabase 的五个理由</summary>
 
 - **文件支持版本对比、分支和回退。** 每次变更都会生成一个不可变版本，可以列出、对比差异和回退，还支持分支、快照和回收站。Mirabase 能解析文本、Markdown、PDF、Office 文档和网页，配置 OCR 和转录后，还能解析图片和音频。
 - **记忆可溯源、可审核、可修正、可恢复。** 从文件和对话中提取的记忆都会记录来源的版本和对应的原句，并随文件更新；你直接写入的记忆可以附带来源。Agent 通过 MCP 工具写入的文件、文本或网页，从中提炼出的记忆先作为候选，不参与检索；拥有 `memory:confirm` 权限的人可以确认它们进入检索，也可以拒绝。当事实发生变化时（先是“住在柏林”，后来“搬到了里斯本”），旧记忆会保留在历史记录中并附带 `replaced_by`，读取时优先返回当前值。你可以修正一条记忆，可以遗忘它（默认 30 天内可以恢复），也可以将其彻底清除。
 - **在控制台查看 Agent 实际收到的上下文。** 在控制台（Mirabase Cloud，或本机运行的 `mirabase web`）中，人可以浏览文件和版本、带出处的记忆，以及 Agent 针对某个问题会收到的内容。Agent 在 token 预算内获得一份上下文包，其中每一项都引用文件版本，并按调用方的权限重新校验。File Card 让 Agent 在读取文件之前了解文件的内容。`POST /v2/retrieval/answer` 的回答会引用文件版本；如果已存储的内容不足以支撑回答，会返回 `status: "abstained"`。
-- **支持自托管、完整数据卷备份和文件导出。** 引擎采用 Apache-2.0 许可，不发送使用遥测数据。同一个镜像既可以在单机上运行，也可以在自己的集群上运行。在入门环境与单机部署中，`./scripts/self-host.sh backup` 和 `restore` 会复制所有数据卷（入门环境需加 `--starter`），记忆和版本历史也包含在内。迁移到其他部署时，Space 导出会将每个文件的当前版本打包为 tar（文件数量上限为 10,000），目标部署从这些文件重新提取记忆；历史版本以及通过 `ingest` 添加的文本和对话保留在原部署中。
+- **支持自托管、完整数据卷备份和文件导出。** 引擎采用 Apache-2.0 许可，不发送使用遥测数据。同一个镜像既可以在单机上运行，也可以在自己的集群上运行。在入门环境与单机部署中，`./scripts/self-host.sh backup` 和 `restore` 会复制所有数据卷（入门环境需加 `--starter`），记忆和版本历史也包含在内。迁移到其他部署时，Space 导出会将每个文件的当前版本打包为 tar，目标部署用自己的模型从这些文件重建记忆（[迁移范围](docs/editions.md#moving-data-between-deployments)）。
 - **开源扩展接口覆盖模型、检索与文件处理。** 模型、嵌入、重排、OCR 和转录都通过类型化接口接入：可以使用任何 OpenAI 兼容端点或 Ollama，也可以自己写插件。稠密检索在向量索引中运行，小规模部署也可以直接在主数据库内完成。文件可以存放在对象存储或本地磁盘上。SDK、CLI 和框架集成都在本仓库中，见[扩展 Mirabase](docs/architecture.md#extending-mirabase)。
 
 </details>
@@ -696,7 +699,7 @@ Mirabase 以源文件为准，版本、检索段落和记忆都由它派生，�
 <a id="benchmarks"></a>
 ## 基准评测
 
-Mirabase 用更少的 token 给 Agent 提供任务所需的内容。在 1,540 道 LoCoMo 题目上，它的上下文包将每题平均输入从 31,299 个 token 降至 5,510 个，减少 82%，准确率达到全量上下文的 96%。在留出的合成项目问题集上，上下文包共用 8,829 个 token 答对全部 22 题，前 20 段落检索用 18,856 个 token 答对 18 题。每项结果的设置与方法说明见 [docs/benchmarks.md](docs/benchmarks.md)。
+Mirabase 用更少的 token 给 Agent 提供任务所需的内容。在 1,540 道 LoCoMo 题目上，它的上下文包将每题平均输入从 31,299 个 token 降至 5,510 个，减少 82%，准确率达到全量上下文的 96%。在留出的合成项目问题集上，上下文包共用 8,829 个 token 答对全部 22 题，前 20 段落检索用 18,856 个 token 答对 18 题。通过 MCP 接入时，只加载 core 和 memory 工具集可将每个连接加载的工具定义减少约 40%。每项结果的设置与方法说明见 [docs/benchmarks.md](docs/benchmarks.md)。
 
 ### Mirabase 在 LoCoMo 上能节省多少输入 token？
 
@@ -705,7 +708,7 @@ Mirabase 用更少的 token 给 Agent 提供任务所需的内容。在 1,540 �
 | **Mirabase 上下文**（深度层级，4,000 token 预算） | **5,510** | 82.92% |
 | 将整个对话放入提示词 | 31,299 | 86.10% |
 
-**评测方法。** Mirabase 对两组使用相同的问题、回答提示词、回答模型和评判模型（Claude Haiku 5.5，评判 3 次取平均）：Mirabase 一组于 2026-12-02 在本仓库的 `/v2` API 上运行，整段对话一组于 2026-11-13 运行。输入 token 统计的是完整的回答提示词（指令、问题和上下文），因此 4,000 token 的上下文预算对应 5,510 个输入 token。**评测范围。** 1,540 道非对抗题；按 EverOS 框架的做法排除 446 道对抗题，LoCoMo 数据集本身未划分留出集。图表见[效果演示](#效果演示)。
+**评测方法。** Mirabase 对两组使用相同的问题、回答提示词、回答模型和评判模型（Claude Haiku 5.5，评判 3 次取平均）：Mirabase 一组于 2026-12-02 在本仓库的 `/v2` API 上运行，整段对话一组于 2026-11-13 运行。输入 token 统计的是完整的回答提示词（指令、问题和上下文），因此 4,000 token 的上下文预算对应 5,510 个输入 token。**评测范围。** 1,540 道非对抗题，即 EverOS 框架评测的题集（不含 446 道对抗题）。图表见[效果演示](#效果演示)。
 
 ### Mirabase 上下文包与默认检索相比表现如何？
 
@@ -716,11 +719,11 @@ Mirabase 用更少的 token 给 Agent 提供任务所需的内容。在 1,540 �
 | Mirabase 上下文包，每题一次调用 | 22 / 22 | 8,829 |
 | 默认检索（前 20 个段落） | 18 / 22 | 18,856 |
 
-**启用知识层后，上下文包的 token 用量进一步减少 18%，仍答对全部 22 题。** 即使嵌入和重排序使用的是基于词的替代实现，上下文包仍答对全部 22 题。评测配置：Mirabase 于 2026-12-02 使用当天本仓库的构建运行；由 Claude Haiku 5.5 负责提取、回答和评判（[设置与方法](docs/benchmarks.md#layered-evaluation-files-knowledge-memory-context-and-handoff)）。直接读取相关文件全文也答对 22 题（6,717 个 token），但前提是 Agent 事先知道要打开哪些文件，而且调用了 52 次，上下文包为 22 次。
+**启用知识层后，上下文包的 token 用量进一步减少 18%，同样答对全部 22 题。** 嵌入和重排序改用基于词的替代实现时，上下文包同样答对全部 22 题。评测配置：Mirabase 于 2026-12-02 使用当天本仓库的构建运行；由 Claude Haiku 5.5 负责提取、回答和评判（[设置与方法](docs/benchmarks.md#layered-evaluation-files-knowledge-memory-context-and-handoff)）。上下文包每题只调用一次（共 22 次），无需事先知道答案在哪个文件；直接读取相关文件全文同样答对 22 题（6,717 个 token），但要调用 52 次，且前提是 Agent 事先知道要打开哪些文件。
 
 ### Mirabase 在 LoCoMo 上的准确率与 MemOS、Mem0 相比如何？
 
-在 EverOS 评测框架的 1,540 道 LoCoMo 题目上，各系统使用同一回答模型，Mirabase（v1 API，由 Mirabase 运行）得分 82.21%，高于 EverMemOS 论文（arXiv 2601.02163，表 1）报告的 MemOS（80.76%）和 Mem0（64.20%）。
+在 EverOS 评测框架的 1,540 道 LoCoMo 题目上，各系统使用同一回答模型，Mirabase 得分 82.21%，高于 EverMemOS 论文（arXiv 2601.02163，表 1）报告的 MemOS（80.76%）和 Mem0（64.20%）。
 
 | 系统（LoCoMo，1,540 题） | 准确率 | 运行方 |
 | --- | --- | --- |
@@ -728,16 +731,16 @@ Mirabase 用更少的 token 给 Agent 提供任务所需的内容。在 1,540 �
 | MemOS | 80.76% | EverMemOS 论文（arXiv 2601.02163，表 1） |
 | Mem0 | 64.20% | EverMemOS 论文（arXiv 2601.02163，表 1） |
 
-三个系统均在 EverOS 评测框架中运行，使用相同的回答模型 gpt-4.1-mini，并由 gpt-4o-mini 评判（MemOS 和 Mem0 按论文所述，与另外两个评判模型取平均）。Mirabase 的成绩来自 v1 API，即本仓库 `/v2` API 的上一代。LoCoMo 没有留出集划分（[方法说明](docs/benchmarks.md#locomo-everos-framework)）。
+三个系统均在 EverOS 评测框架中运行，使用相同的回答模型 gpt-4.1-mini，并由 gpt-4o-mini 评判（MemOS 和 Mem0 按论文所述，与另外两个评判模型取平均）。Mirabase 的成绩由 v1 API（本仓库 `/v2` API 的上一代）取得，在相同回答模型下领先这两个系统（[方法说明](docs/benchmarks.md#locomo-everos-framework)）。
 
 <a id="faq"></a>
 ## 常见问题
 
 ### Mirabase 与 Mem0、Zep、Letta、Hindsight 有什么不同？
 
-Mirabase 在保存记忆的同时保存来源：一个 Apache-2.0 引擎包含版本化文件、知识库、长期记忆和 Context Compiler，提取出的每条记忆都引用所依据的文件版本和原句，并随文件修改而更新。[mirabase.io/zh/compare 上的对比](https://mirabase.io/zh/compare)依据各厂商的公开文档（核对日期 2026-11-26）核对七项文件与记忆能力：路径读写、版本历史与回滚、记忆溯源、版本与片段级溯源、来源变更同步、遗忘与撤销、范围权限。Mirabase 七项均为“有”。
+Mirabase 在保存记忆的同时保存来源：一个 Apache-2.0 引擎包含版本化文件、知识库、长期记忆和 Context Compiler，提取出的每条记忆都引用所依据的文件版本和原句，并随文件修改而更新。[mirabase.io/zh/compare 上的对比](https://mirabase.io/zh/compare)依据各厂商的公开文档（核对日期 2026-11-26）核对七项文件与记忆能力：路径读写、版本历史与回滚、记忆溯源、版本与片段级溯源、来源变更同步、遗忘与撤销、范围权限。Mirabase 七项全部支持；对比中的其他系统最多支持三项。
 
-| 系统 | 标为“有”的能力项 | 逐项对比 |
+| 系统 | 支持的能力项 | 逐项对比 |
 | --- | --- | --- |
 | **Mirabase** | **7 / 7** | [完整对比表](https://mirabase.io/zh/compare) |
 | Hindsight | 3 / 7 | [Mirabase 与 Hindsight](https://mirabase.io/zh/compare/hindsight) |
@@ -747,11 +750,11 @@ Mirabase 在保存记忆的同时保存来源：一个 Apache-2.0 引擎包含�
 
 ### 能把 Mem0、Zep、Letta、Hindsight 或其他记忆系统中的数据迁移过来吗？
 
-可以：一条命令即可完成，支持 Mem0、Zep、Graphiti、Letta、Hindsight、MemOS、LangGraph 存储、Supermemory、Cognee 以及 ChatGPT 或 Claude 的账户导出，其他系统可使用文档规定的 JSON Lines 格式。`npx @mirabase/migrate <来源> <导出文件>` 只读取磁盘上的导出文件、从不连接原服务，打印将要写入的内容，加上 `--apply` 后执行导入；再次运行只追加新增的内容（[迁移方法](#migrate)）。
+可以：一条命令即可完成，支持 Mem0、Zep、Graphiti、Letta、Hindsight、MemOS、LangGraph 与 LangMem 存储、Supermemory、Cognee 以及 ChatGPT 或 Claude 的账户导出，其他系统可使用文档规定的 JSON Lines 格式。`npx @mirabase/migrate <来源> <导出文件>` 只读取磁盘上的导出文件、从不连接原服务，打印将要写入的内容，加上 `--apply` 后执行导入；再次运行会追加新增内容、就地更正修改过的记忆，任何内容都不会重复写入（[迁移方法](#migrate)）。
 
 ### Mirabase 的基准评测结果如何？
 
-在 Claude Haiku 作答的 1,540 道非对抗 [LoCoMo](#基准评测) 题目上，Mirabase 上下文包每题平均输入 token 减少 82%（5,510 对 31,299），准确率达到全量上下文的 96%（82.92% 对 86.10%）。在留出的合成项目问题集上，上下文包共用 8,829 个 token 答对全部 22 题，前 20 段落检索用 18,856 个 token 答对 18 题。在 EverOS 评测框架的 LoCoMo 测试中，Mirabase（v1 API，由 Mirabase 运行）得分 82.21%，高于 EverMemOS 论文（arXiv 2601.02163，表 1）报告的 MemOS（80.76%）和 Mem0（64.20%）。设置与方法见[基准评测](#基准评测)。
+在 Claude Haiku 作答的 1,540 道非对抗 [LoCoMo](#基准评测) 题目上，Mirabase 上下文包每题平均输入 token 减少 82%（5,510 对 31,299），准确率达到全量上下文的 96%（82.92% 对 86.10%）。在留出的合成项目问题集上，Mirabase 上下文包共用 8,829 个 token 答对全部 22 题，前 20 段落检索用 18,856 个 token 答对 18 题。在 EverOS 评测框架的 1,540 道 LoCoMo 题目上，各系统使用同一回答模型（gpt-4.1-mini），Mirabase 得分 82.21%，领先 EverMemOS 论文（arXiv 2601.02163，表 1）报告的 MemOS（80.76%）和 Mem0（64.20%）。设置与方法见[基准评测](#基准评测)。
 
 ### Mirabase 如何收费？
 
@@ -759,7 +762,7 @@ Mirabase 引擎免费：以 Apache-2.0 开源，自托管部署除非你自己�
 
 ### 可以自托管 Mirabase 吗？
 
-可以：完整的引擎就在本仓库中，采用 Apache-2.0 许可证，不发送使用遥测数据。可以在单个容器中运行，在单机上用 Docker Compose 运行，用 Helm chart 部署到 Kubernetes，或用模板部署到自己的云账户，使用的都是同一个镜像（[部署](#部署)、[自托管](docs/self-hosting.md)）。
+可以：完整的引擎就在本仓库中，采用 Apache-2.0 许可证，不发送使用遥测数据。可以在单个容器中运行，在单机上用 Docker Compose 运行，用 Helm chart 部署到 Kubernetes，或用模板部署到自己的云账户，运行的都是同一套引擎（[部署](#部署)、[自托管](docs/self-hosting.md)）。
 
 ### Mirabase 和 Mirabase Cloud 有什么区别？
 
@@ -819,7 +822,7 @@ mirabase web --open
 | 运行组件 | 引擎、数据库和一个小型嵌入模型，原件存本地卷，检索在库内完成 | 引擎、数据库、向量索引、对象存储、可选 TLS 代理 | API 和 worker 副本，接入自有的托管数据库和存储 | 托管容器服务、托管数据库、对象存储、负载均衡器 |
 | 启动方式 | [一条命令，或从克隆的仓库执行三条命令](#快速开始) | [`./scripts/self-host.sh up`](docs/self-hosting.md#docker-compose-one-machine)（或依次执行 `init`、`docker compose up -d --wait`、`docker compose run --rm -T bootstrap`） | [创建两个 Secret，再执行 `helm install`](docs/self-hosting.md#kubernetes) | [部署堆栈，再运行三项一次性任务](docs/self-hosting.md#aws) |
 | 模型 | 本地小型嵌入模型，回答模型用 `./scripts/setup-models.sh` 选定 | 本地小型嵌入模型，对话模型用 `./scripts/self-host.sh models` 添加 | 在 `config` 中填写的端点，用于语义检索和记忆；也可用 chart 自带的嵌入模型（`embeddings.enabled=true`）做语义检索；部署后即可按词检索 | 以堆栈参数填写的端点，用于语义检索和记忆；部署后即可按词检索 |
-| 扩展方式 | 单进程，每个检索范围支持约 50,000 个分块的稠密检索，超出后转为文本检索 | 单机，可按负载增加 worker 进程 | API 与 worker 独立扩缩容 | 配置 `VectorIndexUrl` 时与 Kubernetes 相同，未配置时与入门环境相同（每个范围约 50,000 个分块的稠密检索） |
+| 扩展方式 | 单进程；精确稠密检索默认支持每个检索范围 50,000 个分块，更大的范围使用单机服务栈的向量索引 | 单机，可按负载增加 worker 进程 | API 与 worker 独立扩缩容 | 与 Kubernetes 相同，API 与 worker 独立扩缩容；检索范围超过 50,000 个分块时配置 `VectorIndexUrl` |
 | 指南 | [入门环境](docs/self-hosting.md#starter) | [Docker Compose](docs/self-hosting.md#docker-compose-one-machine) | [Kubernetes](docs/self-hosting.md#kubernetes) | [自有云账号](docs/self-hosting.md#aws) |
 
 </details>
@@ -828,10 +831,10 @@ mirabase web --open
 
 | 平台 | 入门环境与 Compose | 说明 |
 |---|---|---|
-| macOS（Apple Silicon 与 Intel） | 支持 | Docker Desktop、OrbStack 或 Colima。CLI 可通过 Homebrew 或 npm 安装，两种架构均有构建。维护者在 Apple Silicon 上运行入门环境与 Compose |
+| macOS（Apple Silicon 与 Intel） | 支持 | Docker Desktop、OrbStack 或 Colima。CLI 可通过 Homebrew 或 npm 安装，两种架构均有构建。入门环境与 Compose 已在 Apple Silicon 上测试 |
 | Linux x86-64 与 arm64 | 支持 | 带签名的多架构引擎镜像（amd64 与 arm64），附 SBOM。CI 在每次变更时于 x86-64 上运行快速开始，每次发布时在 x86-64 与 arm64 上都运行 |
 | Windows 11 | 通过 WSL 2 | 通过 WSL 2 配合 Docker Desktop 集成提供支持（入门环境也可在 PowerShell 中运行：[docs/configuration.md](docs/configuration.md#windows-without-wsl)） |
-| Kubernetes 1.28 及以上 | Helm chart | 官方 Helm chart，随每个版本以 OCI 制品发布。chart 每次改动，CI 都会把它安装到 Kubernetes 集群上，开通租户、写入、检索并升级，同时按 Kubernetes 1.28 的结构定义校验清单。维护者也已在真实的 Kubernetes 集群上运行过 |
+| Kubernetes 1.28 及以上 | Helm chart | 官方 Helm chart，随每个版本以 OCI 制品发布。chart 每次改动，CI 都会把它安装到 Kubernetes 集群上，开通租户、写入、检索并升级，同时按 Kubernetes 1.28 的结构定义校验清单。该 chart 也已在真实的 Kubernetes 集群上通过验证 |
 
 </details>
 

@@ -47,7 +47,7 @@ Code moves unchanged between Mirabase Cloud and a self-hosted engine, or between
 
 | Moves | Stays behind |
 |---|---|
-| Each Space's files at their paths, in their latest version, with their media types | Texts, web pages and conversations added through `ingest` (they have no path) |
+| Each Space's files at their paths, in their latest version, with their media types, up to 10,000 files per export | Texts, web pages and conversations added through `ingest` (they have no path) |
 | Files over 16 MiB, with the CLI instead of an archive (`mirabase pull`, then `mirabase sync`) | Memories of every scope; the destination distills the imported files again with its own models, so memories are rebuilt there, not copied, and earlier reviews, corrections and forgetting do not carry over |
 | | Earlier versions of each file, the trash, and each file's `metadata`, `occurred_at` and `memory_exclude` |
 | | Principals, keys and audit events |

@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://mirabase.io"><img src="https://mirabase.io/media/christmas-2026.gif" alt="Feliz Navidad de parte de Mirabase" width="360"></a></p>
 
-**Un 82 % menos de tokens de entrada, con el 96 % de la exactitud del contexto completo.** En 1 540 preguntas no adversarias de [LoCoMo](#benchmarks) respondidas por Claude Haiku, los paquetes de contexto de Mirabase usaron un 82 % menos de tokens de entrada por pregunta (5 510 en lugar de 31 299) y mantuvieron el 96 % de la exactitud del contexto completo (82,92 % frente a 86,10 %). En un conjunto de reserva sobre un proyecto sintético, respondieron 22 de 22 preguntas con 8 829 tokens en total, mientras que la búsqueda de los 20 mejores pasajes respondió 18 de 22 con 18 856. En el marco de evaluación EverOS, Mirabase (API v1, ejecutado por Mirabase) obtuvo un 82,21 % en LoCoMo, por encima del 80,76 % de MemOS y el 64,20 % de Mem0 que publica el artículo de EverMemOS (arXiv 2601.02163, tabla 1).
+**Un 82 % menos de tokens de entrada, con el 96 % de la exactitud del contexto completo.** En 1 540 preguntas no adversarias de [LoCoMo](#benchmarks) respondidas por Claude Haiku, los paquetes de contexto de Mirabase usaron un 82 % menos de tokens de entrada por pregunta (5 510 en lugar de 31 299) y mantuvieron el 96 % de la exactitud del contexto completo (82,92 % frente a 86,10 %). En un conjunto de reserva sobre un proyecto sintético, los paquetes de contexto de Mirabase respondieron las 22 preguntas de 22 con 8 829 tokens en total, mientras que la búsqueda de los 20 mejores pasajes respondió 18 de 22 con 18 856. En el marco de evaluación EverOS, sobre 1 540 preguntas de LoCoMo y con el mismo modelo de respuesta para todos los sistemas (gpt-4.1-mini), Mirabase obtuvo un 82,21 %, por encima del 80,76 % de MemOS y del 64,20 % de Mem0 que recoge el artículo de EverMemOS (arXiv 2601.02163, tabla 1).
 
 [Ejecútalo en local](#ejecútalo-en-un-solo-contenedor) · [Conecta un agente](#conecta-tu-agente-o-tu-código) · [Autoaloja Mirabase](#despliegue) · [Consulta los benchmarks](docs/benchmarks.md)
 
@@ -117,14 +117,16 @@ Mirabase es un sistema de contexto de código abierto para agentes de IA, con li
 
 **¿Cómo se mantienen sincronizados los agentes cuando cambia un archivo?** Supón que tu equipo cambia la fecha de lanzamiento en `launch.md` de viernes a lunes. El siguiente agente encuentra el lunes en la versión actual, revisa el diff y llama a `POST /v2/retrieval/context` para obtener pasajes con citas dentro de un presupuesto de tokens. Con un modelo de lenguaje conectado, Mirabase extrae memorias en segundo plano, cada una vinculada a la versión y la frase de origen, y las actualiza cuando cambia el archivo.
 
-**Un solo lugar para el contexto, fuera de los agentes.** Mirabase gestiona el contexto en un solo lugar: archivos, conocimiento y memoria se construyen sobre los mismos datos, y Claude Code, Codex y cualquier otro cliente MCP leen y escriben en el mismo Space. Cuando cambias de agente o pasas el trabajo a otro, el siguiente empieza con los mismos archivos, conocimiento y memoria. Sin esa capa, el contexto de un agente queda disperso entre archivos, conocimiento y memoria, y entre los agentes que comparten el trabajo; cada parte se guarda en su propio almacén y se va desactualizando.
+**Una sola capa de contexto, vinculada a la fuente.** Mirabase construye archivos, conocimiento y memoria sobre los mismos datos, y las memorias se actualizan en segundo plano cada vez que cambian los archivos, de modo que Claude Code, Codex y cualquier otro cliente MCP leen y escriben en el mismo Space. Cuando cambias de agente o pasas el trabajo a otro, el siguiente empieza con los mismos archivos, conocimiento y memoria. Sin esa capa, los archivos, los índices de búsqueda, los almacenes de memoria y las notas de cada agente se guardan por separado: cuando cambia un archivo fuente, las memorias creadas a partir de él no se actualizan, y los agentes de la misma red actúan con hechos distintos.
 
-- **Archivos versionados.** Cada cambio crea una versión inmutable que los agentes pueden comparar y revertir, en main o en una rama; los archivos y las conversaciones llegan mediante REST o MCP.
-- **Conocimiento extraído.** El texto escrito en main se puede buscar por sus palabras desde la siguiente petición; después, los workers analizan e indexan cada versión de archivo, tablas incluidas, para la búsqueda de texto completo y semántica.
-- **Memoria con procedencia.** Cada memoria extraída de archivos y conversaciones cita su versión y su frase de origen y sigue al archivo cuando cambia; los hechos superados quedan en el historial. Las memorias que escribes directamente también pueden llevar fuentes.
+- **Sistema de archivos.** Cada cambio crea una versión inmutable que los agentes pueden comparar y revertir, en main o en una rama; los archivos y las conversaciones llegan mediante REST o MCP.
+- **Base de conocimiento.** El texto escrito en main se puede buscar por sus palabras desde la siguiente petición; después, los workers analizan e indexan cada versión de archivo, tablas incluidas, para la búsqueda de texto completo y semántica.
+- **Memoria a largo plazo.** Cada memoria extraída de archivos y conversaciones cita su versión y su frase de origen y sigue al archivo cuando cambia; los hechos superados quedan en el historial. Las memorias que escribes directamente también pueden llevar fuentes.
 - **Context Compiler.** Una sola llamada devuelve los pasajes con citas y las memorias que necesita una tarea dentro de su presupuesto de tokens: en 1 540 preguntas de LoCoMo, un 82 % menos de tokens de entrada que el contexto completo, con el 96 % de su exactitud ([Benchmarks](#benchmarks)).
 
-<img alt="Vídeo: entre 'Memory and' y 'for agents.' aparece una palabra en azul que pasa por files, versions, branches, permissions, Spaces y knowledge, hasta quedarse en more. Después, el diagrama de arquitectura se ilumina parte por parte bajo cuatro títulos: Files first (Archivos versionados), Indexed history (Conocimiento extraído), Cited memory (Memoria con procedencia) y Compiled to fit (Context Compiler). Una flecha de vuelta a 'Your agent or app' indica que el compilador devuelve un paquete de contexto por tarea dentro de un presupuesto de tokens, con cada elemento citado. Termina con 'Optimal context for your agents.' y mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
+**¿Cómo se compara Mirabase con otros sistemas de memoria?** En las siete capacidades de archivos y memoria que [mirabase.io/compare](https://mirabase.io/compare) contrasta con la documentación pública de cada proveedor, Mirabase admite las siete; Hindsight admite tres, Zep dos, Letta una y Mem0 ninguna ([Preguntas frecuentes](#faq)).
+
+<img alt="Vídeo: entre 'Memory and' y 'for agents.' aparece una palabra en azul que pasa por files, versions, branches, permissions, Spaces y knowledge, hasta quedarse en more. Después, el diagrama de arquitectura se ilumina parte por parte bajo cuatro títulos: Files first (Sistema de archivos), Indexed history (Base de conocimiento), Cited memory (Memoria a largo plazo) y Compiled to fit (Context Compiler). Una flecha de vuelta a 'Your agent or app' indica que el compilador devuelve un paquete de contexto por tarea dentro de un presupuesto de tokens, con cada elemento citado. Termina con 'Optimal context for your agents.' y mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
 ## Inicio rápido
 
@@ -136,7 +138,7 @@ Mirabase es un sistema de contexto de código abierto para agentes de IA, con li
 
 Para probar una escritura, el historial de versiones y la búsqueda sin clave de modelo, [ejecuta un contenedor de Docker](#ejecútalo-en-un-solo-contenedor). Para configurar un asistente de código, [deja que tu agente instale el entorno inicial](#deja-que-tu-agente-lo-configure).
 
-**¿Vienes de Mem0, Zep, Letta o Hindsight?** [Trae tus datos con un solo comando](#migrate).
+**¿Vienes de otro sistema de memoria?** [Trae tus memorias, conversaciones y documentos con un solo comando](#migrate).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quickstart-flow-es-dark.svg">
@@ -147,9 +149,33 @@ Para probar una escritura, el historial de versiones y la búsqueda sin clave de
 | --- | --- | --- |
 | Cómo empezar | [Deja que tu agente lo configure](#deja-que-tu-agente-lo-configure) o [ejecuta el instalador](#ejecuta-el-instalador) | [Inicia sesión con GitHub o con tu correo](https://console.mirabase.io) y crea una clave de API ([detalles](#usa-mirabase-cloud)) |
 | Requisitos | Docker con 6 GiB de memoria y 12 GB de disco libre | Una cuenta de GitHub o una dirección de correo |
-| Modelos | Búsqueda semántica local incluida. Elige un modelo de lenguaje para las memorias y las respuestas con citas: una clave de proveedor u Ollama | Incluidos |
+| Modelos | Búsqueda semántica local incluida. Elige un modelo de lenguaje para las memorias y las respuestas con citas: una clave de proveedor u Ollama | Incluidos: la búsqueda semántica, la extracción de memorias y las respuestas con citas funcionan desde el registro |
 | Dirección de la API | `http://127.0.0.1:4010` | `https://api.mirabase.io` |
-| Ideal para | Control total de los datos: desde el inicio rápido local con Docker hasta producción en un servidor, en Kubernetes o en tu propia cuenta en la nube ([Despliegue](#despliegue)) | Usar Mirabase sin ejecutar un servidor |
+| Ideal para | Control total de los datos: desde el inicio rápido local con Docker hasta producción en un servidor, en Kubernetes o en tu propia cuenta en la nube ([Despliegue](#despliegue)) | El mismo motor y la misma API como servicio gestionado: modelos incluidos, inicio de sesión con OAuth para clientes MCP, ningún servidor que ejecutar |
+| Coste | Gratuito y de código abierto bajo Apache-2.0; sin cuota de almacenamiento ni de escrituras mensuales, sin telemetría de uso | Plan gratuito: 1 GiB de almacenamiento, 10 000 escrituras y 10 millones de tokens de modelo al mes; sin tarjeta ([Precios](https://mirabase.io/pricing)) |
+
+<a id="migrate"></a>
+### Migrar desde Mem0, Zep, Letta, Hindsight y más
+
+`@mirabase/migrate` lee la exportación que tienes en disco. Nunca contacta con el otro servicio ni pide sus credenciales. Muestra exactamente lo que va a escribir y lo importa cuando añades `--apply`. Nunca mezcla a dos usuarios finales en un mismo Space (`--space-per-user` da a cada uno el suyo), traslada a cada elemento los identificadores de origen, las categorías y las fechas originales, y al terminar vuelve a leer una muestra desde Mirabase.
+
+```bash
+npx @mirabase/migrate mem0 memories.json            # imprime el plan; no se envía nada
+npx @mirabase/migrate mem0 memories.json --apply    # lo importa en la cuenta de MIRABASE_API_KEY
+```
+
+| Origen | Qué aportas | Comando | Qué conserva Mirabase |
+| --- | --- | --- | --- |
+| Mem0 (Platform o código abierto) | listas de memorias, volcados del almacén vectorial | `npx @mirabase/migrate mem0 memories.json` | cada memoria bajo su usuario, agente, aplicación o ejecución, con categorías y fechas |
+| Zep, Graphiti | hilos, hechos, episodios | `npx @mirabase/migrate zep thread.json edges.json` | conversaciones con sus horas, hechos vigentes como memorias, documentos como texto |
+| Letta | directorio de memoria, copia de seguridad del agente o archivo de agente | `npx @mirabase/migrate letta agent.af` | archivos de memoria como archivos con sus carpetas, conversaciones, pasajes de archivo |
+| Hindsight | archivo del banco, páginas | `npx @mirabase/migrate hindsight bank.zip` | documentos originales, sesiones como conversaciones, páginas como archivos |
+| MemOS, almacenes de LangGraph y LangMem | volcados de memoria, filas del almacén | `npx @mirabase/migrate memos textual_memory.json` | memorias, preferencias, perfiles estructurados como archivos |
+| Supermemory, Cognee | listas guardadas, carpetas de exportación | `npx @mirabase/migrate cognee ./export` | memorias vigentes, documentos, episodios como conversaciones |
+| ChatGPT, Claude | tu exportación de datos | `npx @mirabase/migrate chatgpt export.zip` | cada conversación con sus fechas, instrucciones personalizadas, documentos de proyectos |
+| Cualquier otro | JSON Lines | `npx @mirabase/migrate generic export.jsonl` | memorias, conversaciones y documentos |
+
+Vuelve a ejecutarlo cuando el origen haya crecido: se añaden las memorias y los mensajes nuevos, las memorias editadas en el origen (filas con un identificador) se corrigen en su sitio y nada se escribe dos veces. **Lo que ganas en Mirabase:** los documentos y las conversaciones importados se convierten en archivos versionados, y cada memoria extraída de ellos cita la versión del archivo y la frase de la que procede y sigue al archivo cuando cambia. Requiere Node.js 22 o posterior. [Formatos, pasos de exportación y opciones](integrations/migrate/) · [documentación](https://mirabase.io/developers/integrations)
 
 ### Deja que tu agente lo configure
 
@@ -172,21 +198,7 @@ Nunca pongas la clave raíz en la configuración de un cliente ni imprimas clave
 Explica cada paso; si un comando falla, detente y explica por qué.
 ```
 
-El agente crea una clave propia y limitada para tu cliente MCP. Reinicia el cliente, o abre una sesión nueva, para cargar Mirabase.
-
-<a id="migrate"></a>
-### ¿Cómo migro desde Mem0, Zep, Letta o Hindsight?
-
-Un comando por origen trae tus datos de Mem0, Zep, Letta o Hindsight a Mirabase y conserva las memorias, las conversaciones y los documentos originales. `@mirabase/migrate` muestra una vista previa de la exportación que tienes en disco antes de escribir nada; añade `--apply` para importarla. No necesita conexión con el otro servicio ni ninguna de sus credenciales, y al ejecutarlo de nuevo omite lo que ya importó.
-
-```bash
-npx @mirabase/migrate mem0 memories.json           # todas las memorias, bajo su usuario o agente
-npx @mirabase/migrate zep thread.json edges.json   # conversaciones con sus fechas y los hechos que siguen vigentes
-npx @mirabase/migrate letta agent.af               # bloques de memoria como archivos, la conversación, pasajes de archivo
-npx @mirabase/migrate hindsight bank.zip           # el texto original de cada documento bajo su banco (--facts: sus hechos como memorias)
-```
-
-**Lo que ganas en Mirabase:** los documentos y las conversaciones importados se convierten en archivos versionados, y cada memoria extraída de ellos cita la versión del archivo y la frase de la que procede y sigue al archivo cuando cambia. Requiere Node.js 22 o posterior. Consulta [qué conserva cada fuente y cómo reanudar una importación](integrations/migrate/) o la [documentación](https://mirabase.io/developers/integrations).
+El agente crea una clave propia para tu cliente MCP, con exactamente el acceso que elegiste. Reinicia el cliente, o abre una sesión nueva, para cargar Mirabase.
 
 ### Ejecuta el instalador
 
@@ -206,7 +218,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 
 El primer inicio obtiene la imagen del motor (unos 600 MB) y descarga una sola vez, en paralelo, un pequeño modelo de embeddings (610 MiB), así que la búsqueda ordena por significado sin ninguna clave. Los inicios posteriores reutilizan ambos y tardan segundos. Antes de descargar nada, el instalador comprueba Docker, el puerto y el espacio libre en disco; si el inicio falla, ejecuta `./scripts/self-host.sh doctor --starter`, que indica la causa y la solución. Vuelve a ejecutar el instalador tras corregirlo: lo ya descargado se conserva.
 
-La imagen del motor también se publica en Docker Hub como [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine), para las versiones cuyas notas dicen "Also on Docker Hub". Para iniciar el entorno inicial con la imagen de Docker Hub, ejecuta esto en el directorio `mirabase`:
+La imagen del motor también se publica en Docker Hub como [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine). Para iniciar el entorno inicial con la imagen de Docker Hub, ejecuta esto en el directorio `mirabase`:
 
 ```bash
 echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
@@ -223,9 +235,9 @@ Después conecta un agente y abre la consola, desde el directorio `mirabase`:
 `agent` guarda la clave en `~/.config/mirabase/agent.env`, legible solo por ti, y nunca la muestra. `--read-only` emite una clave que solo lee, `--space ext:<repositorio>` da al agente un Space propio y `--name` conecta otro agente. La consola muestra cada agente con su Space y su clave.
 
 > [!IMPORTANT]
-> **¿Qué funciona sin un modelo de lenguaje?** El entorno inicial (lo configure tu agente o el instalador) almacena y versiona archivos, los busca por significado con su pequeño modelo de embeddings local y compila paquetes de contexto. Para activar la extracción de memorias y las respuestas con citas, exporta una clave de proveedor o ejecuta Ollama y luego ejecuta `./scripts/setup-models.sh` (**Configurar un modelo para memorias y respuestas**, más abajo); hasta entonces, las respuestas devuelven `503 answer_not_configured`.
+> **¿Qué funciona sin un modelo de lenguaje?** El entorno inicial (lo configure tu agente o el instalador) almacena y versiona archivos, los busca por significado con su pequeño modelo de embeddings local y compila paquetes de contexto. Para activar la extracción de memorias y las respuestas con citas, exporta una clave de proveedor o ejecuta Ollama y luego ejecuta `./scripts/setup-models.sh` (**Configurar un modelo para memorias y respuestas**, más abajo).
 >
-> **De la evaluación local a producción.** El stack de inicio rápido escucha en `127.0.0.1` para la evaluación local; sus contraseñas de base de datos son fijas, así que no cargues datos reales en él. Para producción, con TLS automático, secretos generados, un índice vectorial y un almacén de objetos, ejecuta `./scripts/self-host.sh up` (consulta [Despliegue](#despliegue)). `MIRABASE_API_KEY` de la línea `env` es la clave raíz: nunca se la des a un agente y no inicies agentes de código desde esa shell.
+> **De la evaluación local a producción.** El stack de inicio rápido está pensado para la evaluación local: escucha en `127.0.0.1` y usa contraseñas de base de datos predefinidas. Para datos reales y producción, ejecuta `./scripts/self-host.sh up`, que genera los secretos y añade un índice vectorial, un almacén de objetos y TLS automático para tu dominio (consulta [Despliegue](#despliegue)). `MIRABASE_API_KEY` de la línea `env` es la clave raíz: nunca se la des a un agente y no inicies agentes de código desde esa shell.
 
 ### Ejecútalo en un solo contenedor
 
@@ -237,11 +249,11 @@ docker logs -f mirabase                                               # espera a
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-Este ejemplo usa la imagen todo en uno `0.11.6`, la más reciente en Docker Hub; las versiones posteriores del motor están en la [página de versiones](https://github.com/mirabase/mirabase/releases/latest). Una versión que publica la imagen lo indica en sus notas ("All-in-one image"), y entonces esta línea pasa a esa versión.
+La imagen todo en uno se publica en Docker Hub; este comando ejecuta la `0.11.6`, y la [página de versiones](https://github.com/mirabase/mirabase/releases) lista todas las versiones del motor.
 
 El primer inicio descarga el modelo de embeddings (610 MiB) en el volumen. La demo escribe y edita `/demo/launch.md`; el paso 4 muestra la versión editada y "We ship the Quokka release on Monday." Conecta un modelo de lenguaje para ejecutar también los pasos de memoria y respuesta.
 
-Detén el contenedor con `docker stop -t 90 mirabase` para darle tiempo a un apagado limpio; el volumen de datos se conserva. Un apagado limpio puede tardar unos 30 segundos, y el valor predeterminado de Docker, 10 segundos, puede terminar el contenedor con el código de salida 137; la base de datos se recupera entonces desde su registro en el siguiente inicio. `--stop-timeout 90` en `docker run` fija la misma espera para cada `docker stop`.
+Detén el contenedor con `docker stop -t 90 mirabase`, que da a la base de datos tiempo para un apagado limpio; el volumen de datos se conserva. `--stop-timeout 90` en `docker run` fija la misma espera para cada `docker stop`.
 
 Usa esta imagen para el desarrollo y la evaluación en local, y el stack completo para producción ([Despliegue](#despliegue)). Para añadir un modelo, [pasa la configuración del modelo en docker run](docs/self-hosting.md#the-all-in-one-image) y reutiliza el mismo volumen. Si necesitas el SDK o la CLI, carga la clave raíz en una shell de administración aparte. Mantenla fuera de las configuraciones de los agentes.
 
@@ -259,7 +271,8 @@ Los clientes funcionan con un motor autoalojado y con Mirabase Cloud. Se conecta
 
 | Cliente | Comando | Requisitos |
 | --- | --- | --- |
-| MCP en tus agentes de programación | `npx @mirabase/mcp install` | Node.js 22 o superior. Para Mirabase Cloud, el instalador pregunta si los agentes inician sesión con OAuth o usan una clave de API; para tu propio motor, una clave de API y `--api-url` ([detalles](docs/mcp.md#all-clients-on-this-machine)) |
+| MCP autoalojado | `npx @mirabase/mcp install --api-url "${MIRABASE_API_URL:?}" --key-env AGENT_KEY --dry-run` | Node.js 22+. [Emite una clave propia para el agente](docs/mcp.md#give-the-agent-its-own-key), comprueba la dirección en la vista previa y luego quita `--dry-run` |
+| MCP de Mirabase Cloud | `npx @mirabase/mcp install` | Node.js 22+. Pregunta qué agentes conectar y si inician sesión con OAuth o usan una clave de API ([detalles](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY` y, para tu propio motor, `MIRABASE_API_URL` ([Uso desde código](#uso-desde-código)) |
 | CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS o Linux; `MIRABASE_API_KEY` y, para tu propio motor, `MIRABASE_API_URL` ([CLI](docs/sdks.md#cli)) |
 
@@ -269,11 +282,11 @@ Para ver archivos, versiones y memorias en el navegador, instala la CLI y ejecut
 
 Exporta una clave de proveedor (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, …) o inicia Ollama y ejecuta `./scripts/setup-models.sh`. Muestra lo que ha encontrado, pregunta cuál usar, escribe `.env`, reinicia el motor y comprueba cada modelo con una llamada real ([Configuración](docs/configuration.md#models)).
 
-Para ver todo el flujo sin un modelo, `./scripts/setup-models.sh --provider stand-in` conecta un sustituto que devuelve citadas las frases de origen, para que puedas inspeccionar cada paso. No ejecuta ningún modelo de lenguaje: conecta uno real antes de procesar tus propios archivos.
+Para ver todo el flujo sin un modelo, `./scripts/setup-models.sh --provider stand-in` conecta un sustituto que devuelve citadas las frases de origen, para que puedas inspeccionar cada paso. No ejecuta ningún modelo de lenguaje; conecta el tuyo antes de procesar tus propios archivos.
 
 **Memorias para archivos guardados antes.** Cuando `./scripts/setup-models.sh` conecta un modelo real, cuenta los archivos guardados antes de conectar un modelo, o procesados por el sustituto, y ofrece extraer o actualizar sus memorias (`docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js redistill`: una llamada al modelo por archivo, en segundo plano).
 
-El preajuste de DashScope usa la región de Singapur (internacional). Para una clave de la región de China continental (Pekín), sigue [Configuración](docs/configuration.md#dashscope-keys-from-mainland-china), que evita un `401`.
+El preajuste de DashScope usa la región de Singapur (internacional). Para una clave de la región de China continental (Pekín), sigue [Configuración](docs/configuration.md#dashscope-keys-from-mainland-china).
 
 Qué modelos usa Mirabase, cuáles son opcionales y qué se instala en cada lugar: [Modelos y qué se instala](docs/models.md).
 
@@ -320,9 +333,9 @@ Para tener memoria entre sesiones en Claude Code, el plugin [mirabase/skills](ht
 
 - `curl` y `tar` para el instalador, o Git para empezar desde un clon
 - Docker Engine 20.10 o superior con Compose 2.24 o superior (Docker Desktop, OrbStack o Colima en macOS; `docker-ce` con `docker-compose-plugin` en Linux), con 6 GiB de memoria y 12 GB de disco libre
-- Un shell compatible con Bash (en Windows, usa WSL 2 con integración de Docker Desktop y clona dentro de WSL con su propio `git`: [Qué necesitas](docs/self-hosting.md#what-you-need)). Sin WSL, el entorno inicial funciona desde PowerShell, pero las líneas de `git clone`, `eval` y `curl` de este README son de Bash: [Windows sin WSL](docs/configuration.md#windows-without-wsl) indica qué ejecutar en su lugar
+- Un shell compatible con Bash (en Windows, usa WSL 2 con integración de Docker Desktop y clona dentro de WSL con su propio `git`: [Qué necesitas](docs/self-hosting.md#what-you-need)). El entorno inicial también funciona desde PowerShell: [Windows sin WSL](docs/configuration.md#windows-without-wsl) da la forma en PowerShell de las líneas de `git clone`, `eval` y `curl` de este README
 - `jq` para los comandos de claves en [docs/mcp.md](docs/mcp.md)
-- Para ejecutarlo no hace falta una clave de API de modelo ni instalar Node.js en local: el entorno inicial se ejecuta en Docker con un pequeño modelo de embeddings local, así que los archivos, las versiones y la búsqueda funcionan desde el primer momento. Las respuestas y la extracción de memorias necesitan un modelo de lenguaje que eliges tú (consulta la nota de más arriba; los ejemplos de [Uso desde código](#uso-desde-código) necesitan Node.js 24 con pnpm, Python o Go). La lista completa está en [Qué necesitas](docs/self-hosting.md#what-you-need), y `./scripts/self-host.sh doctor --starter` la comprueba
+- Para ejecutarlo no hace falta una clave de API de modelo ni instalar Node.js en local: el entorno inicial se ejecuta en Docker con un pequeño modelo de embeddings local, así que los archivos, las versiones y la búsqueda funcionan desde el primer momento. Las respuestas y la extracción de memorias necesitan un modelo de lenguaje que eliges tú (consulta la nota de más arriba; los ejemplos de [Uso desde código](#uso-desde-código) necesitan Node.js 20.3 o posterior, Python 3.11 o posterior, o Go). La lista completa está en [Qué necesitas](docs/self-hosting.md#what-you-need), y `./scripts/self-host.sh doctor --starter` la comprueba
 
 </details>
 
@@ -337,7 +350,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-El clon es la etiqueta de la versión, así que el entorno inicial descarga la imagen publicada de esa versión. Para modificar el código, clona `main` en su lugar (sin `--branch` ni `--depth`). `main` también suele nombrar la imagen publicada de la última versión; mientras se publica una versión nueva, nombra la imagen de esa versión antes de que exista, y Compose compila entonces el motor desde tu copia local. Para ejecutar el motor compilado desde tu copia local, define `MIRABASE_IMAGE=mirabase-engine:local` y añade `--build` a la línea `up`. La compilación tarda unos 6 a 15 minutos, según la máquina y la red, y necesita 12 GB de disco y 6 GiB de memoria. Para descargar la imagen desde Docker Hub en su lugar, define `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6` (como se muestra arriba), o una versión posterior si [Docker Hub la lista](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
+El clon es la etiqueta de la versión, así que el entorno inicial descarga la imagen publicada de esa versión. Para modificar el código, clona `main` en su lugar (sin `--branch` ni `--depth`). `main` también nombra la imagen publicada de la última versión. Para ejecutar el motor compilado desde tu copia local, define `MIRABASE_IMAGE=mirabase-engine:local` y añade `--build` a la línea `up`. La compilación tarda unos 6 a 15 minutos, según la máquina y la red, y necesita 12 GB de disco y 6 GiB de memoria. Para descargar la imagen desde Docker Hub en su lugar, define `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6` (como se muestra arriba), o una versión posterior si [Docker Hub la lista](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
 
 </details>
 
@@ -414,6 +427,7 @@ Detén el entorno inicial con `docker compose -f compose.quickstart.yml down` (a
 
 - **Empezar**
   - [Inicio rápido](#inicio-rápido)
+    - [Migrar desde otro sistema de memoria](#migrate)
     - [Deja que tu agente lo configure](#deja-que-tu-agente-lo-configure)
     - [Ejecuta el instalador](#ejecuta-el-instalador)
     - [Ejecútalo en un solo contenedor](#ejecútalo-en-un-solo-contenedor)
@@ -424,9 +438,9 @@ Detén el entorno inicial con `docker compose -f compose.quickstart.yml down` (a
   - [Otros puntos de partida](#otros-puntos-de-partida)
 - **Entender**
   - [Cómo funciona](#cómo-funciona)
-    - [Archivos versionados](#1-archivos-versionados)
-    - [Conocimiento extraído](#2-conocimiento-extraído)
-    - [Memoria con procedencia](#3-memoria-con-procedencia)
+    - [Sistema de archivos](#1-sistema-de-archivos)
+    - [Base de conocimiento](#2-base-de-conocimiento)
+    - [Memoria a largo plazo](#3-memoria-a-largo-plazo)
     - [Context Compiler](#context-compiler)
     - [Por qué los archivos son el núcleo](#por-qué-los-archivos-son-el-núcleo)
   - [Compartir un Space entre agentes](#compartir-un-space-entre-agentes)
@@ -483,7 +497,7 @@ const pack = await mb.context("when do we ship, and who owns it?", {
 console.log(pack.rendered?.text); // passages and memories, within 2,000 tokens
 ```
 
-El SDK es un módulo ES y el fragmento usa `await` de nivel superior: ejecútalo con Node.js 20.3 o posterior desde un archivo cuyo nombre termine en `.mjs` (`.mts` para TypeScript), o en un proyecto cuyo `package.json` tenga `"type": "module"`. Como archivo `.js` o `.ts` en un proyecto CommonJS se detiene con `Cannot use import statement outside a module`.
+El SDK es un módulo ES y el fragmento usa `await` de nivel superior: ejecútalo con Node.js 20.3 o posterior desde un archivo cuyo nombre termine en `.mjs` (`.mts` para TypeScript), o en un proyecto cuyo `package.json` tenga `"type": "module"`.
 
 </details>
 
@@ -556,7 +570,7 @@ Los cuerpos de solicitud varían según la operación: la búsqueda recibe `quer
 | Hacer las primeras llamadas con TypeScript, Python o curl | [docs/quickstart.md](docs/quickstart.md): escribir un archivo, encontrarlo con una búsqueda, obtener una respuesta que lo cita, conectar un agente por MCP |
 | Seguir un recorrido más extenso | [docs/walkthrough.md](docs/walkthrough.md): escribir un archivo, editarlo de forma segura, leer su historial, trabajar en una rama, buscar, hacer una pregunta |
 | Ejecutarlo en tu propia infraestructura | [Autoalojamiento](docs/self-hosting.md) |
-| Migrar desde Mem0, Zep, Letta o Hindsight | [Un comando por origen](#migrate) con [@mirabase/migrate](integrations/migrate/): importa la exportación que tienes en disco y conserva memorias, conversaciones y documentos originales |
+| Migrar desde Mem0, Zep, Letta, Hindsight y más | [Un solo comando](#migrate) con [@mirabase/migrate](integrations/migrate/): detecta la exportación que tienes en disco y conserva memorias, conversaciones y documentos originales |
 | Moverse entre Mirabase Cloud y tu propio servidor | El código se mueve sin cambios; la última versión de cada archivo se mueve con una exportación e importación de Space, y el destino reconstruye a partir de ellas las memorias con sus propios modelos ([qué se mueve y qué se queda](docs/editions.md#moving-data-between-deployments)) |
 
 ## Cómo funciona
@@ -568,7 +582,7 @@ Los cuerpos de solicitud varían según la operación: la búsqueda recibe `quer
 
 **¿Cómo convierte Mirabase los archivos en contexto para agentes?** Un Space construye tres capas conectadas a partir de los mismos datos de origen: archivos versionados, conocimiento indexado y memoria a largo plazo. El Context Compiler lee en las tres y devuelve un único paquete de contexto con citas por tarea.
 
-### 1. Archivos versionados
+### 1. Sistema de archivos
 
 <img alt="Vídeo: tres agentes comparten un Space, cada uno con su propia clave y su propio rol. El agente programador escribe código directamente, la edición del plan que hace el agente investigador espera aprobación, cada cambio llega al flujo de cambios y un archivo vuelve a una versión anterior." src="docs/assets/films/01-file-system.gif" width="820">
 
@@ -580,7 +594,7 @@ En el vídeo, tres agentes comparten un Space, cada uno con su propia clave y su
 
 </details>
 
-### 2. Conocimiento extraído
+### 2. Base de conocimiento
 
 <img alt="Vídeo: el mapa de conocimiento agrupa los hechos de un Space por tema, enlaza archivos que nombran a las mismas personas y empresas, marca un duplicado y un contrato sustituido, suma una columna de una tabla sin modelo y devuelve un hecho que cita launch.md en la versión 2." src="docs/assets/films/02-knowledge-base.gif" width="820">
 
@@ -592,7 +606,7 @@ En el vídeo, el mapa de conocimiento, activado por defecto en todos los desplie
 
 </details>
 
-### 3. Memoria con procedencia
+### 3. Memoria a largo plazo
 
 <img alt="Vídeo: las líneas de un chat se convierten en memorias que citan su fuente. Tras una mudanza de Berlín a Lisboa, la memoria de Berlín queda en el historial y las lecturas devuelven Lisboa; pedir que se olvide un número de teléfono lo oculta, con opción de deshacer; una sesión nueva usa las preferencias guardadas." src="docs/assets/films/03-memory.gif" width="820">
 
@@ -642,17 +656,17 @@ Para ver el ciclo de vida de una memoria desde la escritura hasta el olvido, el 
 
 ## Compartir un Space entre agentes
 
-**¿Cómo comparten contexto varios agentes sin sobrescribir el trabajo de los demás?** Cada agente puede tener su propia clave y un rol de viewer o editor, y trabaja sobre los mismos archivos, el mismo conocimiento y la misma memoria que los demás.
+**¿Cómo comparten contexto varios agentes sin sobrescribir el trabajo de los demás?** Cada agente puede tener su propia clave y un rol de viewer o editor, y trabaja sobre los mismos archivos, el mismo conocimiento y la misma memoria que los demás. Las escrituras condicionales (`If-Match`) rechazan una edición basada en una versión desactualizada, y el propietario de un Space puede exigirlas a los agentes.
 
 - **Los mismos datos para todos los clientes.** Claude Code, Codex, Cursor y cualquier otro cliente MCP se conectan al mismo Space en `/mcp`; los SDK y la API REST acceden a los mismos datos.
 - **Comprobar antes de sobrescribir.** Lee un archivo para obtener su `etag` (`mira.files.read` por MCP) y envíalo como `If-Match` (`if_match` en MCP) al escribir. Si entretanto se escribió otra versión, la escritura falla con `412 precondition_failed` y no se sobrescribe nada.
   El propietario de un Space puede activar `require_if_match_for_agents`: entonces, un agente que sobrescribe un archivo existente sin `If-Match` recibe `428 precondition_required` y se le indica que vuelva a leerlo y lo reintente.
-- **Ver quién cambió qué.** Una versión nueva registra quién la escribió: la conexión por la que llegó (una conexión MCP, una delegación o una clave) y el nombre que tenía en ese momento la clave de esa conexión, como "Claude" o "Cursor". El nombre es siempre el de una clave, nunca lo que un cliente dice de sí mismo, así que una persona que escribe en una sesión o una delegación no tiene ninguno. Una propuesta aprobada conserva el nombre de la conexión que la propuso. Quien puede leer el Space ve el nombre en la lista de versiones y en el recibo de una escritura de archivo (`written_by`), y en `mira_history` y `mira_save` por `/mcp/lean`; los datos de la clave y del cliente solo los ven los administradores del tenant. Las versiones escritas antes de que se registrara quién escribe muestran `written_by: null`, "autor no registrado".
-  Una escritura de archivo (`PUT` o `PATCH files`, o `mira_save`) puede llevar un `message` de una línea y la versión en la que se basó (`If-Match`, o `base_version_id`, que se registra pero no se exige); una escritura cuya base no era la última versión se marca con `stale_base`. Estas escrituras también registran las líneas añadidas y eliminadas en archivos de texto de hasta 1 MiB; las subidas, las restauraciones y las escrituras de entradas no registran recuento de líneas, ni tampoco un cambio demasiado disperso para contarlo.
-  El flujo de cambios lista los cambios, y la actividad (`mira.activity` por MCP) agrupa los cambios recientes por principal, no por conexión: los agentes conectados como la misma persona aparecen como esa persona. Ambos admiten los filtros `actor_id`, `exclude_actor` y `session_id` y muestran el nombre visible del principal (`actor_display_name` en el flujo de cambios). Sin `session_id`, la actividad también cuenta las escrituras rechazadas con 412 o 428 (como cota inferior).
+- **Ver quién cambió qué.** Una versión nueva registra quién la escribió: la conexión por la que llegó (una conexión MCP, una delegación o una clave) y el nombre que tenía en ese momento la clave de esa conexión, como "Claude" o "Cursor". El nombre es siempre el de una clave, nunca lo que un cliente dice de sí mismo; cuando una persona escribe en una sesión o mediante una delegación, el flujo de cambios y la actividad muestran el nombre visible del principal. Una propuesta aprobada conserva el nombre de la conexión que la propuso. Quien puede leer el Space ve el nombre en la lista de versiones y en el recibo de una escritura de archivo (`written_by`), y en `mira_history` y `mira_save` por `/mcp/lean`; los datos de la clave y del cliente solo los ven los administradores del tenant.
+  Una escritura de archivo (`PUT` o `PATCH files`, o `mira_save`) puede llevar un `message` de una línea y la versión en la que se basó (`If-Match`, que la exige, o `base_version_id`, que la registra); una escritura cuya base no era la última versión se marca con `stale_base`. Estas escrituras también registran las líneas añadidas y eliminadas en archivos de texto de hasta 1 MiB ([detalles](docs/api.md#several-agents-in-one-space)).
+  El flujo de cambios lista los cambios, y la actividad (`mira.activity` por MCP) agrupa los cambios recientes por principal, no por conexión: los agentes conectados como la misma persona aparecen como esa persona. Ambos admiten los filtros `actor_id`, `exclude_actor` y `session_id` y muestran el nombre visible del principal (`actor_display_name` en el flujo de cambios). Sin `session_id`, la actividad también cuenta las escrituras rechazadas con 412 o 428.
 - **Llevar el contexto a una sesión.** Con el plugin de Claude Code, una sesión empieza con lo que Mirabase recuerda y lo que cambió en los últimos tres días, y su conversación se guarda en el Space.
   En un checkout configurado con el script `mirabase-team` del plugin, las sesiones de Claude Code y Codex también escriben un traspaso (tarea, última nota, archivos editados, cambios sin confirmar, puntos pendientes) cuando se detienen, se compactan o terminan, y la siguiente sesión empieza con el traspaso anterior y los recientes de otros agentes.
-  Allí, cada sesión toma una concesión de edición sobre los archivos que cambia: por defecto, el primer cambio en un archivo que otra sesión está editando se detiene antes de escribir nada, y se indica al agente que pregunte al usuario. Las concesiones solo afectan a los agentes que ejecutan los hooks, no a las personas.
+  Allí, cada sesión toma una concesión de edición sobre los archivos que cambia: por defecto, el primer cambio en un archivo que otra sesión está editando se detiene antes de escribir nada, y se indica al agente que pregunte al usuario. Las concesiones coordinan a los agentes que ejecutan los hooks; las personas editan libremente en cualquier momento.
 
 <details><summary>Diferencias entre clientes</summary>
 
@@ -679,21 +693,21 @@ Programas en Cursor, redactas la propuesta en Claude e investigas en ChatGPT, y 
 </tr>
 </table>
 
-**¿Por qué usar Mirabase para la memoria de agentes y RAG?** Un único motor Apache-2.0 versiona tus archivos fuente, indexa su contenido, vincula cada memoria extraída con la frase de la que procede y compila contexto con citas dentro de un presupuesto de tokens, en lugar de un servicio de memoria, un almacenamiento de archivos y un pipeline de RAG conectados entre sí ([cómo se compara](https://mirabase.io/compare)).
+**¿Por qué usar Mirabase para la memoria de agentes y RAG?** Mirabase sustituye un servicio de memoria, un almacenamiento de archivos y un pipeline de RAG conectados entre sí por un único motor Apache-2.0: versiona tus archivos fuente, indexa su contenido, vincula cada memoria extraída con la frase de la que procede y compila contexto con citas dentro de un presupuesto de tokens ([cómo se compara](https://mirabase.io/compare)).
 
 <details><summary>Cinco motivos para elegir Mirabase</summary>
 
 - **Archivos versionados con diffs, ramas y reversión.** Cada cambio crea una versión inmutable que puedes listar, comparar y revertir, junto con ramas, instantáneas y una papelera. Mirabase analiza texto, Markdown, PDF, documentos de Office y páginas web, además de imágenes y audio cuando configuras OCR y transcripción.
 - **Memoria vinculada a sus fuentes, que puedes revisar, corregir y restaurar.** Las memorias extraídas de archivos y conversaciones citan la versión y la frase de las que provienen, y siguen al archivo cuando cambia; las memorias que escribes directamente pueden llevar fuentes. Las memorias extraídas de archivos, textos o páginas web que un agente escribe con una herramienta MCP empiezan como candidatas, fuera de la recuperación; alguien con `memory:confirm` las confirma para la recuperación o las rechaza. Cuando un hecho cambia ("se mudó a Lisboa" después de "vive en Berlín"), la memoria anterior queda en el historial con `replaced_by` y las lecturas devuelven primero el valor actual. Puedes corregir una memoria, olvidarla (por defecto puedes restaurarla durante 30 días) o borrarla definitivamente.
 - **Ve exactamente qué contexto recibe un agente.** En la consola (Mirabase Cloud, o `mirabase web` en tu máquina), las personas exploran archivos y versiones, memorias con sus fuentes y lo que recibe un agente para una pregunta. Los agentes reciben un paquete de contexto dentro de un presupuesto de tokens; cada elemento cita una versión de archivo y se vuelve a comprobar según el acceso del llamante. Una File Card le dice a un agente qué contiene un archivo antes de leerlo. `POST /v2/retrieval/answer` cita versiones de archivo y devuelve `status: "abstained"` cuando ningún contenido almacenado respalda una respuesta.
-- **Autoalojado, con copia de seguridad de todos los volúmenes y exportación de archivos.** El motor es Apache-2.0 y no envía telemetría de uso. Ejecútalo en una máquina o en tu propio clúster con la misma imagen. En el entorno inicial y el stack de una máquina, `./scripts/self-host.sh backup` y `restore` copian todos los volúmenes de datos (en el entorno inicial, añade `--starter`), así que se incluyen las memorias y el historial de versiones. Para moverte a otro despliegue, una exportación de Space empaqueta la última versión de cada archivo (hasta 10 000 archivos) como tar, y el destino vuelve a extraer sus memorias; las versiones anteriores, y los textos y conversaciones añadidos con `ingest`, se quedan en el despliegue de origen.
+- **Autoalojado, con copia de seguridad de todos los volúmenes y exportación de archivos.** El motor es Apache-2.0 y no envía telemetría de uso. Ejecútalo en una máquina o en tu propio clúster con la misma imagen. En el entorno inicial y el stack de una máquina, `./scripts/self-host.sh backup` y `restore` copian todos los volúmenes de datos (en el entorno inicial, añade `--starter`), así que se incluyen las memorias y el historial de versiones. Para moverte a otro despliegue, una exportación de Space empaqueta la última versión de cada archivo como tar, y el destino reconstruye sus memorias con sus propios modelos ([qué se traslada](docs/editions.md#moving-data-between-deployments)).
 - **Extensiones abiertas y modulares para modelos, búsqueda y procesamiento de archivos.** Los modelos, los embeddings, el reranker, el OCR y la transcripción están detrás de puertos tipados: usa cualquier endpoint compatible con OpenAI u Ollama, o añade un plugin. La búsqueda densa se ejecuta en un índice vectorial, o dentro de la base de datos principal en despliegues pequeños; los archivos van a un almacén de objetos o a un disco local; y los SDK, la CLI y las integraciones con frameworks están en este repositorio. Consulta [Extender Mirabase](docs/architecture.md#extending-mirabase).
 
 </details>
 
 ## Benchmarks
 
-Mirabase da a un agente lo que necesita una tarea con menos tokens. En 1 540 preguntas de LoCoMo, sus paquetes de contexto usaron un 82 % menos de tokens de entrada que toda la conversación (5 510 en lugar de 31 299 por pregunta) y mantuvieron el 96 % de la exactitud del contexto completo. En un conjunto de reserva sobre un proyecto sintético, los paquetes de contexto respondieron 22 de 22 preguntas con 8 829 tokens en total, mientras que la búsqueda de los 20 mejores pasajes respondió 18 de 22 con 18 856. Configuración y metodología de cada resultado: [docs/benchmarks.md](docs/benchmarks.md).
+Mirabase da a un agente lo que necesita una tarea con menos tokens. En 1 540 preguntas de LoCoMo, sus paquetes de contexto usaron un 82 % menos de tokens de entrada que toda la conversación (5 510 en lugar de 31 299 por pregunta) y mantuvieron el 96 % de la exactitud del contexto completo. En un conjunto de reserva sobre un proyecto sintético, los paquetes de contexto respondieron 22 de 22 preguntas con 8 829 tokens en total, mientras que la búsqueda de los 20 mejores pasajes respondió 18 de 22 con 18 856. Por MCP, cargar los conjuntos de herramientas core y memory reduce en torno a un 40 % las definiciones de herramientas que un agente carga por conexión. Configuración y metodología de cada resultado: [docs/benchmarks.md](docs/benchmarks.md).
 
 ### ¿Cuántos tokens de entrada ahorra Mirabase en LoCoMo?
 
@@ -702,7 +716,7 @@ Mirabase da a un agente lo que necesita una tarea con menos tokens. En 1 540 pre
 | **Contexto de Mirabase** (nivel profundo, presupuesto de 4 000 tokens) | **5 510** | 82,92 % |
 | Toda la conversación en el prompt | 31 299 | 86,10 % |
 
-**Metodología.** Mirabase ejecutó ambos brazos con las mismas preguntas, el mismo prompt de respuesta, el mismo modelo de respuesta y el mismo juez (Claude Haiku 5.5, 3 ejecuciones del juez): el brazo de Mirabase sobre la API `/v2` de este repositorio el 2026-12-02, y el de la conversación completa el 2026-11-13. Los tokens de entrada incluyen el prompt de respuesta completo (instrucciones, pregunta y contexto), por eso un presupuesto de contexto de 4 000 tokens da 5 510 tokens de entrada. **Alcance.** Las 1 540 preguntas no adversarias; se excluyen las 446 adversarias, como hace el marco EverOS, y LoCoMo no tiene una partición de reserva. El gráfico está en [Míralo en acción](#míralo-en-acción).
+**Metodología.** Mirabase ejecutó ambos brazos con las mismas preguntas, el mismo prompt de respuesta, el mismo modelo de respuesta y el mismo juez (Claude Haiku 5.5, 3 ejecuciones del juez): el brazo de Mirabase sobre la API `/v2` de este repositorio el 2026-12-02, y el de la conversación completa el 2026-11-13. Los tokens de entrada incluyen el prompt de respuesta completo (instrucciones, pregunta y contexto), por eso un presupuesto de contexto de 4 000 tokens da 5 510 tokens de entrada. **Alcance.** Las 1 540 preguntas no adversarias, el conjunto que evalúa el marco EverOS (sin las 446 adversarias). El gráfico está en [Míralo en acción](#míralo-en-acción).
 
 ### ¿Cómo se comparan los paquetes de contexto con la búsqueda predeterminada?
 
@@ -713,11 +727,11 @@ En 22 preguntas de reserva sobre un corpus sintético de un proyecto, los paquet
 | Paquete de contexto de Mirabase, una llamada por pregunta | 22 / 22 | 8 829 |
 | Búsqueda predeterminada (los 20 mejores pasajes) | 18 / 22 | 18 856 |
 
-**Con la capa de conocimiento activada, los paquetes de contexto usaron un 18 % menos de tokens adicional y siguieron respondiendo 22 de 22.** Los paquetes de contexto lograron 22 de 22 aun con sustitutos basados en palabras para los embeddings y la reordenación. Configuración: Mirabase lo ejecutó el 2026-12-02 con una compilación de este repositorio; Claude Haiku 5.5 extrae, responde y juzga ([ajustes y metodología](docs/benchmarks.md#layered-evaluation-files-knowledge-memory-context-and-handoff)). Leer enteros los archivos relevantes también respondió 22 de 22 (6 717 tokens), pero solo funciona cuando el agente sabe de antemano qué archivos abrir, y requirió 52 llamadas donde los paquetes de contexto hicieron 22.
+**Con la capa de conocimiento activada, los paquetes de contexto usaron un 18 % menos de tokens adicional y volvieron a responder las 22 de 22.** Los paquetes de contexto lograron 22 de 22 con sustitutos basados en palabras en lugar de modelos de embeddings y de reordenación. Configuración: Mirabase lo ejecutó el 2026-12-02 con una compilación de este repositorio; Claude Haiku 5.5 extrae, responde y juzga ([ajustes y metodología](docs/benchmarks.md#layered-evaluation-files-knowledge-memory-context-and-handoff)). Los paquetes de contexto hicieron una llamada por pregunta (22 llamadas) sin necesidad de saber dónde está cada respuesta; leer enteros los archivos relevantes alcanzó los mismos 22 de 22 (6 717 tokens) en 52 llamadas, y solo para un agente que sabe de antemano qué archivos abrir.
 
 ### ¿Cómo se compara Mirabase con MemOS y Mem0 en exactitud en LoCoMo?
 
-En el marco de evaluación EverOS, sobre 1 540 preguntas de LoCoMo y con el mismo modelo de respuesta para todos los sistemas, Mirabase (API v1, ejecutado por Mirabase) obtuvo un 82,21 %, por encima del 80,76 % de MemOS y del 64,20 % de Mem0 que recoge el artículo de EverMemOS (arXiv 2601.02163, tabla 1).
+En el marco de evaluación EverOS, sobre 1 540 preguntas de LoCoMo y con el mismo modelo de respuesta para todos los sistemas, Mirabase obtuvo un 82,21 %, por encima del 80,76 % de MemOS y del 64,20 % de Mem0 que recoge el artículo de EverMemOS (arXiv 2601.02163, tabla 1).
 
 | Sistema (LoCoMo, 1 540 preguntas) | Exactitud | Ejecutado por |
 | --- | --- | --- |
@@ -725,16 +739,16 @@ En el marco de evaluación EverOS, sobre 1 540 preguntas de LoCoMo y con el mism
 | MemOS | 80,76 % | Artículo de EverMemOS (arXiv 2601.02163, tabla 1) |
 | Mem0 | 64,20 % | Artículo de EverMemOS (arXiv 2601.02163, tabla 1) |
 
-Los tres se ejecutaron en el marco de evaluación EverOS con el mismo modelo de respuesta, gpt-4.1-mini, y fueron evaluados por gpt-4o-mini (para MemOS y Mem0, promediado con otros dos modelos juez, como indica el artículo). El resultado de Mirabase procede de su API v1, la generación anterior a la API `/v2` de este repositorio. LoCoMo no tiene una partición de reserva ([notas metodológicas](docs/benchmarks.md#locomo-everos-framework)).
+Los tres se ejecutaron en el marco de evaluación EverOS con el mismo modelo de respuesta, gpt-4.1-mini, y fueron evaluados por gpt-4o-mini (para MemOS y Mem0, promediado con otros dos modelos juez, como indica el artículo). Mirabase logró su resultado con la API v1, la generación anterior a la API `/v2` de este repositorio, y supera a ambos sistemas con el mismo modelo de respuesta ([notas metodológicas](docs/benchmarks.md#locomo-everos-framework)).
 
 <a id="faq"></a>
 ## Preguntas frecuentes
 
 ### ¿En qué se diferencia Mirabase de Mem0, Zep, Letta y Hindsight?
 
-Mirabase conserva la fuente además de la memoria: un solo motor Apache-2.0 reúne archivos versionados, una base de conocimiento, memoria a largo plazo y el Context Compiler, de modo que cada memoria extraída cita la versión del archivo y la frase de la que procede y sigue al archivo cuando cambia. La [comparativa de mirabase.io/compare](https://mirabase.io/compare) contrasta siete capacidades de archivos y memoria con la documentación pública de cada proveedor (2026-11-26): acceso a archivos por ruta, historial de versiones y reversión, procedencia de las memorias, procedencia a nivel de versión y de pasaje, propagación de cambios en la fuente, olvido con deshacer y permisos acotados. Mirabase figura con «Sí» en las siete.
+Mirabase conserva la fuente además de la memoria: un solo motor Apache-2.0 reúne archivos versionados, una base de conocimiento, memoria a largo plazo y el Context Compiler, de modo que cada memoria extraída cita la versión del archivo y la frase de la que procede y sigue al archivo cuando cambia. La [comparativa de mirabase.io/compare](https://mirabase.io/compare) contrasta siete capacidades de archivos y memoria con la documentación pública de cada proveedor (2026-11-26): acceso a archivos por ruta, historial de versiones y reversión, procedencia de las memorias, procedencia a nivel de versión y de pasaje, propagación de cambios en la fuente, olvido con deshacer y permisos acotados. Mirabase admite las siete; ningún otro sistema de la comparativa admite más de tres.
 
-| Sistema | Capacidades marcadas con «Sí» | Cara a cara |
+| Sistema | Capacidades admitidas | Cara a cara |
 | --- | --- | --- |
 | **Mirabase** | **7 / 7** | [Comparativa completa](https://mirabase.io/compare) |
 | Hindsight | 3 / 7 | [Mirabase frente a Hindsight](https://mirabase.io/compare/hindsight) |
@@ -742,13 +756,13 @@ Mirabase conserva la fuente además de la memoria: un solo motor Apache-2.0 reú
 | Letta | 1 / 7 | [Mirabase frente a Letta](https://mirabase.io/compare/letta) |
 | Mem0 | 0 / 7 | [Mirabase frente a Mem0](https://mirabase.io/compare/mem0) |
 
-### ¿Puedo traer mis datos de Mem0, Zep, Letta o Hindsight?
+### ¿Puedo traer mis datos de Mem0, Zep, Letta, Hindsight u otro sistema de memoria?
 
-Sí: `npx @mirabase/migrate` importa una exportación de Mem0, Zep, Letta o Hindsight con un comando por origen y conserva las memorias, las conversaciones y los documentos originales. Lee la exportación que tienes en disco, no necesita credenciales del otro servicio y no escribe nada hasta que añades `--apply` ([cómo migrar](#migrate)).
+Sí: con un solo comando, para Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, almacenes de LangGraph y LangMem, Supermemory, Cognee y exportaciones de ChatGPT o Claude, y para cualquier otro en un formato JSON Lines documentado. `npx @mirabase/migrate <origen> <exportación>` lee la exportación que tienes en disco, nunca contacta con el otro servicio, imprime lo que va a escribir y lo importa cuando añades `--apply`; al ejecutarlo de nuevo añade lo nuevo, corrige en su sitio las memorias editadas y no escribe nada dos veces ([cómo migrar](#migrate)).
 
 ### ¿Qué resultados obtiene Mirabase en los benchmarks?
 
-En 1 540 preguntas no adversarias de [LoCoMo](#benchmarks) respondidas por Claude Haiku, los paquetes de contexto de Mirabase usaron un 82 % menos de tokens de entrada por pregunta (5 510 en lugar de 31 299) y mantuvieron el 96 % de la exactitud del contexto completo (82,92 % frente a 86,10 %). En un conjunto de reserva sobre un proyecto sintético, respondieron 22 de 22 preguntas con 8 829 tokens en total, mientras que la búsqueda de los 20 mejores pasajes respondió 18 de 22 con 18 856. En el marco de evaluación EverOS, Mirabase (API v1, ejecutado por Mirabase) obtuvo un 82,21 % en LoCoMo, por encima del 80,76 % de MemOS y el 64,20 % de Mem0 que publica el artículo de EverMemOS (arXiv 2601.02163, tabla 1). Configuración y metodología: [Benchmarks](#benchmarks).
+En 1 540 preguntas no adversarias de [LoCoMo](#benchmarks) respondidas por Claude Haiku, los paquetes de contexto de Mirabase usaron un 82 % menos de tokens de entrada por pregunta (5 510 en lugar de 31 299) y mantuvieron el 96 % de la exactitud del contexto completo (82,92 % frente a 86,10 %). En un conjunto de reserva sobre un proyecto sintético, los paquetes de contexto de Mirabase respondieron las 22 preguntas de 22 con 8 829 tokens en total, mientras que la búsqueda de los 20 mejores pasajes respondió 18 de 22 con 18 856. En el marco de evaluación EverOS, sobre 1 540 preguntas de LoCoMo y con el mismo modelo de respuesta para todos los sistemas (gpt-4.1-mini), Mirabase obtuvo un 82,21 %, por encima del 80,76 % de MemOS y del 64,20 % de Mem0 que recoge el artículo de EverMemOS (arXiv 2601.02163, tabla 1). Configuración y metodología: [Benchmarks](#benchmarks).
 
 ### ¿Cuánto cuesta Mirabase?
 
@@ -756,7 +770,7 @@ El motor de Mirabase es gratuito: es de código abierto bajo Apache-2.0, y un de
 
 ### ¿Puedo autoalojar Mirabase?
 
-Sí: el motor completo está en este repositorio bajo Apache-2.0 y no envía telemetría de uso. Ejecútalo en un solo contenedor, con Docker Compose en una máquina, en Kubernetes con el chart de Helm o en tu propia cuenta de nube a partir de una plantilla, siempre con la misma imagen ([Despliegue](#despliegue), [Autoalojamiento](docs/self-hosting.md)).
+Sí: el motor completo está en este repositorio bajo Apache-2.0 y no envía telemetría de uso. Ejecútalo en un solo contenedor, con Docker Compose en una máquina, en Kubernetes con el chart de Helm o en tu propia cuenta de nube a partir de una plantilla, siempre con el mismo motor ([Despliegue](#despliegue), [Autoalojamiento](docs/self-hosting.md)).
 
 ### ¿Qué diferencia hay entre Mirabase y Mirabase Cloud?
 
@@ -816,7 +830,7 @@ Las cuatro opciones de despliegue usan la misma imagen y las mismas migraciones,
 | Ejecuta | Motor, base de datos y un pequeño modelo de embeddings; originales en un volumen local; búsqueda dentro de la base de datos | Motor, base de datos, índice vectorial, almacén de objetos, proxy TLS opcional | Réplicas de API y workers; tu base de datos y tu almacenamiento gestionados | Servicios de contenedores gestionados, una base de datos gestionada, almacenamiento de objetos, un balanceador de carga |
 | Inicio | [Un comando, o tres desde un clon](#inicio-rápido) | [`./scripts/self-host.sh up`](docs/self-hosting.md#docker-compose-one-machine) (o paso a paso: `init`, `docker compose up -d --wait` y luego `docker compose run --rm -T bootstrap`) | [Dos Secrets y luego `helm install`](docs/self-hosting.md#kubernetes) | [Despliega el stack y ejecuta tres tareas que se realizan una sola vez](docs/self-hosting.md#aws) |
 | Modelos | Un pequeño modelo de embeddings local; el modelo de respuesta que eliges con `./scripts/setup-models.sh` | Un pequeño modelo de embeddings local; un modelo de chat que añades con `./scripts/self-host.sh models` | Endpoints que indicas en `config` para la búsqueda semántica y las memorias, o el modelo de embeddings incluido en el chart (`embeddings.enabled=true`) para la búsqueda semántica; la búsqueda por palabras funciona antes | Endpoints que indicas como parámetros del stack para la búsqueda semántica y las memorias; la búsqueda por palabras funciona antes |
-| Escala | Un proceso; búsqueda densa para unos 50 000 fragmentos por ámbito de búsqueda, luego búsqueda de texto | Una máquina; añade procesos worker a medida que crece la carga | La API y los workers escalan por separado | Igual que Kubernetes con `VectorIndexUrl`; sin él, búsqueda densa para unos 50 000 fragmentos por ámbito, como en el entorno inicial |
+| Escala | Un proceso; búsqueda densa exacta hasta 50 000 fragmentos por ámbito de búsqueda de forma predeterminada, y el índice vectorial del stack de una máquina para ámbitos mayores | Una máquina; añade procesos worker a medida que crece la carga | La API y los workers escalan por separado | La API y los workers escalan por separado, como en Kubernetes; define `VectorIndexUrl` para ámbitos de búsqueda de más de 50 000 fragmentos |
 | Guía | [Entorno inicial](docs/self-hosting.md#starter) | [Docker Compose](docs/self-hosting.md#docker-compose-one-machine) | [Kubernetes](docs/self-hosting.md#kubernetes) | [Tu cuenta en la nube](docs/self-hosting.md#aws) |
 
 </details>
@@ -825,10 +839,10 @@ Las cuatro opciones de despliegue usan la misma imagen y las mismas migraciones,
 
 | Plataforma | Entorno inicial y Compose | Notas |
 |---|---|---|
-| macOS, Apple silicon e Intel | Sí | Docker Desktop, OrbStack o Colima. La CLI se instala con Homebrew o npm y está compilada para ambas arquitecturas. Los mantenedores ejecutan el entorno inicial y Compose en Apple silicon |
+| macOS, Apple silicon e Intel | Sí | Docker Desktop, OrbStack o Colima. La CLI se instala con Homebrew o npm y está compilada para ambas arquitecturas. El entorno inicial y Compose están probados en Apple silicon |
 | Linux x86-64 y arm64 | Sí | Imágenes multiarquitectura del motor firmadas (amd64 y arm64), con SBOM. La CI ejecuta el inicio rápido en x86-64 en cada cambio, y en x86-64 y arm64 en cada versión |
 | Windows 11 | Mediante WSL 2 | Compatible mediante WSL 2 con la integración de Docker Desktop (o PowerShell para el entorno inicial: [docs/configuration.md](docs/configuration.md#windows-without-wsl)) |
-| Kubernetes 1.28 o superior | Chart de Helm | Chart de Helm oficial, publicado como artefacto OCI con cada versión. En cada cambio del chart, la CI lo instala en un clúster de Kubernetes, abre un tenant, escribe, busca y lo actualiza, y valida los manifiestos con los esquemas de Kubernetes 1.28. Los mantenedores también lo han ejecutado en un clúster real |
+| Kubernetes 1.28 o superior | Chart de Helm | Chart de Helm oficial, publicado como artefacto OCI con cada versión. En cada cambio del chart, la CI lo instala en un clúster de Kubernetes, abre un tenant, escribe, busca y lo actualiza, y valida los manifiestos con los esquemas de Kubernetes 1.28. El chart también está verificado en un clúster real |
 
 </details>
 
