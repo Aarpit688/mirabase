@@ -223,7 +223,7 @@ function renderTsOperations(operations, schemas, digests) {
     (name) => `export type ${friendly(name)} = components["schemas"][${JSON.stringify(name)}];`,
   );
 
-  return `// Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
+  return `// Generated: do not edit. Regenerate with pnpm -C sdk codegen
 // spec sha256 ${digests.spec}
 // overlay sha256 ${digests.overlay}
 import type { RawResponse, RequestOptions, SendOperation } from "../http.js";
@@ -330,7 +330,7 @@ function renderPyTypes(schemas, digests) {
       blocks.push(`${pyName} = TypedDict(${pyString(pyName)}, {\n${body}\n})`);
     }
   }
-  return `# Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
+  return `# Generated: do not edit. Regenerate with pnpm -C sdk codegen
 # spec sha256 ${digests.spec}
 # overlay sha256 ${digests.overlay}
 from __future__ import annotations
@@ -417,7 +417,7 @@ function renderPyOperations(operations, digests) {
     ].join("\n");
   });
 
-  return `# Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer
+  return `# Generated: do not edit. Regenerate with pnpm -C sdk codegen
 # spec sha256 ${digests.spec}
 # overlay sha256 ${digests.overlay}
 from __future__ import annotations
@@ -469,7 +469,7 @@ function renderSchemaTs(spec, digests, workDir) {
     [join(dirname(generatorManifestPath), bin), mergedPath, "-o", outputPath, "--default-non-nullable", "false"],
     { cwd: packageDir, stdio: ["ignore", "pipe", "pipe"] },
   );
-  const header = `// Generated: do not edit. Regenerate with pnpm -C sdk codegen:developer\n// spec sha256 ${digests.spec}\n// overlay sha256 ${digests.overlay}\n`;
+  const header = `// Generated: do not edit. Regenerate with pnpm -C sdk codegen\n// spec sha256 ${digests.spec}\n// overlay sha256 ${digests.overlay}\n`;
   return header + readFileSync(outputPath, "utf8");
 }
 
@@ -522,7 +522,7 @@ function main(mode) {
       if (committed !== content) stale.push(rel);
     }
     if (stale.length > 0) {
-      throw new Error(`generated files are out of date with the specification:\n  ${stale.join("\n  ")}\nFix: pnpm -C sdk codegen:developer; do not edit them by hand.`);
+      throw new Error(`generated files are out of date with the specification:\n  ${stale.join("\n  ")}\nFix: pnpm -C sdk codegen; do not edit them by hand.`);
     }
     const planned = operations.filter((operation) => operation.stage === "planned").length;
     process.stdout.write(`developer codegen OK — ${operations.length} operations, ${planned} planned\n`);
