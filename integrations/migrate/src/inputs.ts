@@ -3,7 +3,7 @@
  * bundle of named entries; nothing is extracted to disk and only the entries a reader asks for are opened.
  */
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
-import { basename, dirname, extname, join, relative, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 
 import { ZIP_LIMITS, ZipArchive, type ZipLimits } from "./zip.js";
 
@@ -96,7 +96,7 @@ export function openFolder(path: string): Bundle {
   walk(path);
   names.sort();
   return {
-    name: basename(path),
+    name: basename(resolve(path)),
     path,
     names: () => [...names],
     size: (name) => sizes.get(name),

@@ -7,8 +7,8 @@
  * the old file is kept beside it as `<file>.v1.bak`.
  */
 import { randomUUID } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { isObject, type PlanItem } from "./plan.js";
 
@@ -19,11 +19,33 @@ export const STATE_SUFFIX = ".mirabase-import.state";
 /** The name earlier builds gave the log; still found and used when it is the one that exists. */
 export const LEGACY_STATE_SUFFIX = ".mirabase-import.json";
 
+function isDirectoryPath(targetPath: string): boolean {
+  try {
+    return statSync(targetPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** The log of an import whose first input is `firstPath`: the existing one, else a new one with {@link STATE_SUFFIX}. */
 export function defaultStateFile(firstPath: string): string {
-  const current = `${firstPath}${STATE_SUFFIX}`;
-  const legacy = `${firstPath}${LEGACY_STATE_SUFFIX}`;
-  return !existsSync(current) && existsSync(legacy) ? legacy : current;
+  const abs = resolve(firstPath);
+  const formatStatePath = (target: string): string =>
+    isAbsolute(firstPath) ? target : relative(process.cwd(), target);
+
+  const current = `${abs}${STATE_SUFFIX}`;
+  const legacy = `${abs}${LEGACY_STATE_SUFFIX}`;
+  if (existsSync(current)) return formatStatePath(current);
+  if (existsSync(legacy)) return formatStatePath(legacy);
+
+  if (isDirectoryPath(abs)) {
+    const insideState = join(abs, `.${STATE_SUFFIX}`);
+    if (existsSync(insideState)) return formatStatePath(insideState);
+    const insideLegacy = join(abs, `.${LEGACY_STATE_SUFFIX}`);
+    if (existsSync(insideLegacy)) return formatStatePath(insideLegacy);
+  }
+
+  return formatStatePath(current);
 }
 
 /** True for an import log (by its name, or by its header line), which a glob of export files can pick up. */
