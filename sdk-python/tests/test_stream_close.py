@@ -112,6 +112,13 @@ class ErrorPaths(unittest.TestCase):
         self.assertIsInstance(error, MirabaseRateLimitError)
         self.assertEqual(error.retry_after_seconds, 0.0)
 
+    def test_retry_after_rejects_malformed_numbers_and_non_ascii_digits(self) -> None:
+        for value in (".5", "5.", "+5", "-1", "1.5.2", "1,5", "٥", "١٢٠", "５"):
+            with self.subTest(value=value):
+                self.assertIsNone(parse_retry_after(value))
+        self.assertEqual(parse_retry_after("5"), 5.0)
+        self.assertEqual(parse_retry_after("1.5"), 1.5)
+
 
 class _CutErrorBody(http.server.BaseHTTPRequestHandler):
     """A 503 whose body stops halfway: reading it raises ``http.client.IncompleteRead``."""

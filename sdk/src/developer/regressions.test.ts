@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import { createAnswerStream, SSE_MAX_EVENT_CHARS, SseParser } from "./answer-stream.js";
+import { parseRetryAfter } from "./http.js";
 import { type ContextResponse, type MemoryBackend, MirabaseConnectionError, wrapOpenAI } from "./index.js";
 
 // answer stream stays linear, bounded and cannot hang on a silent connection.
@@ -55,6 +56,19 @@ test("an event that never ends stops at the size limit", () => {
 });
 
 const OPERATION = { id: "Retrieval_answer", method: "POST", path: "/v2/retrieval/answer", stage: "live" } as never;
+
+test.each([".5", "5.", "+5", "-1", "1.5.2", "1,5"])("Retry-After %s is not a numeric delay", (value) => {
+  expect(parseRetryAfter(value)).toBeUndefined();
+});
+
+test.each([["5", 5], ["1.5", 1.5]])("Retry-After %s is parsed as seconds", (value, expected) => {
+  expect(parseRetryAfter(value, 0)).toBe(expected);
+});
+
+test("Retry-After accepts HTTP dates with and without a timezone", () => {
+  expect(parseRetryAfter("Wed, 21 Oct 2015 07:28:00 GMT")).toBe(0);
+  expect(parseRetryAfter("Wed, 21 Oct 2015 07:28:00")).toBe(0);
+});
 
 test("a stream that goes silent after the start event ends with a connection error", async () => {
   let cancelled = false;
