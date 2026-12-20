@@ -38,6 +38,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- TypeScript SDK: a per-request `headers` option can no longer replace `Authorization`; the base URL refuses
+  `[::ffff:0.0.0.0]` and a bare trailing `?` or `#`.
 - Python SDK: per-request `headers` can no longer replace or duplicate `Authorization` (header names are matched
   case-insensitively with whitespace trimmed); lowercase `Idempotency-Key` or `Content-Type` headers are no longer sent
   twice; `error_from_body` tolerates a non-mapping `remediation` field; `Paginator.to_list()` with a limit of 0 or less

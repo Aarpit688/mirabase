@@ -42,6 +42,7 @@ export interface RequestOptions {
   /** Per attempt. Defaults to the client's `timeoutMs`. */
   readonly timeoutMs?: number | undefined;
   readonly maxRetries?: number | undefined;
+  /** Extra headers for this call, such as `Prefer`. They cannot replace `Authorization`. */
   readonly headers?: Readonly<Record<string, string>> | undefined;
   /**
    * Overrides the generated key of a write, or of a `search`, `context` or `answer`, for a retry that spans processes.
@@ -389,7 +390,13 @@ function forbiddenHost(host: string): boolean {
   if (v4 !== undefined) return (v4[0] === 169 && v4[1] === 254) || v4.every((octet) => octet === 0);
   if (host.startsWith("[")) {
     const v6 = host.slice(1, -1).toLowerCase();
-    return v6 === "::" || /^fe[89ab][0-9a-f]?:/.test(v6) || v6.startsWith("::ffff:169.254.") || v6.startsWith("::ffff:a9fe:");
+    return (
+      v6 === "::" ||
+      /^fe[89ab][0-9a-f]?:/.test(v6) ||
+      v6.startsWith("::ffff:169.254.") ||
+      v6.startsWith("::ffff:a9fe:") ||
+      v6 === "::ffff:0:0"
+    );
   }
   return false;
 }
@@ -405,9 +412,10 @@ export function usableBaseUrl(given: string, allowInsecureHttp = false): string 
   const refuse = (why: string) =>
     new MirabaseConfigError("invalid_base_url", `The base URL ${why}.`, "check_base_url");
   if (typeof given !== "string" || given.trim() === "") throw refuse("is empty");
+  const raw = given.trim();
   let url: URL;
   try {
-    url = new URL(given.trim());
+    url = new URL(raw);
   } catch {
     throw refuse("is not an absolute URL such as https://api.mirabase.io");
   }
@@ -415,7 +423,9 @@ export function usableBaseUrl(given: string, allowInsecureHttp = false): string 
   if (url.username !== "" || url.password !== "") {
     throw refuse("has a user name or password in it; pass the API key as apiKey or MIRABASE_API_KEY instead");
   }
-  if (url.search !== "" || url.hash !== "") throw refuse("has a query or fragment; give the address only");
+  if (url.search !== "" || url.hash !== "" || raw.includes("?") || raw.includes("#")) {
+    throw refuse("has a query or fragment; give the address only");
+  }
   const host = url.hostname;
   if (forbiddenHost(host)) throw refuse(`points at ${host}, a link-local or unspecified address`);
   if (url.protocol === "http:" && !allowInsecureHttp && !privateHost(host)) {
@@ -573,7 +583,11 @@ export class HttpClient {
     for (const [name, value] of Object.entries(input.headers ?? {})) {
       if (value !== undefined) headers[name.toLowerCase()] = String(value);
     }
-    for (const [name, value] of Object.entries(options?.headers ?? {})) headers[name.toLowerCase()] = value;
+    for (const [name, value] of Object.entries(options?.headers ?? {})) {
+      const lower = name.trim().toLowerCase();
+      if (lower === "authorization") continue;
+      headers[lower] = value;
+    }
     if (operation.bodyKind === "json") headers["content-type"] = "application/json";
     if (operation.bodyKind === "bytes" && input.contentType !== undefined) {
       headers["content-type"] = input.contentType;
