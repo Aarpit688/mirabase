@@ -47,7 +47,15 @@ describe("the ZIP reader", () => {
     archive.close();
   });
 
-  test.each(["../evil.json", "/etc/passwd", "documents/../../x.json", "C:\\x.json", "..\\x.json", "\\x.json"])("refuses an archive with the entry name %s", (name) => {
+  test("strips repeated leading ./ segments from archive entry names", () => {
+    const archive = ZipArchive.open(write("dot-slash.zip", zip([{ name: "././a.md", data: "# Alpha\n" }, { name: "././sub/b.md", data: "# Beta\n" }])));
+    expect(archive.names()).toEqual(["a.md", "sub/b.md"]);
+    expect(archive.read("a.md").toString("utf8")).toBe("# Alpha\n");
+    expect(archive.read("sub/b.md").toString("utf8")).toBe("# Beta\n");
+    archive.close();
+  });
+
+  test.each(["../evil.json", "/etc/passwd", "documents/../../x.json", "C:\\x.json", "..\\x.json", "\\x.json", "./../evil.json", ".//etc/passwd", "./C:/x.json"])("refuses an archive with the entry name %s", (name) => {
     expect(() => ZipArchive.open(write("bad.zip", zip([{ name, data: "{}" }])))).toThrow(/absolute or leaves the archive/u);
   });
 
@@ -71,6 +79,7 @@ describe("the ZIP reader", () => {
     expect(() => ZipArchive.open(write("text.zip", "not a zip at all"))).toThrow(/Not a ZIP archive/u);
     expect(() => ZipArchive.open(write("empty.zip", ""))).toThrow(/Not a ZIP archive/u);
     expect(() => ZipArchive.open(write("twice.zip", zip([{ name: "a", data: "1" }, { name: "a", data: "2" }])))).toThrow(/twice/u);
+    expect(() => ZipArchive.open(write("twice-dot.zip", zip([{ name: "a", data: "1" }, { name: "./a", data: "2" }])))).toThrow(/twice/u);
     expect(() => ZipArchive.open(write("locked.zip", zip([{ name: "a", data: "1", encrypted: true }]))).read("a")).toThrow(/encrypted/u);
     const cut = zip([{ name: "a", data: "1" }]);
     expect(() => ZipArchive.open(write("cut.zip", cut.subarray(0, cut.length - 5)))).toThrow(/Not a ZIP archive/u);

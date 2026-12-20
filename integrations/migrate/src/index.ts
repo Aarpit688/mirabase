@@ -11,7 +11,7 @@ import type { Plan, Source } from "./plan.js";
 import { planChatgpt, planChatgptBundle, planChatgptMemoryList } from "./sources/chatgpt.js";
 import { planClaude, planClaudeBundle } from "./sources/claude.js";
 import { planCognee, planCogneeFolder } from "./sources/cognee.js";
-import { planGeneric, planGenericFolder } from "./sources/generic.js";
+import { planGeneric, planGenericFolder, planMarkdownFolder } from "./sources/generic.js";
 import { type HindsightOptions, planHindsight } from "./sources/hindsight.js";
 import { planLanggraph } from "./sources/langgraph.js";
 import { planLetta, planLettaFolder } from "./sources/letta.js";
@@ -76,6 +76,7 @@ export {
   planLanggraph,
   planLetta,
   planLettaFolder,
+  planMarkdownFolder,
   planMem0,
   planMemos,
   planMemosFolder,
@@ -85,7 +86,7 @@ export {
   zepOwnerMap,
 };
 
-export const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "langgraph", "memos", "supermemory", "cognee", "generic"];
+export const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
 
 /**
  * Reads one parsed export file. `name` (the file's name) stands in for a thread or agent id the file does not carry.
@@ -119,6 +120,8 @@ export function planExport(
       return planSupermemory(root, options);
     case "cognee":
       return planCognee(root, options);
+    case "markdown":
+      throw new Error('Markdown imports read folders, archives or Markdown files; use planInputs("markdown", ...) or planMarkdownFolder().');
     case "generic":
       return planGeneric(root, options);
     default:

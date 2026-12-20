@@ -1,7 +1,8 @@
 # @mirabase/migrate
 
-Migrate from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph, LangMem, Supermemory, Cognee, ChatGPT or
-Claude to Mirabase with one command: your memories, conversations and documents, with their owners, ids and times.
+Migrate from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph, LangMem, Supermemory, Cognee, ChatGPT,
+Claude, or Markdown folders and Obsidian vaults to Mirabase with one command: your memories, conversations and
+documents, with their owners, ids and times.
 
 Released with the SDKs, under the same version number. Apache-2.0. Node.js 22 or later.
 
@@ -41,6 +42,7 @@ to a file first.
 | Cognee | The folder its migration export writes (Open Memory Protocol or COGX) | Memories, episodes as conversations, current facts, documents |
 | ChatGPT | Settings, Data controls, Export data: the `.zip`, its folder, or `conversations.json`; a pasted list of saved memories as a `.txt` file | Every conversation on the branch you last saw, with its dates; custom instructions as preferences |
 | Claude | Settings, Privacy, Export data: the `.zip`, its folder, or its JSON files | Every conversation on its newest branch, attachments' text, project documents and instructions, memory |
+| Markdown folder or Obsidian vault | Pass the folder directly: `npx @mirabase/migrate markdown ~/Notes/MyVault` (`obsidian` also works, or omit the source for auto-detection). If a folder holds both `.obsidian/` and another product's export (such as a Letta memory folder opened in Obsidian), name that source explicitly (`letta`, `chatgpt`, `claude`). | Every `.md` and `.txt` note as a versioned file under `/imports/<folder>/`, with front matter preserved; hidden folders (`.obsidian/`, `.trash/`) are skipped |
 | Anything else | JSON Lines in the [generic format](#any-other-system) | Memories, conversations and documents |
 
 ChatGPT and Claude exports are read by their structure: a record of a shape the reader does not know is counted under
@@ -70,7 +72,7 @@ Entry's `occurred_at`.
 
 | Key | Value |
 | --- | --- |
-| `imported_from` | The source: `mem0`, `zep`, `graphiti`, `letta`, `hindsight`, `chatgpt`, `claude`, `langgraph`, `memos`, `supermemory`, `cognee`, `generic` |
+| `imported_from` | The source: `mem0`, `zep`, `graphiti`, `letta`, `hindsight`, `chatgpt`, `claude`, `langgraph`, `memos`, `supermemory`, `cognee`, `markdown`, `generic` |
 | `source_id` | The item's id in the source |
 | `source_owner` | The user, agent, bank or group it was filed under |
 | `source_agent`, `source_app`, `source_session` | The agent, app and session or run it belonged to |
@@ -356,7 +358,7 @@ npx @mirabase/migrate generic export.jsonl
 Message rows become one conversation per user and `session_id`; memory rows (`text`, `memory` or `content`, with optional
 `id`, `kind` of `preference`, `decision` or `progress`, `tags`, `created_at`, `metadata`) become memories, or texts
 when longer than 2,000 characters; `document` rows become texts. A folder becomes files: every `.md` and `.txt`
-under `/imports/<folder>/`.
+under `/imports/<folder>/`, skipping hidden dot-folders such as `.obsidian/` and `.trash/`.
 
 ## Check the import
 

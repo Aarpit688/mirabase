@@ -16,6 +16,7 @@ import {
   type Fields,
   fileItem,
   finish,
+  identityKey,
   instant,
   isObject,
   type Meta,
@@ -118,12 +119,28 @@ export function planGeneric(root: unknown, options: { name?: string | undefined 
 
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
-/** A folder of Markdown and text files. */
-export function planGenericFolder(bundle: Bundle): Plan {
+/** True when an entry sits inside a dot-folder such as `.obsidian/` or `.trash/`. Plain `.` segments (such as `./a.md` in a zip) are not hidden folders. */
+export function isInHiddenFolder(name: string): boolean {
+  const parts = name.split("/");
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    const part = parts[index] as string;
+    if (part === "" || part === "." || part === "..") continue;
+    if (part.startsWith(".")) return true;
+  }
+  return false;
+}
+
+/** A folder of Markdown and text files. Hidden dot-folders (`.obsidian/`, `.trash/`, ...) are skipped. */
+export function planGenericFolder(bundle: Bundle, source: "generic" | "markdown" = "generic"): Plan {
   const skipped = new SkipLog();
   const items: PlanItem[] = [];
   const folder = segment(bundle.name);
+  const mirrorSource = source === "markdown" ? "generic" : "markdown";
   for (const name of bundle.names()) {
+    if (isInHiddenFolder(name)) {
+      skipped.add("hidden_folder");
+      continue;
+    }
     const lower = name.toLowerCase();
     if (!lower.endsWith(".md") && !lower.endsWith(".txt")) {
       skipped.add("not_text");
@@ -142,7 +159,14 @@ export function planGenericFolder(bundle: Bundle): Plan {
       skipped.add("empty");
       continue;
     }
-    items.push(fileItem("generic", `/imports/${folder}/${safePath(name)}`, body, { sourceId: name }));
+    const path = `/imports/${folder}/${safePath(name)}`;
+    const aliases = [identityKey(mirrorSource, "file", path)];
+    items.push(fileItem(source, path, body, { sourceId: name, aliases }));
   }
-  return finish("generic", items, skipped, []);
+  return finish(source, items, skipped, []);
+}
+
+/** A Markdown folder or Obsidian vault, read with the folder reader under the `markdown` source. */
+export function planMarkdownFolder(bundle: Bundle): Plan {
+  return planGenericFolder(bundle, "markdown");
 }

@@ -33,10 +33,12 @@ import {
 } from "./run.js";
 import { DestinationMismatchError, defaultStateFile, isStateFile, normaliseApi, StateLog } from "./state.js";
 
-const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "langgraph", "memos", "supermemory", "cognee", "generic"];
+const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
 /** Names readers answer to besides their source name. */
-const SOURCE_ALIASES: Readonly<Record<string, Source>> = { langmem: "langgraph" };
-const SOURCE_LIST = SOURCES.map((source) => (source === "langgraph" ? "langgraph (or langmem)" : source)).join(", ");
+const SOURCE_ALIASES: Readonly<Record<string, Source>> = { langmem: "langgraph", obsidian: "markdown" };
+const SOURCE_LIST = SOURCES.map((source) =>
+  source === "langgraph" ? "langgraph (or langmem)" : source === "markdown" ? "markdown (or obsidian)" : source,
+).join(", ");
 const DEFAULT_API = "https://api.mirabase.io";
 /** Mirabase Cloud's free plan: write requests a minute and writes a month. */
 const FREE_WRITES_PER_MINUTE = 60;
@@ -371,7 +373,9 @@ function plan(source: Source, inputs: readonly Input[], options: Parameters<type
         other = undefined;
       }
       if (other !== undefined && other.confidence === "sure" && other.source !== source) {
-        throw new Error(`${error.message}\nThis looks like a ${other.what} export. Try: mirabase-migrate ${other.source} ${input.path}`);
+        const article = /^[aeiou]/iu.test(other.what) ? "an" : "a";
+        const phrase = /(?:vault|folder|archive|export|file|backup|dump|\))$/iu.test(other.what) ? other.what : `${other.what} export`;
+        throw new Error(`${error.message}\nThis looks like ${article} ${phrase}. Try: mirabase-migrate ${other.source} ${input.path}`);
       }
     }
     throw error;

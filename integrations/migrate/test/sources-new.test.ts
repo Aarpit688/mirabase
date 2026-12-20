@@ -17,6 +17,7 @@ import {
   planChatgptBundle,
   planClaudeBundle,
   planInputs,
+  planMarkdownFolder,
   planMemosFolder,
   planSupermemory,
   provenance,
@@ -93,6 +94,7 @@ describe("auto-detection", () => {
     "letta-passages.json": "letta",
     "letta-two-agents-a.json": "letta",
     "letta-two-agents-b.json": "letta",
+    "markdown-vault": "markdown",
     "mem0-array.json": "mem0",
     "mem0-export-job.json": "mem0",
     "mem0-list.json": "mem0",
@@ -419,6 +421,237 @@ describe("generic", () => {
   test("a folder of Markdown and text files", () => {
     const plan = load("generic", ["letta-memfs"]);
     expect(plan.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual(["/imports/letta-memfs/MEMORY.md", "/imports/letta-memfs/human.md", "/imports/letta-memfs/projects/garden.md"]);
+  });
+});
+
+describe("Markdown and Obsidian vaults", () => {
+  test("markdown-vault fixture: nested notes with front matter are imported, hidden folders skipped and counted, and images counted as left out", () => {
+    const vaultPath = at("markdown-vault");
+    expect(detectSource({ path: vaultPath, kind: "dir" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+    const inspected = spy(openFolder(vaultPath));
+    const plan = planInputs("markdown", expandInputs([vaultPath]));
+    expect(plan.source).toBe("markdown");
+    expect(plan.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual([
+      "/imports/markdown-vault/index.md",
+      "/imports/markdown-vault/projects/garden.md",
+    ]);
+    const home = plan.items[0];
+    expect(home?.type === "file" && home.text.startsWith("---\ntags:\n  - overview")).toBe(true);
+    expect(skippedOf(plan)).toEqual({ hidden_folder: 2, not_text: 1 });
+    expect(reconciled(plan)).toBe(true);
+    expect(provenance(plan.items[0] as never, "markdown")).toMatchObject({ imported_from: "markdown", source_id: "index.md" });
+    // Hidden folders are never opened by the reader.
+    const fromSpy = planMarkdownFolder(inspected.bundle);
+    expect(fromSpy.items).toHaveLength(2);
+    expect(inspected.read).toEqual(["index.md", "projects/garden.md"]);
+    expect(inspected.bundle.names()).toContain(".obsidian/app.json");
+    expect(inspected.bundle.names()).toContain(".trash/deleted.md");
+  });
+
+  test("folder reader skips and counts hidden dot-folders (.obsidian, .trash, nested .hidden) for both markdown and generic", () => {
+    const folder = join(dir, "my-vault");
+    mkdirSync(join(folder, ".obsidian"), { recursive: true });
+    mkdirSync(join(folder, ".trash"), { recursive: true });
+    mkdirSync(join(folder, "notes", ".hidden"), { recursive: true });
+    writeFileSync(join(folder, ".obsidian", "workspace.json"), '{"main":{}}');
+    writeFileSync(join(folder, ".trash", "trashed.md"), "# Trashed note\n");
+    writeFileSync(join(folder, "notes", ".hidden", "secret.md"), "# Hidden draft\n");
+    writeFileSync(join(folder, "notes", "kept.md"), "# Kept note\n");
+    for (const source of ["markdown", "generic"] as const) {
+      const plan = planInputs(source, expandInputs([folder]));
+      expect(plan.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual([`/imports/my-vault/notes/kept.md`]);
+      expect(skippedOf(plan)).toEqual({ hidden_folder: 3 });
+      expect(reconciled(plan)).toBe(true);
+    }
+  });
+
+  test(".obsidian/ wins over filename rules, and filename rules ignore hidden dot-folders", () => {
+    const withAgentMemory = join(dir, "vault-agents-memory");
+    mkdirSync(join(withAgentMemory, ".obsidian"), { recursive: true });
+    mkdirSync(join(withAgentMemory, "agents"), { recursive: true });
+    writeFileSync(join(withAgentMemory, ".obsidian", "app.json"), "{}");
+    writeFileSync(join(withAgentMemory, "n.md"), "# Note\n");
+    writeFileSync(join(withAgentMemory, "agents", "memory.md"), "# Agent memory\n");
+    expect(detectSource({ path: withAgentMemory, kind: "dir" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+
+    const withTrashMemory = join(dir, "vault-trash-memory");
+    mkdirSync(join(withTrashMemory, ".obsidian"), { recursive: true });
+    mkdirSync(join(withTrashMemory, ".trash"), { recursive: true });
+    writeFileSync(join(withTrashMemory, ".obsidian", "app.json"), "{}");
+    writeFileSync(join(withTrashMemory, "n.md"), "# Note\n");
+    writeFileSync(join(withTrashMemory, ".trash", "memory.md"), "# Trashed memory\n");
+    expect(detectSource({ path: withTrashMemory, kind: "dir" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+
+    const withProjectsJson = join(dir, "vault-projects-json");
+    mkdirSync(join(withProjectsJson, ".obsidian"), { recursive: true });
+    mkdirSync(join(withProjectsJson, "projects"), { recursive: true });
+    writeFileSync(join(withProjectsJson, ".obsidian", "app.json"), "{}");
+    writeFileSync(join(withProjectsJson, "n.md"), "# Note\n");
+    writeFileSync(join(withProjectsJson, "projects", "settings.json"), '{"theme":"dark"}');
+    expect(detectSource({ path: withProjectsJson, kind: "dir" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+
+    // Even without .obsidian/, a file inside .trash/ does not trigger Letta detection.
+    const plainWithTrashMemory = join(dir, "plain-trash-memory");
+    mkdirSync(join(plainWithTrashMemory, ".trash"), { recursive: true });
+    writeFileSync(join(plainWithTrashMemory, "n.md"), "# Note\n");
+    writeFileSync(join(plainWithTrashMemory, ".trash", "memory.md"), "# Trashed memory\n");
+    expect(detectSource({ path: plainWithTrashMemory, kind: "dir" })).toEqual({ source: "markdown", confidence: "guess", what: "Markdown folder" });
+  });
+
+  test("auto-detection recognises Markdown folders with attachments or OS metadata files, skips code repos, and handles single .md files", () => {
+    const mdWithAssets = join(dir, "docs-folder");
+    mkdirSync(join(mdWithAssets, "assets"), { recursive: true });
+    writeFileSync(join(mdWithAssets, "a.md"), "# A\n");
+    writeFileSync(join(mdWithAssets, "b.md"), "# B\n");
+    writeFileSync(join(mdWithAssets, "assets", "pic.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    expect(detectSource({ path: mdWithAssets, kind: "dir" })).toEqual({ source: "markdown", confidence: "guess", what: "Markdown folder" });
+
+    const withOsJunk = join(dir, "notes-with-ds-store");
+    mkdirSync(withOsJunk);
+    writeFileSync(join(withOsJunk, "note.md"), "# Note\n");
+    writeFileSync(join(withOsJunk, ".DS_Store"), "junk");
+    writeFileSync(join(withOsJunk, "Thumbs.db"), "junk");
+    expect(detectSource({ path: withOsJunk, kind: "dir" })).toEqual({ source: "markdown", confidence: "guess", what: "Markdown folder" });
+
+    const codeRepo = join(dir, "code-repo");
+    mkdirSync(codeRepo);
+    writeFileSync(join(codeRepo, "README.md"), "# App\n");
+    writeFileSync(join(codeRepo, "package.json"), '{"name":"app"}');
+    writeFileSync(join(codeRepo, "index.ts"), "export const x = 1;\n");
+    expect(detectSource({ path: codeRepo, kind: "dir" })).toBeUndefined();
+
+    const single = write("note.md", "# Single note\n");
+    expect(detectSource({ path: single, kind: "file" })).toEqual({ source: "markdown", confidence: "guess", what: "Markdown file" });
+  });
+
+  test("same-name and case-colliding notes are both kept and renamed with a note", () => {
+    const casedZip = write(
+      "vault-case.zip",
+      zip([
+        { name: ".obsidian/app.json", data: "{}" },
+        { name: ".trash/old.md", data: "trashed" },
+        { name: "Note.md", data: "upper" },
+        { name: "note.md", data: "lower" },
+      ]),
+    );
+    expect(detectSource({ path: casedZip, kind: "zip" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+    const plan = planInputs("markdown", expandInputs([casedZip]));
+    expect(plan.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual([
+      "/imports/vault-case/Note.md",
+      expect.stringMatching(/^\/imports\/vault-case\/note-[0-9a-f]{8}\.md$/u),
+    ]);
+    expect(skippedOf(plan)).toEqual({ hidden_folder: 2 });
+    expect(plan.notes.join(" ")).toContain("given its own");
+
+    const spaceFolder = join(dir, "vault-spaces");
+    mkdirSync(spaceFolder);
+    writeFileSync(join(spaceFolder, "a b.md"), "space");
+    writeFileSync(join(spaceFolder, "a-b.md"), "dash");
+    const spaced = planInputs("markdown", expandInputs([spaceFolder]));
+    expect(spaced.items).toHaveLength(2);
+    expect(new Set(spaced.items.map((item) => (item.type === "file" ? item.path : ""))).size).toBe(2);
+    expect(spaced.notes.join(" ")).toContain("given its own");
+  });
+
+  test("zips whose entries start with ./ are detected and imported cleanly for Markdown and other sources", () => {
+    const mdZip = write(
+      "dot-slash-md.zip",
+      zip([
+        { name: "./a.md", data: "# Alpha\n" },
+        { name: "././c.md", data: "# Gamma\n" },
+        { name: "./sub/b.md", data: "# Beta\n" },
+        { name: "./.trash/old.md", data: "# Old\n" },
+      ]),
+    );
+    expect(detectSource({ path: mdZip, kind: "zip" })).toEqual({ source: "markdown", confidence: "guess", what: "Markdown folder" });
+    for (const source of ["markdown", "generic"] as const) {
+      const plan = planInputs(source, expandInputs([mdZip]));
+      expect(plan.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual([
+        "/imports/dot-slash-md/a.md",
+        "/imports/dot-slash-md/c.md",
+        "/imports/dot-slash-md/sub/b.md",
+      ]);
+      expect(skippedOf(plan)).toEqual({ hidden_folder: 1 });
+    }
+
+    const chatgptZip = write(
+      "dot-slash-chatgpt.zip",
+      zip([
+        { name: "./conversations.json", data: '[{"mapping":{}}]' },
+        { name: "./chat.html", data: "<html></html>" },
+      ]),
+    );
+    expect(detectSource({ path: chatgptZip, kind: "zip" })).toEqual({ source: "chatgpt", confidence: "sure", what: "ChatGPT data export" });
+
+    const lettaZip = write(
+      "dot-slash-letta.zip",
+      zip([
+        { name: "./MEMORY.md", data: "# Memory\n" },
+        { name: "./human.md", data: "# Human\n" },
+      ]),
+    );
+    expect(detectSource({ path: lettaZip, kind: "zip" })).toEqual({ source: "letta", confidence: "sure", what: "Letta memory folder" });
+
+    const claudeZip = write(
+      "dot-slash-claude.zip",
+      zip([{ name: "./conversations.json", data: '[{"chat_messages":[]}]' }]),
+    );
+    expect(detectSource({ path: claudeZip, kind: "zip" })).toEqual({ source: "claude", confidence: "sure", what: "Claude data export" });
+
+    // A ./-prefixed Letta backup zip (as bsdtar `tar -a -cf x.zip .` writes) is both detected and read in full.
+    const lettaBackupZip = write("dot-slash-letta-backup.zip", folderZip(at("letta-backup"), { prefix: "./" }));
+    expect(detectSource({ path: lettaBackupZip, kind: "zip" })).toEqual({ source: "letta", confidence: "sure", what: "Letta agent backup" });
+    const lettaBackupPlan = planInputs("letta", expandInputs([lettaBackupZip]));
+    expect(lettaBackupPlan.items.map((item) => (item.type === "file" ? item.path : item.type))).toEqual([
+      "/imports/letta/dot-slash-letta-backup/human.md",
+      "/imports/letta/dot-slash-letta-backup/persona.md",
+      "conversation",
+    ]);
+    expect(skippedOf(lettaBackupPlan)).toEqual({ message_reasoning_message: 1, settings_file: 2 });
+    expect(skippedOf(lettaBackupPlan).not_text).toBeUndefined();
+
+    // A ./-prefixed Hindsight transfer archive is both detected and read in full.
+    const bank = fixture("hindsight-bank.json");
+    const hindsightZip = write(
+      "dot-slash-hindsight.zip",
+      zip([
+        ...bank.documents.map((document: unknown, index: number) => ({ name: `./documents/${String(index).padStart(6, "0")}.json`, data: JSON.stringify(document) })),
+        { name: "./manifest.json", data: JSON.stringify(bank.manifest) },
+      ]),
+    );
+    expect(detectSource({ path: hindsightZip, kind: "zip" })).toEqual({ source: "hindsight", confidence: "sure", what: "Hindsight bank archive" });
+    const hindsightPlan = planInputs("hindsight", expandInputs([hindsightZip]));
+    expect(hindsightPlan.items.map((item) => [item.type, item.sourceId])).toEqual([
+      ["text", "ticket-4812"],
+      ["text", "notes/2026-10 retro"],
+    ]);
+  });
+
+  test("separate single-file Markdown imports name their folder after the parent directory so common filenames do not collide", () => {
+    const projA = join(dir, "projA");
+    const projB = join(dir, "projB");
+    mkdirSync(projA);
+    mkdirSync(projB);
+    const fileA = join(projA, "CLAUDE.md");
+    const fileB = join(projB, "CLAUDE.md");
+    writeFileSync(fileA, "# Project A rules\n");
+    writeFileSync(fileB, "# Project B rules\n");
+
+    const planA = planInputs("markdown", expandInputs([fileA]));
+    const planB = planInputs("markdown", expandInputs([fileB]));
+    expect(planA.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual(["/imports/projA/CLAUDE.md"]);
+    expect(planB.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual(["/imports/projB/CLAUDE.md"]);
+    expect(planA.items[0]?.key).not.toBe(planB.items[0]?.key);
+
+    // Relative single-file path resolved from inside the project folder keeps the real parent directory name.
+    const previousCwd = process.cwd();
+    try {
+      process.chdir(projA);
+      const relativePlan = planInputs("markdown", expandInputs(["CLAUDE.md"]));
+      expect(relativePlan.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual(["/imports/projA/CLAUDE.md"]);
+    } finally {
+      process.chdir(previousCwd);
+    }
   });
 });
 

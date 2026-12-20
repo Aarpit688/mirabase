@@ -139,12 +139,13 @@ export function textOf(bytes: Uint8Array): string | undefined {
   }
 }
 
-/** One file as a bundle of one entry, so readers of folders and archives also read the file on its own. */
+/** One file as a bundle of one entry, named after its parent folder so separate single-file imports of common names (such as `CLAUDE.md`) do not collide. */
 export function fileBundle(path: string): Bundle {
   const name = basename(path);
+  const parent = basename(dirname(resolve(path)));
   const size = statSync(path).size;
   return {
-    name: basename(path, extname(path)),
+    name: parent === "" ? basename(path, extname(path)) : parent,
     path,
     names: () => [name],
     size: (entry) => (entry === name ? size : undefined),
