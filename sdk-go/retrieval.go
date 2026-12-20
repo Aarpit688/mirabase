@@ -77,6 +77,9 @@ type SearchParams struct {
 	Limit int
 	// Fields picks optional hit fields.
 	Fields []string
+	// Output is passages (the default: the hits in Data) or memories: the memory statements the hits stand for, in
+	// SearchResult.Memories, at a fraction of the tokens.
+	Output string
 }
 
 // Search finds passages by meaning across the files, knowledge and (with IncludeMemory) memories the key can read.
@@ -93,7 +96,8 @@ func (c *Client) Search(ctx context.Context, query string, params *SearchParams,
 		Include []string `json:"include,omitempty"`
 		Limit   int      `json:"limit,omitempty"`
 		Fields  []string `json:"fields,omitempty"`
-	}{Query: query, retrievalBody: c.retrieval(&p.RetrievalParams), Path: p.Path, Limit: p.Limit, Fields: p.Fields}
+		Output  string   `json:"output,omitempty"`
+	}{Query: query, retrievalBody: c.retrieval(&p.RetrievalParams), Path: p.Path, Limit: p.Limit, Fields: p.Fields, Output: p.Output}
 	if p.IncludeMemory {
 		body.Include = []string{"memory"}
 	}
@@ -104,6 +108,23 @@ func (c *Client) Search(ctx context.Context, query string, params *SearchParams,
 	}
 	out.Meta = meta
 	return out, nil
+}
+
+// ContextWeights set how much each source counts in Context and Answer, from 0 to 1; the service normalizes them
+// together with the defaults of the sources left nil. 0 turns a source off, so the fields are pointers: use Float.
+type ContextWeights struct {
+	// Memory: memories written as memories and account memories.
+	Memory *float64 `json:"memory,omitempty"`
+	// AgentProfile: the Agent's own profile.
+	AgentProfile *float64 `json:"agent_profile,omitempty"`
+	// Skills: the Agent's own skills.
+	Skills *float64 `json:"skills,omitempty"`
+	// Files: the files the task names.
+	Files *float64 `json:"files,omitempty"`
+	// Changes: what was written recently.
+	Changes *float64 `json:"changes,omitempty"`
+	// Knowledge: everything else found by search.
+	Knowledge *float64 `json:"knowledge,omitempty"`
 }
 
 // ContextParams adjust context assembly.
@@ -120,6 +141,8 @@ type ContextParams struct {
 	// Detail is graded (the first items carry their passage, the rest are pointers) or full. The server's default
 	// is graded with the compact rendering, full otherwise.
 	Detail string
+	// Weights sets how much each source counts; nil keeps the service's defaults.
+	Weights *ContextWeights
 }
 
 // Context assembles the evidence for a task within a token budget; Route explains which sources were used.
@@ -132,12 +155,13 @@ func (c *Client) Context(ctx context.Context, task string, params *ContextParams
 	body := struct {
 		Task string `json:"task"`
 		retrievalBody
-		Purpose        string `json:"purpose,omitempty"`
-		BudgetTokens   int    `json:"budget_tokens,omitempty"`
-		HaveMemoryETag string `json:"have_memory_etag,omitempty"`
-		Render         string `json:"render,omitempty"`
-		Detail         string `json:"detail,omitempty"`
-	}{Task: task, retrievalBody: c.retrieval(&p.RetrievalParams), Purpose: p.Purpose, BudgetTokens: p.BudgetTokens, HaveMemoryETag: p.HaveMemoryETag, Render: p.Render, Detail: p.Detail}
+		Purpose        string          `json:"purpose,omitempty"`
+		BudgetTokens   int             `json:"budget_tokens,omitempty"`
+		HaveMemoryETag string          `json:"have_memory_etag,omitempty"`
+		Render         string          `json:"render,omitempty"`
+		Detail         string          `json:"detail,omitempty"`
+		Weights        *ContextWeights `json:"weights,omitempty"`
+	}{Task: task, retrievalBody: c.retrieval(&p.RetrievalParams), Purpose: p.Purpose, BudgetTokens: p.BudgetTokens, HaveMemoryETag: p.HaveMemoryETag, Render: p.Render, Detail: p.Detail, Weights: p.Weights}
 	out := &ContextPack{}
 	meta, err := c.t.call(ctx, &request{op: opContext}, body, out, opts)
 	if err != nil {
@@ -167,17 +191,21 @@ type AnswerParams struct {
 	OutputLanguage string
 	// IncludeEvidence lists every piece of evidence the model was given.
 	IncludeEvidence bool
+	// Weights sets how much each source counts, as for Context. Without it an answer leaves out the changes and
+	// skills sources; set them here to include them.
+	Weights *ContextWeights
 }
 
 type answerBody struct {
 	Question string `json:"question"`
 	retrievalBody
-	Purpose        string       `json:"purpose,omitempty"`
-	BudgetTokens   int          `json:"budget_tokens,omitempty"`
-	History        []AnswerTurn `json:"history,omitempty"`
-	OutputLanguage string       `json:"output_language,omitempty"`
-	Include        []string     `json:"include,omitempty"`
-	Stream         bool         `json:"stream,omitempty"`
+	Purpose        string          `json:"purpose,omitempty"`
+	BudgetTokens   int             `json:"budget_tokens,omitempty"`
+	History        []AnswerTurn    `json:"history,omitempty"`
+	OutputLanguage string          `json:"output_language,omitempty"`
+	Include        []string        `json:"include,omitempty"`
+	Stream         bool            `json:"stream,omitempty"`
+	Weights        *ContextWeights `json:"weights,omitempty"`
 }
 
 func (c *Client) answerBody(question string, params *AnswerParams) answerBody {
@@ -185,7 +213,7 @@ func (c *Client) answerBody(question string, params *AnswerParams) answerBody {
 	if params != nil {
 		p = *params
 	}
-	b := answerBody{Question: question, retrievalBody: c.retrieval(&p.RetrievalParams), Purpose: p.Purpose, BudgetTokens: p.BudgetTokens, History: p.History, OutputLanguage: p.OutputLanguage}
+	b := answerBody{Question: question, retrievalBody: c.retrieval(&p.RetrievalParams), Purpose: p.Purpose, BudgetTokens: p.BudgetTokens, History: p.History, OutputLanguage: p.OutputLanguage, Weights: p.Weights}
 	if p.IncludeEvidence {
 		b.Include = []string{"evidence"}
 	}

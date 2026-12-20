@@ -218,8 +218,32 @@ type SearchResult struct {
 	Explain           json.RawMessage    `json:"explain,omitempty"`
 	Usage             *RequestUsage      `json:"usage,omitempty"`
 	PendingProcessing *PendingProcessing `json:"pending_processing,omitempty"`
+	// Memories holds the memory statements the hits stand for, only with Output "memories" (Data is then empty).
+	Memories []SearchMemory `json:"memories,omitempty"`
 
 	Meta ResponseMeta `json:"-"`
+}
+
+// SearchMemory is one memory statement of a search with Output "memories".
+type SearchMemory struct {
+	// ID is the memory's id, as Memories.Get takes it.
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+	// EntryID is the Entry the memory was found in: the file or conversation it was distilled from, or the memory.
+	EntryID string `json:"entry_id"`
+	// Path is where that Entry lives, when it is a file; URL the page it was ingested from.
+	Path       string     `json:"path,omitempty"`
+	URL        string     `json:"url,omitempty"`
+	OccurredAt *time.Time `json:"occurred_at,omitempty"`
+	ModifiedAt *time.Time `json:"modified_at,omitempty"`
+	ValidFrom  *time.Time `json:"valid_from,omitempty"`
+	ValidTo    *time.Time `json:"valid_to,omitempty"`
+	// ReplacedBy is the current value of the same attribute, present when a newer value ended this one.
+	ReplacedBy json.RawMessage `json:"replaced_by,omitempty"`
+	// CustomType is the Space's fact type this memory fits, when its Space defines one.
+	CustomType string          `json:"custom_type,omitempty"`
+	Attributes json.RawMessage `json:"attributes,omitempty"`
 }
 
 // ContextItem is one piece of evidence in a context pack.
