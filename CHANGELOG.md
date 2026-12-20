@@ -38,6 +38,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- Python SDK: per-request `headers` can no longer replace or duplicate `Authorization` (header names are matched
+  case-insensitively with whitespace trimmed); lowercase `Idempotency-Key` or `Content-Type` headers are no longer sent
+  twice; `error_from_body` tolerates a non-mapping `remediation` field; `Paginator.to_list()` with a limit of 0 or less
+  returns `[]` without fetching.
 - Go SDK: `AnswerStream` delivers a final event whose stream ends in a lone `\r` line ending (`...\r\r`) instead of
   failing with `stream_ended`.
 - Go SDK: `Retry-After` is read as seconds only when it is plain digits with an optional fraction (`5`, `1.5`), matching

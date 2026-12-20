@@ -80,6 +80,7 @@ class RequestOptions:
 
     timeout: float | None = None
     max_retries: int | None = None
+    # Extra headers for this call, such as Prefer. Cannot replace Authorization.
     headers: Mapping[str, str] = field(default_factory=dict)
     # Overrides the generated key, for a retry that spans processes.
     idempotency_key: str | None = None
@@ -528,15 +529,20 @@ class HttpClient:
             "Accept": "application/json" if operation["response_kind"] == "json" else "*/*",
             "User-Agent": USER_AGENT,
         }
-        merged.update({name: str(value) for name, value in headers.items() if value is not None})
+        for name, value in headers.items():
+            if value is not None:
+                _set_header(merged, name, str(value))
         if options is not None:
-            merged.update(options.headers)
+            for name, value in options.headers.items():
+                if name.strip().lower() == "authorization":
+                    continue
+                _set_header(merged, name, value)
         if operation["body_kind"] == "json":
-            merged["Content-Type"] = "application/json"
+            _set_header(merged, "Content-Type", "application/json")
         if operation["body_kind"] == "bytes":
             # Otherwise urllib adds application/x-www-form-urlencoded.
-            merged["Content-Type"] = content_type or "application/octet-stream"
-        if operation["idempotency_key"] and "Idempotency-Key" not in merged:
+            _set_header(merged, "Content-Type", content_type or "application/octet-stream")
+        if operation["idempotency_key"] and not any(key.strip().lower() == "idempotency-key" for key in merged):
             key = options.idempotency_key if options is not None else None
             merged["Idempotency-Key"] = key or str(uuid.uuid4())
         return merged
@@ -676,6 +682,13 @@ class HttpClient:
                 count += 1
 
 
+def _set_header(merged: dict[str, str], name: str, value: str) -> None:
+    lower = name.strip().lower()
+    for existing in [key for key in merged if key.strip().lower() == lower]:
+        del merged[existing]
+    merged[name] = value
+
+
 def _read_error(response: Any, operation: Mapping[str, Any], auth_hint: str | None = None) -> MirabaseError:
     body: dict[str, Any] | None = None
     if operation["method"] != "HEAD":
@@ -705,7 +718,8 @@ def error_from_body(
     message = envelope.get("message") or f"{operation['method']} {operation['path']} failed with {status}"
     if status == 401 and auth_hint is not None and not not_live:
         message = f"{message} {auth_hint}"
-    remediation = envelope.get("remediation") or {}
+    raw_remediation = envelope.get("remediation")
+    remediation = raw_remediation if isinstance(raw_remediation, Mapping) else {}
     return error_class(status)(
         status=status,
         code=envelope.get("code") or f"http_{status}",
@@ -767,10 +781,10 @@ class Paginator(Iterable[T]):
     def to_list(self, limit: int | None = None) -> list[T]:
         """Everything, or the first ``limit`` items."""
         items: list[T] = []
-        if limit == 0:
+        if limit is not None and limit <= 0:
             return items
         for item in self:
             items.append(item)
-            if len(items) == limit:
+            if limit is not None and len(items) >= limit:
                 break
         return items
