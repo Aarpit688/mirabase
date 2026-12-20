@@ -202,6 +202,7 @@ jobs:
           pnpm -C examples -r typecheck
           pnpm -C examples/coding-agent-memory test
           pnpm -C examples/sandcastle-memory test
+          pnpm -C examples/battle-training-mcp test
           pnpm -C examples/mcp-setup test
       - name: Python examples install from their lockfiles
         run: |

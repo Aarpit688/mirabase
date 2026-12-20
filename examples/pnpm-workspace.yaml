@@ -8,3 +8,4 @@ packages:
   - "core-loop"
   - "coding-agent-memory"
   - "sandcastle-memory"
+  - "battle-training-mcp"

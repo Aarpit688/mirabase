@@ -12,6 +12,8 @@ Connects a coding agent to the [battle.training](https://battle.training) Stream
 
 ```bash
 # Run offline unit tests (no API keys required)
+(cd examples/battle-training-mcp && pnpm test)
+# Or directly with Node:
 node --test examples/battle-training-mcp/arena-client.test.mjs
 
 # Run live discovery against https://api.battle.training/mcp
