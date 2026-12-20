@@ -623,7 +623,7 @@ describe("the command", () => {
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), "mirabase-migrate-cli-"));
-    for (const name of ["mem0-list.json", "mem0-array.json"]) copyFileSync(new URL(`./fixtures/${name}`, import.meta.url), join(dir, name));
+    for (const name of ["mem0-list.json", "mem0-array.json", "langgraph-search.json"]) copyFileSync(new URL(`./fixtures/${name}`, import.meta.url), join(dir, name));
     requests = [];
     let serial = 0;
     const texts = new Map<string, string>();
@@ -820,6 +820,18 @@ describe("the command", () => {
     expect(unknown.status).toBe(2);
     expect(unknown.stderr).toContain("the format was not recognised");
     expect(unknown.stderr).toContain("generic");
+  });
+
+  test("langmem is an alias of langgraph", async () => {
+    const result = await run(["langmem", "langgraph-search.json"], offline());
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Read 3 records from 1 input (LangGraph):");
+    expect(result.stdout).toContain("2 memories");
+    expect(result.stdout).toContain("1 file");
+    expect((await run(["--help"], offline())).stdout).toContain("langgraph (or langmem)");
+    const inherited = await run(["constructor", "mem0-array.json"], offline());
+    expect(inherited.status).toBe(2);
+    expect(inherited.stderr).toContain("Unknown source: constructor");
   });
 
   const write = (name: string, body: string) => writeFileSync(join(dir, name), body);

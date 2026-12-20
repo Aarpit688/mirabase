@@ -301,10 +301,11 @@ with PostgresStore.from_conn_string(DB_URI) as store, open("store.jsonl", "w") a
         offset += len(items)
 ```
 
-A memory's owner is the namespace label after `memories` (else the last label). Expired rows are left out.
+A memory's owner is the namespace label after `memories` (else the last label). Expired rows are left out. `langmem` names the same reader, and a saved store search response (`{"items": [...]}`) works as well as JSON Lines.
 
 ```sh
 npx @mirabase/migrate langgraph store.jsonl --space-per-user
+npx @mirabase/migrate langmem store.jsonl --space-per-user   # the same reader
 ```
 
 ### Migrate from MemOS to Mirabase

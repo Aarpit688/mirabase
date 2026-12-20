@@ -4,7 +4,7 @@
  *
  * Without --apply it reads the export and prints what it would write: no network request is made and no key is
  * needed. With --apply it writes to the Mirabase account of MIRABASE_API_KEY. Import never contacts the other
- * product; `pull mem0` is a separate, read-only command.
+ * product; `pull mem0` is a separate, read-only command. `langmem` is accepted as another name for `langgraph`.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
@@ -34,6 +34,9 @@ import {
 import { DestinationMismatchError, defaultStateFile, isStateFile, normaliseApi, StateLog } from "./state.js";
 
 const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "langgraph", "memos", "supermemory", "cognee", "generic"];
+/** Names readers answer to besides their source name. */
+const SOURCE_ALIASES: Readonly<Record<string, Source>> = { langmem: "langgraph" };
+const SOURCE_LIST = SOURCES.map((source) => (source === "langgraph" ? "langgraph (or langmem)" : source)).join(", ");
 const DEFAULT_API = "https://api.mirabase.io";
 /** Mirabase Cloud's free plan: write requests a minute and writes a month. */
 const FREE_WRITES_PER_MINUTE = 60;
@@ -54,7 +57,7 @@ const USAGE = `Usage:
   ${PULL_USAGE}
   ${UNDO_USAGE}
 
-Sources: ${SOURCES.join(", ")}. Leave the source out and it is detected from the files.
+Sources: ${SOURCE_LIST}. Leave the source out and it is detected from the files.
 Paths are JSON or JSON Lines files, folders and ZIP archives, as each source's export writes them.
 
 Without --apply nothing is sent anywhere and no key is needed; the plan is printed. --dry-run never writes, whatever
@@ -385,11 +388,12 @@ async function main(args: readonly string[]): Promise<number> {
     return 0;
   }
   const first = positional[0];
-  const named = first !== undefined && SOURCES.includes(first as Source);
+  const alias = first !== undefined && Object.hasOwn(SOURCE_ALIASES, first) ? SOURCE_ALIASES[first] : undefined;
+  const named = first !== undefined && (SOURCES.includes(first as Source) || alias !== undefined);
   const paths = named ? positional.slice(1) : positional;
   if (paths.length === 0) throw new UsageError(named ? "Name at least one export file." : `Name the export to import. ${USAGE.split("\n", 1)[0] ?? ""}`);
   if (!named && first !== undefined && !existsSync(first) && !/[*?/\\.]/u.test(first)) {
-    throw new UsageError(`Unknown source: ${first}. Name the source first (${SOURCES.join(", ")}), or name the export and let its format be detected.`);
+    throw new UsageError(`Unknown source: ${first}. Name the source first (${SOURCE_LIST}), or name the export and let its format be detected.`);
   }
   // A glob such as *.json also matches the import's own log, which sits next to the export: it is passed over.
   const inputs = expandInputs(paths).filter((input) => {
@@ -400,11 +404,11 @@ async function main(args: readonly string[]): Promise<number> {
   if (inputs.length === 0) throw new UsageError("Name the export to import: the paths name only import logs.");
   let source: Source;
   let detected: string | undefined;
-  if (named) source = first as Source;
+  if (named) source = alias ?? (first as Source);
   else {
     const found = detectAll(inputs);
     if ("problem" in found) {
-      throw new UsageError(`${found.problem} Name the source first (${SOURCES.join(", ")}), or convert the data to the generic format (see the README).`);
+      throw new UsageError(`${found.problem} Name the source first (${SOURCE_LIST}), or convert the data to the generic format (see the README).`);
     }
     source = found.detection.source;
     detected = found.detection.what;
