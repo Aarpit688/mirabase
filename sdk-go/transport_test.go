@@ -3,6 +3,7 @@ package mirabase
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -63,6 +64,51 @@ func TestRetryAfterHTTPDate(t *testing.T) {
 	}
 	if d, ok := parseRetryAfter(" 1.5 ", now); !ok || d != 1500*time.Millisecond {
 		t.Fatalf("got %v %v", d, ok)
+	}
+}
+
+func TestRetryAfterSeconds(t *testing.T) {
+	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		value  string
+		want   time.Duration
+		wantOK bool
+	}{
+		{"integer", "5", 5 * time.Second, true},
+		{"fraction", " 1.5 ", 1500 * time.Millisecond, true},
+		{"zero", "0", 0, true},
+		{"inf", "Inf", 0, false},
+		{"infinity", "Infinity", 0, false},
+		{"nan", "NaN", 0, false},
+		{"hex_float", "0x1p10", 0, false},
+		{"underscore", "1_000", 0, false},
+		{"leading_dot", ".5", 0, false},
+		{"trailing_dot", "5.", 0, false},
+		{"plus", "+2", 0, false},
+		{"minus", "-2", 0, false},
+		{"exponent", "1e2", 0, false},
+		// On amd64, float64-to-int64 overflow wraps to math.MinInt64 (arm64 saturates in hardware);
+		// huge decimal values must saturate to math.MaxInt64 on every architecture.
+		{"overflow_13_digits", "9999999999999", time.Duration(math.MaxInt64), true},
+		{"overflow_400_digits", strings.Repeat("9", 400), time.Duration(math.MaxInt64), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := parseRetryAfter(tc.value, now)
+			if ok != tc.wantOK || got != tc.want {
+				t.Fatalf("parseRetryAfter(%q) = (%v, %v), want (%v, %v)", tc.value, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+
+	// End-to-end: an overflowing Retry-After must exceed maxRetryAfter and return after one attempt with no sleep.
+	f := newFakeServer(t)
+	f.route("GET", "/v2/spaces/spc_1", apiError(503, "ingest_backlog", "", "Retry-After", "9999999999999"))
+	c, sleeps := newTestClient(t, f)
+	_, err := c.Spaces.Get(context.Background(), "spc_1")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.RetryAfter != time.Duration(math.MaxInt64) || len(*sleeps) != 0 || len(f.requests) != 1 {
+		t.Fatalf("err=%v sleeps=%v requests=%d", err, *sleeps, len(f.requests))
 	}
 }
 

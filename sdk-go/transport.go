@@ -156,14 +156,53 @@ func (t *transport) backoff(attempt int) time.Duration {
 	return time.Duration(t.jitter() * ceiling)
 }
 
+// isDecimalSeconds matches plain decimal digits with an optional fractional part (\d+(\.\d+)?),
+// matching the TypeScript and Python SDKs.
+func isDecimalSeconds(s string) bool {
+	if s == "" {
+		return false
+	}
+	dot := false
+	digitsBefore := false
+	digitsAfter := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			if dot {
+				digitsAfter = true
+			} else {
+				digitsBefore = true
+			}
+			continue
+		}
+		if c == '.' && !dot && digitsBefore {
+			dot = true
+			continue
+		}
+		return false
+	}
+	return digitsBefore && (!dot || digitsAfter)
+}
+
 // parseRetryAfter reads seconds or an HTTP date. Absent and unparseable both mean the service said nothing.
 func parseRetryAfter(value string, now time.Time) (time.Duration, bool) {
 	v := strings.TrimSpace(value)
 	if v == "" {
 		return 0, false
 	}
-	if seconds, err := strconv.ParseFloat(v, 64); err == nil && seconds >= 0 && !strings.ContainsAny(v, "eE+-") {
-		return time.Duration(seconds * float64(time.Second)), true
+	if isDecimalSeconds(v) {
+		seconds, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			if errors.Is(err, strconv.ErrRange) {
+				return time.Duration(math.MaxInt64), true
+			}
+			return 0, false
+		}
+		ns := seconds * float64(time.Second)
+		if math.IsInf(ns, 0) || ns >= float64(math.MaxInt64) {
+			return time.Duration(math.MaxInt64), true
+		}
+		return time.Duration(ns), true
 	}
 	if at, err := http.ParseTime(v); err == nil {
 		d := at.Sub(now)

@@ -38,6 +38,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- Go SDK: `Retry-After` is read as seconds only when it is plain digits with an optional fraction (`5`, `1.5`), matching
+  the TypeScript and Python SDKs; `.5`, `5.`, `Inf`, `0x1p10` and `1_000` are ignored, and values too large for
+  `time.Duration` saturate to the largest duration instead of wrapping negative.
 - CLI: `mirabase pull` interrupted with Ctrl-C no longer crashes with `concurrent map writes`; files it had not reached
   are counted as failed and keep their manifest entries.
 - TypeScript SDK: `Paginator.toArray(limit)` with a zero or negative limit returns `[]` without fetching a page, instead of treating a negative limit as an unlimited list.
