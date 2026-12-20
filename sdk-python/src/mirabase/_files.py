@@ -7,7 +7,7 @@ import math
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from email.message import Message
 from typing import Any, BinaryIO, Iterator, Sequence
@@ -54,13 +54,18 @@ class FileContent:
 
 def _stat_of(headers: Message) -> FileStat:
     length = headers.get("Content-Length")
+    size: int | None = None
+    if length is not None:
+        stripped = length.strip()
+        if stripped.isascii() and stripped.isdigit():
+            size = int(stripped)
     return FileStat(
         etag=headers.get("ETag", ""),
         entry_id=headers.get("Mirabase-Entry-Id", ""),
         version_id=headers.get("Mirabase-Version-Id", ""),
         knowledge_state=headers.get("Mirabase-Knowledge-State", "readable"),  # type: ignore[arg-type]
         content_type=headers.get("Content-Type"),
-        size=None if length is None else int(length),
+        size=size,
     )
 
 
@@ -121,20 +126,14 @@ def _with_wait(options: RequestOptions | None, wait_seconds: int | None) -> Requ
     if wait_seconds is None:
         return options
     base = options or RequestOptions()
-    return RequestOptions(
-        timeout=base.timeout,
-        max_retries=base.max_retries,
-        headers={"Prefer": f"wait={wait_seconds}", **base.headers},
-        idempotency_key=base.idempotency_key,
-        repeatable=base.repeatable,
-    )
+    return replace(base, headers={"Prefer": f"wait={wait_seconds}", **base.headers})
 
 
 def instant(value: str | datetime | None) -> str | None:
     """An aware ``datetime`` as RFC 3339. A naive one has no offset, and the service would reject it anyway."""
     if not isinstance(value, datetime):
         return value
-    if value.tzinfo is None:
+    if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("occurred_at needs a timezone: pass an aware datetime or an RFC 3339 string with an offset")
     return value.isoformat()
 
@@ -543,28 +542,40 @@ class Files(Resource):
         )
         upload_id = upload["id"]
         repeat = RequestOptions(repeatable=True)
-        part_size = upload["part_size"]
-        total = math.ceil(source.size / part_size)
         etags: dict[int, str] = {}
 
-        def send_part(target: types.UploadPartTarget, headers: dict[str, str]) -> None:
-            number = target["part_number"]
-            start = (number - 1) * part_size
-            body = source.read(start, min(source.size, start + part_size))
-            try:
-                etags[number] = self._http.put_part(target["url"], body, headers)
-            except MirabaseError as error:
-                # The URLs live five minutes and can expire while queued on a slow link.
-                if error.status != 403:
-                    raise
-                fresh = self._ops.uploads_parts(
-                    upload_id=upload_id, body={"part_numbers": [number]}, options=repeat
-                )["data"]
-                if not fresh:
-                    raise
-                etags[number] = self._http.put_part(fresh[0]["url"], body, headers)
-
         try:
+            part_size = upload.get("part_size")
+            if not isinstance(part_size, int) or isinstance(part_size, bool) or part_size <= 0:
+                raise MirabaseError(
+                    status=0,
+                    code="invalid_response",
+                    message="The upload session has no valid part size.",
+                    retryable=False,
+                    operation="uploads_create",
+                )
+            total = math.ceil(source.size / part_size)
+
+            def send_part(target: types.UploadPartTarget, headers: dict[str, str]) -> None:
+                number = target["part_number"]
+                start = (number - 1) * part_size
+                body = source.read(start, min(source.size, start + part_size))
+                try:
+                    etags[number] = self._http.put_part(target["url"], body, headers)
+                except MirabaseError as error:
+                    # The URLs live five minutes and can expire while queued on a slow link.
+                    if error.status != 403:
+                        raise
+                    refreshed = self._ops.uploads_parts(
+                        upload_id=upload_id, body={"part_numbers": [number]}, options=repeat
+                    )
+                    fresh = refreshed["data"]
+                    if not fresh:
+                        raise
+                    refreshed_headers = refreshed.get("required_headers")
+                    fresh_headers = dict(refreshed_headers) if refreshed_headers is not None else headers
+                    etags[number] = self._http.put_part(fresh[0]["url"], body, fresh_headers)
+
             with ThreadPoolExecutor(PART_CONCURRENCY) as pool:
                 for first in range(1, total + 1, PARTS_PER_REQUEST):
                     numbers = list(range(first, min(total, first + PARTS_PER_REQUEST - 1) + 1))
@@ -572,8 +583,24 @@ class Files(Resource):
                         upload_id=upload_id, body={"part_numbers": numbers}, options=repeat
                     )
                     headers = dict(targets["required_headers"])
+                    batch: list[types.UploadPartTarget] = []
+                    seen_numbers: set[int] = set()
+                    for target in targets["data"]:
+                        number = target["part_number"]
+                        if not isinstance(number, int) or isinstance(number, bool) or number < 1 or number > total:
+                            raise MirabaseError(
+                                status=0,
+                                code="invalid_response",
+                                message=f"The service returned an out-of-range upload part number: {number}.",
+                                retryable=False,
+                                operation="uploads_parts",
+                            )
+                        if number in seen_numbers:
+                            continue
+                        seen_numbers.add(number)
+                        batch.append(target)
                     # list() re-raises exceptions from the worker threads.
-                    list(pool.map(lambda target: send_part(target, headers), targets["data"]))
+                    list(pool.map(lambda target: send_part(target, headers), batch))
             missing = [number for number in range(1, total + 1) if number not in etags]
             if missing:
                 raise MirabaseError(
