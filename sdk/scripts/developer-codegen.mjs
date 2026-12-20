@@ -292,6 +292,12 @@ function pyType(schema, qualifier = "") {
   }
 }
 
+/** Parameters accept a string or a datetime; the transport renders the datetime as RFC 3339. */
+function pyParameterType(schema) {
+  if (schema?.format === "date-time") return "str | datetime";
+  return pyType(schema, "types.");
+}
+
 const isIdentifier = (name) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name);
 const pyString = (text) => JSON.stringify(text);
 
@@ -365,7 +371,7 @@ function renderPyOperations(operations, digests) {
     const optional = [];
     const visible = operation.parameters.filter((parameter) => !HEADER_PARAMS_HIDDEN_FROM_PYTHON.has(parameter.name));
     for (const parameter of visible) {
-      const type = pyType(parameter.schema, "types.");
+      const type = pyParameterType(parameter.schema);
       // The transport generates `Idempotency-Key` and keeps it across retries; even where the specification marks it
       // required (branch merge), the caller does not have to pass it.
       if (parameter.required === true && parameter.name !== "Idempotency-Key") required.push(`${pyArgument(parameter)}: ${type}`);
@@ -417,12 +423,16 @@ function renderPyOperations(operations, digests) {
     ].join("\n");
   });
 
+  const usesDateTime = operations.some((operation) =>
+    operation.parameters.some((parameter) => parameter.schema?.format === "date-time"),
+  );
+
   return `# Generated: do not edit. Regenerate with pnpm -C sdk codegen
 # spec sha256 ${digests.spec}
 # overlay sha256 ${digests.overlay}
 from __future__ import annotations
 
-from typing import Any, Callable, Literal
+${usesDateTime ? "from datetime import datetime\n" : ""}from typing import Any, Callable, Literal
 
 from .._http import RawResponse, RequestOptions
 from . import types

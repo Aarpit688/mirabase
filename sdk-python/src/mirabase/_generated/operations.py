@@ -3,6 +3,7 @@
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Callable, Literal
 
 from .._http import RawResponse, RequestOptions
@@ -447,14 +448,14 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Entries_card"], path_params={"entry_id": entry_id}, query={}, headers={}, options=options)
 
-    def entries_content(self, *, entry_id: types.Id, view: types.FileView | None = None, version: types.Id | None = None, as_of: str | None = None, offset: int | None = None, max_chars: int | None = None, range: str | None = None, if_range: str | None = None, if_none_match: str | None = None, options: RequestOptions | None = None) -> RawResponse:
+    def entries_content(self, *, entry_id: types.Id, view: types.FileView | None = None, version: types.Id | None = None, as_of: str | datetime | None = None, offset: int | None = None, max_chars: int | None = None, range: str | None = None, if_range: str | None = None, if_none_match: str | None = None, options: RequestOptions | None = None) -> RawResponse:
         """The same views as `GET files`, by id: `view=raw` (default) returns bytes, `meta` returns the Entry, and the rest return a content view. An Entry ingested from a URL has no raw bytes: `view=raw` returns 422 `view_not_available`; read `view=text` instead. With `view=raw`, `Range`, `If-Range`, and `If-None-Match` work as on `GET files`. With `as_of`, the version the Entry had at that moment is read (the newest one written by then; a proposal or a discarded edit never counts), for any moment however old, and the response carries `Mirabase-As-Of`; a moment before the Entry existed returns 404, and `view=meta` returns 422 `view_not_available`. Needs `knowledge:read`.
         
         `GET /v2/entries/{entry_id}/content`
         """
         return self._send(OPERATIONS["Entries_content"], path_params={"entry_id": entry_id}, query={"view": view, "version": version, "as_of": as_of, "offset": offset, "max_chars": max_chars}, headers={"Range": range, "If-Range": if_range, "If-None-Match": if_none_match}, options=options)
 
-    def entries_content_url(self, *, entry_id: types.Id, version: types.Id | None = None, as_of: str | None = None, expires_in: int | None = None, options: RequestOptions | None = None) -> types.ContentUrl:
+    def entries_content_url(self, *, entry_id: types.Id, version: types.Id | None = None, as_of: str | datetime | None = None, expires_in: int | None = None, options: RequestOptions | None = None) -> types.ContentUrl:
         """A signed URL for the original bytes of `version` (default: the latest), valid for `expires_in` seconds (60 to 300, default 60). A signed URL cannot be revoked: one issued before the key is revoked or the member removed keeps working until it expires, so ask for no more time than you need. Same checks as `view=raw`; an Entry ingested from a URL returns 422 `view_not_available`. The access is audited before the URL is signed. An original kept on the server instead of in object storage returns 409 `content_url_unavailable`; read `view=raw` instead. 503 `original_unavailable` means the URL could not be signed right now: retry later. With `as_of`, the URL is for the version the Entry had at that moment. Needs `knowledge:read`.
         
         `GET /v2/entries/{entry_id}/content-url`
@@ -582,7 +583,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Files_card"], path_params={"space_id": space_id}, query={"path": path}, headers={}, options=options)
 
-    def files_content_url(self, *, space_id: types.SpaceRef, path: types.Path, version: types.Id | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | None = None, expires_in: int | None = None, options: RequestOptions | None = None) -> types.ContentUrl:
+    def files_content_url(self, *, space_id: types.SpaceRef, path: types.Path, version: types.Id | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | datetime | None = None, expires_in: int | None = None, options: RequestOptions | None = None) -> types.ContentUrl:
         """`GET /v2/entries/{entry_id}/content-url` for the file at `path`, for the version a `snapshot` pinned, or for the file that was at the path at `as_of` (same rules as `GET files`). `branch` returns 422: branch bytes have no direct download yet. Needs `knowledge:read`.
         
         `GET /v2/spaces/{space_id}/files/content-url`
@@ -606,7 +607,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Files_diff"], path_params={"space_id": space_id}, query={"path": path, "from": from_, "to": to}, headers={}, options=options)
 
-    def files_head(self, *, space_id: types.SpaceRef, path: types.Path, branch: types.BranchRef | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | None = None, options: RequestOptions | None = None) -> RawResponse:
+    def files_head(self, *, space_id: types.SpaceRef, path: types.Path, branch: types.BranchRef | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | datetime | None = None, options: RequestOptions | None = None) -> RawResponse:
         """The headers of the latest version, of the file on a `branch`, of the version a `snapshot` pinned, or of the file that was at the path at `as_of`, with `Content-Type` and `Content-Length`. No body. Needs `knowledge:read`.
         
         `HEAD /v2/spaces/{space_id}/files`
@@ -627,7 +628,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Files_patch"], path_params={"space_id": space_id}, query={"path": path, "branch": branch, "session_id": session_id, "message": message}, headers={"Idempotency-Key": idempotency_key, "If-Match": if_match, "Prefer": prefer}, body=body, options=options)
 
-    def files_read(self, *, space_id: types.SpaceRef, path: types.Path, branch: types.BranchRef | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | None = None, view: types.FileView | None = None, version: types.Id | None = None, offset: int | None = None, max_chars: int | None = None, range: str | None = None, if_range: str | None = None, if_none_match: str | None = None, options: RequestOptions | None = None) -> RawResponse:
+    def files_read(self, *, space_id: types.SpaceRef, path: types.Path, branch: types.BranchRef | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | datetime | None = None, view: types.FileView | None = None, version: types.Id | None = None, offset: int | None = None, max_chars: int | None = None, range: str | None = None, if_range: str | None = None, if_none_match: str | None = None, options: RequestOptions | None = None) -> RawResponse:
         """`view=raw` (default) returns bytes, `meta` the Entry, the rest a content view. `version` picks an older version,
         except with `meta`. A directory returns 404: use `tree`. `text` on a text file works right after the write; other
         views return 404 `content_not_ready` until processing finishes. With `view=raw`, `Range` returns one byte range as
@@ -682,7 +683,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Files_versions"], path_params={"space_id": space_id}, query={"path": path, "cursor": cursor, "limit": limit}, headers={}, options=options)
 
-    def files_write(self, *, space_id: types.SpaceRef, path: types.Path, body: bytes, branch: types.BranchRef | None = None, mode: Literal["644", "755"] | None = None, session_id: str | None = None, occurred_at: str | None = None, metadata: str | None = None, memory_exclude: bool | None = None, message: str | None = None, base_version_id: types.Id | None = None, idempotency_key: types.IdempotencyKey | None = None, if_match: str | None = None, prefer: str | None = None, if_none_match: str | None = None, content_type: str | None = None, options: RequestOptions | None = None) -> types.FileWrite | types.BranchFileWrite | types.ProposalReceipt:
+    def files_write(self, *, space_id: types.SpaceRef, path: types.Path, body: bytes, branch: types.BranchRef | None = None, mode: Literal["644", "755"] | None = None, session_id: str | None = None, occurred_at: str | datetime | None = None, metadata: str | None = None, memory_exclude: bool | None = None, message: str | None = None, base_version_id: types.Id | None = None, idempotency_key: types.IdempotencyKey | None = None, if_match: str | None = None, prefer: str | None = None, if_none_match: str | None = None, content_type: str | None = None, options: RequestOptions | None = None) -> types.FileWrite | types.BranchFileWrite | types.ProposalReceipt:
         """Create or replace a file, at most 16 MiB. Returns 201 on create and 200 on update, both committed and readable.
         Without `If-Match`, the last write wins. The same bytes and media type return 200 with `version_created: false`.
         An Agent changing a file it does not own needs `write_mode: direct`, or the request returns 403
@@ -913,7 +914,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Memories_forget"], path_params={"memory_id": memory_id}, query={"mode": mode}, headers={}, options=options)
 
-    def memories_list(self, *, cursor: types.Cursor | None = None, limit: int | None = None, scope: types.MemoryScope | None = None, space_id: types.SpaceRef | None = None, status: types.MemoryStatus | None = None, kind: str | None = None, entry_id: types.Id | None = None, q: str | None = None, as_of: str | None = None, options: RequestOptions | None = None) -> types.MemoryPage:
+    def memories_list(self, *, cursor: types.Cursor | None = None, limit: int | None = None, scope: types.MemoryScope | None = None, space_id: types.SpaceRef | None = None, status: types.MemoryStatus | None = None, kind: str | None = None, entry_id: types.Id | None = None, q: str | None = None, as_of: str | datetime | None = None, options: RequestOptions | None = None) -> types.MemoryPage:
         """List memories, newest first. Without `status` you get `candidate` and `confirmed`; ask for `rejected`, `superseded` or `forgotten` by name (`forgotten` lists what `POST /v2/memories/{memory_id}/restore` can bring back, and needs `knowledge:write` and `memory:confirm` as well). Account memory is listed for its owner only, and not when `space_id` is set. Requesting `scope=account` as an Agent or with a narrowed key returns 403. On deployments with memory dreaming enabled, distilled memories that say the same sentence are listed once per group (`group_id`, `sources`), and pages count groups. With `as_of` the list is the project and agent memories as they stood at that moment: recorded by then, from a source that was not in the trash then, with the status they had (a memory corrected or rejected since reads as it was before; one confirmed since reads as confirmed, because reviews carry no time) and only the `valid_to` and `replaced_by` known then. It is a filter over what the list returns without it: a forgotten memory, and a memory retired because its source was edited, excluded or withdrawn, or whose wording was rewritten after that moment, is not returned. Account memories have no history: `scope=account` with `as_of` returns 422. The history of memories is kept for 90 days; an earlier moment returns 422 `as_of_out_of_range`. A page that takes longer than about five seconds to read returns 504 `deadline_exceeded`: narrow the list with `q`, `kind`, `status` or `entry_id`, or retry later. Needs `knowledge:read`; `status=forgotten` also needs `knowledge:write` and `memory:confirm`.
         
         `GET /v2/memories`
@@ -927,7 +928,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Memories_provenance"], path_params={"memory_id": memory_id}, query={}, headers={}, options=options)
 
-    def memories_read(self, *, memory_id: types.Id, as_of: str | None = None, options: RequestOptions | None = None) -> types.Memory:
+    def memories_read(self, *, memory_id: types.Id, as_of: str | datetime | None = None, options: RequestOptions | None = None) -> types.Memory:
         """Read one memory. A distilled fact's id contains `:`, so percent-encode it in the path. A memory you cannot see returns 404 `not_found`, the same as one that does not exist. With `as_of` the memory is read as it stood at that moment, by the rules of the list (the response carries `Mirabase-As-Of`); one that was not held then returns 404, and an account memory returns 422 (`as_of_not_supported` under the `2026-12` contract of reads at a moment, `validation_error` before). Needs `knowledge:read`.
         
         `GET /v2/memories/{memory_id}`
@@ -1227,7 +1228,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["RequestLogs_get"], path_params={"log_id": log_id}, query={}, headers={}, options=options)
 
-    def request_logs_list(self, *, cursor: types.Cursor | None = None, limit: int | None = None, status_class: Literal["2xx", "3xx", "4xx", "5xx"] | None = None, route: str | None = None, key_id: types.Id | None = None, error_code: str | None = None, client: types.RequestClient | None = None, auth: Literal["api_key", "console", "token"] | None = None, since: str | None = None, until: str | None = None, request_id: str | None = None, trace_id: str | None = None, options: RequestOptions | None = None) -> types.RequestLogPage:
+    def request_logs_list(self, *, cursor: types.Cursor | None = None, limit: int | None = None, status_class: Literal["2xx", "3xx", "4xx", "5xx"] | None = None, route: str | None = None, key_id: types.Id | None = None, error_code: str | None = None, client: types.RequestClient | None = None, auth: Literal["api_key", "console", "token"] | None = None, since: str | datetime | None = None, until: str | datetime | None = None, request_id: str | None = None, trace_id: str | None = None, options: RequestOptions | None = None) -> types.RequestLogPage:
         """Recent API requests of the account, newest first: method, route, status, error code, latency, key, principal, request id, trace id and client. Metadata only. Kept for `retention_days` days (14 by default; the deployment can set 1 to 90). Requests appear within about a second. Responses with status 429 are logged once per key (or principal), route and minute; the rest are only counted. An account logs at most a set number of requests per UTC day (100,000 by default); requests past it are counted, not logged. Requires `tenant_admin`, and a key without Space or metadata restrictions. Needs `knowledge:manage`.
         
         `GET /v2/request-logs`
@@ -1476,7 +1477,7 @@ class DeveloperOperations:
         """
         return self._send(OPERATIONS["Trash_purge"], path_params={"space_id": space_id}, query={}, headers={}, body=body, options=options)
 
-    def tree_list(self, *, space_id: types.SpaceRef, path: types.Path | None = None, recursive: bool | None = None, branch: types.BranchRef | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | None = None, cursor: types.Cursor | None = None, limit: int | None = None, options: RequestOptions | None = None) -> types.TreePage:
+    def tree_list(self, *, space_id: types.SpaceRef, path: types.Path | None = None, recursive: bool | None = None, branch: types.BranchRef | None = None, snapshot: types.SnapshotRef | None = None, as_of: str | datetime | None = None, cursor: types.Cursor | None = None, limit: int | None = None, options: RequestOptions | None = None) -> types.TreePage:
         """List a directory, or return one file. A member with a `read_root` only sees that directory and what is under it:
         any other path, including `/` and the directories above the root, returns 404 `not_found`.
         `GET /v2/spaces/{space_id}` shows your `read_root`.
