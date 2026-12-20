@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
+from datetime import datetime
 from typing import Any, Literal, Sequence, cast, overload
 
 from ._errors import MirabaseConfigError
@@ -113,8 +114,8 @@ class Search(Resource):
         rerank: bool | None = None,
         min_score: float | None = None,
         max_per_entry: int | None = None,
-        reference_time: str | None = None,
-        as_of: str | None = None,
+        reference_time: str | datetime | None = None,
+        as_of: str | datetime | None = None,
         timezone: str | None = None,
         explain: bool | None = None,
         options: RequestOptions | None = None,
@@ -140,8 +141,8 @@ class Search(Resource):
         rerank: bool | None = None,
         min_score: float | None = None,
         max_per_entry: int | None = None,
-        reference_time: str | None = None,
-        as_of: str | None = None,
+        reference_time: str | datetime | None = None,
+        as_of: str | datetime | None = None,
         timezone: str | None = None,
         explain: bool | None = None,
         options: RequestOptions | None = None,
@@ -166,8 +167,8 @@ class Search(Resource):
         rerank: bool | None = None,
         min_score: float | None = None,
         max_per_entry: int | None = None,
-        reference_time: str | None = None,
-        as_of: str | None = None,
+        reference_time: str | datetime | None = None,
+        as_of: str | datetime | None = None,
         timezone: str | None = None,
         explain: bool | None = None,
         options: RequestOptions | None = None,
@@ -246,8 +247,8 @@ class Context(Resource):
         rerank: bool | None = None,
         min_score: float | None = None,
         max_per_entry: int | None = None,
-        reference_time: str | None = None,
-        as_of: str | None = None,
+        reference_time: str | datetime | None = None,
+        as_of: str | datetime | None = None,
         timezone: str | None = None,
         explain: bool | None = None,
         options: RequestOptions | None = None,
@@ -315,8 +316,8 @@ class Answer(Resource):
         rerank: bool | None = None,
         min_score: float | None = None,
         max_per_entry: int | None = None,
-        reference_time: str | None = None,
-        as_of: str | None = None,
+        reference_time: str | datetime | None = None,
+        as_of: str | datetime | None = None,
         timezone: str | None = None,
         explain: bool | None = None,
         stream: bool | None = None,
@@ -364,8 +365,8 @@ class Answer(Resource):
         rerank: bool | None = None,
         min_score: float | None = None,
         max_per_entry: int | None = None,
-        reference_time: str | None = None,
-        as_of: str | None = None,
+        reference_time: str | datetime | None = None,
+        as_of: str | datetime | None = None,
         timezone: str | None = None,
         explain: bool | None = None,
         options: RequestOptions | None = None,
@@ -414,14 +415,14 @@ class Answer(Resource):
         output_language: str | None,
         filter: types.RetrievalFilter | None,
         include: Sequence[Literal["evidence"]] | None,
-        reference_time: str | None,
+        reference_time: str | datetime | None,
         timezone: str | None,
         profile: str | None,
         rerank: bool | None,
         min_score: float | None,
         max_per_entry: int | None,
         explain: bool | None = None,
-        as_of: str | None = None,
+        as_of: str | datetime | None = None,
     ) -> types.AnswerRequest:
         scope = _space_ids(space, _one_spaces(spaces, space_ids), self._context.pinned_space)
         fields = {
@@ -460,7 +461,7 @@ class Memories(Resource):
         kind: str | None = None,
         entry: str | None = None,
         q: str | None = None,
-        as_of: str | None = None,
+        as_of: str | datetime | None = None,
         limit: int | None = None,
         options: RequestOptions | None = None,
     ) -> Paginator[types.Memory]:
@@ -530,7 +531,7 @@ class Memories(Resource):
         return self._ops.memories_create(body=body, options=options)
 
     def get(
-        self, memory_id: str, *, as_of: str | None = None, options: RequestOptions | None = None
+        self, memory_id: str, *, as_of: str | datetime | None = None, options: RequestOptions | None = None
     ) -> types.Memory:
         """One memory. With ``as_of``, as it stood at that moment (404 when it was not held then)."""
         return self._ops.memories_read(memory_id=memory_id, as_of=as_of, options=options)

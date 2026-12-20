@@ -168,7 +168,7 @@ class Entries(_ByEntry):
         *,
         view: types.ContentView,
         version: str | None = None,
-        as_of: str | None = None,
+        as_of: str | datetime | None = None,
         options: RequestOptions | None = None,
     ) -> types.EntryContent:
         """The same extracted views as ``mb.files.view``, by id. ``as_of`` (an RFC 3339 time, however old) reads
@@ -183,7 +183,7 @@ class Entries(_ByEntry):
         entry: EntryRef,
         *,
         version: str | None = None,
-        as_of: str | None = None,
+        as_of: str | datetime | None = None,
         expires_in: int | None = None,
         options: RequestOptions | None = None,
     ) -> types.ContentUrl:
@@ -427,7 +427,7 @@ class Tree(Resource):
         limit: int | None = None,
         branch: str | None = None,
         snapshot: str | None = None,
-        as_of: str | None = None,
+        as_of: str | datetime | None = None,
         space: str | None = None,
         space_id: str | None = None,
         options: RequestOptions | None = None,
@@ -450,7 +450,7 @@ class Tree(Resource):
         space: str | None,
         options: RequestOptions | None,
         snapshot: str | None = None,
-        as_of: str | None = None,
+        as_of: str | datetime | None = None,
     ) -> types.TreePage:
         return self._ops.tree_list(
             space_id=self._space(space),
@@ -884,8 +884,8 @@ class RequestLogs(Resource):
         error_code: str | None = None,
         client: types.RequestClient | None = None,
         auth: Literal["api_key", "console", "token"] | None = None,
-        since: str | None = None,
-        until: str | None = None,
+        since: str | datetime | None = None,
+        until: str | datetime | None = None,
         request_id: str | None = None,
         trace_id: str | None = None,
         limit: int | None = None,

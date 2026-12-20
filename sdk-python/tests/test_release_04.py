@@ -286,4 +286,30 @@ class DateTimes(Base):
         from datetime import datetime
 
         with self.assertRaises(ValueError):
-            self.client().search("q", space="spc_1", reference_time=datetime(2026, 11, 22))  # type: ignore[arg-type]
+            self.client().search("q", space="spc_1", reference_time=datetime(2026, 11, 22))
+
+    def test_an_aware_datetime_as_of_is_sent_as_rfc_3339(self) -> None:
+        from datetime import datetime, timezone
+
+        self.server.with_default_space().route("GET", "/v2/spaces/spc_default/files", {"body": b"hello"})
+        self.server.route("GET", "/v2/memories/mem_1", {"json": {"id": "mem_1"}})
+        aware = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        mb = self.client()
+        mb.files.read("notes/a.md", as_of=aware)
+        mb.memories.get("mem_1", as_of=aware)
+        files = self.server.to("GET", "/v2/spaces/spc_default/files")
+        self.assertEqual(files[0].query["as_of"], "2026-12-01T10:00:00+00:00")
+        memories = self.server.to("GET", "/v2/memories/mem_1")
+        self.assertEqual(memories[0].query["as_of"], "2026-12-01T10:00:00+00:00")
+
+    def test_a_naive_datetime_as_of_is_refused_before_any_request(self) -> None:
+        from datetime import datetime
+
+        self.server.with_default_space()
+        mb = self.client()
+        with self.assertRaises(ValueError):
+            mb.files.read("notes/a.md", as_of=datetime(2026, 12, 1, 10, 0))
+        with self.assertRaises(ValueError):
+            mb.memories.get("mem_1", as_of=datetime(2026, 12, 1, 10, 0))
+        self.assertEqual(self.server.to("GET", "/v2/spaces/spc_default/files"), [])
+        self.assertEqual(self.server.to("GET", "/v2/memories/mem_1"), [])
