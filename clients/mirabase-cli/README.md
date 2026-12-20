@@ -63,11 +63,23 @@ mirabase git restore cp_2 ../copy --space s        # into an empty directory
 mirabase git worktree cp_2 ../review --ref main --space s
 ```
 
+`mirabase git --help` prints:
+
+```text
+Usage:
+  mirabase git save [--branch b] [--name n] [--include-ignored] [--dir repo] --space s
+  mirabase git restore <checkpoint> <dir> [--branch b] --space s
+  mirabase git worktree <checkpoint> <dir> --ref r [--branch b] --space s
+```
+
 - **`git save`** stores the history as a Git bundle (every ref, and a detached HEAD), the current HEAD and branch,
   the refs, the `origin` URL without credentials, and the working tree's changes from HEAD: modified, deleted and
-  untracked files. The index is not saved separately. Files ignored by `.gitignore` and `.env` files are left out;
-  `--include-ignored` adds them. A shallow clone is refused (run `git fetch --unshallow` first). `--name` names the
-  checkpoint (default `git-<UTC time>`), `--dir` points at the repository (default `.`).
+  untracked files. The index is not saved separately. Untracked files that `.gitignore` ignores, and untracked `.env`
+  and `.env.*` files (other than `.env.example`, `.env.sample` and `.env.template`), are left out; `--include-ignored`
+  adds them. Tracked files are always saved, even a tracked `.env` or one listed in `.gitignore` later, and the
+  history bundle keeps every committed copy: nothing already committed is scrubbed. A shallow clone is refused (run
+  `git fetch --unshallow` first). `--name` names the checkpoint (default `git-<UTC time>`), `--dir` points at the
+  repository (default `.`).
 - **Which branch.** Without `--branch` (or `MIRABASE_BRANCH`), the first save creates a branch named
   `git-<UTC time>` and records its id in `.git/mirabase-branch`; later saves from the same repository reuse it and add
   only what is new since its latest checkpoint, as one more bundle in the chain.
