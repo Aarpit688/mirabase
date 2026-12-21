@@ -1,0 +1,1 @@
+CANARY-memory-txt-must-never-be-read: scratch notes, not Markdown.

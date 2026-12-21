@@ -1,0 +1,1 @@
+CANARY-rules-txt-must-never-be-read: this file is not Markdown.

@@ -167,6 +167,13 @@ function classifyNames(names: readonly string[], read: (name: string) => Buffer 
   const set = new Set(visible);
   if (kind === "zip" && set.has("manifest.json") && visible.some((name) => name.startsWith("documents/"))) return sure("hindsight", "Hindsight bank archive");
   if (set.has("manifest.json") && set.has("agent.json")) return sure("letta", "Letta agent backup");
+  // Before the Letta rule: a Claude Code project's memory folder holds a MEMORY.md too. Only the markers at the root of
+  // the folder count: a CLAUDE.md deeper down is just a file of a notes folder, and a `.claude` that holds only settings
+  // (Claude Code writes `.claude/settings.local.json` into any folder where a permission is approved) is not a project.
+  const isClaudeCodeMarker = (name: string) => name === "CLAUDE.md" || name === "CLAUDE.local.md" || name === ".claude/CLAUDE.md" || /^\.claude\/rules\/.*\.md$/iu.test(name);
+  if (kind === "dir" && names.some(isClaudeCodeMarker)) {
+    return sure("claude-code", "Claude Code project folder (only CLAUDE.md, rules and memory are read; name `markdown` to import every Markdown file)");
+  }
   if (bases.has("MEMORY.md") || bases.has("memory.md")) return sure("letta", "Letta memory folder");
   if (bases.has("textual_memory.json")) return sure("memos", "MemOS MemCube dump");
   const conversations = visible.find((name) => entryBase(name) === "conversations.json" || entryBase(name) === "conversations-000.json");

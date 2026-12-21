@@ -164,17 +164,26 @@ export function summarize(plan: Plan): Summary {
   };
 }
 
+export interface BlockPathOptions {
+  /** What the user can do about it; ends the message. */
+  readonly remedy?: string | undefined;
+  /** Also refuse two different source files with the same text: each source file must keep a path of its own. */
+  readonly strict?: boolean | undefined;
+}
+
 /** A file write replaces the current contents even if the two writes have different idempotency keys. */
-export function checkBlockPaths(items: readonly PlanItem[]): void {
-  const files = new Map<string, string>();
+export function checkBlockPaths(items: readonly PlanItem[], options: BlockPathOptions = {}): void {
+  const files = new Map<string, { text: string; sourceId: string | undefined }>();
   for (const item of items) {
     if (item.type !== "file") continue;
     const key = pathKey(item.path);
     const previous = files.get(key);
-    if (previous !== undefined && previous !== item.text) {
-      throw new Error(`Two items would write different contents to the same file (${item.path}). Rename an agent or block label in a copy of the export.`);
+    if (previous !== undefined && (options.strict === true ? previous.sourceId !== item.sourceId : previous.text !== item.text)) {
+      const sources = previous.sourceId !== undefined && item.sourceId !== undefined ? `: ${previous.sourceId} and ${item.sourceId}` : "";
+      const same = options.strict === true ? "" : "different contents ";
+      throw new Error(`Two items would write ${same}to the same file (${item.path}${sources}). ${options.remedy ?? "Rename an agent or block label in a copy of the export."}`);
     }
-    files.set(key, item.text);
+    files.set(key, { text: item.text, sourceId: item.sourceId });
   }
 }
 

@@ -73,6 +73,7 @@ describe("auto-detection", () => {
     "chatgpt-export": "chatgpt",
     "chatgpt-saved-memories.txt": "chatgpt",
     "chatgpt-sharded": "chatgpt",
+    "claude-code": "claude-code",
     "claude-export": "claude",
     "cognee-cogx": "cognee",
     "cognee-omp": "cognee",
@@ -113,10 +114,13 @@ describe("auto-detection", () => {
     "zep-v4-pages.json": "zep",
   };
 
+  // A fixture that holds several inputs is detected from the one that carries the markers.
+  const within: Record<string, string> = { "claude-code": "claude-code/my-project" };
+
   test("every fixture, old and new, is recognised", () => {
     expect(readdirSync(fixtures).sort()).toEqual(Object.keys(expected).sort());
     for (const [name, source] of Object.entries(expected)) {
-      const [input] = expandInputs([at(name)]);
+      const [input] = expandInputs([at(within[name] ?? name)]);
       expect([name, detectSource(input as never)?.source]).toEqual([name, source]);
     }
   });

@@ -9,6 +9,7 @@ export const SOURCE_LABELS: Record<Source, string> = {
   hindsight: "Hindsight",
   chatgpt: "ChatGPT",
   claude: "Claude",
+  "claude-code": "Claude Code",
   langgraph: "LangGraph",
   memos: "MemOS",
   supermemory: "Supermemory",
@@ -18,7 +19,7 @@ export const SOURCE_LABELS: Record<Source, string> = {
 };
 
 /** Codes for settings rather than data: the plan lists them apart, as never opened. */
-export const SETTINGS_REASONS = new Set(["directive", "webhook", "operation", "bank_configuration", "settings_file", "binary_cache"]);
+export const SETTINGS_REASONS = new Set(["directive", "webhook", "operation", "bank_configuration", "settings_file", "binary_cache", "session_transcript"]);
 
 export function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
@@ -106,6 +107,14 @@ const LABELS: Record<string, string> = {
   zep_thread_record: "thread records (their messages are imported)",
   message_tool_call: "tool calls",
   not_latest: "older versions of a memory",
+  session_transcript: "Claude Code session transcripts",
+  agents_not_read: "AGENTS.md files (Claude Code reads one only when there is no CLAUDE.md)",
+  other_claude_files: "other files in .claude (commands, agents, skills and the like)",
+  not_markdown: "files that are not Markdown (never opened)",
+  link_outside: "symbolic links that point outside the folder (not followed)",
+  link_broken: "symbolic links that point nowhere",
+  link_repeated: "symbolic links to a folder that was already read",
+  link_parent: "symbolic links to the project folder, or to a folder above the one being read",
 };
 
 /** A plain phrase for a code; codes made from a value in the source (`message_role_critic`) are described by their kind. */
