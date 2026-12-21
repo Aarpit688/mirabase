@@ -120,6 +120,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Security
 
+- CLI: `mirabase git restore` now confines overlay writes, deletes, and symlinks inside the working tree via `os.Root`,
+  refuses overlay paths whose parent is a symlink, and rejects empty, root (`.`), absolute, and `.git` overlay paths so
+  a manifest cannot overwrite `.git` metadata or escape through a symlink parent; `mirabase git save` skips paths with
+  a case-insensitive `.git` segment to match.
 - Webhook verification in the TypeScript and Python SDKs and the engine's reference verifier rejects an empty secret,
   so a receiver whose secret is unset no longer accepts payloads signed with an empty key. In TypeScript the verifiers
   return `false` instead of throwing; Standard Webhooks secrets that decode to no bytes, such as a bare `whsec_`, are
