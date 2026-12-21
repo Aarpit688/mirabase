@@ -236,6 +236,8 @@ const notPatchList = "This file is not a YAML list of patches that can be extend
 
 const notSimpleTOML = "This file already defines a mirabase server in a form that cannot be edited safely as text, so it was left as it is. Set these two keys in it by hand."
 
+const unclosedTOML = "This file ends inside an unclosed TOML string, array, or inline table, so it was left as it is. Close it, then run `mirabase connect` again."
+
 // apply turns an edit into a step, writing the file unless this is a dry run.
 func apply(host, file, next string, changed, ok, existed bool, snippet, note string, o Options) (Step, error) {
 	target := linkTarget(file)
@@ -357,8 +359,12 @@ func codexStep(file string, r resolved, o Options, note string) (Step, error) {
 		return Step{}, fmt.Errorf("%s: %w", file, err)
 	}
 	table := codexTable(r)
-	next, ok := editTOML(text, table)
-	return apply("codex", file, next, next != text, ok, existed, table, note, o)
+	next, status := editTOML(text, table)
+	step, err := apply("codex", file, next, next != text, status == tomlEdited, existed, table, note, o)
+	if err == nil && status == tomlUnclosed && step.Status == Manual && step.Note == notSimpleTOML {
+		step.Note = unclosedTOML
+	}
+	return step, err
 }
 
 const dshNote = "dsh reads the key from the environment it starts in (or $DSH_HOME/.env). Every profile picks the server up when it next starts."
