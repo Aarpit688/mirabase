@@ -751,3 +751,31 @@ func TestRestoreRefusesDotGitRootAbsoluteAndSymlinkEscapes(t *testing.T) {
 		}
 	})
 }
+
+func TestSaveDetachedHeadUnchangedAddsNoBundle(t *testing.T) {
+	r := newRig(t)
+	d := repo(t)
+	run(t, d, "checkout", "-q", "--detach", "HEAD")
+	write(t, d, "detached.txt", "only on detached head\n")
+	run(t, d, "add", "detached.txt")
+	run(t, d, "commit", "-qm", "detached")
+	head := run(t, d, "rev-parse", "HEAD")
+
+	_, st1 := save(t, r, d, "c1", gitws.SaveOptions{})
+	if len(st1.Bundles) != 1 {
+		t.Fatalf("first save: expected 1 bundle, got %d", len(st1.Bundles))
+	}
+	id2, st2 := save(t, r, d, "c2", gitws.SaveOptions{})
+	if len(st2.Bundles) != len(st1.Bundles) {
+		t.Fatalf("second save of unchanged detached HEAD added a bundle: got %d, want %d", len(st2.Bundles), len(st1.Bundles))
+	}
+
+	dst := filepath.Join(t.TempDir(), "r")
+	if _, err := r.g.Restore(context.Background(), id2, dst); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, dst, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("restored HEAD: got %s, want %s", got, head)
+	}
+	same(t, d, dst)
+}

@@ -444,9 +444,9 @@ func (c *Client) bundle(ctx context.Context, top, tmp string, st *State, prev *S
 	var base []string
 	if prev != nil {
 		seen := map[string]bool{}
-		for _, sha := range prev.Refs {
-			if seen[sha] {
-				continue
+		addBoundary := func(sha string) {
+			if sha == "" || seen[sha] {
+				return
 			}
 			seen[sha] = true
 			// After a history rewrite an old commit may have been garbage-collected; one that cannot be read cannot be
@@ -455,6 +455,11 @@ func (c *Client) bundle(ctx context.Context, top, tmp string, st *State, prev *S
 				base = append(base, "^"+sha)
 			}
 		}
+		for _, sha := range prev.Refs {
+			addBoundary(sha)
+		}
+		// Commits saved on a detached HEAD are in no ref, so exclude prev.Head too.
+		addBoundary(prev.Head)
 	}
 	// Do not count commits first: with no new commits there may still be a new annotated tag, and the tag object exists
 	// only in the bundle.
