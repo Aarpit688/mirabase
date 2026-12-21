@@ -117,6 +117,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 - TypeScript and Python SDKs: the answer stream delivers a final event whose stream ends in a lone `\r` line ending
   (`...\r\r`), instead of failing with "The answer stream ended before its final event."
 - TypeScript SDK: `Paginator.toArray(limit)` with a zero or negative limit returns `[]` without fetching a page, instead of treating a negative limit as an unlimited list.
+- TypeScript SDK: `Paginator.toArray()` and `take()` return `[]` without fetching for a `NaN` or below-1 limit, round
+  a fractional limit down, and reject non-number limits (`take(undefined)`, strings, bigints) with `TypeError` instead
+  of reading every page.
 - TypeScript and Python SDKs: malformed `Retry-After` values such as `.5`, `5.`, `+5`, `-1`, `1.5.2` or `1,5`, and non-ASCII digits in Python, are ignored instead of being treated as a retry delay.
 - `models-check-cli.js` now prints usage for `--help` or `-h` and rejects unknown arguments before making any
   billable model calls.
