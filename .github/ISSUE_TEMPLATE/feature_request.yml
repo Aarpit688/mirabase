@@ -1,13 +1,12 @@
 name: Feature request
-description: Propose a capability, an integration, or a change to an existing behaviour.
+description: Propose a capability or a change to an existing behaviour.
 labels: ["type/feature", "triage"]
 body:
   - type: markdown
     attributes:
       value: >-
-        Check the [public roadmap](https://mirabase.io/roadmap) first. If the feature is already there, or already in
-        [Ideas](https://github.com/mirabase/mirabase/discussions/categories/ideas), upvote or comment on it there
-        instead of opening a new request. For an idea that is still open, start a discussion in Ideas.
+        The problem is enough to start with. The [public roadmap](https://mirabase.io/roadmap) shows what is already
+        planned; if yours is there, say here how you would use it.
   - type: textarea
     id: problem
     attributes:
@@ -20,8 +19,6 @@ body:
     attributes:
       label: Proposal
       description: What should Mirabase do? Include the API shape (endpoint, MCP tool, SDK method) if you have one in mind.
-    validations:
-      required: true
   - type: textarea
     id: alternatives
     attributes:
@@ -38,5 +35,3 @@ body:
         - SDKs and CLI
         - Self-hosting and operations
         - Other
-    validations:
-      required: true

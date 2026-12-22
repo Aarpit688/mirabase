@@ -4,10 +4,14 @@ Thank you for helping. This guide covers how to report problems, how to propose 
 
 ## Ways to help
 
-- **Report a bug.** [Open a bug report](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml) with the smallest steps that reproduce it.
-- **Ask for a feature.** [Open a feature request](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml). Describe the problem first, then the API you would like.
+Anyone with a GitHub account can open an issue. You do not need to ask first, be a contributor or have a fix. If no form fits, [open a blank issue](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE).
+
+- **Report a bug.** [Open a bug report](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml): what happened, and how to see it again if you can.
+- **Ask for a feature.** [Open a feature request](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml). The problem is enough to start with; add the API you would like if you have one in mind.
+- **Ask us to connect a tool.** [Name the agent, app or framework](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml) and what it should do with Mirabase.
+- **Share a use case.** [Tell us what you use Mirabase for](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml), or show something you built, and what got in the way.
 - **Pick up a first task.** [docs/community/good-first-issues.md](docs/community/good-first-issues.md) lists small, well-described tasks for new contributors; issues labeled [`help wanted`](https://github.com/mirabase/mirabase/labels/help%20wanted) are larger. See [Your first contribution](#your-first-contribution).
-- **Fix the docs.** Small fixes can go straight to a pull request.
+- **Fix the docs.** Small fixes can go straight to a pull request. If something is unclear, [say so](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml).
 - **Ask a question.** Use [Discussions](https://github.com/mirabase/mirabase/discussions). [SUPPORT.md](SUPPORT.md) lists where each kind of question goes.
 - **Report a vulnerability.** Follow [SECURITY.md](SECURITY.md). Do not open a public issue.
 

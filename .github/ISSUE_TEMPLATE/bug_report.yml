@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a problem. Please search existing issues first.
+        Thanks for taking the time to report a problem. Only "What happened" and "Steps to reproduce" are required; the rest helps us fix it sooner.
         Do not report security vulnerabilities here; follow SECURITY.md instead.
   - type: textarea
     id: what
@@ -18,7 +18,9 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: The smallest sequence of commands or requests that shows the problem. Remove API keys and personal data.
+      description: >-
+        The commands or requests that show the problem. If you cannot make it happen again, say what you were doing.
+        Remove API keys and personal data.
       placeholder: |
         1. docker compose -f compose.quickstart.yml up -d --build --wait
         2. curl -X PUT ...
@@ -36,8 +38,6 @@ body:
     attributes:
       label: Mirabase version
       description: The version reported by GET /.well-known/mirabase, or the commit you built.
-    validations:
-      required: true
   - type: textarea
     id: models
     attributes:
@@ -64,8 +64,6 @@ body:
         - Agent plugin and skills
         - Local stack / self-hosting
         - Documentation
-    validations:
-      required: true
   - type: textarea
     id: environment
     attributes:

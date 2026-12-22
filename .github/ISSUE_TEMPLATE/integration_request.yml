@@ -1,0 +1,21 @@
+name: Connect a tool
+description: An agent, an app or a framework you want to use with Mirabase.
+labels: ["type/feature", "area/integrations", "triage"]
+body:
+  - type: textarea
+    id: tool
+    attributes:
+      label: Which tool, and what should it do with Mirabase?
+      description: One or two sentences are enough, with a link if the tool is not widely known.
+      placeholder: "Zed: its agent should search our team's Space and save decisions there."
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today instead?
+  - type: input
+    id: help
+    attributes:
+      label: Would you like to build or test it?
+      description: Either helps, and "no" is a fine answer.

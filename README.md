@@ -911,6 +911,8 @@ The [Engineering Overview](https://mirabase.io/roadmap/overview) maps each compo
 
 ## Contributing
 
+Anyone can open an issue, without asking first: [report a bug](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml), [request a feature](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml), [ask us to connect a tool](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml), [share a use case](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml), [point out unclear docs](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml) or [open a blank one](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE).
+
 Pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <details><summary>How contributions are reviewed, and where to start</summary>

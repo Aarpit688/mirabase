@@ -10,7 +10,10 @@ How to contribute is in [CONTRIBUTING.md](../../CONTRIBUTING.md); who the mainta
 |---|---|
 | Something that does not work as documented | A [bug report](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml) |
 | A problem you want solved, or a change you would like | A [feature request](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml), problem first. Not sure yet? Start in [Ideas](https://github.com/mirabase/mirabase/discussions/categories/ideas) |
-| A question about using or deploying Mirabase | [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a) or [Self-hosting](https://github.com/mirabase/mirabase/discussions/categories/self-hosting) |
+| A tool you want connected to Mirabase | An [integration request](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml) |
+| A use case, or something you built | A [use case](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml), or a post in [Show and tell](https://github.com/mirabase/mirabase/discussions/categories/show-and-tell) |
+| Something no form fits | A [blank issue](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE) |
+| A question about using or deploying Mirabase | [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a) |
 | A vulnerability | [SECURITY.md](../../SECURITY.md), privately. Never in a public issue |
 | A problem with your Mirabase Cloud account or bill | support@mirabase.io ([contact page](https://mirabase.io/developers/contact)). This repository covers the open-source code only |
 | A Code of Conduct concern | conduct@mirabase.io ([CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)) |
@@ -34,9 +37,10 @@ The repository agent can post preliminary label suggestions. A maintainer gives 
 
 ## The life of an issue
 
-1. **New.** The issue form adds `triage` and a `type/*` label.
+1. **New.** The issue form adds `triage` and a `type/*` label. A blank issue starts without labels; a maintainer adds them.
 2. **Triage.** Once a week a maintainer reads every issue labeled
-   [`triage`](https://github.com/mirabase/mirabase/issues?q=is%3Aopen+label%3Atriage), tries to reproduce bugs, adds
+   [`triage`](https://github.com/mirabase/mirabase/issues?q=is%3Aopen+label%3Atriage) and every issue
+   [without labels](https://github.com/mirabase/mirabase/issues?q=is%3Aissue+is%3Aopen+no%3Alabel), tries to reproduce bugs, adds
    one or more `area/*` labels (and `priority/*` when it helps order the work), removes `triage`, and does one of:
    - **`accepted`**: it should be done, and the issue says how. A pull request is welcome; the maintainer adds
      `good first issue` or `help wanted` when it suits an outside contributor.
@@ -44,7 +48,8 @@ The repository agent can post preliminary label suggestions. A maintainer gives 
      author. When the author replies, the issue goes back to `triage` by itself. With no reply it is marked `stale`
      after 14 days and closed 7 days later, unless it is labeled `priority/p0` or `type/security`. Closing it is not a
      judgement on the report: reply with the details and a maintainer reopens it.
-   - **Moved to Discussions**: a question, or an idea that needs discussion before it can be an issue.
+   - **Moved to Discussions**: a question, an idea that needs discussion before it can be an issue, or a use case with
+     nothing to fix (Show and tell).
    - **`duplicate`**: closed with a link to the issue it duplicates.
    - **`wontfix`**: closed with the reason, usually a line of [What we do not accept](../../CONTRIBUTING.md#what-we-do-not-accept)
      or of [Not planned](../roadmap.md#not-planned).
@@ -81,7 +86,8 @@ the maintainers stays open however old it is.
 
 Once a week, in this order:
 
-1. [Issues labeled `triage`](https://github.com/mirabase/mirabase/issues?q=is%3Aopen+label%3Atriage): each gets the
+1. [Issues labeled `triage`](https://github.com/mirabase/mirabase/issues?q=is%3Aopen+label%3Atriage) and
+   [issues without labels](https://github.com/mirabase/mirabase/issues?q=is%3Aissue+is%3Aopen+no%3Alabel): each gets the
    steps of "Triage" above.
 2. [Open pull requests without a review](https://github.com/mirabase/mirabase/pulls?q=is%3Apr+is%3Aopen+review%3Anone):
    each gets a first review or a comment saying when it will get one.
@@ -104,7 +110,7 @@ A maintainer may use an AI tool to find duplicates, try a reproduction or draft 
 | What | Where |
 |---|---|
 | The repository agent suggests issue labels, reviews PR updates when enabled and answers `/tally` commands from maintainers | [Setup, triggers and counting rules](../review-bot.md) |
-| The issue forms add `triage` and a `type/*` label; blank issues are off | [.github/ISSUE_TEMPLATE/](../../.github/ISSUE_TEMPLATE) |
+| The issue forms add `triage` and a `type/*` label; a blank issue gets no labels | [.github/ISSUE_TEMPLATE/](../../.github/ISSUE_TEMPLATE) |
 | An issue that waits on its author goes back to `triage` when the author replies; a pull request loses `needs-info` when its author pushes or comments | [back-to-triage.yml](../../.github/workflows/back-to-triage.yml) |
 | What waits on its author with no reply is marked `stale`, then closed (14 + 7 days for issues, 30 + 14 for pull requests; never `priority/p0` or `type/security` issues) | [stale.yml](../../.github/workflows/stale.yml) |
 | Every commit of a pull request is signed off | [dco.yml](../../.github/workflows/dco.yml) |

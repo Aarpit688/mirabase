@@ -6,14 +6,12 @@ body:
     id: page
     attributes:
       label: Page
-      description: The file or section, for example docs/self-hosting.md, "Migrations".
-    validations:
-      required: true
+      description: The file or section, for example docs/self-hosting.md, "Migrations". Leave it empty when no page covers it.
   - type: textarea
     id: problem
     attributes:
       label: What is wrong or missing
-      description: Quote the sentence or command, and say what happened when you followed it.
+      description: Quote the sentence or command and say what happened when you followed it, or say what you looked for and did not find.
     validations:
       required: true
   - type: textarea

@@ -102,6 +102,8 @@ Template for each release. Keep the headings in this order and leave out the emp
   agents. The rule that a person claims one `good first issue` at a time is gone. The pull request template asks for
   one change per pull request, a test that fails without the change, and the same behaviour in the TypeScript, Python
   and Go SDKs.
+- Anyone can open a blank issue, and there are short forms for connecting a tool and for sharing a use case. The bug,
+  feature and documentation forms have fewer required fields.
 - Go SDK: `Search`, `Context`, `Answer` and `AnswerStream` send an empty, non-nil `Spaces` as `space_ids: []`, as the TypeScript and Python SDKs do, so the service answers 422. Before, an empty slice read the pinned Space or every Space; leave `Spaces` nil, or set `AllSpaces`, for those.
 - `@mirabase/migrate`: `mirabase-migrate --version` prints `mirabase-migrate <version>` instead of the bare version.
 - Python SDK: `Mirabase.space_id()` can be called without an argument, like `mb.spaceId()` in TypeScript, and

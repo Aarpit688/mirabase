@@ -1,0 +1,21 @@
+name: Share a use case
+description: How you use Mirabase, or something you built with it. Rough is fine.
+labels: ["type/docs", "area/examples", "triage"]
+body:
+  - type: textarea
+    id: use
+    attributes:
+      label: What do you use Mirabase for?
+      description: What goes in, what comes out, and who or which agents use it. Leave out keys and private data.
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: What got in the way?
+      description: A missing feature, a confusing page, something slow.
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: A repository, a post or a demo, if it is public.
