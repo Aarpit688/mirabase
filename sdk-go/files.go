@@ -183,6 +183,108 @@ func (s *FilesService) ReadText(ctx context.Context, path string, params *FileRe
 	return content.Text, nil
 }
 
+// TextWindowParams pick one window of a file's extracted text. FileReadParams picks the file's version as for
+// ReadText.
+type TextWindowParams struct {
+	FileReadParams
+	// Offset is where the window starts, in characters (Unicode code points): 0, a previous TextWindow.NextOffset,
+	// or a heading's Offset. It is always sent, so the reply always says where the window sits.
+	Offset int
+	// MaxChars is the most characters the window holds, 1 to 100,000; 0 leaves it to the service (16,000). A window
+	// that does not reach the end stops at a line break where it can, so it may hold fewer.
+	MaxChars int
+}
+
+// TextWindow is one window of a file's extracted text and where it sits in the whole text. Offsets and counts are
+// in characters (Unicode code points), not bytes.
+type TextWindow struct {
+	Text string
+	// VersionID is the version the window was cut from. Pass it as Version when reading on, so a file changed
+	// halfway through cannot mix two versions.
+	VersionID string
+	// Offset is where Text starts in the whole text; an Offset past the end is brought back to the end.
+	Offset        int
+	ReturnedChars int
+	TotalChars    int
+	// Truncated is true when more text follows this window, and NextOffset is then where the next one starts.
+	Truncated  bool
+	NextOffset int
+	// Outline lists the headings of the whole text (at most 60) when the window is not the whole text.
+	Outline []TextHeading
+
+	Meta ResponseMeta
+}
+
+// TextHeading is one heading of the text a window was cut from.
+type TextHeading struct {
+	// Level is the ATX heading level, 1 to 6.
+	Level int    `json:"level"`
+	Title string `json:"title"`
+	// Offset is where the heading line starts, usable as TextWindowParams.Offset.
+	Offset int `json:"offset"`
+}
+
+// ReadTextWindow returns one window of a file's extracted text, for a text too long to read in one piece. A
+// negative Offset or MaxChars is refused before anything is sent. To read the whole text, follow NextOffset while
+// Truncated is true, on the version of the first window:
+//
+//	p := &mirabase.TextWindowParams{MaxChars: 16000}
+//	for {
+//		w, err := mb.Files.ReadTextWindow(ctx, "/report.pdf", p)
+//		if err != nil {
+//			return err
+//		}
+//		use(w.Text)
+//		if !w.Truncated {
+//			break
+//		}
+//		p.Version, p.Offset = w.VersionID, w.NextOffset
+//	}
+func (s *FilesService) ReadTextWindow(ctx context.Context, path string, params *TextWindowParams, opts ...RequestOption) (*TextWindow, error) {
+	p := TextWindowParams{}
+	if params != nil {
+		p = *params
+	}
+	if p.Offset < 0 || p.MaxChars < 0 {
+		return nil, configError("invalid_text_window", "Offset and MaxChars must not be negative.", "fix_request")
+	}
+	q := p.FileReadParams.query(path)
+	q["view"] = "text"
+	// strconv, not itoa: itoa turns 0 into "", which would leave offset out, and the reply then has no window.
+	q["offset"] = strconv.Itoa(p.Offset)
+	if p.MaxChars > 0 {
+		q["max_chars"] = strconv.Itoa(p.MaxChars)
+	}
+	res, err := s.get(ctx, opFilesRead, p.Space, q, nil, false, opts)
+	if err != nil {
+		return nil, err
+	}
+	var content struct {
+		VersionID string `json:"version_id"`
+		Text      string `json:"text"`
+		Window    *struct {
+			Offset        int           `json:"offset"`
+			ReturnedChars int           `json:"returned_chars"`
+			TotalChars    int           `json:"total_chars"`
+			Truncated     bool          `json:"truncated"`
+			NextOffset    int           `json:"next_offset"`
+			Outline       []TextHeading `json:"outline"`
+		} `json:"content_window"`
+	}
+	if err := json.Unmarshal(res.body, &content); err != nil {
+		return nil, &Error{Status: res.status, Code: "invalid_response", Message: "The text window could not be decoded: " + err.Error(), Operation: opFilesRead.id}
+	}
+	if content.Window == nil {
+		// Without it Truncated would read false, and a loop would stop as if the text had ended.
+		return nil, &Error{Status: res.status, Code: "invalid_response", Message: "The text view has no content_window.", Operation: opFilesRead.id}
+	}
+	w := content.Window
+	return &TextWindow{
+		Text: content.Text, VersionID: content.VersionID, Offset: w.Offset, ReturnedChars: w.ReturnedChars,
+		TotalChars: w.TotalChars, Truncated: w.Truncated, NextOffset: w.NextOffset, Outline: w.Outline, Meta: res.meta,
+	}, nil
+}
+
 // Stat returns a file's version, Entry and indexing state without its body.
 func (s *FilesService) Stat(ctx context.Context, path string, params *FileReadParams, opts ...RequestOption) (*FileStat, error) {
 	q := params.query(path)
