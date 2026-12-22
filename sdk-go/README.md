@@ -156,7 +156,9 @@ The client is safe for concurrent use. Printing it (`%v`, `%+v`, `%#v`) or encod
 | Jobs | `Jobs.Get`, `Wait` (follow `IngestReceipt.JobID` until the content is indexed), `Cancel` (stop a running job; safe to repeat) |
 
 Writes larger than 16 MiB (`MaxPutBytes`) switch to the multipart upload flow on their own: the parts go straight to
-object storage on short-lived signed URLs that never carry your API key.
+object storage on short-lived signed URLs that never carry your API key. Such a write can't carry
+`FileWriteParams.Message` or `BaseVersionID`, so a file over `MaxPutBytes` with either one is refused before anything
+is sent.
 
 Not in the Go SDK yet (the TypeScript and Python SDKs have them): branches and proposals, diffs and reading one version,
 edits and batch writes, snapshots, webhooks (managing them: create, list, rotate, deliveries), the change feed, key creation and
