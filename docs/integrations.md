@@ -16,7 +16,7 @@ Each integration is a thin package over the official SDK (`mirabase` on PyPI, `@
 | LangChain (Python) | `mirabase-langchain` | Retriever, chat message history, document loader, tools | `langchain-core` 1.8.1 | [LangChain](#langchain) |
 | LangGraph (Python) | `mirabase-langgraph` | Long-term memory store (`BaseStore`) | `langgraph` 1.2.24 | [LangGraph](integrations/langgraph.md) |
 | LangGraph.js | `@mirabase/langgraph` | The same store, with the same file layout, so both languages can share a Space | `@langchain/langgraph` 1.7.5 | [LangGraph](integrations/langgraph.md) |
-| LlamaIndex | `mirabase-llamaindex` | Retriever, query engine, reader, memory block | `llama-index-core` 0.14.26 | [LlamaIndex](integrations/llamaindex.md) |
+| LlamaIndex | `mirabase-llamaindex` | Five agent tools, retriever, query engine, reader, memory block | `llama-index-core` 0.14.26 | [LlamaIndex](integrations/llamaindex.md) |
 | OpenAI Agents SDK | `mirabase-openai-agents`, `@mirabase/openai-agents` | Strict tools, session | `openai-agents` 0.25.0, `@openai/agents` 0.22.0 | [OpenAI Agents SDK](integrations/openai-agents.md) |
 | Mastra | `@mirabase/mastra` | Tools, memory processor | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
 | CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.52 | [CrewAI](integrations/crewai.md) |

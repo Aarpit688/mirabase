@@ -58,6 +58,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- `mirabase-llamaindex` now provides `mirabase_tools` for agents to search, answer with citations, read, write and list files.
 - `@mirabase/migrate`: the `graphiti` source also reads the Graphiti REST server's responses (`{ facts }` from
   `POST /search` or `/get-memory`, the episode list from `GET /episodes/{group_id}`), not only a Cypher dump of the
   graph. A facts file saved as `<group_id>.json` files its facts under that group (they name none), or `--owner

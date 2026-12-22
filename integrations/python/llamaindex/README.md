@@ -8,7 +8,7 @@ Agents and people share one Space of versioned files, searchable knowledge and l
 and extracted memories name the source they came from.
 
 This package connects Mirabase to [LlamaIndex](https://docs.llamaindex.ai) (`llama-index-core` 0.14): a retriever, a
-query engine that answers with citations, a reader, and a long-term memory block for `Memory`.
+query engine that answers with citations, a reader, a long-term memory block for `Memory` and five agent tools.
 
 Status: `0.11.8`, released with the SDKs under the same version. Tested with `llama-index-core` 0.14.26 on Python 3.13. Apache-2.0.
 
@@ -85,6 +85,7 @@ uv run --python 3.13 python examples/memory_chat.py recall ada "What should I co
 
 | Name | What it does |
 | --- | --- |
+| `mirabase_tools(mb)` | Five LlamaIndex `FunctionTool`s to search, answer with citations, read, write and list files. Pass `read_only=True` to omit writes or `include=["mirabase_search", "mirabase_answer"]` to select tools by name. |
 | `MirabaseRetriever` | `BaseRetriever`. Nodes are cited passages with `score`; `metadata` has `path`, `title`, `citation_id`, `entry_id`, `version_id`. The LLM sees the path and citation id, not the internal ids; the embedder sees neither. `mode="context"` uses `mb.context`; `path` and `filter` (Mirabase's retrieval filter, such as `{"metadata": {"kind": "paper"}}`) narrow it. Plug it into `RetrieverQueryEngine` to answer with your own LLM. |
 | `MirabaseQueryEngine` | `CustomQueryEngine` on Mirabase's answer endpoint: the text cites `[c1]`, `source_nodes` are the cited passages, `metadata["status"]` is `abstained` (with `reason`) when the files do not say. `filter` narrows the evidence. No LLM of your own needed. |
 | `MirabaseMemoryBlock` | `BaseMemoryBlock[str]` for `Memory` ([memory docs](https://developers.llamaindex.ai/python/framework/module_guides/deploying/agents/memory/)). Reading: the latest message (`recent_messages`, default 1) is the task for `mb.context`; the pack comes back as a `<mirabase_context>` block (every `<` inside escaped) that `Memory` puts in the system message. Writing: `Memory` hands a block only the messages it flushes out of its short-term buffer (see above for the end of a session); they are stored as one Mirabase conversation under `Memory`'s session id, and Mirabase distills memories from them (`redact_secrets` on by default, `memory_instructions`). A failed or slow read (`recall_timeout`, 3 s) gives no context and a failed write is logged: memory never breaks the agent. Three failed reads in a row pause reading for 30 s. |

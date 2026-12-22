@@ -35,10 +35,22 @@ memory = Memory.from_defaults(session_id="chat-1", token_limit=40000, memory_blo
 print(asyncio.run(memory.aget()))  # the messages, with Mirabase's context in the system message
 ```
 
+## Tools for agents
+
+Pass the tools to a `FunctionAgent` or `ReActAgent`. Each tool returns JSON text. To let an agent consult files without
+changing them, omit the write tool and use a read-only key.
+
+```python
+from mirabase_llamaindex import mirabase_tools
+
+tools = mirabase_tools(mb, read_only=True)
+```
+
 ## What you get
 
 | Name | What it does |
 |---|---|
+| `mirabase_tools(mb)` | Five LlamaIndex `FunctionTool`s to search, answer with citations, read, write and list files. Pass `read_only=True` to omit writes or `include=["mirabase_search", "mirabase_answer"]` to select tools by name. |
 | `MirabaseRetriever` | `BaseRetriever` of cited passages; `metadata` has `path`, `citation_id`, `version_id`. `mode="context"` uses the context pack. |
 | `MirabaseQueryEngine` | Cited answers; `metadata["status"]` is `abstained` when the files do not say. |
 | `MirabaseReader` | One `Document` per file, from its extracted text. |

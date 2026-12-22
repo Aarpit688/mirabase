@@ -19,7 +19,7 @@ build it from this checkout (see "Develop").
 | [LangChain (Python)](python/langchain/) | `mirabase-langchain` | The same four, for Python | `langchain-core` 1.8.1 |
 | [LangGraph (Python)](python/langgraph/) | `mirabase-langgraph` | Long-term memory store (`BaseStore`): items are versioned JSON files, `search` by meaning with no embedder | `langgraph` 1.2.24, `langgraph-checkpoint` 4.3.2 |
 | [LangGraph.js](js/langgraph/) | `@mirabase/langgraph` | The same store for LangGraph.js; same file layout, so both can share a Space | `@langchain/langgraph` 1.7.5, `@langchain/langgraph-checkpoint` 1.2.3 |
-| [LlamaIndex](python/llamaindex/) | `mirabase-llamaindex` | Retriever, query engine with citations and abstention, reader; memory block for `Memory` | `llama-index-core` 0.14.26 |
+| [LlamaIndex](python/llamaindex/) | `mirabase-llamaindex` | Five agent tools, retriever, query engine with citations and abstention, reader and memory block for `Memory` | `llama-index-core` 0.14.26 |
 | [OpenAI Agents SDK (TS)](js/openai-agents/) | `@mirabase/openai-agents` | Strict tools; `Session` on Mirabase conversations | `@openai/agents` 0.22.0 |
 | [OpenAI Agents SDK (Python)](python/openai-agents/) | `mirabase-openai-agents` | Strict tools; `SessionABC` on Mirabase conversations | `openai-agents` 0.25.0 |
 | [Mastra](js/mastra/) | `@mirabase/mastra` | Tools; memory processor (input: context, output: store the turn) | `@mastra/core` 1.83.0 |
