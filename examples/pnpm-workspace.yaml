@@ -3,6 +3,7 @@
 packages:
   - "chat-with-your-files"
   - "branch-review"
+  - "propose-and-approve"
   - "per-user-memory"
   - "mcp-setup"
   - "core-loop"

@@ -231,6 +231,7 @@ jobs:
           pnpm -C examples/sandcastle-memory test
           pnpm -C examples/battle-training-mcp test
           pnpm -C examples/mcp-setup test
+          pnpm -C examples/propose-and-approve test
       - name: Python examples install from their lockfiles
         run: |
           (cd examples/core-loop && uv sync --locked)
