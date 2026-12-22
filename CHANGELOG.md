@@ -276,6 +276,12 @@ Template for each release. Keep the headings in this order and leave out the emp
   so a receiver whose secret is unset no longer accepts payloads signed with an empty key. In TypeScript the verifiers
   return `false` instead of throwing; Standard Webhooks secrets that decode to no bytes, such as a bare `whsec_`, are
   rejected too.
+- The engine and all-in-one images run Node.js 24.24.0 (they ran 24.19.0). This brings in the Node.js security releases
+  24.22.1, 24.22.3 and 24.24.0, mostly fixes in TLS, HTTP and HTTP/2. The images stay on Alpine 3.23. They no longer
+  carry npm, corepack and yarn in a lower layer: only the node binary and its entry point are taken from the Node image.
+  An image built `FROM` the engine image therefore no longer finds Node's C headers, the `NODE_VERSION` and
+  `YARN_VERSION` variables, or the `nodejs` command that the amd64 image had.
+  Pull the new image to get this: no setting changes and no data is migrated for it.
 - CLI: when no `mirabase mount` or `mirabase sync` is running for a workspace, `mirabase drain` checks
   `MIRABASE_API_URL` (or the address saved with the workspace) as the other commands do, so it refuses a plain-http
   address on a public host, a link-local address, or a query or a fragment instead of sending the key and the queued

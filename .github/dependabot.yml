@@ -137,10 +137,11 @@ updates:
     labels: ["type/chore"]
 
   # The base images of the engine image (by tag and digest; Dependabot keeps the tag's variant suffix, such as
-  # -alpine3.23, and moves the digest with it). The build stage and the runtime stage run the same Node version
+  # -alpine3.24, and moves the digest with it). The build stage and the runtime stage run the same Node version
   # (scripts/quality/node-security-pin.mjs checks), so both are in one group. Node stays on its 24 line (package.json
-  # `engines`). The all-in-one image's base is the engine image of the same release, which
-  # scripts/publish/pin-image.sh moves.
+  # `engines`). Alpine stays on its release line (only the digest moves): every apk pin moves with the release, by hand,
+  # and the engine's Dockerfile says why it is not the newest one. The all-in-one image's base is the engine image of the
+  # same release, which scripts/publish/pin-image.sh moves.
   - package-ecosystem: docker
     directories: [/apps/mirabase-engine, /deploy/all-in-one]
     schedule:
@@ -157,6 +158,8 @@ updates:
     ignore:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+      - dependency-name: alpine
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: ghcr.io/mirabase/mirabase-engine
     commit-message:
       prefix: build

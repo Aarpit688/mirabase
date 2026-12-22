@@ -42,7 +42,7 @@ replaces one.
 | Stand-in model (idle unless you choose it) | yes | no | the engine image | 512 MiB |
 | TLS proxy (only with `MIRABASE_DOMAIN`) | no | optional | `caddy:2.11.9-alpine` | 256 MiB |
 
-The engine image contains what parsing needs, so nothing is installed for it on the host: Node.js 24.19, ffmpeg 8.0
+The engine image contains what parsing needs, so nothing is installed for it on the host: Node.js 24.24, ffmpeg 8.0
 (audio and video), poppler 25.12 (rendering scanned PDF pages), LibreOffice 25.8 (Writer, Calc and Impress filters, for
 legacy Office, RTF and OpenDocument files) and Noto CJK fonts. PDFs and Office files that have a text layer are parsed
 without any model.

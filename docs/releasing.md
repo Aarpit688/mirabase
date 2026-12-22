@@ -307,7 +307,8 @@ Two ways to try the pipeline before a final version, from the cheapest:
 - **Dry run of the image** (publishes nothing, needs no setup, any branch): Actions → `release-image` → "Run
   workflow". It builds both platforms on their own runners, runs both scans and the quickstart on each, and stops
   before the first push. Actions → `release-image-all-in-one` → "Run workflow" does the same for the all-in-one
-  image, built on the Dockerfile's default engine (the last published one).
+  image, built on the Dockerfile's default engine (the last published one). While that default is 0.11.8 or older, its
+  secret scan fails on files of the Node image in the engine's lower layers; run `image-cold-build` instead.
 - **A release candidate** (`vX.Y.Z-rc.N`, the whole pipeline): the tree must carry `X.Y.Z-rc.N` in every file `verify`
   checks and `CHANGELOG.md` an entry `## [X.Y.Z-rc.N] - YYYY-MM-DD`. Everything is published for real, under
   pre-release names: npm `next`, a PyPI pre-release, a GitHub pre-release, the image tag `X.Y.Z-rc.N` alone, the chart

@@ -554,15 +554,18 @@ jobs:
 
   # A dry run of the all-in-one image when a change touches deploy/all-in-one/: the build and the checks of its release
   # job (release-image-all-in-one.yml, `check`: secret scan of every layer, Trivy, deploy/all-in-one/smoke.sh), on
-  # amd64, with nothing pushed. Built on the Dockerfile's default engine (the last published one, by digest). Without
-  # this, the first build of a change to that image is the release's, after the images are approved. Other changes
-  # skip every step and pass; image-cold-build.yml builds it every night anyway.
+  # amd64, with nothing pushed. Built on the engine image of the same commit, as a release does: the Dockerfile's default
+  # engine is the last published one, which can be on an older Alpine release than the pins. The engine's Dockerfile
+  # counts as a change too, because its base decides which revisions can be installed. Without this, the first build of
+  # a change to that image is the release's, after the images are approved. Other changes skip every step and pass;
+  # image-cold-build.yml builds it every night anyway.
   all-in-one:
     name: All-in-one image dry run (when deploy/all-in-one changes)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       LOCAL: mirabase-all-in-one:ci
+      ENGINE: mirabase-engine:ci
       # The version and amd64 checksum of release-image-all-in-one.yml; move them together.
       TRIVY_VERSION: 0.77.0
       TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
@@ -581,6 +584,7 @@ jobs:
           run=true
           if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] \
             && git fetch --no-tags --depth=1 origin "$BASE" && git diff --quiet "$BASE" HEAD -- deploy/all-in-one deploy/quickstart/initdb \
+              apps/mirabase-engine/Dockerfile \
               scripts/publish/release-scan.sh scripts/publish/release-scan-allowlist.tsv scripts/publish/install-scanners.sh \
               .github/workflows/ci.yml; then
             run=false
@@ -589,18 +593,26 @@ jobs:
           echo "the image, its scanners or this workflow changed, or no base to compare with: $run"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         if: steps.changed.outputs.run == 'true'
-      - name: Build (loaded locally, not pushed)
+      - name: Build the engine image of this commit (loaded locally, not pushed)
         if: steps.changed.outputs.run == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
-          file: deploy/all-in-one/Dockerfile
+          file: apps/mirabase-engine/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
-          tags: ${{ env.LOCAL }}
+          tags: ${{ env.ENGINE }}
+          cache-from: type=gha
           provenance: false
           sbom: false
+      # The `default` builder is the Docker daemon's own, so FROM can name the engine image the step above loaded there;
+      # the builder set up above runs in a container of its own and cannot see it.
+      - name: Build the all-in-one image on it (loaded locally, not pushed)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          docker buildx build --builder default --load --provenance=false --sbom=false \
+            -f deploy/all-in-one/Dockerfile --build-arg ENGINE_IMAGE="$ENGINE" -t "$LOCAL" .
       - name: Install the release scanners (pinned, checksum verified)
         if: steps.changed.outputs.run == 'true'
         run: |

@@ -6,7 +6,7 @@
 // Alpine keeps only the newest revision of a package in a stable branch, so a pinned revision that it has superseded
 // fails a build without cache ("unable to select packages"; .github/workflows/image-cold-build.yml), and the image keeps
 // the findings that the new revision fixes. This reads the package indexes (APKINDEX) of the branch the engine's runtime
-// base names (`-alpine3.23` -> v3.23, main and community) for x86_64 and aarch64, and for every `name=revision` of an
+// base names (`alpine:3.23` -> v3.23, main and community) for x86_64 and aarch64, and for every `name=revision` of an
 // `apk add` in the runtime stage of apps/mirabase-engine/Dockerfile and deploy/all-in-one/Dockerfile:
 //
 // - inside a `case "$(apk --print-arch)" in` arm (`x86_64)` or `aarch64)`), moves the pin to that architecture's
@@ -98,11 +98,11 @@ export function apkIndexFromArchive(gzipped) {
   throw new Error('no APKINDEX in the archive')
 }
 
-/** The Alpine branch (`v3.23`) of the runtime base: the `-alpineX.Y` suffix of the last FROM of the engine Dockerfile. */
+/** The Alpine branch (`v3.23`) of the runtime base, the last FROM of the engine Dockerfile: `alpine:X.Y`, or an `-alpineX.Y` tag. */
 export function alpineBranch(engineDockerfile) {
   const froms = [...engineDockerfile.matchAll(/^FROM\s+(?:--platform=\S+\s+)?(\S+)/gimu)]
-  const suffix = /-alpine(\d+\.\d+)[@:\s]/u.exec(`${froms.at(-1)?.[1] ?? ''} `)
-  if (suffix === null) throw new Error('the runtime stage of the engine Dockerfile does not name an -alpineX.Y base')
+  const suffix = /(?:-alpine|^(?:docker\.io\/)?(?:library\/)?alpine:)(\d+\.\d+)(?:\.\d+)?[@:\s]/u.exec(`${froms.at(-1)?.[1] ?? ''} `)
+  if (suffix === null) throw new Error('the runtime stage of the engine Dockerfile does not name an alpine:X.Y or -alpineX.Y base')
   return `v${suffix[1]}`
 }
 

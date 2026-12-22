@@ -13,8 +13,8 @@ The container image built from apps/mirabase-engine/Dockerfile additionally cont
 
 - the production dependencies of the engine under /app/node_modules, each with its own license
   file as published on npm;
-- Node.js (https://nodejs.org, MIT and the bundled licenses listed in its LICENSE file), from the
-  official node:24 Alpine base image;
+- the Node.js binary (https://nodejs.org, MIT and the bundled licenses listed in its LICENSE file,
+  /usr/local/LICENSE in the image), from the official node:24 Alpine image;
 - Alpine Linux packages at the exact revisions pinned in the Dockerfile, among them ffmpeg
   (LGPL-2.1-or-later and GPL-2.0-or-later as built by Alpine), poppler-utils (GPL-2.0-or-later),
   LibreOffice (MPL-2.0) and Noto CJK fonts (SIL Open Font License 1.1), each under its own

@@ -10,9 +10,10 @@
 #
 # ENGINE_IMAGE is the engine image this one adds to. A release builds it on the engine image of the same release, by
 # the digest release-image.yml signed (release-image-all-in-one.yml passes it); the default is the last published
-# engine, by digest, so a build from any checkout works without arguments. scripts/publish/pin-image.sh moves the
-# default together with the Compose files. To try an engine built from the checkout:
+# engine, by digest, so a build works without arguments. scripts/publish/pin-image.sh moves the default together with
+# the Compose files. To use an engine built from the checkout:
 #
+#   docker build -f apps/mirabase-engine/Dockerfile -t mirabase-engine:local .
 #   docker build -f deploy/all-in-one/Dockerfile --build-arg ENGINE_IMAGE=mirabase-engine:local -t mirabase-all-in-one .
 ARG ENGINE_IMAGE=ghcr.io/mirabase/mirabase-engine:0.11.8@sha256:affe2f5951164ff83bd38cbb562cda0aac000e1be06af7fe8f25422590aa3bb1
 FROM ${ENGINE_IMAGE}
@@ -24,15 +25,21 @@ LABEL org.opencontainers.image.title="mirabase" \
       org.opencontainers.image.licenses="Apache-2.0 AND MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later AND MPL-2.0 AND OFL-1.1 AND PostgreSQL AND curl"
 
 USER root
-# The 0.11.4 engine image this builds on predates these Alpine security updates, so the packages are upgraded here. Drop
-# these pins once the engine image carries them:
-# - sqlite-libs 3.54.1-r1 fixes CVE-2026-119371 to -119379, -119591 and -119586 in 3.53.4-r0 (a dependency of python3,
-#   gpg and nss).
-# - busybox 1.37.0-r34 (with busybox-binsh and ssl_client) fixes CVE-2026-38753, -38754, -38755, -124747 and
-#   CVE-2025-60876 in r31.
-# - cups-libs 2.4.21-r0 (a LibreOffice dependency) fixes CVE-2026-55453 in 2.4.18-r0.
+# The pins below are revisions of one Alpine release, the one the engine's Dockerfile in this checkout is based on
+# (scripts/quality/apk-pins-refresh.test.mjs compares the two). An engine image on another release cannot install them.
+RUN case "$(cat /etc/alpine-release)" in \
+      3.23.*) ;; \
+      *) echo "these pins are for an engine image on Alpine 3.23, and this one is on $(cat /etc/alpine-release): build apps/mirabase-engine/Dockerfile from this checkout and name that image in the ENGINE_IMAGE argument (see the top of this file)" >&2; exit 1 ;; \
+    esac
+# Packages the engine image already has, held at these revisions so that an engine image built before an Alpine security
+# update gets it here:
+# - sqlite-libs 3.54.1-r1 (CVE-2026-119371 to -119379, -119591, -119586), a dependency of python3, gpg and nss.
+# - busybox 1.37.0-r34 (with busybox-binsh and ssl_client; CVE-2026-140044, -38753, -38754, -38755, -124747 and
+#   CVE-2025-60876).
+# - cups-libs 2.4.21-r0 (CVE-2026-107655, -107885, -118978), a LibreOffice dependency.
 # They are pinned per architecture because Alpine's builders do not publish a revision for every architecture on the
 # same day; both architectures now have these revisions. An unknown architecture fails the build.
+# apk-tools 3 can leave the package index in /var/cache/apk in spite of --no-cache; it is removed in the same layer.
 RUN case "$(apk --print-arch)" in \
       x86_64) apk add --no-cache sqlite-libs=3.54.1-r1 busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 \
         ssl_client=1.37.0-r34 cups-libs=2.4.21-r0 ;; \
@@ -46,7 +53,16 @@ RUN case "$(apk --print-arch)" in \
       postgresql17-contrib=17.12-r0 \
       su-exec=0.3-r0 \
       ollama=0.13.0-r0 \
-      curl=8.23.0-r0
+      curl=8.23.0-r0 \
+    && rm -rf /var/cache/apk/*
+
+# libdvdcss must not come in with a package update or a change of the Alpine release (the engine's Dockerfile says why,
+# and why this does not call apk).
+RUN set -eu; \
+    grep -qx P:ffmpeg /lib/apk/db/installed || { echo "cannot read the list of installed packages" >&2; exit 1; }; \
+    if grep -qx P:libdvdcss /lib/apk/db/installed; then \
+      echo "libdvdcss is installed; this image must not redistribute it" >&2; exit 1; \
+    fi
 
 COPY deploy/all-in-one/start.sh deploy/all-in-one/notice.sh deploy/all-in-one/embeddings.sh \
      deploy/all-in-one/mcp-stdio-bridge.mjs deploy/quickstart/initdb/01-roles.sh deploy/embeddings/fetch-model.sh \
