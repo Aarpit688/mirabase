@@ -359,6 +359,31 @@ describe("changes.watch", () => {
     await stream.return?.();
   });
 
+  test("list sends only the filters it is given", async () => {
+    server.queue("GET", CHANGES, page("c1")).route("GET", CHANGES, page("c2"));
+    await mb.changes.list({ actorId: "me", sessionId: "ses_1" });
+    await mb.changes.list();
+    const [filtered, plain] = server.to("GET", CHANGES);
+    expect(filtered?.query.get("actor_id")).toBe("me");
+    expect(filtered?.query.get("session_id")).toBe("ses_1");
+    expect(filtered?.query.has("exclude_actor")).toBe(false);
+    expect(filtered?.query.has("connection_id")).toBe(false);
+    expect(plain?.query.has("actor_id")).toBe(false);
+    expect(plain?.query.has("session_id")).toBe(false);
+  });
+
+  test("watch carries the filters on every poll", async () => {
+    server.queue("GET", CHANGES, page("c1", 1)).queue("GET", CHANGES, page("c2", 2));
+    const stream = mb.changes.watch({ excludeActor: "me", connectionId: "con_1" });
+    await expect(take(stream, 2)).resolves.toEqual([1, 2]);
+    for (const request of server.to("GET", CHANGES)) {
+      expect(request.query.get("exclude_actor")).toBe("me");
+      expect(request.query.get("connection_id")).toBe("con_1");
+      expect(request.query.has("actor_id")).toBe(false);
+    }
+    await stream.return?.();
+  });
+
   test("resumes from the last cursor after a drop, a 5xx and a 429", async () => {
     server
       .queue("GET", CHANGES, page("c1", 1))

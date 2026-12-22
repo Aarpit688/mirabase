@@ -376,9 +376,17 @@ describe("pagination", () => {
     server.withDefaultSpace().route("GET", "/v2/spaces/spc_default/activity", {
       json: { since: "2026-11-05T00:00:00.000Z", truncated: false, data: [{ principal_id: "prn_1", last_changed_at: "2026-11-12T00:00:00.000Z", change_count: 2, files: [] }] },
     });
-    const activity = await client().changes.activity({ days: 3 });
+    const mb = client();
+    const activity = await mb.changes.activity({ days: 3, actorId: "prn_1", excludeActor: "me", sessionId: "ses_1" });
     expect(activity.data[0]?.principal_id).toBe("prn_1");
-    expect(server.to("GET", "/v2/spaces/spc_default/activity")[0]?.query.get("days")).toBe("3");
+    await mb.changes.activity();
+    const [filtered, plain] = server.to("GET", "/v2/spaces/spc_default/activity");
+    expect(filtered?.query.get("days")).toBe("3");
+    expect(filtered?.query.get("actor_id")).toBe("prn_1");
+    expect(filtered?.query.get("exclude_actor")).toBe("me");
+    expect(filtered?.query.get("session_id")).toBe("ses_1");
+    expect(plain?.query.has("actor_id")).toBe(false);
+    expect(plain?.query.has("session_id")).toBe(false);
   });
 
   test("deletes a Space by id", async () => {

@@ -547,9 +547,17 @@ class Pagination(Base):
     def test_reads_the_recent_activity_of_the_default_space(self) -> None:
         self.server.with_default_space()
         self.server.route("GET", "/v2/spaces/spc_default/activity", {"json": {"since": "2026-11-05T00:00:00.000Z", "truncated": False, "data": [{"principal_id": "prn_1", "last_changed_at": "2026-11-12T00:00:00.000Z", "change_count": 2, "files": []}]}})
-        activity = self.client().changes.activity(days=3)
+        mb = self.client()
+        activity = mb.changes.activity(days=3, actor_id="prn_1", exclude_actor="me", session_id="ses_1")
         self.assertEqual(activity["data"][0]["principal_id"], "prn_1")
-        self.assertEqual(self.server.to("GET", "/v2/spaces/spc_default/activity")[0].query["days"], "3")
+        mb.changes.activity()
+        filtered, plain = self.server.to("GET", "/v2/spaces/spc_default/activity")
+        self.assertEqual(filtered.query["days"], "3")
+        self.assertEqual(filtered.query["actor_id"], "prn_1")
+        self.assertEqual(filtered.query["exclude_actor"], "me")
+        self.assertEqual(filtered.query["session_id"], "ses_1")
+        self.assertNotIn("actor_id", plain.query)
+        self.assertNotIn("session_id", plain.query)
 
     def test_deletes_a_space_by_id(self) -> None:
         self.server.route("DELETE", "/v2/spaces/spc_old", {"json": {"space_id": "spc_old", "deleted": True, "entries": 3}})
@@ -894,6 +902,43 @@ class Watch(Base):
         self.assertNotIn("cursor", requests[0].query)
         self.assertEqual(requests[0].query["wait"], "30")
         self.assertEqual([request.query.get("cursor") for request in requests[1:]], ["c1", "c2"])
+
+    def test_list_sends_only_the_filters_it_is_given(self) -> None:
+        self.server.queue("GET", CHANGES, page("c1"))
+        self.server.route("GET", CHANGES, page("c2"))
+        mb = self.client()
+        mb.changes.list(actor_id="me", session_id="ses_1")
+        mb.changes.list()
+        filtered, plain = self.server.to("GET", CHANGES)
+        self.assertEqual(filtered.query["actor_id"], "me")
+        self.assertEqual(filtered.query["session_id"], "ses_1")
+        self.assertNotIn("exclude_actor", filtered.query)
+        self.assertNotIn("connection_id", filtered.query)
+        self.assertNotIn("actor_id", plain.query)
+        self.assertNotIn("session_id", plain.query)
+
+    def test_filters_ride_on_every_poll(self) -> None:
+        self.server.queue("GET", CHANGES, page("c1", 1))
+        self.server.queue("GET", CHANGES, page("c2", 2))
+        stream = self.client().changes.watch(
+            actor_id="prn_1", exclude_actor="me", session_id="ses_1", connection_id="con_1"
+        )
+        self.assertEqual(self.take(stream, 2), [1, 2])
+        requests = self.server.to("GET", CHANGES)
+        self.assertEqual(len(requests), 2)
+        for request in requests:
+            self.assertEqual(request.query["actor_id"], "prn_1")
+            self.assertEqual(request.query["exclude_actor"], "me")
+            self.assertEqual(request.query["session_id"], "ses_1")
+            self.assertEqual(request.query["connection_id"], "con_1")
+
+    def test_watch_sends_no_filter_it_is_not_given(self) -> None:
+        self.server.queue("GET", CHANGES, page("c1", 1))
+        stream = self.client().changes.watch()
+        self.take(stream, 1)
+        request = self.server.to("GET", CHANGES)[0]
+        for name in ("actor_id", "exclude_actor", "session_id", "connection_id"):
+            self.assertNotIn(name, request.query)
 
     def test_resumes_after_a_drop_a_5xx_and_a_429(self) -> None:
         self.server.queue("GET", CHANGES, page("c1", 1))

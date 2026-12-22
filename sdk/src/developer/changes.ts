@@ -16,6 +16,26 @@ export interface ChangesWatchOptions extends SpaceOption {
   readonly waitSeconds?: number;
   /** A branch's view of changes. Takes that branch's cursors, from `mb.tree.snapshot` with the same `branch`. */
   readonly branch?: string;
+  /**
+   * Only changes made by this principal (its id, or `me` for the caller). Main only: with `branch` the
+   * service answers 422. An id that does not exist, or belongs to another account, matches nothing.
+   */
+  readonly actorId?: string;
+  /**
+   * Leave out changes made by this principal (its id, or `me`). Main only, as `actorId` is. The same
+   * principal as `actorId` is 422. `excludeActor: "me"` is how an agent skips its own writes.
+   */
+  readonly excludeActor?: string;
+  /**
+   * Only changes written with this session id. Main only. Only creates and updates carry a session, so
+   * deletes and moves are not listed: filter those by actor.
+   */
+  readonly sessionId?: string;
+  /**
+   * Only changes written through this connection, as `written_by` shows it: a grant for every reader, a
+   * key only for an account admin. Main only, and accepted on `changes`, not on `activity`.
+   */
+  readonly connectionId?: string;
 }
 
 /** An unbroken stream of changes; `cursor` is where to resume in another process. */
@@ -47,9 +67,21 @@ export class ChangesResource {
     options?: ChangesWatchOptions & { readonly limit?: number },
   ): Promise<ChangeFeed | BranchChangeFeed> {
     const space_id = await this.context.spaceId(spaceOf(options));
-    const { cursor, waitSeconds, limit, branch, ...rest } = options ?? {};
+    const { cursor, waitSeconds, limit, branch, actorId, excludeActor, sessionId, connectionId, ...rest } = options ?? {};
     return this.context.ops.changesList(
-      { pathParams: { space_id }, query: defined({ cursor, wait: waitSeconds, limit, branch }) },
+      {
+        pathParams: { space_id },
+        query: defined({
+          cursor,
+          wait: waitSeconds,
+          limit,
+          branch,
+          actor_id: actorId,
+          exclude_actor: excludeActor,
+          session_id: sessionId,
+          connection_id: connectionId,
+        }),
+      },
       requestOptions(rest),
     );
   }
@@ -57,11 +89,26 @@ export class ChangesResource {
   /**
    * Who changed what lately: the feed of the last `days` (7 by default, at most 30), summed up per
    * principal and per Entry. Read it before planning work in a Space others also write to.
+   *
+   * `actorId`, `excludeActor` and `sessionId` filter it as they do `list`; `connectionId` is not accepted.
    */
-  async activity(options?: SpaceOption & { readonly days?: number }): Promise<SpaceActivity> {
+  async activity(
+    options?: SpaceOption & {
+      readonly days?: number;
+      readonly actorId?: string;
+      readonly excludeActor?: string;
+      readonly sessionId?: string;
+    },
+  ): Promise<SpaceActivity> {
     const space_id = await this.context.spaceId(spaceOf(options));
-    const { days, ...rest } = options ?? {};
-    return this.context.ops.changesActivity({ pathParams: { space_id }, query: defined({ days }) }, requestOptions(rest));
+    const { days, actorId, excludeActor, sessionId, ...rest } = options ?? {};
+    return this.context.ops.changesActivity(
+      {
+        pathParams: { space_id },
+        query: defined({ days, actor_id: actorId, exclude_actor: excludeActor, session_id: sessionId }),
+      },
+      requestOptions(rest),
+    );
   }
 
   /**

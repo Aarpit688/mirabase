@@ -30,11 +30,26 @@ class ChangeStream(Iterator[types.Change | types.BranchChange]):
     """
 
     def __init__(
-        self, changes: "Changes", space: str | None, cursor: str | None, wait_seconds: int, branch: str | None = None
+        self,
+        changes: "Changes",
+        space: str | None,
+        cursor: str | None,
+        wait_seconds: int,
+        branch: str | None = None,
+        actor_id: str | None = None,
+        exclude_actor: str | None = None,
+        session_id: str | None = None,
+        connection_id: str | None = None,
     ) -> None:
         self._changes = changes
         self._space = space
         self._branch = branch
+        self._filters = {
+            "actor_id": actor_id,
+            "exclude_actor": exclude_actor,
+            "session_id": session_id,
+            "connection_id": connection_id,
+        }
         self.cursor = cursor
         self._wait = wait_seconds
         self._stop = threading.Event()
@@ -59,7 +74,12 @@ class ChangeStream(Iterator[types.Change | types.BranchChange]):
         while not self._stop.is_set():
             try:
                 page = self._changes.list(
-                    cursor=self.cursor, wait_seconds=self._wait, branch=self._branch, space=space, options=options
+                    cursor=self.cursor,
+                    wait_seconds=self._wait,
+                    branch=self._branch,
+                    space=space,
+                    options=options,
+                    **self._filters,
                 )
                 failures = 0
             except MirabaseError as error:
@@ -87,6 +107,10 @@ class Changes(Resource):
         wait_seconds: int | None = None,
         limit: int | None = None,
         branch: str | None = None,
+        actor_id: str | None = None,
+        exclude_actor: str | None = None,
+        session_id: str | None = None,
+        connection_id: str | None = None,
         space: str | None = None,
         space_id: str | None = None,
         options: RequestOptions | None = None,
@@ -94,20 +118,52 @@ class Changes(Resource):
         """One page of the feed. An expired cursor is 410 ``cursor_expired``: resync from ``mb.tree``.
 
         ``branch`` takes that branch's own cursors, from ``mb.tree.snapshot`` with the same ``branch``.
+
+        ``actor_id`` keeps only changes by that principal (its id, or ``me``), ``exclude_actor`` leaves
+        one out (``exclude_actor="me"`` skips the caller's own writes) and ``session_id`` keeps only
+        writes sent with that session: only creates and updates carry a session, so deletes and moves
+        are not listed (filter those by actor). ``connection_id`` keeps only changes written through
+        that connection, as ``written_by`` shows it. They all filter the main line only: with
+        ``branch`` they are 422, and so is ``actor_id`` equal to ``exclude_actor``. ``connection_id``
+        is not accepted on ``activity``.
         """
         space = one_space(space, space_id)
         return self._ops.changes_list(
-            space_id=self._space(space), branch=branch, cursor=cursor, wait=wait_seconds, limit=limit, options=options
+            space_id=self._space(space),
+            branch=branch,
+            cursor=cursor,
+            wait=wait_seconds,
+            limit=limit,
+            actor_id=actor_id,
+            exclude_actor=exclude_actor,
+            session_id=session_id,
+            connection_id=connection_id,
+            options=options,
         )
 
     def activity(
-        self, *, days: int | None = None, space: str | None = None, options: RequestOptions | None = None
+        self,
+        *,
+        days: int | None = None,
+        actor_id: str | None = None,
+        exclude_actor: str | None = None,
+        session_id: str | None = None,
+        space: str | None = None,
+        options: RequestOptions | None = None,
     ) -> types.SpaceActivity:
         """Who changed what lately: the feed of the last ``days`` (7 by default, at most 30), per principal.
 
-        Read it before planning work in a Space others also write to.
+        Read it before planning work in a Space others also write to. ``actor_id``, ``exclude_actor`` and
+        ``session_id`` filter it as they do ``list``; ``connection_id`` is not accepted here.
         """
-        return self._ops.changes_activity(space_id=self._space(space), days=days, options=options)
+        return self._ops.changes_activity(
+            space_id=self._space(space),
+            days=days,
+            actor_id=actor_id,
+            exclude_actor=exclude_actor,
+            session_id=session_id,
+            options=options,
+        )
 
     @lazy
     def watch(
@@ -116,14 +172,29 @@ class Changes(Resource):
         cursor: str | None = None,
         wait_seconds: int = LONG_POLL_SECONDS,
         branch: str | None = None,
+        actor_id: str | None = None,
+        exclude_actor: str | None = None,
+        session_id: str | None = None,
+        connection_id: str | None = None,
         space: str | None = None,
         space_id: str | None = None,
     ) -> ChangeStream:
         """Follow the feed, reconnecting from the last cursor after any failure a retry can fix.
 
         Omit ``cursor`` to start from now, or take one from ``mb.tree.snapshot`` for a full sync. Raises
-        on an expired cursor (410) or lost access (401, 403).
+        on an expired cursor (410) or lost access (401, 403). The filters of ``list`` ride on every poll;
+        ``exclude_actor="me"`` is how an agent skips its own writes.
         """
         space = one_space(space, space_id)
-        return ChangeStream(self, space, cursor, wait_seconds, branch)
+        return ChangeStream(
+            self,
+            space,
+            cursor,
+            wait_seconds,
+            branch,
+            actor_id=actor_id,
+            exclude_actor=exclude_actor,
+            session_id=session_id,
+            connection_id=connection_id,
+        )
 
