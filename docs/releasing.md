@@ -1,7 +1,9 @@
 # Releasing
 
 One version number covers the engine, the API document, the TypeScript, Python and Go SDKs, the integration packages
-(`integrations/`), the CLI, the engine image, the all-in-one image and the Helm chart. A release is one tag, `vX.Y.Z` (or `vX.Y.Z-rc.N`), on a commit of `main`. Pushing it runs
+(`integrations/`), the CLI, the engine image, the all-in-one image and the Helm chart. A release is one tag, `vX.Y.Z`
+(or `vX.Y.Z-rc.N`), on a commit of `main`, or on the tip of `release/X.Y.Z` for
+[a fix release from its own branch](#a-fix-release-from-its-own-branch). Pushing it runs
 [`.github/workflows/release.yml`](../.github/workflows/release.yml). Apart from the first version of a new npm package
 (One-time setup, step 5), no one uploads anything by hand, and no workflow holds a long-lived registry token.
 
@@ -13,7 +15,7 @@ ahead of the engine, the SDKs and Homebrew.
 
 | Job | Publishes | Guard |
 | --- | --- | --- |
-| `verify` | nothing | The tag's version is in every package manifest (the integrations' too, whose SDK range must take the SDK of this release), `apps/mirabase-engine/src/version.ts`, `sdk/src/developer/version.ts`, `sdk-python` (`X.Y.ZrcN` spelling), `sdk-go/version.go`, the API document (`schema/developer.tsp`, `schema/package.json`), the MCP Registry entry (`server.json`), the chart's `appVersion`, the AWS template's default image and the engine image of the two Compose files (built from the checkout, or this release's image by tag); the README files and `docs/sdks.md` name no release candidate but this one, and no `@next` in a final release; `CHANGELOG.md` has a dated entry with "Breaking changes" and "Migrations", and `sdk-go/CHANGELOG.md` a heading `## X.Y.Z`; the CLI's GoReleaser configuration is valid (`goreleaser check`); the commit is on `main` and the CI workflow has passed on it. While a CI run of the commit is queued or in progress, or none has started yet, it waits up to 45 minutes; when every run has ended and none passed, it fails at once |
+| `verify` | nothing | The tag's version is in every package manifest (the integrations' too, whose SDK range must take the SDK of this release), `apps/mirabase-engine/src/version.ts`, `sdk/src/developer/version.ts`, `sdk-python` (`X.Y.ZrcN` spelling), `sdk-go/version.go`, the API document (`schema/developer.tsp`, `schema/package.json`), the MCP Registry entry (`server.json`), the chart's `appVersion`, the AWS template's default image and the engine image of the two Compose files (built from the checkout, or this release's image by tag); the README files and `docs/sdks.md` name no release candidate but this one, and no `@next` in a final release; `CHANGELOG.md` has a dated entry with "Breaking changes" and "Migrations", and `sdk-go/CHANGELOG.md` a heading `## X.Y.Z`; the CLI's GoReleaser configuration is valid (`goreleaser check`); the commit is on `main`, or is the tip of `release/X.Y.Z`, and the CI workflow has passed on it (a run of a pull request does not count). While a CI run of the commit is queued or in progress, or none has started yet, it waits up to 45 minutes; when every run has ended and none passed, it fails at once |
 | **Image line** | | |
 | `image` ([`release-image.yml`](../.github/workflows/release-image.yml)) | `ghcr.io/<owner>/mirabase-engine:X.Y.Z` (and `X.Y`, `latest` for final versions that are the newest in their line, or overall), for amd64 and arm64 | Each platform is built on a runner of that platform by a job that can only read the repository (`check`): scanned layer by layer for secrets (`release-scan.sh --image`), scanned by Trivy (a fixable critical or high vulnerability stops the release), and started with the README quickstart, all before anything is pushed. A second job (`index`), the first with write access to the registry, pushes exactly those bytes by digest, joins them into one index, and signs and attests the index. Both platforms then pull the index by digest without logging in and run the quickstart. Only after that do the tags appear. An existing `X.Y.Z` is never replaced |
 | `dockerhub` (in `release-image.yml`) | the same digest and tags as `docker.io/<namespace>/mirabase-engine` (namespace: the variable `DOCKERHUB_NAMESPACE`, `mirabase` when unset) | Off until the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` exist (One-time setup, step 12), with a warning on the run of a release tag; then it runs after the tags. It copies the signed index from ghcr.io by digest (no rebuild), checks that every tag resolves to that digest, signs it there, reads it logged out and verifies the signature. An existing `X.Y.Z` that points elsewhere is never replaced. A failure here does not fail the release: see [Docker Hub](#docker-hub) |
@@ -174,10 +176,10 @@ A release published while the repository has immutable releases on also carries 
    git tag -s vX.Y.Z -m "Mirabase X.Y.Z" && git push origin vX.Y.Z
    ```
    A tag can never move, so the preflight checks first what `verify` checks: `guard.py versions --tag`, that the
-   commit is on `main`, and that the latest `ci.yml` run for it has completed and passed; it refuses while that run
-   is queued, in progress, failed or cancelled (0.11.2 was lost to a tag pushed while CI was still running). It also
-   warns, without refusing, when the all-in-one package cannot be pulled logged out (One-time setup, step 9). It
-   needs `gh` logged in and changes nothing.
+   commit is on `main` (or is the tip of `release/X.Y.Z`), and that the latest `ci.yml` run for it has completed and
+   passed; it refuses while that run is queued, in progress, failed or cancelled (0.11.2 was lost to a tag pushed while
+   CI was still running). It also warns, without refusing, when the all-in-one package cannot be pulled logged out
+   (One-time setup, step 9). It needs `gh` logged in and changes nothing.
    **First release:** just before the tag, recreate every npm trusted publisher that has not published yet (One-time
    setup, step 5), so that each has the full 48 hours; then tag and approve within them.
 3. The image line asks first, in the `images` environment, after every scan and both quickstart runs have passed;
@@ -284,6 +286,71 @@ packages. Image tags of a vulnerable version stay (deployments pinned to them mu
 move to the fixed version with its release. A run that failed part-way can be re-run: jobs that passed do not run
 again, and a job that runs again skips what it already published (except `cli`, see step 3).
 
+### A fix release from its own branch
+
+Use this when `main` holds work that has to wait for the next minor version, and a security or bug fix cannot wait. The
+release then has only the fixes.
+
+A vulnerability that is not public yet does not go to `main` first: fix it in the private fork of its advisory
+([SECURITY.md](../SECURITY.md#how-a-fix-is-released)) and publish the fix with the release. Do steps 1 to 3
+without it and push the release branch before you create the fork. GitHub runs no CI there, so run the checks on your
+machine. It merges all open pull requests of an advisory at once and only when none has a conflict: open exactly one for
+`main` (GitHub blocks the merge when there are two) and one for the release branch. The merge makes the fix public while
+CI, the approvals and the release still lie ahead, so merge only when you can go straight on: add the `CHANGELOG.md`
+entries, then do steps 4 to 6.
+
+1. Create the branch from the last release and pick the fixes from `main`, the oldest first:
+   ```sh
+   git switch -c release/X.Y.Z vA.B.C
+   git cherry-pick -x <commit>
+   ```
+   Also pick the follow-up change of vA.B.C (its step 4): the tag is older than it, so its README files and the
+   all-in-one Dockerfile still name the release before. A release runs the workflow and the scripts of the tagged commit,
+   and those of v0.11.8 and older accept only commits of `main`: on a branch from one of them, also pick the change that
+   added `scripts/publish/release-commit.sh` ([#461](https://github.com/mirabase/mirabase/pull/461)). Leave out every fix that would stop something users do today. A
+   fix with a migration goes out only together with every earlier unreleased migration on `main`, under the same numbers
+   ([Numbering](../apps/mirabase-engine/src/migrations/README.md#numbering)); otherwise it waits for the next minor
+   version. Give each pick only its own changelog entry: Git may merge entries of other changes into `CHANGELOG.md`.
+   When the author of a fix is not a maintainer, end the message of the pick with a `Co-authored-by` line for them: the
+   release notes list the contributors from those lines.
+2. The daily jobs that watch the Alpine and Node.js pins look only at `main`. On the branch, run
+   `node scripts/quality/apk-pins-refresh.mjs --write`, which moves the Alpine pins, and
+   `node scripts/quality/node-security-pin.mjs`, which only checks: when it names a newer Node.js security release, move
+   every `node:` base to it, by tag and digest, or pick the change that did so on `main`.
+3. Do steps 0 and 1 of [Every release](#every-release) on the branch, then push it.
+4. A push to a release branch starts no CI. Start it by hand, with the builds of the images and the test of the chart:
+   ```sh
+   for workflow in ci.yml image-cold-build.yml release-image.yml helm-kind.yml; do
+     gh workflow run $workflow --ref release/X.Y.Z
+   done
+   ```
+   Wait until all four have passed: `preflight.sh` and `verify` look only at `ci.yml`. If the branch has
+   `rolling-upgrade.yml` and a fix touches migrations, jobs or ingest, start that one too.
+5. Have a second person read `git diff vA.B.C release/X.Y.Z`.
+6. Go on with step 2 of [Every release](#every-release) and tag the tip of the branch. `preflight.sh` and `verify`
+   accept that commit and no other commit of the branch. Then push nothing more to the branch, and do not delete it,
+   until the release run has ended: `verify` compares the tag with the tip every time it runs, and GitHub lets the
+   workflow token push the Go tags only while the workflow files of the tagged commit are on a branch. If GitHub refuses
+   them all the same (the job `go-sdk` fails in its step "Tag"), push both yourself, then use "Re-run failed jobs"; the
+   job accepts tags that already point at this commit:
+   ```sh
+   for tag in sdk-go/vX.Y.Z clients/mirabase-cli/vX.Y.Z; do
+     git push origin "vX.Y.Z^{commit}:refs/tags/$tag"
+   done
+   ```
+7. The follow-up change of step 4 goes to `main`. In the same change, copy the dated section of `CHANGELOG.md` and the
+   `## X.Y.Z` entry of `sdk-go/CHANGELOG.md` to `main`, and remove from "Unreleased" what this release shipped. Also set
+   `version` and `appVersion` in `deploy/helm/mirabase/Chart.yaml` and the default image in `deploy/aws/mirabase.yaml`
+   to X.Y.Z: in a normal release step 1 moves them on `main`, and `pin-image.sh` does not, so a checkout of `main`
+   would go on installing the engine without the fixes. Then read what `git grep -nF A.B.C -- '*.md'` still finds: the
+   `go get` lines (the README files in every language, `docs/sdks.md`, `sdk-go/README.md`) and the two versions in
+   `docs/self-hosting.md` move to X.Y.Z, and a sentence about what the published A.B.C image lacks names X.Y.Z when that
+   image lacks it too.
+
+Publish the fix release before the next version from `main`: npm's `latest`, the Homebrew cask and `releases/latest`
+(the version `scripts/install.sh` installs) name the final version that was published last, even when its number is
+lower. The image tags `X.Y` and `latest` go by the number instead.
+
 ### Model presets
 
 `deploy/models/presets.json` records two dates. `checked_at` is the day every model name was last looked up on the
@@ -384,8 +451,12 @@ Done once by an owner of the GitHub organization and of the PyPI and npm project
    - Tags `v*`, `sdk-go/*` and `clients/mirabase-cli/*`: nobody updates or deletes them, and only maintainers create
      `v*`. `sdk-go/*` and `clients/mirabase-cli/*` have no creation rule: the release creates them with the workflow
      token, and a repository ruleset does not accept the GitHub Actions app as a bypass actor.
-   - Branch `main`: changes arrive by pull request, the `CI` checks are required, no force pushes, no deletion. The
-     release only tags commits of `main`, so this is what a second person has reviewed.
+   - Branch `main`: changes arrive by pull request, the `CI` checks are required, no force pushes, no deletion. A
+     normal release only tags commits of `main`, so this is what a second person has reviewed.
+   - Branches `release/*`: two rulesets, because a bypass actor skips every rule of its ruleset. One lets only
+     maintainers create and push them (creation and update restricted, maintainers as bypass actors); the other forbids
+     force pushes and deletion for everyone (no bypass actor). Set up both before the first such branch is pushed:
+     `verify` accepts the tip of such a branch as it accepts a commit of `main`.
    - **Private vulnerability reporting**: turn it on (Settings → Security → Advanced Security) in `mirabase/mirabase`
      and in `mirabase/skills`. [SECURITY.md](../SECURITY.md) sends reporters there.
    - **Code scanning and security updates**: turn on CodeQL default setup and Dependabot security updates (Settings →

@@ -1,6 +1,6 @@
 # Release workflow for the Go modules: the Go SDK, and the CLI for `go install`. Only release.yml calls it, after the
-# TypeScript and Python SDKs are published and after its own checks (the tag is on main and names every version). It
-# cannot be started by hand: a tag pushed here is served by the Go module proxy for that version for ever.
+# TypeScript and Python SDKs are published and after its own checks (the commit may be released, and the tag names every
+# version). It cannot be started by hand: a tag pushed here is served by the Go module proxy for that version for ever.
 #
 # Go modules need no registry upload: a release is a git tag per module, `sdk-go/vX.Y.Z` and
 # `clients/mirabase-cli/vX.Y.Z` (each module lives in a subdirectory, so its tag carries that prefix). The proxy and

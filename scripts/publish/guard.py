@@ -219,7 +219,7 @@ def versions(tag: str) -> None:
     entry = changelog_entry("CHANGELOG.md", re.compile(rf"^## \[{re.escape(version)}\]"))
     if entry is None:
         fail(f"CHANGELOG.md has no entry ## [{version}]")
-    if re.search(r"^## \[" + re.escape(version) + r"\] - YYYY", read("CHANGELOG.md"), re.MULTILINE):
+    if not re.search(r"^## \[" + re.escape(version) + r"\] - \d{4}-\d{2}-\d{2}$", read("CHANGELOG.md"), re.MULTILINE):
         fail(f"CHANGELOG.md entry {version} has no release date")
     for section in ("### Breaking changes", "### Migrations"):
         if section not in entry:

@@ -242,7 +242,7 @@ Run `pnpm check` (the linter, the type check and the engine's unit tests; no Doc
 
 ## Release process
 
-Maintainers release from `main`. One version number covers the engine, the API document, the SDKs and the CLI. A release:
+Maintainers release from `main`, or from a branch `release/X.Y.Z` when a fix cannot wait for the work on `main` ([docs/releasing.md](docs/releasing.md#a-fix-release-from-its-own-branch)). One version number covers the engine, the API document, the SDKs and the CLI. A release:
 
 1. sets the version in every package manifest, `apps/mirabase-engine/src/version.ts`, `sdk/src/developer/version.ts`, `sdk-python/src/mirabase/_version.py` and `sdk-go/version.go`;
 2. regenerates the OpenAPI document (`npm --prefix schema run compile`) and the SDK types (`pnpm --filter @mirabase/sdk codegen`);
