@@ -95,6 +95,23 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- Console: Connected agents lists a person's own API key once an agent has used it (the request log holds a request made
+  with it over MCP), whatever the key is called; before, such a key was hidden unless its name started with "Agent · ".
+  The person's other working keys are behind "Show other API keys", each with its last client, because requests from an
+  SDK, the CLI or another HTTP client do not show whether an agent sent them.
+- Console: Connected agents names Codex, Cursor and the other clients it knows by product, not by the name they send over
+  MCP (`codex-mcp-client`); shows an agent whose writes all wait for review as "Writes need review" when it can also
+  propose memories, and on Mirabase Cloud too; lists your own key without a Space limit once, under "All Spaces"; no
+  longer counts an agent whose key expired as active; and gives one count of agents per Space in the diagram and the
+  table, also above the 20 agents the diagram draws.
+- Console: Connected agents no longer shows a team member's key as "Writes need review": a person's key writes directly,
+  whatever the write mode of that person's membership. If the team list cannot be read, no key is shown as reviewed; on
+  Mirabase Cloud, neither is a key issued with another API key, whose details say that review could not be confirmed. An
+  agent with a Space that could not be read is no longer called read-only or under review, and an agent in a Space you
+  are not a member of is listed under "Spaces not read" instead of "No Spaces". "No agent is
+  connected" is shown only when every read succeeded; otherwise the page names the part that failed and the reason. A
+  Member without connections is told that agents with API keys are visible to Owners and Admins only. An agent under
+  review says in its details that the files it creates are written directly. `claude-code-router` keeps its own name.
 - Docs: verifying a release image on ghcr.io with cosign 3 needs `--new-bundle-format=false`; the self-hosting guide and the release notes now say so.
 - TypeScript SDK: `tree.snapshot()` and `usage()` now stop with `pagination_cursor_repeated` if the server repeats a page cursor.
 - CLI: `mirabase connect` TOML editing now recognizes `""""` and `''''` multiline string closers instead of
