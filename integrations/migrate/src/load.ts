@@ -28,7 +28,7 @@ export interface LoadOptions {
   readonly ownerFromTag?: string | undefined;
   /** Zep, Graphiti, Cognee: keep facts the source marked as no longer true, as dated text Entries. */
   readonly includeHistory?: boolean | undefined;
-  /** Graphiti: the group of rows without `group_id`, such as a REST facts file (`--owner`). */
+  /** Graphiti: the group of a REST facts file, whose facts carry no `group_id` (`--owner`). */
   readonly owner?: string | undefined;
   /** Letta: the agent id to use. Claude Code: the project name (`--name`). */
   readonly agentName?: string | undefined;

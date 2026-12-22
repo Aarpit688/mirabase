@@ -19,6 +19,7 @@ import {
   planInputs,
   planMarkdownFolder,
   planMemosFolder,
+  placementProblem,
   planSupermemory,
   provenance,
   pullMem0,
@@ -350,6 +351,24 @@ describe("Graphiti REST server responses", () => {
     });
     expect(skippedOf(plan)).toEqual({ message_role_system: 1 });
     expect(reconciled(plan)).toBe(true);
+  });
+
+  test("a dump from Graphiti's default group (empty group_id) stays in one Space, whatever its files are called", () => {
+    const episodes = write(
+      "episodes.jsonl",
+      [
+        JSON.stringify({ uuid: "ep-1", group_id: "", source: "message", content: "Lena(user): We need a new kettle.", valid_at: "2026-05-01T09:00:00Z", created_at: "2026-05-01T09:00:01Z" }),
+        JSON.stringify({ uuid: "ep-2", group_id: "", source: "text", content: "Kettle warranty runs until 2028.", valid_at: "2026-05-02T00:00:00Z", created_at: "2026-05-02T00:00:01Z" }),
+      ].join("\n"),
+    );
+    const factRows = write("facts.jsonl", JSON.stringify({ uuid: "edge-1", name: "NEEDS", group_id: "", fact: "The household needs a new kettle", valid_at: "2026-05-01T09:00:00Z", created_at: "2026-05-01T09:00:20Z" }));
+    const plan = load("graphiti", [episodes, factRows]);
+    expect(plan.items.map((item) => [item.type, item.owner])).toEqual([
+      ["text", undefined],
+      ["conversation", undefined],
+      ["memory", undefined],
+    ]);
+    expect(placementProblem(plan, {})).toBeUndefined();
   });
 
   test("the facts and the episodes of one group, read together, land under that group", () => {

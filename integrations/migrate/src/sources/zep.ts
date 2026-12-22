@@ -57,8 +57,9 @@ export interface ZepOptions {
   readonly name?: string | undefined;
   readonly flavour?: "zep" | "graphiti" | undefined;
   /**
-   * Graphiti: the group of rows that carry no `group_id` (a REST facts file, `{ facts: [FactResult] }`), from
+   * Graphiti: the group of a REST facts file (`{ facts: [FactResult] }`), whose facts carry no `group_id`, from
    * `--owner`. Without it the file's name stands in for the group, as the README's recipe saves it: `<group_id>.json`.
+   * Dump rows keep their own `group_id`, the default group's empty one included.
    */
   readonly group?: string | undefined;
   readonly owners?: ZepOwnerMap | undefined;
@@ -440,7 +441,7 @@ class Reader {
     }
   }
 
-  /** Graphiti: the group of rows without `group_id`: `--owner`, else the file's name. */
+  /** Graphiti: the group of a REST facts file, whose facts carry no `group_id`: `--owner`, else the file's name. */
   private groupOfFile(name: string | undefined): string | undefined {
     return this.options.group ?? name;
   }
@@ -452,11 +453,13 @@ class Reader {
     }
     if (Array.isArray(root)) {
       if (root.length > 0 && root.every((row) => kindOf(row) === "unknown")) throw new Error("Not a Zep list: expected messages, graph edges or episodes.");
-      this.list({}, root, threadIdOfName(name), this.source === "graphiti" ? this.groupOfFile(name) : edgeOwnerOfName(name));
+      this.list({}, root, threadIdOfName(name), edgeOwnerOfName(name));
       return;
     }
     if (!isObject(root)) throw new Error("Not a Zep response: expected a JSON object or array.");
-    const owner = this.ownerOf(root) ?? (this.source === "graphiti" ? this.groupOfFile(name) : undefined);
+    // Only a REST facts response (`{ facts: [...] }`) takes its group from `--owner` or the file's name: a dump's rows
+    // carry `group_id`, and Graphiti's default group is the empty string, which must stay one group across files.
+    const owner = this.ownerOf(root) ?? (this.source === "graphiti" && Array.isArray(root.facts) ? this.groupOfFile(name) : undefined);
     let read = false;
     if (Array.isArray(root.nodes)) {
       for (const node of root.nodes) if (isObject(node) && text(node.uuid) !== undefined && text(node.name) !== undefined) this.nodeNames.set(node.uuid as string, node.name as string);
