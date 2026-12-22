@@ -1,7 +1,7 @@
 import { chunkSpans } from "@mirabase/chunking"
 import { errorColumnsSql } from "../processing-contracts/error-code.js"
 import { z } from "zod"
-import type { Queryable } from "@mirabase/database"
+import type { Queryable, Transaction } from "@mirabase/database"
 import { CONTENT_MAX_CHARS } from "../contract.js"
 import { vectorLiteral } from "../db/db.js"
 import { embedderDimensions } from "../adapters/embedding.js"
@@ -257,6 +257,12 @@ export function meterIndexedText(
   return { textTokens, carried: { textTokens: Math.min(textTokens, share), fromSameEntry, fromVersionIds } }
 }
 
+/** Deletes the handoff rows of a version whose entry is gone, after locking the version row (lock order in `runIndex`). */
+async function clearHandoffOfRetired(tx: Transaction, versionId: string): Promise<void> {
+  await tx.query("SELECT 1 FROM versions WHERE id = $1 FOR NO KEY UPDATE", [versionId])
+  await clearEmbeddingHandoff(tx, versionId)
+}
+
 export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRunId): Promise<void> {
   const result = await engine.db.query<{
     readonly id: string
@@ -272,10 +278,15 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
   )
   const document = result.rows[0]
   if (document === undefined) {
-    throw new LineageStateError(
-      "MATERIALIZED_SOURCE_MISSING",
-      `document missing for version ${job.version_id}`,
-    )
+    // The file was deleted and its text cleared after this job was claimed. The run ends here like a commit that meets
+    // the gate below; it used to fail three times over a file that is gone.
+    await commitFencedJob(engine.db, job, async (tx) => {
+      if (!await entryRetiredForProcessing(tx, job, runId)) {
+        throw new LineageStateError("MATERIALIZED_SOURCE_MISSING", `document missing for version ${job.version_id}`)
+      }
+      await clearHandoffOfRetired(tx, job.version_id)
+    })
+    return
   }
 
   // The character limit is checked again here (the same number as at the entry point and in text parsing): over-long
@@ -343,11 +354,9 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
   // All-or-nothing: a crash mid-index must never leave a version half-indexed.
   await keepEmbeddingsIfCommitFails(engine, job, unsaved, () => commitFencedJob(engine.db, job, async (tx) => {
     // The entry is deleted and its derived data cleared: chunks and vectors are not reinserted (see
-    // `entryRetiredForProcessing`). The handoff rows are still deleted, after locking the version row (lock order
-    // below).
+    // `entryRetiredForProcessing`).
     if (await entryRetiredForProcessing(tx, job, runId)) {
-      await tx.query("SELECT 1 FROM versions WHERE id = $1 FOR NO KEY UPDATE", [job.version_id])
-      await clearEmbeddingHandoff(tx, job.version_id)
+      await clearHandoffOfRetired(tx, job.version_id)
       return
     }
     await tx.query("DELETE FROM chunks WHERE version_id = $1", [job.version_id])
