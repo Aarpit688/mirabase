@@ -264,6 +264,10 @@ Template for each release. Keep the headings in this order and leave out the emp
   link's target, such as an ignored `.env` or files outside the repository, and stored them under the folder's old
   paths. Those paths are now saved as deleted, which is how Git sees them, and `mirabase git restore` puts the symlink
   in the folder's place instead of failing with `directory not empty`.
+- CLI: `mirabase git save` no longer saves Git stashes, with or without `--include-ignored`, and logs that it left them
+  out. `git stash -u` keeps an untracked `.env` in `refs/stash`, and the history bundle carried it to the server. A
+  restore of a new checkpoint therefore has no stashes; stashes in earlier checkpoints stay there and still restore.
+  The bundle also no longer takes commits that only the detached `HEAD` of another linked worktree holds.
 - CLI: `mirabase git restore` now confines overlay writes, deletes, and symlinks inside the working tree via `os.Root`,
   refuses overlay paths whose parent is a symlink, and rejects empty, root (`.`), absolute, and `.git` overlay paths so
   a manifest cannot overwrite `.git` metadata or escape through a symlink parent; `mirabase git save` skips paths with

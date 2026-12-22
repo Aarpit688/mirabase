@@ -388,6 +388,9 @@ func refs(ctx context.Context, dir string) (map[string]string, error) {
 	return out, nil
 }
 
+// stashRef holds the git stashes. git stash -u keeps untracked files, such as .env, in the stash commit's history.
+const stashRef = "refs/stash"
+
 // SaveOptions are the options of git save.
 type SaveOptions struct {
 	Name           string
@@ -411,6 +414,10 @@ func (c *Client) Save(ctx context.Context, repo string, o SaveOptions) (*api.Che
 	}
 	if st.Refs, err = refs(ctx, top); err != nil {
 		return nil, nil, err
+	}
+	if _, ok := st.Refs[stashRef]; ok {
+		delete(st.Refs, stashRef)
+		logx.Printf("not saved: git stashes, which can hold untracked files such as .env")
 	}
 	prev, err := c.latest(ctx)
 	if err != nil {
@@ -463,7 +470,9 @@ func (c *Client) bundle(ctx context.Context, top, tmp string, st *State, prev *S
 	if len(st.Refs) == 0 && st.Head == "" {
 		return nil, nil
 	}
-	args := []string{"bundle", "create", "-q", filepath.Join(tmp, "x.bundle"), "--all"}
+	// Without --single-worktree, --all also takes the HEADs of linked worktrees, which are not in st.Refs.
+	args := []string{"bundle", "create", "-q", filepath.Join(tmp, "x.bundle"), "--single-worktree",
+		"--exclude=" + stashRef, "--all"}
 	if st.Head != "" {
 		// Commits on a detached HEAD are in no ref, so --all misses them.
 		args = append(args, "HEAD")

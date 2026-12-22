@@ -590,6 +590,47 @@ func TestFolderReplacedBySymlinkIsNotFollowed(t *testing.T) {
 	}
 }
 
+// git stash -u keeps an untracked .env in refs/stash. Neither the stash nor the commits of a linked worktree's detached
+// HEAD are recorded in the checkpoint, so the bundle must not carry them.
+func TestStashAndLinkedWorktreeHeadAreNotBundled(t *testing.T) {
+	r := newRig(t)
+	d := repo(t)
+	write(t, d, ".gitignore", "*.log\n")
+	run(t, d, "commit", "-qam", "env is not ignored")
+	write(t, d, ".env", "API_TOKEN=stashed\n")
+	run(t, d, "stash", "push", "-q", "-u")
+	env := run(t, d, "rev-parse", "stash@{0}^3:.env")
+	wt := filepath.Join(t.TempDir(), "wt")
+	run(t, d, "worktree", "add", "-q", "--detach", wt)
+	run(t, wt, "commit", "-q", "--allow-empty", "-m", "in the linked worktree")
+	linked := run(t, wt, "rev-parse", "HEAD")
+
+	for _, include := range []bool{false, true} {
+		var id string
+		var st *gitws.State
+		log := stderr(t, func() { id, st = save(t, r, d, "c", gitws.SaveOptions{IncludeIgnored: include}) })
+		if !strings.Contains(log, "not saved: git stashes") {
+			t.Errorf("no log line for the stash:\n%s", log)
+		}
+		if sha, ok := st.Refs["refs/stash"]; ok {
+			t.Errorf("refs/stash recorded as %s", sha)
+		}
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(context.Background(), id, dst); err != nil {
+			t.Fatalf("restore: %v", err)
+		}
+		same(t, d, dst)
+		// The restore unpacks the whole bundle, so an object that is missing here was not in it.
+		objects := run(t, dst, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)")
+		if strings.Contains(objects, env) {
+			t.Error("the stashed .env is in the bundle")
+		}
+		if strings.Contains(objects, linked) {
+			t.Error("the linked worktree's commit is in the bundle")
+		}
+	}
+}
+
 func TestRestoreRefusesDotGitRootAbsoluteAndSymlinkEscapes(t *testing.T) {
 	ctx := context.Background()
 

@@ -239,7 +239,7 @@ Without --branch, save creates a branch and records it in .git/mirabase-branch; 
 Without --branch, restore and worktree look the checkpoint id up in the Space.
 worktree restores the repository to <dir>.base, then runs git worktree add to check out r at <dir>.
 The index is not saved separately: after a restore every change is unstaged. Files ignored by .gitignore and .env
-files are not saved by default.`
+files are not saved by default. Git stashes are never saved.`
 
 func cmdGit(ctx context.Context, args []string) error {
 	if len(args) == 0 {

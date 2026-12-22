@@ -75,15 +75,17 @@ Usage:
   mirabase git worktree <checkpoint> <dir> --ref r [--branch b] --space s
 ```
 
-- **`git save`** stores the history as a Git bundle (every ref, and a detached HEAD), the current HEAD and branch,
-  the refs, the `origin` URL without credentials, and the working tree's changes from HEAD: modified, deleted and
-  untracked files. The index is not saved separately. A shallow clone is refused (run `git fetch --unshallow` first).
+- **`git save`** stores the history as a Git bundle (every ref but `refs/stash`, and a detached HEAD), the current
+  HEAD and branch, the refs, the `origin` URL without credentials, and the working tree's changes from HEAD: modified,
+  deleted and untracked files. The index is not saved separately. A shallow clone is refused (run `git fetch --unshallow` first).
   `--name` names the checkpoint (default `git-<UTC time>`), `--dir` points at the repository (default `.`).
 - **What is left out.** Untracked `.env` and `.env.*` files in any letter case (except `.env.example`, `.env.sample`
   and `.env.template`) and untracked files Git ignores are left out, and each skipped secrets file that Git does not
   ignore is logged; `--include-ignored` adds them. A file taken out of the index with `git rm --cached` counts as
   untracked. Files in the index, `.env` included, are saved like any other file, and every committed copy stays in the
-  history bundle. A symlink is saved as a link and never followed.
+  history bundle. A symlink is saved as a link and never followed. Git stashes (`refs/stash`) are never saved, even with
+  `--include-ignored`, because `git stash -u` keeps untracked files such as `.env` in them; the save logs that it left
+  them out. A stash that an earlier version saved stays in the bundle chain of that branch.
 - **Which branch.** `git save` uses `--branch`, then `MIRABASE_BRANCH`, then the branch recorded in the repository's
   Git directory (`.git/mirabase-branch` in a normal checkout), and otherwise creates a new `git-<UTC time>` branch.
   Each successful save records the branch it used, so a later plain `git save` goes to the same branch. A save adds
