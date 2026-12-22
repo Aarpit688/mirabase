@@ -78,7 +78,7 @@ TypeScript：Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK 和
 
 ### 可以从 Mem0、Zep、Letta、Hindsight 或其他记忆系统迁移过来吗？
 
-可以：一条命令即可完成，支持 Mem0、Zep、Graphiti、Letta、Hindsight、MemOS、LangGraph 存储、Supermemory、Cognee 以及 ChatGPT 或 Claude 的账户导出，其他系统可使用文档规定的 JSON Lines 格式。[`@mirabase/migrate`](../../integrations/migrate/) 只读取磁盘上的导出文件，从不连接原服务，自动识别格式并打印将要写入的内容，传入 `--apply` 后执行导入。再次运行只追加新增的内容，并就地更正来源中修改过的记忆（带 ID 的记录）。
+可以：一条命令即可完成，支持 Mem0、Zep、Graphiti、Letta、Hindsight、MemOS、LangGraph 存储、Supermemory、Cognee 以及 ChatGPT 或 Claude 的账户导出，其他系统可使用文档规定的 JSON Lines 格式。[`@mirabase/migrate`](migrate.md) 只读取磁盘上的导出文件，从不连接原服务，自动识别格式并打印将要写入的内容，传入 `--apply` 后执行导入。再次运行只追加新增的内容，并就地更正来源中修改过的记忆（带 ID 的记录）。
 
 ### Agent 可以存储哪些类型的文件？
 
