@@ -21,6 +21,7 @@ Each integration is a thin package over the official SDK (`mirabase` on PyPI, `@
 | Mastra | `@mirabase/mastra` | Tools, memory processor | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
 | CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.54 | [CrewAI](integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk` (not on PyPI yet: build it from the repository) | Memory service, tools | `google-adk` 2.17.1 | [Google ADK](integrations/google-adk.md) |
+| Strands Agents (Python) | None: Strands' own `MCPClient` | Six MCP tools: search, read, save, forget, list Spaces, version history | `strands-agents` 1.70.0 | [Strands Agents](integrations/strands.md) |
 
 The source and each package's README are in [integrations/](../integrations/README.md). MCP clients need no package: see [MCP](mcp.md), or the page for [Claude Code](integrations/claude-code.md), [Codex](integrations/codex.md), [Cursor](integrations/cursor.md), [VS Code](integrations/vscode.md), [Windsurf](integrations/windsurf.md), [Claude Desktop](integrations/claude-desktop.md), [Gemini CLI](integrations/gemini-cli.md) or [DeepSeek Harness](integrations/deepseek-harness.md).
 
@@ -198,6 +199,25 @@ mb = Mirabase().space_for("user-42")
 agent = Agent(name="Assistant", instructions="Answer from the user's files.", tools=mirabase_tools(mb))
 result = Runner.run_sync(agent, "What did we decide?", session=MirabaseSession(mb, "chat-1"))
 ```
+
+## Strands Agents
+
+```python
+import os
+
+from strands import Agent
+from strands.tools.mcp import MCPClient
+
+mirabase = MCPClient(  # Strands' own MCP client, so no package to install
+    url=os.environ.get("MIRABASE_API_URL", "https://api.mirabase.io") + "/mcp/lean",
+    headers={"Authorization": f"Bearer {os.environ['MIRABASE_API_KEY']}"},
+)
+agent = Agent(model=model, tools=[mirabase], system_prompt="""To answer, call mira_search, then mira_read.
+End the answer with the path and the version id that mira_read shows.""")
+agent("When do we ship?")
+```
+
+Strands connects over MCP, without a package, so the rules below for `read_only`, `branch` and long queries do not apply to it. [The guide](integrations/strands.md) shows read-only keys and changes that wait for a review.
 
 ## Rules every integration follows
 

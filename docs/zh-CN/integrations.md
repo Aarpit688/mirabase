@@ -21,6 +21,7 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 | Mastra | `@mirabase/mastra` | 工具、记忆处理器 | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
 | CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | `crewai` 1.15.54 | [CrewAI](../integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.17.1 | [Google ADK](../integrations/google-adk.md) |
+| Strands Agents（Python） | 不需要集成包：用 Strands 自带的 `MCPClient` | 六个 MCP 工具：搜索、读取、保存、遗忘、列出 Space、版本历史 | `strands-agents` 1.70.0 | [Strands Agents](../integrations/strands.md) |
 
 源代码和各包的 README 在 [integrations/](../../integrations/README.md)。MCP 客户端不需要集成包，见 [MCP](../mcp.md)，或各客户端的单独页面：[Claude Code](../integrations/claude-code.md)、[Codex](../integrations/codex.md)、[Cursor](../integrations/cursor.md)、[VS Code](../integrations/vscode.md)、[Windsurf](../integrations/windsurf.md)、[Claude Desktop](../integrations/claude-desktop.md)、[Gemini CLI](../integrations/gemini-cli.md)、[DeepSeek Harness](../integrations/deepseek-harness.md)。
 
@@ -195,6 +196,25 @@ mb = Mirabase().space_for("user-42")
 agent = Agent(name="Assistant", instructions="Answer from the user's files.", tools=mirabase_tools(mb))
 result = Runner.run_sync(agent, "What did we decide?", session=MirabaseSession(mb, "chat-1"))
 ```
+
+## Strands Agents
+
+```python
+import os
+
+from strands import Agent
+from strands.tools.mcp import MCPClient
+
+mirabase = MCPClient(  # Strands' own MCP client, so no package to install
+    url=os.environ.get("MIRABASE_API_URL", "https://api.mirabase.io") + "/mcp/lean",
+    headers={"Authorization": f"Bearer {os.environ['MIRABASE_API_KEY']}"},
+)
+agent = Agent(model=model, tools=[mirabase], system_prompt="""To answer, call mira_search, then mira_read.
+End the answer with the path and the version id that mira_read shows.""")
+agent("When do we ship?")
+```
+
+Strands 通过 MCP 连接，不需要集成包，因此下面关于 `read_only`、`branch` 和过长查询的规则对它不适用。[指南](../integrations/strands.md)介绍只读 Key，以及怎样让修改先经过审核。
 
 ## 所有集成共同遵守的规则
 
