@@ -97,7 +97,7 @@ Open **Reviews** in the self-hosted console to see what is waiting. The sidebar 
 
 Who may decide: the owner of the Space, or an editor whose own writes are not limited to proposals, with the `knowledge:write` capability. The console hides the two buttons from a key without `knowledge:write` and from the proposal's own author; anyone else who is not a reviewer sees them, and the engine refuses the decision with its own message. The agent that made a proposal can take it back with `POST /v2/proposals/{id}/withdraw`.
 
-If someone else decided first, the engine answers `409 proposal_closed` and the console shows that sentence and reads the list again. If the file changed after the proposal was made and the change no longer applies, the answer is `409 proposal_conflict`; reject the proposal and let the agent propose again from the current version.
+If someone else decided first, the engine answers `409 proposal_closed` and the console shows that sentence and reads the list again. If the file has a new version since the proposal was made, the answer is `409 proposal_conflict`, even when the two edits touch different lines: a proposal is not rebased onto the new version. Reject it and let the agent propose again from the current version.
 
 Reading and deciding proposals takes an API key. The self-hosted console forwards every request with the key `mirabase web` holds, so Reviews works there as soon as the key can see the Space. A Mirabase Cloud console session cannot read proposals yet, so the Mirabase Cloud console does not list Reviews; review there with an API key through the API or the SDKs.
 
