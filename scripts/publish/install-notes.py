@@ -10,9 +10,10 @@ file: an earlier "## Install this version" section is removed and a new one is a
 A line is written only for what can be installed now. npm and PyPI are asked for each package at this version: 200 is
 there, 404 is not (asked once more a minute later, because a registry can answer 404 for a short while after a
 publish); any other answer stops the script, so a registry outage never yields notes that silently leave a package out.
---assets lists the names of the release's files (the CLI archives are there when their SHA256SUMS is), --refs the
-release's Go tags (refs/tags/sdk-go/vX.Y.Z, refs/tags/clients/mirabase-cli/vX.Y.Z). --installer and --homebrew say
-that the release checked scripts/install.sh and `brew install` on this version.
+--assets lists the names of the release's files (the CLI archives are there when their SHA256SUMS is; the installer line
+takes the release's install.sh when it is there), --refs the release's Go tags (refs/tags/sdk-go/vX.Y.Z,
+refs/tags/clients/mirabase-cli/vX.Y.Z). --installer and --homebrew say that the release checked scripts/install.sh and
+`brew install` on this version.
 """
 
 from __future__ import annotations
@@ -131,13 +132,16 @@ def section(args: argparse.Namespace, available) -> str:
     blocks.append(("The integrations:", lines))
 
     if args.installer:
+        # The release's own copy, which `gh attestation verify` can check, or the tag's when the release has none.
+        source = (
+            f"https://github.com/{repo}/releases/download/v{v}/install.sh"
+            if "install.sh" in assets
+            else f"https://raw.githubusercontent.com/{repo}/v{v}/scripts/install.sh"
+        )
         blocks.append(
             (
                 "A self-hosted server, with the published engine image (Docker, curl and tar):",
-                [
-                    f"curl -fsSL https://raw.githubusercontent.com/{repo}/v{v}/scripts/install.sh"
-                    f" | MIRABASE_VERSION={v} sh"
-                ],
+                [f"curl -fsSL {source} | MIRABASE_VERSION={v} sh"],
             )
         )
 

@@ -573,10 +573,10 @@ cosign verify "$IMAGE" \
 gh attestation verify "oci://$IMAGE" --repo mirabase/mirabase
 ```
 
-Deploy the image by that digest (`image.tag: "X.Y.Z@sha256:…"` in the chart, `EngineImage=…@sha256:…` on AWS), so that what runs is what you verified. The CLI archives on the release come with `mirabase_X.Y.Z_SHA256SUMS` and a build provenance attestation each. To check a download:
+Deploy the image by that digest (`image.tag: "X.Y.Z@sha256:…"` in the chart, `EngineImage=…@sha256:…` on AWS), so that what runs is what you verified. The CLI archives on the release, and after 0.11.8 the installer (`install.sh`), come with `mirabase_X.Y.Z_SHA256SUMS` and a build provenance attestation each. To check a download:
 
 ```bash
-sha256sum -c mirabase_X.Y.Z_SHA256SUMS --ignore-missing   # shasum -a 256 -c … on macOS
+grep '  mirabase_X.Y.Z_darwin_arm64.tar.gz$' mirabase_X.Y.Z_SHA256SUMS | sha256sum -c -   # shasum -a 256 -c - on macOS
 gh attestation verify mirabase_X.Y.Z_darwin_arm64.tar.gz --repo mirabase/mirabase
 ```
 

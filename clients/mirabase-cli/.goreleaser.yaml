@@ -1,6 +1,6 @@
 # GoReleaser (v2) for the mirabase CLI: darwin and linux, arm64 and amd64, tar.gz archives with the licence files and
-# a mirabase_X.Y.Z_SHA256SUMS file, uploaded to the GitHub release of the version tag, and the Homebrew cask in the tap
-# mirabase/homebrew-tap updated to point at them.
+# a mirabase_X.Y.Z_SHA256SUMS file, uploaded with the starter's installer (scripts/install.sh) to the GitHub release of
+# the version tag, and the Homebrew cask in the tap mirabase/homebrew-tap updated to point at the archives.
 #
 # In a release this runs from .github/workflows/release.yml (job `cli`), after the SDKs are published. The repository's
 # version tags (vX.Y.Z) are shared by the engine, the SDKs and the CLI; the workflow passes the tag in
@@ -96,14 +96,17 @@ archives:
 checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
   algorithm: sha256
+  # The same file as in release.extra_files below.
+  extra_files:
+    - glob: "../../scripts/install.sh"
 
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot"
 
 # The release notes are written before this runs (release-notes.yml drafts the release from CHANGELOG.md and the
-# merged pull requests); GoReleaser only adds the archives to that draft and leaves it a draft. release.yml (job
-# cli-bundle) publishes it once the signed provenance of every file is attached: an immutable release takes no new
-# files after it is published.
+# merged pull requests); GoReleaser only adds the archives, install.sh and their checksum file to that draft and leaves
+# it a draft. release.yml (job cli-bundle) publishes it once the signed provenance of every file is attached: an
+# immutable release takes no new files after it is published.
 changelog:
   disable: true
 
@@ -118,6 +121,12 @@ release:
   prerelease: auto
   # A published asset never changes: a second upload of the same name fails instead of replacing it.
   replace_existing_artifacts: false
+  # The starter's installer, the one of the tag, so that releases/latest/download/install.sh is a released and signed
+  # file. Listed in the checksum file too: cli-attest signs what that file lists, and cli-bundle publishes the release
+  # only when the two agree. GoReleaser stops when the file is missing, but not when only one of the two lists names it;
+  # ci.yml (cli-release) checks that both do.
+  extra_files:
+    - glob: "../../scripts/install.sh"
 
 # A cask, not a formula: GoReleaser 2.10 and later write prebuilt binaries as casks (`brews` is deprecated), and
 # Homebrew installs casks on macOS and Linux. Users run

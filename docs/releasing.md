@@ -21,15 +21,15 @@ ahead of the engine, the SDKs and Homebrew.
 | `dockerhub` (in `release-image.yml`) | the same digest and tags as `docker.io/<namespace>/mirabase-engine` (namespace: the variable `DOCKERHUB_NAMESPACE`, `mirabase` when unset) | Off until the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` exist (One-time setup, step 12), with a warning on the run of a release tag; then it runs after the tags. It copies the signed index from ghcr.io by digest (no rebuild), checks that every tag resolves to that digest, signs it there, reads it logged out and verifies the signature. An existing `X.Y.Z` that points elsewhere is never replaced. A failure here does not fail the release: see [Docker Hub](#docker-hub) |
 | `image-all-in-one` ([`release-image-all-in-one.yml`](../.github/workflows/release-image-all-in-one.yml)) | `ghcr.io/<owner>/mirabase:X.Y.Z` (and `X.Y`, `latest` as for the engine), for amd64 and arm64, and the same digest and tags as `docker.io/<namespace>/mirabase` | The all-in-one image (`deploy/all-in-one/Dockerfile`: the engine, PostgreSQL and the embedding model in one container, for trying Mirabase out). Runs after `image` has its tags and builds on the engine digest that `image` signed, never on the Dockerfile's default (`ENGINE_IMAGE`): it first checks the signature and that the engine's `X.Y.Z` points at that digest. Then the same jobs as the engine image: a read-only `check` per platform (secret scan of every layer, Trivy, and `deploy/all-in-one/smoke.sh`: `/health` within 180 seconds, a written file found by search, and an MCP `initialize` answered in `mcp-stdio` mode), `index` (push by digest, sign, attest), the logged-out `smoke` per platform, `tag` in the `images` environment (a second approval), and its own `dockerhub` copy that never fails. Nothing else waits for it: when it fails, the run shows it, the engine, chart and packages are out all the same, and "Re-run failed jobs" retries it |
 | `chart` | the Helm chart `oci://ghcr.io/<owner>/charts/mirabase`, version `X.Y.Z`, signed | Runs after the image has its tags; the chart's default image is that tag. A chart version already in the registry is kept. The published chart must render for someone who is not logged in |
-| `install-script` | nothing | Runs after the image has its tags, for release candidates too: the tag's `scripts/install.sh` the way a user runs it, logged out of ghcr.io and with `MIRABASE_IMAGE` unset, then the quickstart smoke test on what it installed. It fails when the script does not print "Using the published engine image", meaning it built the engine from the download instead of pulling the tagged image (the package is still private: One-time setup, step 9). While it is red or skipped, `install-notes` leaves out the installer line |
+| `install-script` | nothing | Runs after the image has its tags, for release candidates too: the tag's `scripts/install.sh` the way a user runs it, logged out of ghcr.io and with `MIRABASE_IMAGE` unset, then the quickstart smoke test on what it installed. It fails when the script does not print "Using the published engine image", meaning it built the engine from the download instead of pulling the tagged image (the package is still private: One-time setup, step 9). While it is red or skipped, `cli` does not start, because the release carries the script, and `install-notes` leaves out the installer line |
 | **Package line** | | |
 | `notes` | a draft GitHub release: the changelog entry and the notes generated from merged pull requests | an existing draft is reused |
 | `sdk` | nothing | Both SDKs are tested and built reproducibly (`scripts/publish/build-sdk.sh`); `scripts/publish/guard.py published` compares every file with PyPI, npm and the website's `SHA256SUMS`: absent is published, identical is skipped, different stops the release; `scripts/publish/release-scan.sh` scans the tarball, wheel and sdist for secrets and internal data and stops the release on a finding |
 | `pypi`, `npm` | `mirabase` on PyPI, `@mirabase/sdk` on npm (with provenance) | Trusted publishing; each job waits for `image`, then for approval in its environment |
 | `go-sdk` | the tags sdk-go/vX.Y.Z and clients/mirabase-cli/vX.Y.Z (`go get` of the SDK, `go install` of the CLI) | Version, changelog and tests of `sdk-go/`; the CLI's `go.mod` has no `replace` (`go install` would refuse it); an existing tag must point at the same commit |
 | `cli-build` | nothing | The before hooks of the CLI's `.goreleaser.yaml` (`go mod verify`, `go test ./...` and the shell completions), in a job without credentials; gives the SHA-256 of the completions' `SHA256SUMS` as an output |
-| `cli` | CLI archives (with shell completions) and `mirabase_X.Y.Z_SHA256SUMS` on the draft GitHub release, the cask in `mirabase/homebrew-tap` | Takes the completions from `cli-build` after checking them against that digest, and runs GoReleaser without its before hooks (`--skip=before`), so no code of the repository or its dependencies runs next to the tap token and the signing credentials. GoReleaser leaves the release a draft (`cli-bundle` publishes it) and never replaces an uploaded file, so once it has uploaded the archives this job cannot run again (Every release, step 3); release candidates do not update the tap. The cask is pushed before the release is public: until `cli-bundle` has published it, a `brew install` of the new version fails to download. CI already built a snapshot of all of it on macOS, and ran the darwin binary (`ci.yml`, job `cli-release`) |
-| `cli-attest` | one build provenance attestation, signed with Sigstore, for every file on the release: the CLI archives, the SDK's npm tarball, wheel and sdist, and both checksum files | Takes `mirabase_X.Y.Z_SHA256SUMS` from `cli` and the SDK's `SHA256SUMS` from `sdk` (the draft is not visible to a token that only reads the repository) and checks each against the digest its job gave, then attests every file they list and the two files themselves. A job of its own, so that a failure (Sigstore is a service of its own) can be re-run without `cli` |
+| `cli` | CLI archives (with shell completions), `install.sh` (the tag's `scripts/install.sh`) and `mirabase_X.Y.Z_SHA256SUMS` on the draft GitHub release, the cask in `mirabase/homebrew-tap` | Takes the completions from `cli-build` after checking them against that digest, and runs GoReleaser without its before hooks (`--skip=before`), so no code of the repository or its dependencies runs next to the tap token and the signing credentials. GoReleaser leaves the release a draft (`cli-bundle` publishes it) and never replaces an uploaded file, so once it has uploaded the archives this job cannot run again (Every release, step 3); release candidates do not update the tap. The cask is pushed before the release is public: until `cli-bundle` has published it, a `brew install` of the new version fails to download. CI already built a snapshot of all of it on macOS, and ran the darwin binary (`ci.yml`, job `cli-release`) |
+| `cli-attest` | one build provenance attestation, signed with Sigstore, for every file on the release: the CLI archives, `install.sh`, the SDK's npm tarball, wheel and sdist, and both checksum files | Takes `mirabase_X.Y.Z_SHA256SUMS` from `cli` and the SDK's `SHA256SUMS` from `sdk` (the draft is not visible to a token that only reads the repository) and checks each against the digest its job gave, then attests every file they list and the two files themselves. A job of its own, so that a failure (Sigstore is a service of its own) can be re-run without `cli` |
 | `cli-bundle` | `mirabase_X.Y.Z.sigstore.json` and `mirabase_X.Y.Z.intoto.jsonl` (the same Sigstore bundle; the second name is the in-toto one that OpenSSF Scorecard and other tools look for) on the GitHub release, then the release itself | Verifies the signed bundle against every file on the draft, the release workflow, tag and commit; a file on the release that the bundle does not cover stops the job. Attaches the bundle and only then publishes the release, so nothing is attached after publication (an immutable release takes no new files). A retry accepts an identical attachment, refuses to replace a different one, and publishes a release that is still a draft |
 | `cli-latest` | nothing | Final versions: once the release is published, the repository's `releases/latest` must lead to `vX.Y.Z`, because `scripts/install.sh` without `MIRABASE_VERSION` installs that release. If it does not, open the release, choose Edit, tick "Set as the latest release" and save, then "Re-run failed jobs": this job runs alone |
 | `homebrew-verify` ([`homebrew-verify.yml`](../.github/workflows/homebrew-verify.yml)) | nothing | Final versions, once the tap is set up: `brew install` of the cask on macOS (Apple silicon and Intel) and Linux; the installed CLI must report this version, refuse to run without a key, have its completions, and on macOS carry no quarantine attribute. The Intel leg runs but does not decide the result (Homebrew no longer supports macOS on Intel), so the Homebrew line of the notes keys on Apple silicon and Linux |
@@ -55,7 +55,7 @@ when its version is named (`--version X.Y.Z-rc.N`).
 
 | What | Where | How |
 | --- | --- | --- |
-| Source, tags, release notes, CLI archives | `github.com/mirabase/mirabase` | `release.yml` on a `vX.Y.Z` tag |
+| Source, tags, release notes, CLI archives, the installer (`install.sh`) | `github.com/mirabase/mirabase` | `release.yml` on a `vX.Y.Z` tag |
 | Engine image | `ghcr.io/mirabase/mirabase-engine` | `release-image.yml`, on every release tag |
 | Engine image, second registry | `docker.io/mirabase/mirabase-engine` (Docker Hub), same digest | `release-image.yml`, job `dockerhub`, once its secrets exist |
 | All-in-one image | `ghcr.io/mirabase/mirabase` | `release-image-all-in-one.yml`, on every release tag, after the engine image |
@@ -103,8 +103,8 @@ release candidates from this section.
 
 For releases that include a Sigstore bundle, use a current GitHub CLI to verify a file before you unpack or install
 it. The bundle, `mirabase_X.Y.Z.sigstore.json`, is the signed build provenance of every file on the release: the CLI
-archives, the SDK's npm tarball, wheel and sdist, and both checksum files. Set `tag` to the release you chose and
-`file` to the file you want.
+archives, the SDK's npm tarball, wheel and sdist, both checksum files, and after 0.11.8 the installer, `install.sh`.
+Set `tag` to the release you chose and `file` to the file you want.
 
 ```sh
 tag=vX.Y.Z
@@ -195,10 +195,12 @@ A release published while the repository has immutable releases on also carries 
    archives already uploaded (`replace_existing_artifacts: false`). The jobs `cli-attest`, `cli-bundle` and
    `cli-latest` can each be retried without rebuilding the archives; until `cli-bundle` has passed, the release stays
    a draft. If `cli` itself failed after uploading (for example while pushing the cask), a re-run fails the same way,
-   and the jobs after it were skipped: the archives of that version keep no provenance attestation, the release is
-   still a draft, and a cask that was not pushed comes with the next final version (One-time setup, step 6). Publish
-   the draft from the release's Edit page (for a final version, with "Set as the latest release"). For a final
-   version, then finish the rest by hand:
+   and the jobs after it were skipped: the archives and `install.sh` of that version keep no provenance attestation,
+   the release is still a draft, and a cask that was not pushed comes with the next final version (One-time setup,
+   step 6). A published release takes no new files, so first check that the draft has `install.sh`; if it does not, run
+   `gh release upload vX.Y.Z scripts/install.sh` in a checkout of the tag, or `releases/latest/download/install.sh`
+   answers 404. Then publish the draft from the release's Edit page (for a final version, with "Set as the latest
+   release"). For a final version, then finish the rest by hand:
    - Run `homebrew-verify` (if the cask was pushed) and `mcp-registry`: Actions → the workflow → Run workflow, with
      the version. Once `homebrew-verify` has passed, add its Homebrew line to "Install this version".
    - Start the Announcements discussion from the release's Edit page.
@@ -255,8 +257,8 @@ A release published while the repository has immutable releases on also carries 
    image is late). The console's agent prompts run that exact installer; CI fails while npm does not serve it or its
    installer does not take `--auth` (`node apps/developer-console/scripts/check-installer-pin.mjs`), so never set it
    in step 1.
-5. Copy the three SDK files from the GitHub release to the website (`public/sdk/`, byte for byte) and append the lines
-   shown in the run summary to its `SHA256SUMS`.
+5. Copy the three SDK files from the GitHub release to the website (`public/sdk/`, byte for byte) and append the SDK
+   lines shown in the run summary to its `SHA256SUMS`.
 6. **Final versions:** tag the plugin repository, `mirabase/skills`, with the same `vX.Y.Z` at the commit whose
    `.claude-plugin/plugin.json` carries `X.Y.Z` (its CI fails a tag that names another version), and publish a GitHub
    release from that tag. Users pin the plugin by that tag ([MCP, Claude Code](mcp.md#claude-code)), so every final

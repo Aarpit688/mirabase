@@ -15,7 +15,8 @@
 #              all-in-one-notes: when it fails, the run shows it, and the engine, chart and packages go out all the same
 #   chart      the Helm chart as an OCI artifact, with the release's version, once the image has its tags
 #   install-script
-#              the README's one-line installer (scripts/install.sh) of this tag, logged out, on the tagged image
+#              the README's one-line installer (scripts/install.sh) of this tag, logged out, on the tagged image; cli
+#              waits for it, because the release carries that script
 #
 #   notes      drafts the GitHub release from CHANGELOG.md and the merged pull requests (release-notes.yml)
 #   sdk        builds the TypeScript and Python SDKs reproducibly and checks that no published file would change
@@ -24,9 +25,10 @@
 #              cli-npm (below), which uses the npm environment too.
 #   go-sdk     tags sdk-go/vX.Y.Z and clients/mirabase-cli/vX.Y.Z, the two Go modules (release-go-sdk.yml)
 #   cli-build  the CLI's tests and shell completions, in a job without credentials
-#   cli        GoReleaser, without its before hooks (cli-build ran them): CLI archives on the draft GitHub release, the
-#              Homebrew tap updated
-#   cli-attest the signed build provenance of every file on the release (CLI archives, SDK files, checksum files)
+#   cli        GoReleaser, without its before hooks (cli-build ran them): CLI archives and install.sh on the draft
+#              GitHub release, the Homebrew tap updated
+#   cli-attest the signed build provenance of every file on the release (CLI archives, install.sh, SDK files,
+#              checksum files)
 #   cli-bundle checks every file on the draft against that provenance, attaches it (mirabase_X.Y.Z.sigstore.json and
 #              mirabase_X.Y.Z.intoto.jsonl) and publishes the release. Nothing is attached after that, so a release
 #              is complete, and can be immutable, from the moment it is public
@@ -743,8 +745,10 @@ jobs:
           if-no-files-found: error
 
   cli:
-    needs: [verify, notes, sdk, go-sdk, cli-build] # sdk for the digest of its files; go-sdk already waits for it
-    if: ${{ !cancelled() && needs.go-sdk.result == 'success' && needs.notes.result == 'success' && needs.cli-build.result == 'success' }}
+    # sdk for the digest of its files (go-sdk already waits for it); install-script because the release carries that
+    # script, and a published release can no longer change it.
+    needs: [verify, notes, sdk, go-sdk, cli-build, install-script]
+    if: ${{ !cancelled() && needs.go-sdk.result == 'success' && needs.notes.result == 'success' && needs.cli-build.result == 'success' && needs.install-script.result == 'success' }}
     runs-on: ubuntu-latest
     # Holds the tap App's id and private key; no reviewers needed (the SDK environments already were the approval).
     environment: homebrew
@@ -888,8 +892,8 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
-  # Build provenance for every file on the release: the CLI archives, the SDK files and the two checksum files, in one
-  # attestation whose subjects are the lines of those checksum files. Verifiable with
+  # Build provenance for every file on the release: the CLI archives, install.sh, the SDK files and the two checksum
+  # files, in one attestation whose subjects are the lines of those checksum files. Verifiable with
   # gh attestation verify <file> --repo mirabase/mirabase
   # A job of its own because the archives are on the release by then and cli cannot run again: if Sigstore fails,
   # "Re-run failed jobs" runs this job alone. The release is still a draft, which this job's token cannot see, so the

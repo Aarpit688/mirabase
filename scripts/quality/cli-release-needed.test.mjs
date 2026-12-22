@@ -46,6 +46,7 @@ function pullRequest(t, change) {
 const CASES = [
   ['the CLI', ['clients/mirabase-cli/cmd/mirabase/main.go'], true],
   ['the GoReleaser configuration', ['clients/mirabase-cli/.goreleaser.yaml'], true],
+  ['the installer, a file of the release', ['scripts/install.sh'], true],
   ['the console', ['apps/developer-console/src/app.tsx'], true],
   ["the console's lockfile", ['apps/developer-console/package-lock.json'], true],
   ['a new file in a folder the before hook reads', ['apps/developer-console/public/new/图标.svg'], true],

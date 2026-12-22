@@ -366,6 +366,14 @@ jobs:
         env:
           # A snapshot uploads nothing and writes the cask to dist/; the token's template must still render.
           HOMEBREW_TAP_TOKEN: unused
+      # An extra file of the release (.goreleaser.yaml). GoReleaser stops when the file is missing, but not when only
+      # one of the two lists names it: the release would then stop at cli-bundle, after cli, which cannot run again.
+      - name: The release has the installer, and its checksum file lists it
+        working-directory: clients/mirabase-cli
+        run: |
+          sum=$(shasum -a 256 ../../scripts/install.sh | cut -d' ' -f1)
+          grep -qxF "$sum  install.sh" dist/mirabase_*_SHA256SUMS || { echo "the checksum file has no line for scripts/install.sh" >&2; exit 1; }
+          [ "$(grep -cxF '    - glob: "../../scripts/install.sh"' .goreleaser.yaml)" = 2 ] || { echo "checksum.extra_files and release.extra_files must both name scripts/install.sh" >&2; exit 1; }
       # A path, not --cask: brew style takes a file path only when the kind of its arguments is not given.
       - name: brew style on the cask
         working-directory: clients/mirabase-cli
