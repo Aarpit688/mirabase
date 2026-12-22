@@ -162,6 +162,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   so a receiver whose secret is unset no longer accepts payloads signed with an empty key. In TypeScript the verifiers
   return `false` instead of throwing; Standard Webhooks secrets that decode to no bytes, such as a bare `whsec_`, are
   rejected too.
+- The arm64 images install busybox, busybox-binsh and ssl_client 1.37.0-r34, sqlite-libs 3.54.1-r1 and cups-libs
+  2.4.21-r0, now that Alpine v3.23 publishes them for aarch64, and the temporary arm64 scan exception for their older
+  revisions is removed: both platforms are scanned with no exception.
 
 ## [0.11.8] - 2026-12-19
 
@@ -456,7 +459,7 @@ upgrade works.
   Alpine v3.23's aarch64 index has not been updated since 2026-12-15). The amd64 images have no fixable critical or high
   findings and are scanned with no exception. Each accepted finding is limited to its package, revision and
   architecture, the exception expires by itself, and `pnpm lint` fails once it has expired until it is removed.
-  [SECURITY.md](SECURITY.md#temporary-exception-for-arm64-expires-2026-12-31) lists the findings and why they are
+  [SECURITY.md](https://github.com/mirabase/mirabase/blob/v0.11.8/SECURITY.md#temporary-exception-for-arm64-expires-2026-12-31) lists the findings and why they are
   accepted.
 
 ## [0.11.5] - 2026-12-19
