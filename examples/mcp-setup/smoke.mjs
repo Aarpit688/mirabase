@@ -1,12 +1,30 @@
 // Checks that the MCP server the configs point at works with your key, the way a client uses it: initialize,
 // list the tools, write a file, read it back (same version as REST), and ask a question that cites it.
 // The key is the agent's own key in AGENT_KEY, the one the client configs use; never the root key.
-const base = (process.env.MIRABASE_API_URL ?? "https://api.mirabase.io").replace(/\/$/u, "");
+const address = process.env.MIRABASE_API_URL ?? "https://api.mirabase.io";
 const key = process.env.AGENT_KEY;
 if (!key) throw new Error("Set AGENT_KEY to the agent's own key (see .env.example).");
+const base = checkedBase(address);
 const started = Date.now();
 const step = (label) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${label}`);
 let id = 0;
+
+/**
+ * The address the key may be sent to, without a trailing slash: https anywhere, plain http only on this machine. The
+ * messages never repeat the address: it may hold a secret.
+ */
+function checkedBase(given) {
+  if (!URL.canParse(given)) throw new Error("MIRABASE_API_URL is not an address such as https://api.mirabase.io");
+  const url = new URL(given);
+  if (url.username || url.password || /[?#]/u.test(given)) {
+    throw new Error("MIRABASE_API_URL must not contain a user name, password, query or fragment");
+  }
+  const thisMachine = url.hostname === "localhost" || url.hostname === "[::1]" || /^127\.\d+\.\d+\.\d+$/u.test(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && thisMachine)) {
+    throw new Error("MIRABASE_API_URL must be https, or plain http on this machine (localhost, 127.0.0.0/8 or [::1])");
+  }
+  return `${url.origin}${url.pathname.replace(/\/$/u, "")}`;
+}
 
 /** One JSON-RPC call over Streamable HTTP; the reply may come as JSON or as a server-sent event. */
 async function rpc(method, params) {
@@ -19,6 +37,8 @@ async function rpc(method, params) {
       "mcp-protocol-version": "2025-06-18",
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+    // A redirect would carry the request, and perhaps the key, to an address nobody checked.
+    redirect: "error",
   });
   const text = await response.text();
   if (!response.ok) throw new Error(`${method}: HTTP ${response.status} ${text.slice(0, 200)}`);
@@ -52,7 +72,7 @@ const written = await tool("mira.files.write", {
 step(`mira.files.write ${path}: ${JSON.stringify(written).slice(0, 160)}`);
 const read = await tool("mira.files.read", { path });
 step(`mira.files.read: ${JSON.stringify(read).slice(0, 160)}`);
-const rest = await fetch(`${base}/v2/spaces/default/files?path=${encodeURIComponent(path)}`, { method: "HEAD", headers: { authorization: `Bearer ${key}` } });
+const rest = await fetch(`${base}/v2/spaces/default/files?path=${encodeURIComponent(path)}`, { method: "HEAD", headers: { authorization: `Bearer ${key}` }, redirect: "error" });
 const restVersion = rest.headers.get("mirabase-version-id");
 if (!JSON.stringify(read).includes(restVersion)) throw new Error(`MCP and REST disagree on the version (${restVersion})`);
 step(`REST HEAD sees the same version ${restVersion}`);

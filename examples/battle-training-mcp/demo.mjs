@@ -38,6 +38,8 @@ async function main() {
     lessonSummary: `${lesson.summary}\nTools discovered: ${tools.length}`,
   });
   console.log("Mirabase sync:", JSON.stringify(sync));
+  // A refused MIRABASE_API_URL is a configuration error: exit non-zero, as an address that does not parse always did.
+  if (sync.reason === "invalid_url" || sync.reason === "insecure_url") process.exitCode = 1;
 }
 
 main().catch((err) => {

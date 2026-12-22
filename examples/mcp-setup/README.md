@@ -33,7 +33,8 @@ try a prompt from [prompts.md](prompts.md).
 `pnpm smoke` talks to the server the way a client does: `initialize`, `tools/list`, `mira.files.write`,
 `mira.files.read` (and a REST `HEAD` that must see the same version), and `mira.answer`, which must cite the file
 (skipped when the key does not have `knowledge:answer`). It writes `/mcp-smoke/decision.md` in your default Space, so
-the key must be able to write there.
+the key must be able to write there. `MIRABASE_API_URL` must be https, or plain http on this machine (`localhost`,
+`127.0.0.0/8` or `[::1]`), and a redirect is not followed, so `AGENT_KEY` never crosses a network unencrypted.
 
 The smoke test does not start Claude Code, Cursor or VS Code (that would change their settings on your machine);
 it checks the endpoint and key those configs point to.

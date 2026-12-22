@@ -124,6 +124,8 @@ export class StreamableMcpClient {
           params,
         }),
         signal: controller.signal,
+        // A redirect would carry the request body, and perhaps the key, to an address nobody checked.
+        redirect: this.token ? "error" : "follow",
       });
 
       const sid = response.headers.get("mcp-session-id");
@@ -226,13 +228,41 @@ export async function loadLiveLesson(client) {
 }
 
 /**
- * Persist a tactical lesson into a Mirabase Space via its Streamable HTTP MCP endpoint.
+ * Whether a key may be sent to `url`: https anywhere, plain http only on this machine (localhost, 127.0.0.0/8, [::1]),
+ * where nobody else can read it. For plain http this is stricter than the SDKs, which also allow a private network;
+ * unlike them, it does not refuse https to a link-local address.
+ * @param {URL} url
+ */
+function keySafeUrl(url) {
+  if (url.protocol === "https:") return true;
+  if (url.protocol !== "http:") return false;
+  const host = url.hostname;
+  return host === "localhost" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/u.test(host);
+}
+
+/**
+ * Persist a tactical lesson into a Mirabase Space via its Streamable HTTP MCP endpoint. `saved` is true only when the
+ * file was written: a key that may only propose changes gets `reason: "proposal"`, and the file stays unchanged until
+ * a reviewer approves.
  */
 export async function saveLessonToMirabase({ mirabaseUrl, agentKey, path, lessonSummary, fetchImpl = fetch }) {
   if (!mirabaseUrl || !agentKey) {
     return { saved: false, reason: "missing_credentials" };
   }
-  const endpoint = `${mirabaseUrl.replace(/\/$/u, "")}/mcp`;
+  // The address is checked as given, before /mcp is appended. The messages never repeat it: it may hold a secret.
+  let base;
+  try {
+    base = new URL(mirabaseUrl);
+  } catch {
+    return { saved: false, reason: "invalid_url", message: "MIRABASE_API_URL is not an address such as https://api.mirabase.io" };
+  }
+  if (base.username || base.password || /[?#]/u.test(mirabaseUrl)) {
+    return { saved: false, reason: "invalid_url", message: "MIRABASE_API_URL must not contain a user name, password, query or fragment" };
+  }
+  if (!keySafeUrl(base)) {
+    return { saved: false, reason: "insecure_url", message: "MIRABASE_API_URL must be https, or plain http on this machine (localhost, 127.0.0.0/8 or [::1])" };
+  }
+  const endpoint = `${base.origin}${base.pathname.replace(/\/$/u, "")}/mcp`;
   const client = new StreamableMcpClient(endpoint, { token: agentKey, fetchImpl });
   await client.initialize("battle-training-memory-sync");
   const tools = await client.listTools();
@@ -243,6 +273,16 @@ export async function saveLessonToMirabase({ mirabaseUrl, agentKey, path, lesson
   if (result?.isError) {
     const text = (result.content ?? []).map((part) => part?.text ?? "").join(" ").trim();
     return { saved: false, reason: "tool_error", tool: MIRABASE_WRITE_TOOL, message: text.slice(0, 300) };
+  }
+  // A write the key may not make directly becomes a proposal (`applied: false`): nothing is written yet.
+  let body;
+  try {
+    body = JSON.parse(result?.content?.find((part) => part?.type === "text")?.text ?? "");
+  } catch {
+    body = undefined;
+  }
+  if (body?.applied === false && typeof body.proposal_id === "string") {
+    return { saved: false, reason: "proposal", tool: MIRABASE_WRITE_TOOL, proposalId: body.proposal_id };
   }
   return { saved: true, tool: MIRABASE_WRITE_TOOL, result };
 }

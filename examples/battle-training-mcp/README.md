@@ -23,3 +23,5 @@ node examples/battle-training-mcp/demo.mjs --live
 cp examples/battle-training-mcp/.env.example examples/battle-training-mcp/.env
 node --env-file-if-exists=examples/battle-training-mcp/.env examples/battle-training-mcp/demo.mjs --live
 ```
+
+`MIRABASE_API_URL` must be https, or plain http on this machine (`localhost`, `127.0.0.0/8` or `[::1]`), and a redirect is not followed, so `AGENT_KEY` and the note never cross a network unencrypted. If the agent may only propose changes to the file and the write becomes a proposal, the demo prints `"saved":false,"reason":"proposal"` with the proposal's id: the file stays unchanged until a reviewer approves it.

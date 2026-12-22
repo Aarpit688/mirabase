@@ -7,6 +7,12 @@
 set -euo pipefail
 : "${MIRABASE_API_URL:?set MIRABASE_API_URL (examples/README.md, Before you start)}"
 : "${MIRABASE_API_KEY:?set MIRABASE_API_KEY}"
+# The key goes only to https, or to plain http on this machine. curl follows no redirect without -L.
+THIS_MACHINE='^http://(localhost|127\.[0-9]+\.[0-9]+\.[0-9]+|\[::1])(:[0-9]+)?(/.*)?$'
+if [[ $MIRABASE_API_URL != https://* && ! $MIRABASE_API_URL =~ $THIS_MACHINE ]]; then
+  echo "MIRABASE_API_URL must be https, or plain http on this machine (localhost, 127.0.0.0/8 or [::1])" >&2
+  exit 1
+fi
 AUTH=(-H "Authorization: Bearer $MIRABASE_API_KEY")
 SPACE_ID=${SPACE_ID:-default}
 FILES="$MIRABASE_API_URL/v2/spaces/$SPACE_ID/files"

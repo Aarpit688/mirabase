@@ -18,6 +18,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/api"
 )
 
 // Hosts are the agent hosts connect knows, in the order of integrations/mcp.
@@ -63,6 +65,17 @@ func resolve(o Options) (resolved, error) {
 	if o.Tools != "" && o.Tools != "lean" && o.Tools != "full" {
 		return resolved{}, errors.New("--tools is lean (a short tool list for memory and files) or full (every tool)")
 	}
+	// A user name or password in the URL would be copied into the config; the key goes in the header. Checked before
+	// the shared rule, whose message names MIRABASE_API_KEY although --key-env may name another variable.
+	if u, err := url.Parse(strings.TrimSpace(o.APIURL)); err == nil && u.User != nil {
+		return resolved{}, errors.New("MIRABASE_API_URL must not contain a user name or password; the key stays in the environment")
+	}
+	// The rule every command applies to MIRABASE_API_URL before the key goes there: no plain http to a public host, and
+	// no query or fragment, after which the MCP path appended below would not be part of the path. The host is stricter
+	// below.
+	if err := api.CheckBaseURL(o.APIURL); err != nil {
+		return resolved{}, err
+	}
 	base := strings.TrimRight(o.APIURL, "/")
 	endpoint := base + "/mcp/lean"
 	if o.Tools == "full" {
@@ -72,13 +85,9 @@ func resolve(o Options) (resolved, error) {
 	if err != nil || u.Hostname() == "" {
 		return resolved{}, errors.New("MIRABASE_API_URL is not an address such as https://mirabase.example.com or http://127.0.0.1:4010")
 	}
-	// A user name or password in the URL would be copied into the config; the key goes in the header.
-	if u.User != nil {
-		return resolved{}, errors.New("MIRABASE_API_URL must not contain a user name or password; the key stays in the environment")
-	}
 	local := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"
 	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
-		return resolved{}, errors.New("the MCP address must be https, or http on this machine (127.0.0.1 or localhost): set MIRABASE_API_URL to such an address")
+		return resolved{}, errors.New("the MCP address must be https, or http on this machine (127.0.0.1, localhost or ::1): set MIRABASE_API_URL to such an address")
 	}
 	keyEnv := o.KeyEnv
 	if keyEnv == "" {

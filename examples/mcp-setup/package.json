@@ -8,7 +8,7 @@
     "configure": "node --env-file-if-exists=.env configure.mjs",
     "smoke": "node --env-file-if-exists=.env smoke.mjs",
     "e2e": "node --env-file-if-exists=.env configure.mjs && node --env-file-if-exists=.env smoke.mjs",
-    "test": "node --test configure.test.mjs"
+    "test": "node --test configure.test.mjs smoke.test.mjs"
   },
   "dependencies": {
     "@mirabase/mcp": "file:../../integrations/mcp"
