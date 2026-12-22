@@ -338,9 +338,21 @@ func usableBaseURL(raw string, insecure bool) (string, error) {
 	if u.Scheme == "http" && !insecure && !privateHost(host) {
 		return "", invalid("uses plain http on a public host, which would send the API key unencrypted; use https, or WithInsecureHTTP inside a private network")
 	}
+	// Numeric shorthand (127.1, 0x7f.1, 2130706433) is sent as the address it stands for: Go's own resolver, the
+	// only one in a CGO_ENABLED=0 build, cannot look these names up.
+	hostport := u.Host
+	if !strings.Contains(u.Hostname(), ":") && net.ParseIP(u.Hostname()) == nil {
+		if ip := literalIP(host); ip != nil {
+			hostport = ip.String()
+			if port := u.Port(); port != "" {
+				hostport = net.JoinHostPort(hostport, port)
+			}
+		}
+	}
 	// Every operation path starts with /v2: an address copied with it (https://api.mirabase.io/v2) would send
 	// /v2/v2/... and get a bare 404, so the API's own prefix is dropped.
-	return u.Scheme + "://" + u.Host + strings.TrimRight(strings.TrimSuffix(strings.TrimRight(u.EscapedPath(), "/"), "/v2"), "/"), nil
+	// url.URL escapes the % of an IPv6 zone again; u.Host holds it decoded.
+	return (&url.URL{Scheme: u.Scheme, Host: hostport}).String() + strings.TrimRight(strings.TrimSuffix(strings.TrimRight(u.EscapedPath(), "/"), "/v2"), "/"), nil
 }
 
 // literalIP parses an IP literal, including the forms the system resolver reads as IPv4 without a lookup
