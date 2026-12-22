@@ -18,6 +18,8 @@ export type RequestLog = {
   readonly trace_id?: string
   readonly client: string
   readonly client_version?: string
+  /** For `mcp`: the name the client gave itself (`claude-code`). */
+  readonly client_name?: string
 }
 
 export type RequestLogPage = { readonly data: readonly RequestLog[]; readonly next_cursor?: string; readonly retention_days: number }

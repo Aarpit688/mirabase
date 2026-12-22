@@ -10,6 +10,7 @@ import { prefetchFeatures, prefetchMcpSignIn, useFeatures } from "./features.ts"
 import { useOpenReviewsLoader } from "./review-count.ts"
 import { bindSpaceStore, loadSpaces, spaceStoreOwner } from "./space-store.ts"
 import { PageHeader, PagePending, Rich, StateBlock, Topbar, usePageTitle } from "./ui.tsx"
+import { useVisitKeeper } from "./visit.ts"
 import { NextLink } from "./modules/kit/AppLink.tsx"
 import { PageBoundary } from "./page-boundary.tsx"
 import { CommandPalette } from "./shell/CommandPalette.tsx"
@@ -130,6 +131,8 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   if (spaceStoreOwner() === "") bindSpaceStore(account)
   useLayoutEffect(() => { bindSpaceStore(account) }, [account])
   useEffect(() => { loadSpaces(api).catch(() => undefined) }, [account])
+  // When this person was last here, for the Overview's "since your last visit" (`visit.ts`).
+  useVisitKeeper(session.principal_id)
   // Which pages this session sees is the edition's call (role, billing, connected apps: `edition/hosted.tsx`; what the
   // key may manage: `edition/local.tsx`).
   const pageFilter = edition.usePageFilter(api, session)
@@ -202,7 +205,7 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
               {route === "/knowledge" && <Knowledge api={api} session={session} />}
               {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
               {/* Tasks waits for the feature list (`routeShown`): the page appears once the list says so, never before. */}
-              {route === "/tasks" && routeShown(route, features) && <Tasks api={api} />}
+              {route === "/tasks" && routeShown(route, features) && <Tasks api={api} session={session} />}
               {route !== undefined && <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={onSignOut} onSession={onSession} onClosed={onClosed} />}
             </Suspense>
             </PageBoundary>

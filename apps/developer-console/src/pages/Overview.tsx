@@ -1,37 +1,42 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { edition } from "#edition"
+import { useAgentRequests } from "../agent-activity.ts"
 import { isAgentKeyName } from "../agents-model.ts"
-import { managesTeam, type Api, type Session } from "../api.ts"
+import { isAwaitingApproval, managesTeam, type Api, type Session } from "../api.ts"
 import { BoardNotice, useBoard, useOnboarding, type Board } from "../board.tsx"
+import { addsContent } from "../edition/types.ts"
 import { guideChoiceMade, publishGuide, readGuideHidden, rememberGuideHidden, useGuideStatus } from "../guide-store.ts"
 import { localeOf, useI18n } from "../i18n.ts"
 import { browserStorage } from "../mcp-toolsets.ts"
 import { parseConnectClient, type ConnectClientId } from "../connect-clients.ts"
-import { useFirstContentNote } from "../first-content.ts"
 import {
-  GUIDE_STEPS, guideOpenOf, guideProgressOf, nextGuideStep, progressOf, reachedAt, startStepOf, watchMilestone, type GuideStep, type OnboardingStep,
+  createStepLog, GUIDE_STEPS, guideOpenOf, guideProgressOf, nextGuideStep, progressOf, reachedAt, startStepOf, watchMilestone, type GuideStep, type OnboardingStep,
 } from "../onboarding.ts"
 import { activityFeed, indexStatusOf, nextActionOf, pendingStateOf, type IndexStatus, type NextAction } from "../overview-model.ts"
+import type { RequestLog } from "../observe/types.ts"
 import { factsOf, total } from "../processing.ts"
 import { useProcessing } from "../progress.tsx"
 import { IconButton, PageHeader, RefreshMark, Skeleton, StateBlock, StatusLabel } from "../ui.tsx"
 import { SpaceMeta } from "../picker.tsx"
+import { sinceOf, useVisit } from "../visit.ts"
 import { ACTIVITY_ROWS } from "../modules/activity/ActivityModule.tsx"
 import { chainCells, useContextRequests, useKnowledgeMap } from "../modules/chain/chain-data.ts"
 import { ProcessingSummaryLine, readOnboarded, rememberOnboarded, useAgentConnected } from "../modules/checklist/Checklist.tsx"
+import type { StartPath } from "../modules/first-run/first-run.ts"
+import type { FirstRunProps } from "../modules/first-run/FirstRun.tsx"
 import { AppLink, NextLink } from "../modules/kit/AppLink.tsx"
 import { arrangeModules } from "../modules/layout.ts"
 import { ModuleLayout } from "../modules/ModuleLayout.tsx"
+import { sinceSummary } from "../modules/since/since.ts"
 import { OVERVIEW_MODULES, OVERVIEW_PLACEMENT, type OverviewContext } from "../modules/overview/registry.tsx"
 
 export { ChainStrip, type ChainCell } from "../modules/chain/ChainStrip.tsx"
 
+const NO_ROWS: readonly RequestLog[] = []
+
 /** How often the milestones are read while a step of the guide is open. */
 const GUIDE_POLL_MS = 5_000
-
-/** How long the "first file arrived" line stays. */
-const FIRST_CONTENT_NOTE_MS = 10_000
 
 /**
  * The status beside the Space: the short form of the processing summary ("Ready 99/104"), the failed count next to it
@@ -76,13 +81,18 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   const guided = manages && Wizard !== undefined
   const onboarding = useOnboarding(api, guided)
   const [wizard, setWizard] = useState<OnboardingStep | undefined>(undefined)
-  // The connect panel the checklist's first step brings into view: a tool named by `?start=<tool>`, and whether it was
-  // asked for (it then shows even once an agent is connected and the Space holds content).
+  // A client named by `?start=<client>`: the full connect flow opens on it.
   const [connectInitial, setConnectInitial] = useState<ConnectClientId | undefined>(undefined)
-  const [connectWanted, setConnectWanted] = useState(false)
-  // The block a step of the guide brings into view once it is drawn, and whether its first button takes focus (the
-  // connect panel; an input such as the question box always does); `n` makes asking twice scroll twice.
-  const [focusRequest, setFocusRequest] = useState<{ readonly selector: string; readonly firstButton: boolean; readonly n: number } | undefined>(undefined)
+  // The first-run block: the way to start it shows, and the Space it was opened for. An empty Space opens it by itself;
+  // then it stays for this visit, so writing, waiting and asking happen in one place.
+  const [startPath, setStartPath] = useState<StartPath>("console")
+  const [startedIn, setStartedIn] = useState<string | undefined>(undefined)
+  // The Space this page saw empty, and the one something was added to here: content that arrives in the first without
+  // the second came from an agent or the API.
+  const [seenEmpty, setSeenEmpty] = useState<string | undefined>(undefined)
+  const [addedIn, setAddedIn] = useState<string | undefined>(undefined)
+  // The control a step of the guide brings into view and focuses once it is drawn; `n` makes asking twice scroll twice.
+  const [focusRequest, setFocusRequest] = useState<{ readonly selector: string; readonly n: number } | undefined>(undefined)
 
   // 处理进度：一进来就问服务端要总数（看板只加载了前 300 个），还在处理时接着轮询。
   // An empty Space of someone who can add content is waiting for its first one: read it slowly (visible tab only) so it
@@ -91,20 +101,22 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
     && board.snapshot.entries.length === 0 && board.snapshot.memories.length === 0
   const processing = useProcessing(api, board, { awaitingFirst })
   // 处理的数变了，记忆多半也变了：记忆的条数跟着重读一次（只读记忆，不重读整个看板）。
-  const settled = processing.summary.counts.ready + processing.summary.counts.failed + processing.summary.counts.searchable
+  const settled = processing.everything.ready + processing.everything.failed + processing.everything.searchable
   const lastSettled = useRef(settled)
   useEffect(() => {
     if (settled === lastSettled.current) return
     lastSettled.current = settled
     board.refreshMemories()
   }, [settled, board])
-  // The first content arrived while this page waited for it: one line, so the extraction that follows is not a surprise.
-  const arrivedTotal = total(processing.summary.counts)
-  const firstArrived = useFirstContentNote(awaitingFirst, arrivedTotal > 0 && processing.checked, board.space?.id ?? "", FIRST_CONTENT_NOTE_MS)
   const facts = factsOf(processing.summary)
   const { map, pending: mapPending } = useKnowledgeMap(api, board.space?.id, features)
   const [tick, setTick] = useState(0)
   const requests = useContextRequests(api, manages, tick)
+  // What agents did, back to the last visit: an Owner's or Admin's (request logs are theirs). Where this console's own
+  // requests travel through the CLI's server with a key, those are left out.
+  const visit = useVisit(session.principal_id)
+  const since = useMemo(() => (demo ? undefined : sinceOf(visit, session.created_at)), [demo, visit, session.created_at])
+  const agentRequests = useAgentRequests(api, { enabled: manages, since: since?.at, cli: edition.name === "local", tick })
   const agentConnected = useAgentConnected(api, guided && onboarding.loaded && reachedAt(onboarding.state, "agent") === undefined, tick)
 
   // The setup dialog's four steps: each is done by its milestone or by what the account visibly holds (files in the
@@ -176,6 +188,8 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   // checklist is. One placeholder holds the place until all three are known and the blocks are drawn together; a Space
   // opened before in this tab draws at once from what was kept. Once shown for a Space they stay through a refresh.
   const bodyReady = !loading && (failed || noSpace || board.denied || processing.checked) && (!guided || failed || noSpace || checklistKnown || onboarded || hidden)
+    // "Since your last visit" is at the top of the page: it is drawn with the rest or not at all.
+    && (since === undefined || agentRequests.state !== "loading")
   const revealed = useRef(new Set<string>())
   if (bodyReady) revealed.current.add(board.space?.id ?? "")
   const shown = bodyReady || revealed.current.has(board.space?.id ?? "")
@@ -183,46 +197,53 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
   // loads, and only the Space's own blocks wait behind the placeholder below.
   const accountShown = shown || revealed.current.size > 0
   const empty = !loading && !failed && !noSpace && !board.denied && processing.checked
-    && board.snapshot.entries.length === 0 && board.snapshot.memories.length === 0 && status.total === 0
+    && board.snapshot.entries.length === 0 && board.snapshot.memories.length === 0 && total(processing.everything) === 0
   const hasData = !loading && !failed && !noSpace && (board.snapshot.entries.length > 0 || board.snapshot.memories.length > 0)
-  const action = nextActionOf(status, pendingStateOf(board.snapshot.entries), edition.fileWrites)
-  // 能上传的版本（本地 `mirabase web`）空 Space 链到文件页去上传；Cloud 的会话写不了文件（见引擎的 `session-gate.ts`），
-  // “添加来源”打开用 Key 写第一个文件的那一步。普通成员没有引导。
-  const addSource = guided && Wizard !== undefined ? () => { setWizard("write") } : undefined
-  // A step of the guide (`guideOpenOf`): bring the block that does it into view (the connect panel, the lines to say to
-  // the AI tool, the question box) and focus the question box or the connect panel's first button. Connecting a tool is the connect panel under the
-  // checklist, on the tool if one was named, with OAuth first: never the setup dialog's key steps. Adding content from
-  // an empty page (`/?start=add`) opens the dialog's write step instead: this edition's console cannot upload, and that
-  // step is the way to put the first file in with a key.
-  const openGuideStep = (step: GuideStep, fromEmptyPage = false, tool?: ConnectClientId) => {
-    const open = guideOpenOf(step, { fromEmptyPage, dialogWrite: addSource !== undefined, connected: guideProgress.connect, holdsContent })
-    if (open.kind === "dialog") { setWizard(open.step); return }
-    if (step === "connect") {
-      if (tool !== undefined) setConnectInitial(tool)
-      setConnectWanted(true)
+  const adds = addsContent(edition) && !demo && !isAwaitingApproval(session)
+  const action = nextActionOf(status, pendingStateOf(board.snapshot.entries), adds)
+  const spaceId = board.space?.id
+  useEffect(() => {
+    if (!empty || spaceId === undefined) return
+    setSeenEmpty(spaceId)
+    setStartedIn(spaceId)
+  }, [empty, spaceId])
+  // Nothing in the Space as last read. Unlike `empty` it holds through a refresh, so nothing comes and goes meanwhile.
+  const bare = !holdsContent && total(processing.everything) === 0
+  // A client named in the address is what the person came for: its flow takes the place of the block.
+  const starting = connectInitial === undefined && manages && !demo && shown && !failed && !noSpace && !board.denied && board.space !== undefined && (empty || startedIn === board.space.id)
+  // A step of the guide (`guideOpenOf`): the first-run block on its tab, the question box, or (in a console that cannot
+  // add content) the setup dialog's write step. A client named in the address opens the full connect flow on it.
+  const openGuideStep = (step: GuideStep, client?: ConnectClientId) => {
+    const focus = (selector: string) => { setFocusRequest((now) => ({ selector, n: (now?.n ?? 0) + 1 })) }
+    if (client !== undefined) {
+      setConnectInitial(client)
+      focus('[data-module="connect"] button')
+      return
     }
-    setFocusRequest((now) => ({ selector: open.selector, firstButton: step === "connect", n: (now?.n ?? 0) + 1 }))
+    const open = guideOpenOf(step, { adds, dialogWrite: guided && Wizard !== undefined, holdsContent })
+    if (open.kind === "dialog") { setWizard(open.step); return }
+    if (open.kind === "ask") { focus('[data-module="ask"] input'); return }
+    setStartPath(open.path)
+    setStartedIn(spaceId)
+    focus(`[data-module="first-run"] [data-path="${open.path}"] ${open.path === "console" ? "textarea" : "button"}`)
   }
-  // After the render that draws it (the connect panel may appear only now).
+  // After the render that draws it (the block may appear only now).
   useEffect(() => {
     if (focusRequest === undefined) return
     const target = document.querySelector<HTMLElement>(focusRequest.selector)
     target?.scrollIntoView({ block: "center" })
-    const control = target?.matches("input") === true ? target : focusRequest.firstButton ? target?.querySelector<HTMLElement>("button") : undefined
-    control?.focus({ preventScroll: true })
+    target?.focus({ preventScroll: true })
   }, [focusRequest])
-  // `/?start`, `/?start=<step>` and `/?start=<tile>` (from an empty page or the sign-up) open what they name, once. The
-  // address is cleaned for everyone, including a Member, who has no guide. Without a guide, a tile named there is a
-  // connect intent: the host picker shows on that tool even in a Space with content and a tool connected already.
+  // `/?start`, `/?start=<step>` and `/?start=<client>` (from an empty page or the sign-up) open what they name, once. The
+  // address is cleaned for everyone, including a Member, who has no setup steps.
   useEffect(() => {
     if (!shown) return
     const wanted = new URLSearchParams(location.search).get("start")
     if (wanted === null) return
     history.replaceState(history.state, "", location.pathname)
     if (!manages) return
-    const tool = parseConnectClient(wanted)
-    setConnectInitial(tool)
-    if (guided) openGuideStep(startStepOf(wanted, guideNext), true, tool)
+    // Without the guide's milestones a bare `?start` is the first step that is open: adding content.
+    openGuideStep(startStepOf(wanted, guided ? guideNext : "add"), parseConnectClient(wanted))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, guided])
   // The checklist ticks without a refresh: while a step is open, the milestones are read again every few seconds (not
@@ -238,14 +259,48 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
       intervalMs: GUIDE_POLL_MS,
     })
   }, [guideOpen, api, onboarding.update])
+  const requestRows = agentRequests.state === "ready" ? agentRequests.rows : NO_ROWS
   const feed = useMemo(
-    () => activityFeed(board.events, board.snapshot.entries, board.snapshot.memories, ACTIVITY_ROWS),
-    [board.events, board.snapshot.entries, board.snapshot.memories],
+    () => activityFeed(requestRows, board.snapshot.entries, board.snapshot.memories, ACTIVITY_ROWS),
+    [requestRows, board.snapshot.entries, board.snapshot.memories],
   )
-  const keyNames = useMemo(() => new Map(board.keys.map((key) => [key.id, key.name])), [board.keys])
+  const missed = useMemo(() => (since === undefined ? undefined : sinceSummary({
+    after: since.at, until: visit.start, requests: agentRequests, language,
+    entries: board.snapshot.entries, entriesComplete: board.snapshot.more.entries === undefined,
+    memories: board.snapshot.memories, memoriesComplete: board.snapshot.more.memories === undefined,
+  })), [since, visit.start, agentRequests, language, board.snapshot])
+  // Back in a tab left open for a while: a new visit, so the page reads everything again.
+  const visited = useRef(visit.start)
+  useEffect(() => {
+    if (visited.current === visit.start) return
+    visited.current = visit.start
+    refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visit.start])
+
+  // What the first run reports, where the edition records the guide's steps: the block was on the page of an empty Space,
+  // and the way the person took. The write and the answer that follow are recorded by the server that serves them.
+  const report = useMemo(() => (guided ? createStepLog(api.onboardingEvent) : () => undefined), [api, guided])
+  const firstScreen = starting && empty
+  useEffect(() => { if (firstScreen) report("first_screen") }, [firstScreen, report])
+  const firstRun: FirstRunProps | undefined = !starting || board.space === undefined ? undefined : {
+    api, session, space: board.space, adds, path: startPath, onPath: setStartPath, empty: bare,
+    arrived: holdsContent && seenEmpty === board.space.id && addedIn !== board.space.id,
+    connected: guideProgress.connect, counts: processing.summary.counts,
+    onAdded: () => {
+      setAddedIn(spaceId)
+      board.reload()
+      processing.kick()
+      onboarding.reload()
+    },
+    onAsked: onboarding.reload,
+    onUse: (path) => { report(path === "agent" ? "path_agent" : "path_console") },
+    onClose: bare ? undefined : () => { setStartedIn(undefined) },
+  }
 
   const context: OverviewContext = {
-    api, session, demo, board, manages, loading, failed, noSpace, empty, hasData, shown, accountShown, guided, connectInitial, connectWanted,
+    api, session, demo, board, manages, loading, failed, noSpace, empty, hasData, shown, accountShown, guided, connectInitial, firstRun,
+    fresh: firstRun !== undefined && bare && board.spaces.length <= 1 && board.keys.length === 0,
     guide: {
       progress: guideProgress, upNext: guideNext, doneCount: guideDone, hidden,
       // The processing line under "Write a file", once the Space holds files.
@@ -254,16 +309,23 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
       onAsked: onboarding.reload,
     },
     cells: chainCells({ t, language, loading, facts, map, mapPending, board, requests }),
-    feed, keyNames, keyReady: progress.key, addSource, openStep: openGuideStep, tick,
+    feed, feedLoading: agentRequests.state === "loading", onFeedRetry: agentRequests.state === "failed" ? refresh : undefined, openStep: openGuideStep, tick,
+    since: since === undefined || missed === undefined ? undefined : { since, summary: missed },
   }
   const arrangement = arrangeModules(OVERVIEW_PLACEMENT, OVERVIEW_MODULES, context)
+  // The header's line on how to use the page is about "From files to context", so it is said while that section is on the
+  // page: an empty Space has none yet. While a Space is being read the header keeps what it said before; on the first
+  // read it goes by whether the guide was finished here on an earlier visit, so for most people the text never changes.
+  const layered = useRef(onboarded)
+  if (shown) layered.current = arrangement.top.some((module) => module.id === "chain")
 
   return (
     <div className="dash">
       <PageHeader
         route="/"
-        // The product sentence, the same one the sign-in page says, for everyone: before the line on how to use the page.
-        intro={t("product.sentence")}
+        // The product sentence, the same one the sign-in page says, for everyone; the line on how to use the page follows it.
+        intro={layered.current ? t("product.sentence") : undefined}
+        subtitle={layered.current ? undefined : t("product.sentence")}
         space={(
           <div className="overview-meta">
             {spaceMeta(board, loading)}
@@ -276,7 +338,6 @@ export function Overview({ api, session, demo, features }: { readonly api: Api; 
       />
       {loading && <p className="visually-hidden" role="status">{t("overview.loading")}</p>}
       {demo && <p className="note note-warning" role="status">{t("overview.demo")}</p>}
-      {firstArrived && <p className="note" role="status">{t("overview.firstContent")}</p>}
       {failed
         ? (
           // The board's error is already one translated sentence (`useErrorText`): never the server's own text.

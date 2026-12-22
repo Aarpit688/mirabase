@@ -8,6 +8,7 @@
  */
 
 import { ApiError } from "../api.ts"
+import type { AgentKeyRequest, IssuedAgentKey, IssuedForAgent } from "../connect-agent.ts"
 
 /** The header that carries the page's token on every `/api/` request (`TokenHeader` in the CLI's `internal/web`). */
 export const TOKEN_HEADER = "X-Mirabase-Dashboard"
@@ -113,6 +114,15 @@ export async function localRequest<T>(page: LocalPage, path: string, body?: unkn
     throw new ApiError(response.status, own === undefined ? "unexpected_response" : "local_error", own ?? `the local server answered ${String(response.status)}`)
   }
   return parsed as T
+}
+
+/**
+ * A key for one agent, made by the serving process (`POST /api/agent-keys`): an Agent principal, its membership of each
+ * chosen Space and a key limited to those Spaces.
+ */
+export async function issueLocalAgentKey(request: AgentKeyRequest): Promise<IssuedForAgent> {
+  const issued = await localRequest<IssuedAgentKey>(localPage, "/api/agent-keys", request)
+  return { name: request.name, token: issued.token, keyId: issued.key_id, personal: false }
 }
 
 /** The role of the engine's administrators (`TENANT_ADMIN_ROLE` in the engine). */

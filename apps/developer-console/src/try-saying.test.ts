@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
-import { TRY_EMPTY_FOLLOWUP, TRY_LINES, tryLines, tryText } from "./components/try-saying.ts"
+import { TRY_LINES, tryLines, tryText } from "./components/try-saying.ts"
+import { translator } from "./i18n.ts"
 import { firstRunSnippets } from "./snippets.ts"
 
 const guide = JSON.parse(readFileSync(new URL("../../../docs/agent-guide.json", import.meta.url), "utf8")) as {
@@ -12,7 +13,18 @@ const guide = JSON.parse(readFileSync(new URL("../../../docs/agent-guide.json", 
 
 test("the lines are the agent guide's, not a copy that can drift", () => {
   assert.deepEqual([...TRY_LINES], guide.tryAsking)
-  assert.deepEqual(TRY_EMPTY_FOLLOWUP, guide.emptyFollowup)
+})
+
+test("what to ask once something is saved: the console says that the agent looks it up; it does not speak as the agent", () => {
+  // The guide's `emptyFollowup` is a line for the agent to say ("I'll look it up first"). The question in quotes is the
+  // person's own, so it may say "I".
+  const FIRST_PERSON = { en: /\bI\b/u, zh: /我/u, es: /buscaré/u }
+  for (const language of ["en", "zh", "es"] as const) {
+    assert.match(guide.emptyFollowup[language], FIRST_PERSON[language], `${language}: the guide's line`)
+    const sentence = translator(language)("try.followup")
+    assert.match(sentence, /“[^”]+”.*agente?|agente?.*“[^”]+”/iu, `${language}: ${sentence}`)
+    assert.doesNotMatch(sentence.replace(/“[^”]+”/gu, ""), FIRST_PERSON[language], `${language}: ${sentence}`)
+  }
 })
 
 test("an empty library gets only the lines that need nothing saved", () => {
@@ -41,7 +53,6 @@ test("every line is in English, Chinese and Spanish, and names Mirabase when it 
       assert.ok(line.es.includes("Mirabase"), line.es)
     }
   }
-  assert.ok(guide.emptyFollowup.es !== "")
 })
 
 test("a line is shown in the interface language and marked with it", () => {
@@ -49,7 +60,7 @@ test("a line is shown in the interface language and marked with it", () => {
   assert.ok(save)
   assert.deepEqual(tryText(save, "es"), { text: save.es, lang: "es" })
   assert.deepEqual(tryText(save, "zh"), { text: save.zh, lang: "zh-CN" })
-  assert.deepEqual(tryText(TRY_EMPTY_FOLLOWUP, "en"), { text: guide.emptyFollowup.en, lang: "en" })
+  assert.deepEqual(tryText(save, "en"), { text: save.en, lang: "en" })
 })
 
 test("the console suggests the same first sentences as the server's getting-started hint: the save, then the find", () => {

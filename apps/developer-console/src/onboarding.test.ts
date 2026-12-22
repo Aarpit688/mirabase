@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
-  GUIDE_STEPS, guideOpenOf, guideProgressOf, guideTargetOf, quickstartKey, QUICKSTART_KEY_DAYS, nextGuideStep, nextStep, progressOf, startStepOf, STEPS,
+  createStepLog, GUIDE_STEPS, guideOpenOf, guideProgressOf, quickstartKey, QUICKSTART_KEY_DAYS, nextGuideStep, nextStep, progressOf, startStepOf, STEPS,
   type Milestone, type OnboardingState,
 } from "./onboarding.ts"
 
@@ -58,27 +58,27 @@ test("?start names a step, a tile or nothing: nothing and unknown values lead to
   assert.equal(startStepOf("claude", "ask"), "connect", "a tile is the connect step")
 })
 
-test("a step leads to the place that does it: the host picker, the lines to say to the AI tool, the question box", () => {
-  assert.equal(guideTargetOf("connect", { connected: false, holdsContent: false }), '[data-module="connect"]')
-  assert.equal(guideTargetOf("add", { connected: true, holdsContent: false }), ".try-saying")
-  assert.equal(guideTargetOf("add", { connected: false, holdsContent: false }), '[data-module="connect"]')
-  assert.equal(guideTargetOf("ask", { connected: true, holdsContent: true }), '[data-module="ask"] input')
-  assert.equal(guideTargetOf("ask", { connected: true, holdsContent: false }), ".try-saying")
+test("adding content and connecting an agent open the first-run block; asking goes to the question once there is content", () => {
+  const both = { adds: true, dialogWrite: true }
+  for (const holdsContent of [false, true]) {
+    assert.deepEqual(guideOpenOf("connect", { ...both, holdsContent }), { kind: "start", path: "agent" }, "one prompt, also for a second agent")
+    assert.deepEqual(guideOpenOf("add", { ...both, holdsContent }), { kind: "start", path: "console" }, "never the setup dialog where the console adds content itself")
+  }
+  assert.deepEqual(guideOpenOf("ask", { ...both, holdsContent: true }), { kind: "ask" })
+  assert.deepEqual(guideOpenOf("ask", { ...both, holdsContent: false }), { kind: "start", path: "console" }, "nothing to ask about yet")
 })
 
-test("the checklist's connect step brings the connect panel into view, never the setup dialog's key steps", () => {
-  const where = { connected: false, holdsContent: false }
-  for (const fromEmptyPage of [false, true]) {
-    for (const dialogWrite of [false, true]) {
-      assert.deepEqual(guideOpenOf("connect", { ...where, fromEmptyPage, dialogWrite }), { kind: "scroll", selector: '[data-module="connect"]' })
-    }
-  }
-  // Once connected, the same step still lands on the connect panel (a second tool).
-  assert.deepEqual(guideOpenOf("connect", { connected: true, holdsContent: true, fromEmptyPage: false, dialogWrite: true }), { kind: "scroll", selector: '[data-module="connect"]' })
-  // Adding content from an empty page, where the console cannot upload, is the dialog's write step.
-  assert.deepEqual(guideOpenOf("add", { ...where, fromEmptyPage: true, dialogWrite: true }), { kind: "dialog", step: "write" })
-  assert.deepEqual(guideOpenOf("add", { connected: true, holdsContent: false, fromEmptyPage: false, dialogWrite: true }), { kind: "scroll", selector: ".try-saying" })
-  assert.deepEqual(guideOpenOf("ask", { connected: true, holdsContent: true, fromEmptyPage: false, dialogWrite: true }), { kind: "scroll", selector: '[data-module="ask"] input' })
+test("a console that cannot add content writes the first file in its dialog, or leaves it to an agent", () => {
+  assert.deepEqual(guideOpenOf("add", { adds: false, dialogWrite: true, holdsContent: false }), { kind: "dialog", step: "write" })
+  assert.deepEqual(guideOpenOf("add", { adds: false, dialogWrite: false, holdsContent: false }), { kind: "start", path: "agent" })
+})
+
+test("the first run reports each step once per page load, and a report that fails is dropped", async () => {
+  const sent: string[] = []
+  const report = createStepLog(async (step) => { sent.push(step); throw new Error("offline") })
+  for (const step of ["first_screen", "path_console", "first_screen", "path_agent", "path_console"] as const) report(step)
+  await new Promise((resolve) => { setTimeout(resolve, 0) })
+  assert.deepEqual(sent, ["first_screen", "path_console", "path_agent"])
 })
 
 test("the Quickstart key reads, answers and writes, never manages Spaces or confirms memories, and expires in 90 days", () => {

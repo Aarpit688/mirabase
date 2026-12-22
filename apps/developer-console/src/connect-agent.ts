@@ -98,10 +98,10 @@ export function agentAddress(apiUrl: string, client: ConnectClient, method: Conn
 
 /**
  * The name a new key is offered under: the agent mark both editions give agent keys (`agentKeyName`), the client's id
- * and the day, so the Connected agents page recognises the key and tells two agents apart. A name already in use (a
- * key that exists, or one this flow made) is given the next number (`Agent · cursor · 2026-12-18 (2)`).
+ * (when one was chosen) and the day, so the Connected agents page recognises the key and tells two agents apart. A name
+ * already in use (a key that exists, or one this flow made) is given the next number (`Agent · cursor · 2026-12-18 (2)`).
  */
-export function suggestKeyName(clientId: string, now: Date, taken: readonly string[] = []): string {
+export function suggestKeyName(clientId: string | undefined, now: Date, taken: readonly string[] = []): string {
   const base = agentKeyName(now.toISOString().slice(0, 10), clientId)
   if (!taken.includes(base)) return base
   let n = 2

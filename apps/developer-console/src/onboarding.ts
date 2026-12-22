@@ -21,10 +21,16 @@ export const STEP_LABEL: Readonly<Record<OnboardingStep, MessageKey>> = {
 }
 
 /**
+ * What the first-run block reports: it was on the page of a Space with nothing in it, and the way the person then took
+ * (their first action in it, not only its tab). What follows (a write, an answer) the server sees by itself.
+ */
+export type StartStep = "first_screen" | "path_agent" | "path_console"
+
+/**
  * The step names the server's view log knows (`POST /v2/onboarding/events`). They predate the four steps: "Retrieve
  * context" is reported as `ask`, and `call` is no longer sent.
  */
-export type ServerStep = "key" | "call" | "write" | "ask" | "agent"
+export type ServerStep = "key" | "call" | "write" | "ask" | "agent" | StartStep
 export function serverStepOf(step: OnboardingStep): ServerStep {
   return step === "context" ? "ask" : step
 }
@@ -179,14 +185,20 @@ export function watchMilestone(options: {
   }
 }
 
-/** Each step is reported as seen once per page load; switching back and forth in the same tab does not report again. */
-export function createViewLog(send: (step: ServerStep) => Promise<unknown>): (step: OnboardingStep) => void {
-  const seen = new Set<OnboardingStep>()
+/** Each step is reported once per page load. A report that fails is dropped: nothing on the page waits for it. */
+export function createStepLog(send: (step: ServerStep) => Promise<unknown>): (step: ServerStep) => void {
+  const seen = new Set<ServerStep>()
   return (step) => {
     if (seen.has(step)) return
     seen.add(step)
-    send(serverStepOf(step)).catch(() => undefined)
+    send(step).catch(() => undefined)
   }
+}
+
+/** Each step is reported as seen once per page load; switching back and forth in the same tab does not report again. */
+export function createViewLog(send: (step: ServerStep) => Promise<unknown>): (step: OnboardingStep) => void {
+  const log = createStepLog(send)
+  return (step) => { log(serverStepOf(step)) }
 }
 
 // ---- The first-run guide in three steps, by outcome ----
@@ -225,31 +237,25 @@ export function startStepOf(wanted: string, next: GuideStep | undefined): GuideS
 }
 
 /**
- * What opening a step of the guide does on the Overview. Every step brings the block that does it into view
- * (`guideTargetOf`); connecting an AI tool is the connect panel there (OAuth first, or a key for this agent alone), never
- * the setup dialog, whose key-based steps are the long way round. The one exception: adding content from an empty page
- * (`/?start=add`) where the console cannot upload opens the dialog's write step (`dialogWrite`), the way to put the
- * first file in with a key.
+ * What opening a step of the guide does on the Overview, from the checklist or from an empty page (`/?start=<step>`).
+ * Adding content and connecting an agent both open the first-run block (`modules/first-run/`) on their tab; asking goes to
+ * the question box once there is something to ask about. A console that cannot add content itself opens its setup
+ * dialog's write step when it has one (`dialogWrite`: the first file is written with a key there), else the agent's tab.
  */
 export type GuideOpen =
+  | { readonly kind: "start"; readonly path: "console" | "agent" }
   | { readonly kind: "dialog"; readonly step: OnboardingStep }
-  | { readonly kind: "scroll"; readonly selector: string }
+  | { readonly kind: "ask" }
 
 export function guideOpenOf(step: GuideStep, input: {
-  readonly fromEmptyPage: boolean
-  /** The edition's setup dialog can write the first file (the console cannot upload). */
+  /** This console adds content itself (`addsContent`). */
+  readonly adds: boolean
+  /** The edition's setup dialog can write the first file. */
   readonly dialogWrite: boolean
-  readonly connected: boolean
   readonly holdsContent: boolean
 }): GuideOpen {
-  if (step === "add" && input.fromEmptyPage && input.dialogWrite) return { kind: "dialog", step: "write" }
-  return { kind: "scroll", selector: guideTargetOf(step, input) }
-}
-
-/** Where a step of the guide is done on the Overview: a CSS selector for the block to bring into view. */
-export function guideTargetOf(step: GuideStep, seen: { readonly connected: boolean; readonly holdsContent: boolean }): string {
-  const connect = '[data-module="connect"]'
-  if (step === "connect" || !seen.connected) return connect
-  if (step === "ask" && seen.holdsContent) return '[data-module="ask"] input'
-  return ".try-saying"
+  if (step === "connect") return { kind: "start", path: "agent" }
+  if (step === "ask" && input.holdsContent) return { kind: "ask" }
+  if (input.adds) return { kind: "start", path: "console" }
+  return input.dialogWrite ? { kind: "dialog", step: "write" } : { kind: "start", path: "agent" }
 }

@@ -151,7 +151,7 @@ function UploadHarness({ transport, files, written }: { readonly transport: Tran
     createElement(writes.UploadList, { uploads, onOpen: () => undefined }))
 }
 
-test("Upload: files chosen go to the current folder one by one; an existing name asks to Replace; a bad name is not sent; NEXT links to memories", async () => {
+test("Upload: files chosen go to the current folder one by one; an existing name asks to Replace; a bad name is not sent; the next step is a question", async () => {
   let exists = true
   const { transport, calls } = recorder((call) => {
     if (call.method === "PUT" && call.search.includes("b.md") && exists && call.headers["if-none-match"] === "*") {
@@ -193,10 +193,31 @@ test("Upload: files chosen go to the current folder one by one; an existing name
   assert.equal(replace?.headers["if-none-match"], undefined, "Replace sends no condition")
   await until("summary", () => /3 of 4 written/u.test(text(host)))
   const next = host.querySelector("a.next-link")
-  assert.equal(next?.getAttribute("href"), "/memory")
-  assert.equal(next?.textContent, "Review memories →")
+  assert.equal(next?.getAttribute("href"), "/?start=ask")
+  assert.equal(next?.textContent, "Ask a question →")
   await click(button(host, "Clear list"))
   assert.equal(host.querySelector(".upload-list"), null, "Clear list drops what is finished; the refused name goes with it")
+})
+
+test("a console that only adds files: no New folder, no Replace, and a file over the limit is refused with the way that takes it", async () => {
+  const { transport, calls } = recorder(() => json({ error: { code: "precondition_failed", message: "exists" } }, 412))
+  const big = new File(["x"], "big.bin")
+  Object.defineProperty(big, "size", { value: 17 * 1024 * 1024 })
+  function AddOnly() {
+    const uploads = writes.useUploads(transport as never, () => undefined, 16 * 1024 * 1024)
+    return createElement("div", {},
+      createElement(writes.WriteBar, { folder: "/", onFolder: () => undefined, reason: undefined, onFiles: () => undefined, onNewFile: () => undefined }),
+      createElement("button", { onClick: () => { uploads.add([new File(["# a"], "a.md"), big], "spc_1", "/") } }, "queue"),
+      createElement(writes.UploadList, { uploads, onOpen: () => undefined, replaces: false }))
+  }
+  const host = await mount("en", createElement(AddOnly))
+  assert.deepEqual([...host.querySelectorAll(".write-bar-actions button")].map((item) => item.textContent), ["Upload files", "New file"])
+  await click(button(host, "queue"))
+  await until("refused", () => /already exists here/u.test(text(host)))
+  assert.equal(calls.length, 1, "the large file is never sent")
+  assert.equal(calls[0]?.headers["if-none-match"], "*")
+  assert.match(text(host), /Upload files over 16 MiB with the CLI or an SDK/u)
+  assert.ok(![...host.querySelectorAll(".upload-list button")].some((item) => /Replace|Retry/u.test(item.textContent ?? "")), "nothing offered that cannot work here")
 })
 
 test("New folder: the name is checked, then one mkdir under the current folder", async () => {

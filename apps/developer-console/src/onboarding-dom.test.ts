@@ -28,7 +28,6 @@ let i18n: I18n
 let progress: typeof import("./progress.tsx")
 let writes: typeof import("./file-writes.tsx")
 let empty: typeof import("./modules/kit/GetStartedEmpty.tsx")
-let note: typeof import("./first-content.ts")
 
 before(async () => {
   ;({ createRoot } = await import("react-dom/client"))
@@ -36,7 +35,6 @@ before(async () => {
   i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
   progress = await server.ssrLoadModule("/src/progress.tsx") as typeof import("./progress.tsx")
   empty = await server.ssrLoadModule("/src/modules/kit/GetStartedEmpty.tsx") as typeof import("./modules/kit/GetStartedEmpty.tsx")
-  note = await server.ssrLoadModule("/src/first-content.ts") as typeof import("./first-content.ts")
   writes = await server.ssrLoadModule("/src/file-writes.tsx") as typeof import("./file-writes.tsx")
 })
 after(async () => {
@@ -157,46 +155,38 @@ test("something that is not a file (text, a row) is left alone when writes are o
   assert.equal(refusals, 0)
 })
 
-test("the shared empty state says Mirabase Cloud has no browser upload, and names the one next step", async () => {
-  const host = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: false, onboarding: true })
-  assert.match(host.textContent ?? "", /Browser upload is not supported/u)
-  assert.equal(host.querySelectorAll("a, button").length, 1, "one next step")
-  const action = host.querySelector("a.next-link") as unknown as HTMLAnchorElement
-  assert.equal(action.getAttribute("href"), "/?start=add")
-  assert.equal(action.textContent, "Write a file →")
+const Empty = () => empty.GetStartedEmpty as unknown as ComponentType<Props>
+const actionsOf = (host: HTMLElement) => [...host.querySelectorAll("a, button")].map((item) => [item.textContent, item.getAttribute("href")])
+
+test("every empty page names the same one next step, in each language", async () => {
+  for (const [language, label] of [["en", "Add content →"], ["zh", "添加内容 →"], ["es", "Añadir contenido →"]] as const) {
+    document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+    const host = await mount(language, Empty(), { adds: true, title: "Nothing here" })
+    assert.deepEqual(actionsOf(host), [[label, "/?start=add"]], language)
+    act(() => { root?.unmount() })
+    root = undefined
+  }
 })
 
-test("the empty Files page of an edition without its own onboarding has no button that comes back to it", async () => {
-  // Files: the upload bar sits right above the empty state, so there is no second button that could loop.
-  const files = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: true, onboarding: false, here: "files" })
-  assert.equal(files.querySelector("a, button"), null)
+test("on Files the upload bar is right above the empty state, so it has no second action and says to upload here", async () => {
+  const files = await mount("en", Empty(), { adds: true, here: "files" })
+  assert.match(files.textContent ?? "", /Upload files here/u)
+  assert.deepEqual(actionsOf(files), [])
 })
 
-test("on Memory and Knowledge an edition without its own onboarding links to Files", async () => {
-  // Memory and Knowledge: the content goes in on the Files page, so link there (not to "/?start=add", which comes back).
-  const other = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: true, onboarding: false, here: "other" })
-  assert.equal(other.querySelector("a.next-link")?.getAttribute("href"), "/files")
-})
-
-test("where the console uploads, the empty state says so instead", async () => {
-  const host = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: true, here: "files" })
-  assert.match(host.textContent ?? "", /Upload files here/u)
-  assert.doesNotMatch(host.textContent ?? "", /not supported/u)
-})
-
-test("on a page without the upload bar, the empty state says where uploading is, not \"here\"", async () => {
-  const en = await mount("en", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: true, onboarding: false, here: "other" })
-  assert.doesNotMatch(en.textContent ?? "", /Upload files here/u)
-  assert.match(en.textContent ?? "", /on the Files page/u)
-  act(() => { root?.unmount() })
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  const zh = await mount("zh", empty.GetStartedEmpty as unknown as ComponentType<Props>, { uploads: true, onboarding: false, here: "other" })
-  assert.doesNotMatch(zh.textContent ?? "", /在这里上传/u)
-  assert.match(zh.textContent ?? "", /文件页/u)
+test("where the console cannot add content, the next step is the agent that will", async () => {
+  for (const here of ["files", "other"]) {
+    document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
+    const host = await mount("en", Empty(), { adds: false, here })
+    assert.match(host.textContent ?? "", /by a connected agent or with an API key/u)
+    assert.deepEqual(actionsOf(host), [["Connect an agent →", "/?start=connect"]], here)
+    act(() => { root?.unmount() })
+    root = undefined
+  }
 })
 
 test("a Member is told whom to ask and gets no button", async () => {
-  const host = await mount("zh", empty.GetStartedEmpty as unknown as ComponentType<Props>, { manages: false, uploads: false })
+  const host = await mount("zh", empty.GetStartedEmpty as unknown as ComponentType<Props>, { manages: false, adds: true })
   assert.match(host.textContent ?? "", /所有者或管理员/u)
   assert.equal(host.querySelector("a, button"), null)
 })
@@ -207,35 +197,4 @@ test("the sign-in page and the Overview say the same product sentence", () => {
     assert.ok(t("login.subtitle").startsWith(t("product.sentence")), language)
     assert.ok(t("login.subtitle").endsWith(t("login.firstSignIn")), language)
   }
-})
-
-function NoteProbe({ waiting, arrived, scope }: { readonly waiting: boolean; readonly arrived: boolean; readonly scope: string }) {
-  const shown = note.useFirstContentNote(waiting, arrived, scope, 60)
-  return createElement("p", { id: "note" }, shown ? "arrived" : "")
-}
-const noteText = () => document.getElementById("note")?.textContent
-async function rerender(props: Props): Promise<void> {
-  await act(async () => { root?.render(withLanguage("en", createElement(NoteProbe as unknown as ComponentType<Props>, props))) })
-}
-
-test("the first-content line shows when waiting ends because content arrived, even in one batched update, then goes away", async () => {
-  await mount("en", NoteProbe as unknown as ComponentType<Props>, { waiting: true, arrived: false, scope: "spc_1" })
-  assert.equal(noteText(), "")
-  // The poll merges the entries (waiting ends) and the counts in the same tick.
-  await rerender({ waiting: false, arrived: true, scope: "spc_1" })
-  assert.equal(noteText(), "arrived")
-  await wait(120)
-  assert.equal(noteText(), "")
-})
-
-test("the first-content line does not show for a Space that was never waited on, or when waiting ends without content", async () => {
-  await mount("en", NoteProbe as unknown as ComponentType<Props>, { waiting: false, arrived: true, scope: "spc_1" })
-  assert.equal(noteText(), "")
-  await rerender({ waiting: true, arrived: false, scope: "spc_1" })
-  await rerender({ waiting: false, arrived: false, scope: "spc_1" })
-  assert.equal(noteText(), "")
-  // Opening another Space that already has content is not an arrival.
-  await rerender({ waiting: true, arrived: false, scope: "spc_1" })
-  await rerender({ waiting: false, arrived: true, scope: "spc_2" })
-  assert.equal(noteText(), "")
 })

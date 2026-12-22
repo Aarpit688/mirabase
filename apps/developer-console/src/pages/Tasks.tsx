@@ -10,14 +10,16 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import type { Api } from "../api.ts"
+import { managesTeam, type Api, type Session } from "../api.ts"
 import { localeOf, useI18n } from "../i18n.ts"
 import { knowledgeApi, taskOf, type KnowledgeApi } from "../knowledge-api.ts"
 import type { Entry } from "../space-data.ts"
 import { formatBytes } from "../snippets.ts"
 import { keptRead, keptWrite } from "../kept.ts"
 import { NextLink } from "../modules/kit/AppLink.tsx"
+import { GetStartedEmpty } from "../modules/kit/GetStartedEmpty.tsx"
 import { SpaceMeta } from "../picker.tsx"
+import { useBareSpace } from "../space-content.ts"
 import { loadSpaces, setCurrentSpace, useSpaces } from "../space-store.ts"
 import { DocsLink, ErrorNote, ErrorState, PageHeader, Skeleton, StateBlock, Time, useOverflowMark } from "../ui.tsx"
 import { useChain } from "./SourceChain.tsx"
@@ -84,7 +86,7 @@ export async function readTaskPages(client: Pick<KnowledgeApi, "tasks">, space: 
   return { entries, cursor: next }
 }
 
-export function Tasks({ api }: { readonly api: Api }) {
+export function Tasks({ api, session }: { readonly api: Api; readonly session: Session }) {
   const { t, language } = useI18n()
   const client = useMemo(() => knowledgeApi(api), [api])
   // The shared list and current Space (`space-store.ts`): no second read of the Spaces before the records.
@@ -121,6 +123,7 @@ export function Tasks({ api }: { readonly api: Api }) {
     read(spaceId, undefined)
   }, [spaceId])
   const spaceFailed = shared.spaces === undefined && shared.error !== undefined
+  const bare = useBareSpace(api, spaceId)
   const rows = taskRows(entries)
   const settled = !loading && error === undefined && !spaceFailed && spaceId !== undefined
   let body
@@ -132,7 +135,9 @@ export function Tasks({ api }: { readonly api: Api }) {
     )
   } else if (rows.length > 0) {
     body = <div aria-busy={loading || undefined}><TaskTable rows={rows} /></div>
-  } else if (settled && cursor === undefined) {
+  } else if (settled && cursor === undefined && bare === true) {
+    body = <GetStartedEmpty title={t("empty.tasks.title")} lead={t("tasks.empty.body")} manages={managesTeam(session)} />
+  } else if (settled && cursor === undefined && bare !== undefined) {
     body = (
       <StateBlock
         title={t("empty.tasks.title")}
@@ -141,7 +146,7 @@ export function Tasks({ api }: { readonly api: Api }) {
         {t("tasks.empty.body")}
       </StateBlock>
     )
-  } else if (!spaceFailed && error === undefined && (loading || spaceId === undefined)) {
+  } else if (!spaceFailed && error === undefined && (loading || spaceId === undefined || bare === undefined)) {
     body = <TaskTableSkeleton />
   } else {
     body = null

@@ -99,6 +99,13 @@ Template for each release. Keep the headings in this order and leave out the emp
 - `@mirabase/migrate` recognises a Claude Code project folder (one with a `CLAUDE.md`, `CLAUDE.local.md`,
   `.claude/CLAUDE.md` or a rule in `.claude/rules/` at its root) without being told the source.
 - `@mirabase/vercel-ai`: `examples/answer-with-citations.ts` answers with `generateText` and `streamText` through `mirabaseAnswerModel`, with no model key, and prints each cited path; without an answer model it says `answer_not_configured` and how to connect one.
+- Console: in an empty Space the Overview opens with one block to start from. Write a memory or upload files there, ask
+  about them, and get an answer with its source; or copy one prompt that connects an agent and carries an API key made
+  for that agent alone, limited to the Space. It shows how far processing is and says when the agent has connected.
+- Console: the Overview lists what happened since your last visit: the agents that worked, with their requests and
+  writes, and the files and memories that were added. The time of the last visit is kept in the browser.
+- Console: an upload that meets the request rate limit (429 `rate_limited`) waits as long as the engine asks and goes on,
+  up to five times per file, instead of failing.
 
 ### Changed
 
@@ -137,6 +144,15 @@ Template for each release. Keep the headings in this order and leave out the emp
 - The Compose files and the all-in-one image's default engine name the published 0.11.8 engine image by digest, and
   the clone lines of the README files and `docs/` name `v0.11.8`. The Docker Hub lines name 0.11.6, the newest
   version on Docker Hub.
+- Console: every page of an empty Space (Knowledge, Memory, Context, Tasks, Request logs) names the same next step, "Add
+  content", which opens the block on the Overview. Files has its upload bar.
+- Console: the connect flow with every client is no longer on the Overview of an empty Space, which offers the one-prompt
+  setup instead. It stays on Connected agents and Quickstart, and `/?start=<client>` still opens it on the Overview.
+- Console: Recent activity lists what agents and other API clients did, from the request log, named by the agent. It
+  listed audit events, most of them the console's own page views. Requests that came through the CLI are left out: the
+  console `mirabase web` serves sends its own that way.
+- Console, on a phone: a page's button (Refresh, New key, New Space) is on the title's row when it fits there. It took a
+  row of its own under the description.
 
 ### Fixed
 
@@ -275,6 +291,15 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Helm chart CI: the guard script (`deploy/helm/mirabase/ci/guards.sh`) now checks that the chart refuses
   `MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL` in `secret.values`, not only `MIRABASE_MIGRATION_DATABASE_URL`, so
   dropping either refusal fails CI. The chart itself is unchanged.
+- Console: a memory written as one is no longer counted as a file on the Overview and Files pages, once the file list is
+  loaded in full.
+- Console: a memory cited by an answer on the Overview opens on the Memory page; its link led to Files.
+- Console: the Overview of an empty Space no longer explains "From files to context", a section that appears with the first
+  content. The explanation appears with it.
+- Console: the sentence under "Try saying" in an empty Space is about the agent ("The agent looks it up in Mirabase
+  first"). It was the agent's own line, "I'll look it up first".
+- Console, on a phone: a memory cited by its own text and a long suggested question wrap instead of making the page wider
+  than the screen, and the next step of an empty page is under its text, which had half a line beside it.
 
 ### Security
 

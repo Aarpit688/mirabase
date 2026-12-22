@@ -10,7 +10,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
-import type { Api, Session } from "../api.ts"
+import { managesTeam, type Api, type Session } from "../api.ts"
 import { localeOf, lookup, useI18n } from "../i18n.ts"
 import { knowledgeApi, type ContextItem, type ContextPack, type KnowledgeApi } from "../knowledge-api.ts"
 import { formatPlainDate, originOf, selectionLabel, truncateQuote } from "../knowledge-model.ts"
@@ -18,10 +18,12 @@ import { kindOf, type ItemKind } from "../layers/context-layers.ts"
 import { ContextStrip } from "../layers/ContextStrip.tsx"
 import { Disclosure } from "../layers/Disclosure.tsx"
 import { NextLink } from "../modules/kit/AppLink.tsx"
+import { GetStartedEmpty } from "../modules/kit/GetStartedEmpty.tsx"
 import { Markdown } from "../observe/Markdown.tsx"
 import { SpaceMeta } from "../picker.tsx"
+import { useBareSpace } from "../space-content.ts"
 import { loadSpaces, setCurrentSpace, useSpaces } from "../space-store.ts"
-import { ErrorNote, ErrorState, PageHeader, StateBlock, Time } from "../ui.tsx"
+import { ErrorNote, ErrorState, PageHeader, PagePending, StateBlock, Time } from "../ui.tsx"
 import { Playground, type TestHandoff } from "./Playground.tsx"
 import { SourceLink } from "./SourceChain.tsx"
 
@@ -225,6 +227,8 @@ export function Context({ api, session }: { readonly api: Api; readonly session:
   const shared = useSpaces(api)
   const spaceFailed = shared.spaces === undefined && shared.error !== undefined
   const noSpaces = shared.spaces !== undefined && shared.spaces.length === 0
+  // In an empty Space every question comes back empty: the page says how to fill it instead of offering the form.
+  const bare = useBareSpace(api, shared.current?.id)
   const tabs: readonly (readonly [ContextTab, string])[] = [["inspect", t("ctx.tab.inspect")], ["retrieval", t("ctx.tab.retrieval")]]
   const test = (request: InspectRequest) => {
     setHandoff((before) => ({ ...request, seq: (before?.seq ?? 0) + 1 }))
@@ -237,6 +241,10 @@ export function Context({ api, session }: { readonly api: Api; readonly session:
         {t("ctx.noSpaces.body")}
       </StateBlock>
     )
+  } else if (bare === undefined && !spaceFailed) {
+    body = <PagePending rows={2} />
+  } else if (bare === true) {
+    body = <GetStartedEmpty manages={managesTeam(session)} />
   } else {
     body = (
       <>

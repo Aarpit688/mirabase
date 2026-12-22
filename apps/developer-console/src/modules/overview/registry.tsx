@@ -7,6 +7,7 @@ import type { ConnectClientId } from "../../connect-clients.ts"
 import type { GuideProgress, GuideStep } from "../../onboarding.ts"
 import type { FeedItem } from "../../overview-model.ts"
 import { Skeleton } from "../../ui.tsx"
+import type { Since } from "../../visit.ts"
 import { AskBox } from "../ask/AskBox.tsx"
 import { AccessModule } from "../access/AccessModule.tsx"
 import { ActivityModule } from "../activity/ActivityModule.tsx"
@@ -14,9 +15,12 @@ import { ChainModule } from "../chain/ChainStrip.tsx"
 import type { ChainCell } from "../chain/ChainStrip.tsx"
 import { ChecklistModule } from "../checklist/Checklist.tsx"
 import { EmptySpaceModule } from "../empty-space/EmptySpace.tsx"
+import { FirstRunModule, type FirstRunProps } from "../first-run/FirstRun.tsx"
 import { GraphModule } from "../graph/GraphModule.tsx"
 import { KeysModule } from "../keys/KeysModule.tsx"
 import type { ModuleDef, Placement } from "../layout.ts"
+import { SinceModule } from "../since/SinceModule.tsx"
+import type { SinceSummary } from "../since/since.ts"
 import { SpacesModule } from "../spaces/SpacesModule.tsx"
 import { UsageModule } from "../usage/UsageModule.tsx"
 
@@ -48,10 +52,17 @@ export type OverviewContext = {
   readonly accountShown: boolean
   /** The edition has a get-started guide for this person: an Owner or Admin where there are accounts. */
   readonly guided: boolean
-  /** A tile of the host picker that `?start=<tile>` named (an Owner's or Admin's connect intent). */
+  /** A client that `?start=<client>` named (an Owner's or Admin's connect intent): the full connect flow opens on it. */
   readonly connectInitial: ConnectClientId | undefined
-  /** The guide's connect step was opened: the connect panel shows even once an agent is connected. */
-  readonly connectWanted: boolean
+  /**
+   * The first-run block, for an Owner or Admin: on an empty Space, for the rest of that visit once content arrives, and
+   * when a step of the guide or an empty page asked for it. The other ways to start stay off the page meanwhile.
+   */
+  readonly firstRun: FirstRunProps | undefined
+  /** What happened between the last visit and this one; `undefined` on a first visit and when nothing did. */
+  readonly since: { readonly since: Since; readonly summary: SinceSummary } | undefined
+  /** A first run with nothing else to show: one Space, no key, no content. The lists would all be empty. */
+  readonly fresh: boolean
   /** The get-started guide: a team Owner or Admin has it (a Member has no setup steps). */
   readonly guide: {
     readonly progress: GuideProgress
@@ -68,12 +79,10 @@ export type OverviewContext = {
   }
   readonly cells: readonly ChainCell[]
   readonly feed: readonly FeedItem[]
-  /** Key names by key id, for recent activity. */
-  readonly keyNames: ReadonlyMap<string, string>
-  /** An API key exists, so a file can be written with it. */
-  readonly keyReady: boolean
-  /** Opens the setup step that writes the first file; `undefined` for a Member and in an edition without a setup dialog. */
-  readonly addSource: (() => void) | undefined
+  /** The requests of recent activity are still being read. */
+  readonly feedLoading: boolean
+  /** They could not be read: asks again. */
+  readonly onFeedRetry: (() => void) | undefined
   readonly openStep: (step: GuideStep) => void
   /** Goes up by one on Refresh: modules that read on their own read again. */
   readonly tick: number
@@ -88,10 +97,11 @@ export type OverviewContext = {
  * `OVERVIEW_MODULES` puts it on the page without touching any other module.
  */
 export const OVERVIEW_PLACEMENT = {
+  "first-run": { region: "top", order: 5 },
+  since: { region: "top", order: 8 },
   agent: { region: "top", order: 10 },
   "empty-space": { region: "top", order: 20 },
   checklist: { region: "top", order: 30 },
-  connect: { region: "top", order: 31 },
   ask: { region: "top", order: 32 },
   pending: { region: "top", order: 35 },
   chain: { region: "top", order: 40 },
@@ -108,6 +118,9 @@ export type OverviewModuleId = keyof typeof OVERVIEW_PLACEMENT
 
 /** The board was read and has a Space: the modules that show what is in it can draw. */
 const hasSpace = (context: OverviewContext): boolean => !context.failed && !context.noSpace
+
+/** The memory graph is drawn from this many memories on. */
+const GRAPH_FROM = 3
 
 /** A Member where the edition has accounts (its own onboarding): no milestones, but the steps they can do themselves. */
 const memberGuide = (context: OverviewContext): boolean => !context.manages && edition.Onboarding !== undefined
@@ -126,26 +139,33 @@ function OverviewPending() {
 }
 
 export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleDef<OverviewContext, ReactNode>>>> = {
-  // Where there is no guide (a Member, an edition without accounts) the connect flow (client, sign-in method, steps) is
-  // the front door while the Space is empty. Afterwards it lives in Quickstart, and comes back here for a connect intent
-  // (`?start=<tool>`), such as adding a second tool. A Member always gets it, with sign-in only (drawn only where MCP
-  // sign-in is on).
+  // Where a person starts: add content here, or connect an agent with one prompt.
+  "first-run": {
+    shown: (c) => c.firstRun !== undefined,
+    render: (c) => c.firstRun === undefined ? null : <FirstRunModule key={c.firstRun.space.id} {...c.firstRun} />,
+  },
+  // Why it was worth coming back: what agents did and what was added meanwhile.
+  since: {
+    shown: (c) => c.shown && c.since !== undefined && c.firstRun === undefined,
+    render: (c) => c.since === undefined ? null : <SinceModule since={c.since.since} summary={c.since.summary} />,
+  },
+  // The whole connect flow (client, sign-in method, steps). A Member always gets it, with sign-in only (drawn only where
+  // MCP sign-in is on); an Owner or Admin for a client named in the address (`?start=<client>`). It lives on Connected
+  // agents otherwise.
   agent: {
-    shown: (c) => c.accountShown && hasSpace(c) && !c.guided && (!c.manages || c.empty || c.connectInitial !== undefined),
+    shown: (c) => c.accountShown && hasSpace(c) && (!c.manages || c.connectInitial !== undefined),
     render: (c) => (
       <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} initialClient={c.connectInitial} />
     ),
   },
   "empty-space": {
-    shown: (c) => c.shown && c.empty,
-    render: (c) => (
-      <EmptySpaceModule manages={c.manages} keyReady={c.keyReady} onWrite={c.addSource} />
-    ),
+    shown: (c) => c.shown && c.empty && c.firstRun === undefined,
+    render: () => <EmptySpaceModule />,
   },
   // The guide for an Owner or Admin; a Member's checklist (the steps they can do themselves, as named links) wherever
   // the edition has accounts. Once the Space has data it folds to one line.
   checklist: {
-    shown: (c) => c.accountShown && (c.guided || memberGuide(c)) && !c.guide.hidden && !c.failed && !c.noSpace,
+    shown: (c) => c.accountShown && (c.guided || memberGuide(c)) && !c.guide.hidden && !c.failed && !c.noSpace && c.firstRun === undefined,
     render: (c) => c.guided
       ? (
         <ChecklistModule
@@ -155,32 +175,26 @@ export const OVERVIEW_MODULES: Readonly<Partial<Record<OverviewModuleId, ModuleD
       )
       : <ChecklistModule guide={undefined} upNext={undefined} doneCount={0} empty={c.empty} onStep={undefined} onHide={c.guide.onHide} />,
   },
-  // Step 1 of the guide, under the checklist: the connect flow, with OAuth or a key for the agent. The checklist's
-  // connect step brings it into view (and back, for a second tool once one is connected).
-  connect: {
-    shown: (c) => c.accountShown && hasSpace(c) && c.guided && (c.empty || !c.guide.progress.connect || c.connectWanted || c.connectInitial !== undefined),
-    render: (c) => (
-      <edition.AgentConnect api={c.api} session={c.session} allowKey={c.manages && !c.demo} initialClient={c.connectInitial} />
-    ),
-  },
-  // Ask the Space: once there is something in it to ask about.
+  // Ask the Space: once there is something in it to ask about. The first-run block has the question in it.
   ask: {
-    shown: (c) => c.shown && c.hasData && c.board.space !== undefined && !c.demo,
+    shown: (c) => c.shown && c.hasData && c.board.space !== undefined && !c.demo && c.firstRun === undefined,
     render: (c) => c.board.space === undefined ? null : <AskBox api={c.api} spaceId={c.board.space.id} onAsked={c.guide.onAsked} />,
   },
   // The one placeholder for the Space's own modules (chain, graph, the empty Space) until they can be drawn together.
   pending: { shown: (c) => !c.shown && hasSpace(c), render: () => <OverviewPending /> },
   chain: { shown: (c) => c.shown && hasSpace(c) && !c.empty, render: (c) => <ChainModule cells={c.cells} /> },
-  graph: { shown: (c) => c.shown && c.hasData, render: (c) => <GraphModule board={c.board} /> },
+  // One or two dots say nothing yet, and the first run needs the room.
+  graph: { shown: (c) => c.shown && c.hasData && c.firstRun === undefined && c.board.snapshot.memories.length >= GRAPH_FROM, render: (c) => <GraphModule board={c.board} /> },
   // The main column and the rail are drawn with the first reveal and then stay: while another Space loads, activity
-  // holds its room in its own loading state, so the rail beside it does not move across the page and back.
+  // holds its room in its own loading state, so the rail beside it does not move across the page and back. On a first run
+  // they would list nothing, so they wait for the first content.
   activity: {
-    shown: (c) => c.accountShown && c.manages && hasSpace(c),
-    render: (c) => <ActivityModule loading={c.loading || !c.shown} feed={c.feed} withAction={c.hasData} keyNames={c.keyNames} />,
+    shown: (c) => c.accountShown && c.manages && hasSpace(c) && !c.fresh,
+    render: (c) => <ActivityModule loading={c.loading || !c.shown || c.feedLoading} onRetry={c.onFeedRetry} feed={c.feed} withAction={c.hasData} />,
   },
   // As before, not while the Space on the page is read again; it does stay while another Space loads (`!c.shown`).
   access: { shown: (c) => c.accountShown && !c.manages && !c.failed && (!c.loading || !c.shown), render: () => <AccessModule /> },
-  spaces: { shown: (c) => c.accountShown && hasSpace(c), render: (c) => <SpacesModule board={c.board} /> },
-  keys: { shown: (c) => c.accountShown && c.manages && hasSpace(c), render: (c) => <KeysModule keys={c.board.keys} complete={c.board.keysComplete} loading={c.loading} /> },
-  usage: { shown: (c) => c.accountShown && !c.failed, render: (c) => <UsageModule api={c.api} tick={c.tick} /> },
+  spaces: { shown: (c) => c.accountShown && hasSpace(c) && !c.fresh, render: (c) => <SpacesModule board={c.board} /> },
+  keys: { shown: (c) => c.accountShown && c.manages && hasSpace(c) && !c.fresh, render: (c) => <KeysModule keys={c.board.keys} complete={c.board.keysComplete} loading={c.loading} /> },
+  usage: { shown: (c) => c.accountShown && !c.failed && !c.fresh, render: (c) => <UsageModule api={c.api} tick={c.tick} /> },
 }

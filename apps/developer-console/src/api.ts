@@ -2,7 +2,7 @@ import type { AgentKeyRequest, IssuedAgentKey } from "./connect-agent.ts"
 import type { MetadataScope } from "./metadata-scope.ts"
 import type { OnboardingState, ServerStep } from "./onboarding.ts"
 import type { SpaceProcessingSummary } from "./processing.ts"
-import type { AuditEvent, Entry, KnowledgeState, ListKind, Memory, Snapshot, TreeItem } from "./space-data.ts"
+import type { Entry, KnowledgeState, ListKind, Memory, Snapshot, TreeItem } from "./space-data.ts"
 import type { RequestLog, RequestLogFilters, RequestLogPage, RetrievalTrace } from "./observe/types.ts"
 
 export type AuthConfig = {
@@ -865,6 +865,13 @@ export function createApi(
     )),
     /** 撤销一条遗忘请求：记忆恢复生效，请求撤回，留审计记录。 */
     undoForgetRequest: (id: string) => json<ForgetRequestUndo>(`/v2/forget-requests/${encodeURIComponent(id)}/undo`, { method: "POST" }),
+    /**
+     * Writes one memory of the Space (`POST /v2/memories`): a statement of the person, in effect at once. Writing one that
+     * is already there returns it and adds nothing.
+     */
+    createMemory: (spaceId: string, text: string) => json<Memory>("/v2/memories", {
+      method: "POST", body: { scope: "project", space_id: spaceId, kind: "decision", text },
+    }),
     /** Confirms or rejects a candidate (`POST /v2/memories/{id}/review`, needs `memory:confirm`). */
     reviewMemory: (id: string, decision: "confirm" | "reject") => json<Memory>(`/v2/memories/${encodeURIComponent(id)}/review`, { method: "POST", body: { decision } }),
     /** Replaces a memory's text with a corrected one (`POST /v2/memories/{id}/correct`, needs `memory:confirm`); the answer is the new memory. */
@@ -978,9 +985,6 @@ export function createApi(
     onboardingEvent: async (step: ServerStep): Promise<void> => {
       await request("/v2/onboarding/events", { method: "POST", body: { step } })
     },
-
-    auditEvents: (spaceId?: string) => json<Page<AuditEvent>>(
-      `/v2/audit/events?limit=50${spaceId === undefined ? "" : `&space_id=${encodeURIComponent(spaceId)}`}`),
 
     /** 请求流水和检索轨迹：只给团队的 Owner 和 Admin，会话读得到（服务端白名单里有这三条）。 */
     requestLogs: (filters: RequestLogFilters, cursor?: string) => {

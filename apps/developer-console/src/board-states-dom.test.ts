@@ -129,11 +129,11 @@ test("one failing audit or key read does not stop the Files page from reading th
   assert.equal(host.querySelector('[role="alert"]'), null)
 })
 
-test("a failed key or audit read is said, not drawn as no keys and no activity", async () => {
+test("a failed key read is said, not drawn as no keys", async () => {
   const { api } = fakeBackend({ failing: { "GET /v2/api-keys": 500 } })
   const host = await mount("en", pages.DataView, { api, lens: "files" })
   await until("files table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  assert.match(text(host), /Keys and recent activity could not be read/u)
+  assert.match(text(host), /API keys could not be read/u)
   const healthy = fakeBackend()
   document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
   resetSpaceStore()

@@ -25,14 +25,15 @@ import {
 // ---- who may write ----
 
 /**
- * Why the console cannot write in `folder` of this Space, or `undefined` when it can. Capabilities not read yet count as
- * allowed (the server still decides), the same as the delete buttons (`permissionsFor`).
+ * Why the console cannot add files in `folder` of this Space, or `undefined` when it can. `adds`: whether this console
+ * adds content at all (`addsContent`). Capabilities not read yet count as allowed (the server still decides), the same as
+ * the delete buttons (`permissionsFor`).
  */
 export function writeReason(
-  fileWrites: boolean, capabilities: readonly Capability[] | undefined,
+  adds: boolean, capabilities: readonly Capability[] | undefined,
   space: Pick<Space, "access_role" | "write_root"> | undefined, folder: string,
 ): MessageKey | undefined {
-  if (!fileWrites) return "perm.fileWritesKey"
+  if (!adds) return "perm.fileWritesKey"
   if (capabilities !== undefined && !capabilities.includes("knowledge:write")) return "perm.needWrite"
   if (space?.access_role === "viewer") return "perm.viewer"
   if (space?.write_root !== undefined && !isWithin(folder, space.write_root)) return "perm.outsideWriteRoot"
@@ -74,6 +75,8 @@ export type UploadItem = {
   readonly error?: string
   /** A name the API would refuse: not sent at all. */
   readonly problem?: NameProblem
+  /** Trying again cannot help (the file is too large for this console). */
+  readonly final?: boolean
   readonly receipt?: WriteReceipt
   /** Replace a file that is already at the path (set by "Replace"). */
   readonly replace: boolean
@@ -91,9 +94,11 @@ export type Uploads = {
 /**
  * The upload queue: one file at a time (a Space takes a few writes at once, and one at a time keeps the order the files
  * were chosen in). `onWritten` runs after each file that was written, so the list and the processing strip catch up.
+ * `maxBytes`: the largest file this console sends (a console that only adds files sends one request per file, never an
+ * upload in parts); a larger one is refused here, with the way that takes it.
  */
-export function useUploads(transport: Transport, onWritten: (item: UploadItem) => void): Uploads {
-  const { t } = useI18n()
+export function useUploads(transport: Transport, onWritten: (item: UploadItem) => void, maxBytes = Number.POSITIVE_INFINITY): Uploads {
+  const { t, language } = useI18n()
   const [items, setItems] = useState<readonly UploadItem[]>([])
   const running = useRef(false)
   const next = useRef(1)
@@ -130,15 +135,16 @@ export function useUploads(transport: Transport, onWritten: (item: UploadItem) =
   const add = useCallback((files: readonly File[], spaceId: string, folder: string) => {
     const added = files.map((file): UploadItem => {
       const problem = nameProblem(file.name)
+      const tooLarge = file.size > maxBytes
       const id = next.current
       next.current += 1
       return {
-        id, spaceId, file, path: joinPath(folder, file.name), state: problem === undefined ? "queued" : "failed", sent: 0, replace: false,
-        ...(problem === undefined ? {} : { problem }),
+        id, spaceId, file, path: joinPath(folder, file.name), state: problem === undefined && !tooLarge ? "queued" : "failed", sent: 0, replace: false,
+        ...(problem !== undefined ? { problem } : tooLarge ? { error: t("upload.tooLargeHere", { limit: formatBytes(maxBytes, language) }), final: true } : {}),
       }
     })
     setItems((current) => [...current, ...added])
-  }, [])
+  }, [maxBytes, t, language])
   const retry = useCallback((id: number, replace: boolean) => {
     setItems((current) => current.map((item) => {
       if (item.id !== id) return item
@@ -155,10 +161,14 @@ export function useUploads(transport: Transport, onWritten: (item: UploadItem) =
 }
 
 /** One line per file: name, where it goes, a bar while it is sent, then what happened and what can be done about it. */
-export function UploadList({ uploads, onOpen }: {
+export function UploadList({ uploads, onOpen, replaces = true, next = true }: {
   readonly uploads: Uploads
   /** Opens a written file's card (its processing stage is there). */
   readonly onOpen: (item: UploadItem) => void
+  /** Whether this console may replace a file that is there; without it a taken name is only reported. */
+  readonly replaces?: boolean
+  /** Whether to name the next step once files are written. Off where the block around the list has its own. */
+  readonly next?: boolean
 }) {
   const { t, language } = useI18n()
   const { items } = uploads
@@ -179,7 +189,7 @@ export function UploadList({ uploads, onOpen }: {
         <h2>{t("upload.title")}</h2>
         <span className="muted small" role="status" aria-live="polite">{t("upload.summary", { done, total: items.length })}</span>
         <span className="upload-head-end">
-          {settled && done > 0 && <NextLink href="/memory">{t("upload.next")}</NextLink>}
+          {next && settled && done > 0 && <NextLink href="/?start=ask">{t("upload.next")}</NextLink>}
           {settled && <button type="button" className="button button-small button-quiet" onClick={uploads.clear}>{t("upload.clear")}</button>}
         </span>
       </header>
@@ -199,8 +209,8 @@ export function UploadList({ uploads, onOpen }: {
                 : null}
               <span className={item.state === "failed" || item.state === "exists" ? "small upload-state note-error-text" : "small upload-state"}>{stateText(item)}</span>
               <span className="upload-actions">
-                {item.state === "exists" && <button type="button" className="button button-small button-quiet" onClick={() => { uploads.retry(item.id, true) }}>{t("upload.replace")}</button>}
-                {item.state === "failed" && item.problem === undefined && (
+                {item.state === "exists" && replaces && <button type="button" className="button button-small button-quiet" onClick={() => { uploads.retry(item.id, true) }}>{t("upload.replace")}</button>}
+                {item.state === "failed" && item.problem === undefined && item.final !== true && (
                   <button type="button" className="button button-small button-quiet" onClick={() => { uploads.retry(item.id, item.replace) }}>{t("common.retry")}</button>
                 )}
                 {item.state === "done" && item.receipt !== undefined && item.receipt.entryId !== "" && (
@@ -242,6 +252,7 @@ export function FolderPath({ folder, onFolder }: { readonly folder: string; read
 /**
  * Above the file list: the folder new files go to, then Upload (the page's one solid action), New folder and New file.
  * Drawn the same in every state; when the console cannot write here the buttons are disabled and the reason is beside them.
+ * Without `onNewFolder` (a console that only adds files) there is no New folder: writing a file creates its folders.
  */
 export function WriteBar({ folder, onFolder, reason, ready = true, onFiles, onNewFolder, onNewFile }: {
   readonly folder: string
@@ -250,7 +261,7 @@ export function WriteBar({ folder, onFolder, reason, ready = true, onFiles, onNe
   /** False while the Space is not known yet: the buttons are there, disabled, without a reason. */
   readonly ready?: boolean
   readonly onFiles: (files: readonly File[]) => void
-  readonly onNewFolder: () => void
+  readonly onNewFolder?: (() => void) | undefined
   readonly onNewFile: () => void
 }) {
   const { t } = useI18n()
@@ -273,7 +284,9 @@ export function WriteBar({ folder, onFolder, reason, ready = true, onFiles, onNe
         <button type="button" className="button button-small button-primary" disabled={disabled} aria-describedby={described} onClick={() => { input.current?.click() }}>
           {t("files.upload")}
         </button>
-        <button type="button" className="button button-small button-quiet" disabled={disabled} aria-describedby={described} onClick={onNewFolder}>{t("files.newFolder")}</button>
+        {onNewFolder !== undefined && (
+          <button type="button" className="button button-small button-quiet" disabled={disabled} aria-describedby={described} onClick={onNewFolder}>{t("files.newFolder")}</button>
+        )}
         <button type="button" className="button button-small button-quiet" disabled={disabled} aria-describedby={described} onClick={onNewFile}>{t("files.newFile")}</button>
       </div>
       {reason !== undefined && <p id={reasonId} className="muted small write-bar-reason">{t(reason)}</p>}

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react"
 
 import { edition } from "#edition"
-import { lookup, useI18n, type Language } from "../../i18n.ts"
+import { requesterName, type AgentAction } from "../../agent-activity.ts"
+import { useI18n } from "../../i18n.ts"
 import type { FeedItem } from "../../overview-model.ts"
 import { Skeleton, StatusLabel, Time, type StatusTone } from "../../ui.tsx"
 import { AppLink, NextLink } from "../kit/AppLink.tsx"
@@ -16,18 +17,10 @@ const OUTCOME_TONE: Readonly<Record<"denied" | "failed", StatusTone>> = { denied
 
 type T = ReturnType<typeof useI18n>["t"]
 
-/** The request's name in words ("Retrieved context"); the raw audit action stays in the row's `title`. */
-function actionText(action: string, language: Language): string {
-  return lookup(language, `activity.action.${action}`, lookup(language, "activity.action.other", action))
-}
-
-/**
- * One row of recent activity: when and by which key, what, and the outcome; the whole row opens the record it is
- * about.
- */
-function ActivityRow({ item, keyNames }: { readonly item: FeedItem; readonly keyNames: ReadonlyMap<string, string> }) {
-  const { t } = useI18n()
-  const by = item.kind === "event" && item.event.key_id !== undefined ? keyNames.get(item.event.key_id) : undefined
+/** One row of recent activity: when and by which agent, what, and the outcome; the whole row opens what it is about. */
+function ActivityRow({ item }: { readonly item: FeedItem }) {
+  const { t, language } = useI18n()
+  const by = item.kind === "request" ? requesterName(item.row, language) : undefined
   const body = (
     <>
       <span className="activity-when">
@@ -38,26 +31,21 @@ function ActivityRow({ item, keyNames }: { readonly item: FeedItem; readonly key
       {activityOutcome(item, t)}
     </>
   )
-  if (item.href === undefined) return <li>{body}</li>
   return <li className="is-link"><AppLink href={item.href} className="activity-link">{body}</AppLink></li>
 }
 
 function activitySubject(item: FeedItem, t: T): ReactNode {
-  if (item.kind === "event") {
-    return (
-      <EventSubject action={item.event.action} count={item.count} t={t} />
-    )
-  }
+  if (item.kind === "request") return <RequestSubject action={item.action} route={item.row.route} count={item.count} t={t} />
   const label = t(item.kind === "failed" ? "activity.failedSource" : "activity.newMemory")
   const text = item.kind === "failed" ? (item.entry.file?.path ?? item.entry.title) : item.memory.text
   return <span className="activity-subject"><span className="activity-kind">{label}</span><span className="activity-text">{text}</span></span>
 }
 
-function EventSubject({ action, count, t }: { readonly action: string; readonly count: number; readonly t: T }) {
-  const { language } = useI18n()
+/** What the request did, in words ("Retrieved context"); its route stays in the row's `title`. */
+function RequestSubject({ action, route, count, t }: { readonly action: AgentAction; readonly route: string; readonly count: number; readonly t: T }) {
   return (
-    <span className="activity-subject" title={action}>
-      <span className="activity-text">{actionText(action, language)}</span>
+    <span className="activity-subject" title={route}>
+      <span className="activity-text">{t(`activity.action.${action}`)}</span>
       {count > 1 && <span className="activity-repeat">{t("activity.repeat", { n: count })}</span>}
     </span>
   )
@@ -66,9 +54,10 @@ function EventSubject({ action, count, t }: { readonly action: string; readonly 
 function activityOutcome(item: FeedItem, t: T): ReactNode {
   // A request that went through needs no label; only a refused or failed request is marked. The row keeps its grid,
   // so an empty outcome cell does not move the other cells.
-  if (item.kind === "event") {
-    if (item.event.outcome === "allowed") return null
-    return <StatusLabel tone={OUTCOME_TONE[item.event.outcome]}>{t(`outcome.${item.event.outcome}`)}</StatusLabel>
+  if (item.kind === "request") {
+    if (item.row.status < 400) return null
+    const outcome = item.row.status === 401 || item.row.status === 403 ? "denied" : "failed"
+    return <StatusLabel tone={OUTCOME_TONE[outcome]}>{t(`outcome.${outcome}`)}</StatusLabel>
   }
   if (item.kind === "failed") return <StatusLabel tone="error">{t("outcome.failed")}</StatusLabel>
   // A memory row states the memory's state, not its kind again.
@@ -86,25 +75,27 @@ const SKELETON = (
 )
 
 /**
- * Recent activity: requests made with API keys (named by their key), sources that failed and memories that were added,
- * newest first; a burst of identical requests is one row with a count. Each row opens the record it is about. The
- * header links to Request logs (all requests, with details) where this edition has it. Empty, it says what will be
- * listed.
+ * Recent activity: what agents and code did (named by the agent or its key), sources that failed and memories that were
+ * added, newest first; a burst of identical requests is one row with a count. The person's own page views are not
+ * activity. Each row opens what it is about. The header links to Request logs (all requests, with details) where this
+ * edition has it. Empty, it says what will be listed.
  *
  * `withAction`: only a Space that already has content offers Open Quickstart here. A Space with nothing in it offers it
  * once, in the empty-Space panel; deciding by "has content" (known as soon as the board is read) rather than by "empty"
  * (known only after the processing summary) keeps the link from showing and then vanishing.
  */
-export function ActivityModule({ loading, feed, withAction, keyNames = NO_NAMES }: {
+export function ActivityModule({ loading, onRetry, feed, withAction }: {
   readonly loading: boolean
+  /** The agents' requests could not be read; reads them again. The list would say "no activity" without knowing it. */
+  readonly onRetry?: (() => void) | undefined
   readonly feed: readonly FeedItem[]
   readonly withAction: boolean
-  /** Key names by key id, to say which key made a request. */
-  readonly keyNames?: ReadonlyMap<string, string>
 }) {
   const { t } = useI18n()
   const status = loading
     ? LOADING
+    : onRetry !== undefined
+    ? { kind: "error" as const, title: t("activity.failed"), retry: onRetry }
     : feed.length === 0
       ? { kind: "empty" as const, title: t("activity.empty"), body: t("activity.empty.body"), action: withAction && edition.hasRoute("/quickstart") ? <NextLink href="/quickstart">{t("activity.empty.action")}</NextLink> : undefined }
       : READY
@@ -113,9 +104,7 @@ export function ActivityModule({ loading, feed, withAction, keyNames = NO_NAMES 
       id="activity" title={t("activity.title")} className="activity-section" status={status} skeleton={SKELETON}
       action={edition.hasRoute("/logs") ? <AppLink href="/logs" className="module-link">{t("activity.all")}</AppLink> : undefined}
     >
-      <ul className="activity">{feed.map((item) => <ActivityRow key={item.key} item={item} keyNames={keyNames} />)}</ul>
+      <ul className="activity">{feed.map((item) => <ActivityRow key={item.key} item={item} />)}</ul>
     </ModuleFrame>
   )
 }
-
-const NO_NAMES: ReadonlyMap<string, string> = new Map()

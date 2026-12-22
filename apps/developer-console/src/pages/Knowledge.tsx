@@ -17,6 +17,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { edition } from "#edition"
+import { addsContent } from "../edition/types.ts"
 import { ApiError, managesTeam, type Api, type Session } from "../api.ts"
 import { kindLabel } from "../board.tsx"
 import { localeOf, lookup, useI18n, type MessageKey, type Translate } from "../i18n.ts"
@@ -709,7 +710,7 @@ function Tables({ client, map }: { readonly client: KnowledgeApi; readonly map: 
     return (
       <StateBlock
         title={t("kn.empty.tables")}
-        action={edition.fileWrites ? <NextLink href="/files">{t("empty.uploadFiles")}</NextLink> : <NextLink href="/quickstart">{t("kn.empty.quickstart")}</NextLink>}
+        action={addsContent(edition) ? <NextLink href="/files">{t("files.upload")}</NextLink> : <NextLink href="/quickstart">{t("kn.empty.quickstart")}</NextLink>}
       >
         {t("kn.empty.tablesBody")}
       </StateBlock>

@@ -1,8 +1,8 @@
 import { useCallback } from "react"
 
-import { keyNames, type AgentKeyRequest, type IssuedForAgent } from "../connect-agent.ts"
+import { keyNames } from "../connect-agent.ts"
 import { connectModeOf } from "../connect-clients.ts"
-import { localPage, localRequest, type IssuedAgentKey } from "../edition/local-transport.ts"
+import { issueLocalAgentKey, localPage } from "../edition/local-transport.ts"
 import type { AgentConnectProps } from "../edition/types.ts"
 import { ConnectAgent } from "../modules/connect/ConnectAgent.tsx"
 import { useSpaces } from "../space-store.ts"
@@ -19,16 +19,12 @@ import { useSpaces } from "../space-store.ts"
 export function LocalAgentConnect({ api, allowKey, onIssued, initialClient, heading }: AgentConnectProps) {
   const { spaces, current } = useSpaces(api)
   const mode = connectModeOf(localPage.apiUrl)
-  const issue = useCallback(async (request: AgentKeyRequest): Promise<IssuedForAgent> => {
-    const issued = await localRequest<IssuedAgentKey>(localPage, "/api/agent-keys", request)
-    return { name: request.name, token: issued.token, keyId: issued.key_id, personal: false }
-  }, [])
   const loadKeyNames = useCallback(() => keyNames(api), [api])
   if (!allowKey && mode !== "cloud") return null
   return (
     <ConnectAgent
       apiUrl={localPage.apiUrl} mode={mode} signIn={mode === "cloud"} allowKey={allowKey} spaces={spaces}
-      currentSpaceId={current?.id} issue={issue} loadKeyNames={loadKeyNames} onIssued={onIssued} initialClient={initialClient}
+      currentSpaceId={current?.id} issue={issueLocalAgentKey} loadKeyNames={loadKeyNames} onIssued={onIssued} initialClient={initialClient}
       heading={heading}
     />
   )

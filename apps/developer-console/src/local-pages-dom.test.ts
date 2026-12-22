@@ -446,7 +446,7 @@ test("the role comes from the key: an administrator's un-narrowed key is the Own
   root = undefined
   document.body.innerHTML = '<div id="root"></div>'
   const overview = await openConsole("/")
-  await until("the connect flow on the Overview", () => overview.host.querySelector("main section.agent-connect") !== null)
+  await until("the first-run block on the Overview, which makes an agent's key", () => overview.host.querySelector('main [data-module="first-run"] [data-path="agent"]') !== null)
 })
 
 test("an agent's key, a key limited to Spaces or a metadata scope, and a key without knowledge:manage are Members: no key management, no agent form", async () => {
@@ -472,7 +472,7 @@ test("an agent's key, a key limited to Spaces or a metadata scope, and a key wit
         const block = host.querySelector(".state-block")
         assert.ok(block !== null && lead !== null && (lead.compareDocumentPosition(block as unknown as Node) & 4) !== 0, `${name}: purpose line above the note`)
       }
-      assert.equal(host.querySelector(".agent-connect"), null, `${name} ${path}: no connect flow`)
+      assert.equal(host.querySelector('.agent-connect, [data-module="first-run"]'), null, `${name} ${path}: no connect flow, no first-run block`)
       assert.ok(![...host.querySelectorAll("button")].some((button) => /^(?:New key|Create key|Issue key)$/u.test(button.textContent?.trim() ?? "")), `${name} ${path}: no key button`)
       assert.doesNotMatch(textOf(host), /Owner|Admin\b|Member|team/u)
       // The request logs, an administrator's, are not asked for.
@@ -539,16 +539,19 @@ test("the boot failure joins its two sentences the way each language does: a spa
   }
 })
 
-test("the local Overview has no checklist and no step ticked by the console's own key; the connect panel stays", async () => {
+test("the local Overview of an empty Space is the first-run block, with no checklist and nothing ticked by the console's own key", async () => {
   localStorage.clear()
   routes = { "GET /v2/api-keys": () => json(200, { data: [{ id: "key_root", name: "root", prefix: "mb_root", capabilities: ["knowledge:read"], created_at: "2026-12-01T00:00:00Z" }] }) }
   const { host } = await openConsole("/")
-  await until("the connect panel", () => host.querySelector("main section.agent-connect") !== null)
+  await until("the first-run block", () => host.querySelector('main [data-module="first-run"]') !== null)
   assert.ok(host.querySelector("main .onboard") === null, `an edition without accounts has no checklist: ${(host.querySelector("main .onboard")?.outerHTML ?? "").slice(0, 300)}`)
   assert.equal(host.querySelector("main .onboard-name"), null, "no step 1")
-  // The product sentence, the one the sign-in page says, under the Overview title for everyone, then the page's purpose.
-  assert.match(host.querySelector("main .page-header .lead")?.textContent ?? "", /^Mirabase stores your files and turns them into knowledge and memory for your agents\. View the current Space/u)
-  assert.ok(host.querySelector("main .agent-connect .connect-tiles") !== null, "the client tiles are the front door")
+  // The product sentence, the one the sign-in page says, and the docs: the line on how to use the layers comes with them.
+  assert.equal(host.querySelector("main .page-header .lead")?.textContent, "Mirabase stores your files and turns them into knowledge and memory for your agents. Read the docs ↗ (opens in a new tab)")
+  const block = host.querySelector('main [data-module="first-run"]') as unknown as HTMLElement
+  assert.deepEqual([...block.querySelectorAll('[role="tab"]')].map((tab) => [tab.textContent, tab.getAttribute("aria-selected")]), [["Add content", "true"], ["Connect an agent", "false"]])
+  assert.equal(host.querySelector("main .agent-connect"), null, "one way in: the full connect flow is on Connected agents")
+  assert.equal(host.querySelector('main [data-module="empty-space"]'), null)
   assert.ok(!/MIRABASE_API_KEY/u.test(textOf(host)), "the root key's variable is not offered to an agent")
 })
 
@@ -562,14 +565,19 @@ test("the empty Files page of the local console has no button that returns to it
   assert.ok([...host.querySelectorAll("main button")].some((button) => button.textContent?.trim() === "Upload files"), "the upload bar is right above")
 })
 
-test("a bare /?start on the local console is removed from the address and opens nothing", async () => {
-  localStorage.clear()
-  routes = {}
-  const { host } = await openConsole("/?start")
-  await until("the Overview", () => host.querySelector("main h1") !== null)
-  await new Promise((resolve) => { setTimeout(resolve, 50) })
-  assert.equal(location.pathname, "/")
-  assert.equal(location.search, "")
+test("/?start on the local console puts the person in the first-run block and is removed from the address", async () => {
+  for (const [address, focused] of [["/?start", "TEXTAREA"], ["/?start=add", "TEXTAREA"], ["/?start=connect", "BUTTON"]] as const) {
+    if (root !== undefined) act(() => { root?.unmount() })
+    root = undefined
+    document.body.innerHTML = '<div id="root"></div>'
+    localStorage.clear()
+    routes = {}
+    const { host } = await openConsole(address)
+    await until(`${address}: focus`, () => document.activeElement?.closest('[data-module="first-run"]') !== null && document.activeElement?.tagName === focused)
+    assert.equal(document.activeElement?.closest("[data-path]")?.getAttribute("data-path"), address.endsWith("connect") ? "agent" : "console", address)
+    assert.equal(host.querySelector("[data-path]:not([hidden])")?.getAttribute("data-path"), address.endsWith("connect") ? "agent" : "console", address)
+    assert.equal(location.pathname + location.search, "/", address)
+  }
 })
 
 const FILE = {
@@ -577,9 +585,94 @@ const FILE = {
   file: { path: "/plan.md", size: 1200, media_type: "text/markdown" }, knowledge: { state: "indexed" },
 }
 const READY = { queued: 0, processing: 0, searchable: 0, ready: 1, failed: 0 }
+/** A Space with one processed file: the Overview is past its first run. */
+const WITH_FILE = {
+  "GET /v2/entries": () => json(200, { data: [FILE] }),
+  [`GET /v2/spaces/${SPACE}/processing`]: () => json(200, { space_id: SPACE, counts: READY, memory: { pending: 0 }, failures: [] }),
+}
+/** What the page header's line said, and whether "From files to context" was on the page, each time either changed. */
+function recordLead(): { readonly said: { readonly text: string; readonly layers: boolean }[]; readonly stop: () => void } {
+  const said: { text: string; layers: boolean }[] = []
+  const observer = new MutationObserver(() => {
+    const text = document.querySelector(".page-header .lead")?.textContent
+    if (text === undefined || text === null) return
+    const layers = document.querySelector('[data-module="chain"]') !== null
+    const last = said.at(-1)
+    if (last?.text !== text || last.layers !== layers) said.push({ text, layers })
+  })
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+  return { said, stop: () => { observer.disconnect() } }
+}
+
+test("the Overview says how to use the layers once they are on the page: with an empty Space it says what Mirabase does, in every language", async () => {
+  const loaded = await load()
+  const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
+  for (const language of ["en", "zh", "es"] as const) {
+    if (root !== undefined) act(() => { root?.unmount() })
+    root = undefined
+    document.body.innerHTML = '<div id="root"></div>'
+    localStorage.clear()
+    routes = {}
+    const t = loaded.i18n.translator(language)
+    const gap = loaded.i18n.sentenceGap(language)
+    const docs = `${t("common.readDocs")} ↗${t("site.newTab")}`
+    const { said, stop } = recordLead()
+    try {
+      const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false }, language)
+      const lead = () => host.querySelector(".page-header .lead")?.textContent
+      await until(`${language}: the first-run block`, () => host.querySelector('[data-module="first-run"]') !== null)
+      assert.equal(lead(), `${t("product.sentence")}${gap}${docs}`, language)
+      routes = WITH_FILE
+      await act(async () => { (host.querySelector(".page-actions button") as unknown as HTMLElement).click() })
+      await until(`${language}: the layers`, () => host.querySelector('[data-module="chain"]') !== null)
+      assert.equal(lead(), `${t("product.sentence")}${gap}${t("page.overview.purpose")}${gap}${docs}`, language)
+      assert.deepEqual(said.filter((then) => then.text.includes(t("page.overview.purpose")) && !then.layers), [], `${language}: never said without them`)
+    } finally {
+      stop()
+    }
+  }
+})
+
+test("the Overview's line stays as it is while another Space is read", async () => {
+  const OTHER = "col_local02"
+  const space = (id: string, name: string) => ({ id, name, is_default: id === SPACE, created_at: "2026-12-01T00:00:00Z" })
+  routes = {
+    ...WITH_FILE,
+    "GET /v2/spaces": () => json(200, { data: [space(SPACE, "Default"), space(OTHER, "Research")] }),
+    [`GET /v2/spaces/${OTHER}/processing`]: () => json(200, { space_id: OTHER, counts: READY, memory: { pending: 0 }, failures: [] }),
+  }
+  const loaded = await load()
+  const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
+  let release: () => void = () => undefined
+  const read = new Promise<void>((resolve) => { release = resolve })
+  const api = loaded.createApi(ENGINE, async (input, init) => {
+    const url = new URL(String(input))
+    if (url.href.includes(OTHER)) await read
+    return engine((init?.method ?? "GET").toUpperCase(), url.pathname)
+  })
+  const host = await mountPage(loaded, Overview, { api, session: OWNER, demo: false })
+  await until("the layers of the first Space", () => host.querySelector('[data-module="chain"]') !== null)
+  const line = host.querySelector(".page-header .lead")?.textContent ?? ""
+  assert.match(line, /select a layer to open its page/u)
+  const { said, stop } = recordLead()
+  try {
+    await act(async () => { (host.querySelector(".page-header .space-picker button") as unknown as HTMLElement).click() })
+    const other = [...document.querySelectorAll('[role="option"], [role="menuitemradio"]')].find((option) => /Research/u.test(option.textContent ?? "")) as unknown as HTMLElement
+    assert.ok(other, "the other Space in the picker")
+    await act(async () => { other.click() })
+    await until("the other Space's placeholder", () => host.querySelector(".overview-pending") !== null)
+    assert.equal(host.querySelector('[data-module="chain"]'), null)
+    release()
+    await until("the layers of the other Space", () => host.querySelector('[data-module="chain"]') !== null)
+    assert.deepEqual([...new Set(said.map((then) => then.text))], [line])
+  } finally {
+    stop()
+  }
+})
+
 const AGENT_KEY = { id: "key_agent", name: "cursor", prefix: "mb_agent", capabilities: ["knowledge:read", "knowledge:write"], created_at: "2026-12-01T00:00:00Z" }
 
-test("an edition that supplies its own onboarding dialog gets ?start=<tool>: the connect panel under the checklist opens on the tool, not the dialog", async () => {
+test("an edition that supplies its own onboarding dialog gets ?start=<tool>: the connect flow opens on the tool, not the dialog or the first-run block", async () => {
   routes = {
     "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones: {} }),
   }
@@ -595,6 +688,7 @@ test("an edition that supplies its own onboarding dialog gets ?start=<tool>: the
     const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
     await until("the connect panel on the tool", () => host.querySelector('.agent-connect[data-client="claude"]') !== null)
     assert.ok(host.querySelector(".onboard"), "the checklist")
+    assert.equal(host.querySelector('[data-module="first-run"]'), null, "they named what they came for")
     assert.equal(host.querySelector("[data-fake-onboarding]"), null, "the setup dialog stays closed")
     assert.equal(location.search, "")
   } finally {
@@ -602,11 +696,8 @@ test("an edition that supplies its own onboarding dialog gets ?start=<tool>: the
   }
 })
 
-test("the checklist's connect row brings the connect panel into view and focuses it, without the setup dialog; once connected it brings the panel back", async () => {
-  let milestones: Record<string, string> = {}
-  routes = {
-    "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones }),
-  }
+test("a step of the checklist opens the first-run block on its tab, never the setup dialog; Close puts it away again", async () => {
+  routes = { "GET /v2/onboarding": () => json(200, { plan: "free", signup_mode: "instant", answer_available: true, milestones: { first_write: "2026-12-18T00:00:00Z" } }), ...WITH_FILE }
   history.replaceState(null, "", "/")
   const loaded = await load()
   function Dialog(props: Props) {
@@ -614,38 +705,21 @@ test("the checklist's connect row brings the connect panel into view and focuses
   }
   const writable = loaded.edition as { Onboarding: unknown }
   writable.Onboarding = Dialog
-  const connectRow = (host: HTMLElement) => [...host.querySelectorAll(".onboard button")].find((button) => button.classList.contains("onboard-head") && /Connect an agent/u.test(button.textContent ?? "")) as unknown as HTMLElement | undefined
+  const named = (host: HTMLElement, name: RegExp, within: string) => [...host.querySelectorAll(`${within} button`)].find((button) => name.test(button.textContent ?? "")) as unknown as HTMLElement
   try {
     const { Overview } = await server.ssrLoadModule("/src/pages/Overview.tsx") as { Overview: ComponentType<Props> }
     const host = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
-    await until("the checklist", () => host.querySelector(".onboard") !== null)
-    const row = connectRow(host)
-    assert.ok(row, "the connect row")
-    await act(async () => { row.click() })
+    await until("the checklist, one line over the content", () => host.querySelector(".onboard.is-line") !== null)
+    assert.equal(host.querySelector('[data-module="first-run"]'), null, "the Space holds content: no first run unasked")
+    await act(async () => { named(host, /^Connect an agent/u, ".onboard-line-action").click() })
+    await until("the agent's tab with focus", () => document.activeElement?.closest('[data-module="first-run"] [data-path="agent"]') !== null && document.activeElement?.tagName === "BUTTON")
+    assert.equal(host.querySelector(".onboard"), null, "one way in at a time")
+    await act(async () => { named(host, /^Close$/u, '[data-module="first-run"]').click() })
+    assert.equal(host.querySelector('[data-module="first-run"]'), null)
+    await act(async () => { named(host, /^Show steps$/u, ".onboard").click() })
+    await act(async () => { named(host, /Add content/u, ".onboard ol").click() })
+    await until("the console's tab with focus", () => document.activeElement?.closest('[data-module="first-run"] [data-path="console"]') !== null && document.activeElement?.tagName === "TEXTAREA")
     assert.equal(host.querySelector("[data-fake-onboarding]"), null, "the setup dialog stays closed")
-    const panel = host.querySelector('[data-module="connect"]') as unknown as HTMLElement
-    assert.ok(panel, "the connect panel")
-    assert.ok(panel.contains(document.activeElement as unknown as Node), `focus is in the connect panel: ${String(document.activeElement?.outerHTML).slice(0, 120)}`)
-
-    // Connected, with content: the panel is gone from the page until the step is opened again (a second tool).
-    act(() => { root?.unmount() })
-    document.body.innerHTML = '<div id="root"></div>'
-    milestones = { first_mcp_connection: "2026-12-18T00:00:00Z", first_write: "2026-12-18T00:00:00Z" }
-    routes = {
-      ...routes,
-      "GET /v2/entries": () => json(200, { data: [FILE] }),
-      [`GET /v2/spaces/${SPACE}/processing`]: () => json(200, { space_id: SPACE, counts: READY, memory: { pending: 0 }, failures: [] }),
-    }
-    const again = await mountPage(loaded, Overview, { api: engineApi(loaded), session: OWNER, demo: false })
-    await until("the checklist", () => again.querySelector(".onboard") !== null)
-    assert.equal(again.querySelector('[data-module="connect"]'), null)
-    const shown = again.querySelector('.onboard button[aria-controls="onboard-steps"]') as unknown as HTMLElement | null
-    if (shown !== null) await act(async () => { shown.click() })
-    const done = connectRow(again)
-    assert.ok(done, "the connect row")
-    await act(async () => { done.click() })
-    assert.ok(again.querySelector('[data-module="connect"]'), "the connect panel is back")
-    assert.equal(again.querySelector("[data-fake-onboarding]"), null)
   } finally {
     writable.Onboarding = undefined
   }
@@ -720,8 +794,26 @@ async function settled(host: HTMLElement): Promise<void> {
   await act(async () => { await pause(300) })
 }
 
+test("someone who finished the guide here before reads the Overview's whole line from the first frame, not once the content is read", async () => {
+  routes = { "GET /v2/onboarding": () => json(200, FINISHED), ...WITH_FILE }
+  await withGuidedOverview(async (overview) => {
+    const { said, stop } = recordLead()
+    try {
+      await settled(await overview())
+      const whole = said.at(-1)?.text ?? ""
+      assert.match(whole, /select a layer to open its page/u)
+      assert.notEqual(said[0]?.text, whole, "a first visit: known once the content is read")
+      said.length = 0
+      await settled(await overview())
+      assert.deepEqual([...new Set(said.map((then) => then.text))], [whole])
+    } finally {
+      stop()
+    }
+  })
+})
+
 test("Hide checklist is kept per person: it stays hidden for them on the next visit, and another person still sees it", async () => {
-  routes = { "GET /v2/onboarding": () => json(200, UNFINISHED) }
+  routes = { "GET /v2/onboarding": () => json(200, UNFINISHED), ...WITH_FILE }
   await withGuidedOverview(async (overview) => {
     let host = await overview()
     await until("the checklist", () => host.querySelector(".onboard") !== null)
@@ -739,7 +831,7 @@ test("Hide checklist is kept per person: it stays hidden for them on the next vi
 })
 
 test("someone who finished the guide on an earlier visit gets the checklist back from the quick-jump action, on any page", async () => {
-  routes = { "GET /v2/onboarding": () => json(200, FINISHED) }
+  routes = { "GET /v2/onboarding": () => json(200, FINISHED), ...WITH_FILE }
   localStorage.setItem("mirabase-console-onboarded:prn_root", "1")
   await withGuidedOverview(async (overview, store) => {
     let host = await overview()
@@ -762,7 +854,7 @@ test("someone who finished the guide on an earlier visit gets the checklist back
 })
 
 test("asking for the checklist while it already shows is not a choice: once finished, it is still hidden once on a later visit", async () => {
-  routes = { "GET /v2/onboarding": () => json(200, UNFINISHED) }
+  routes = { "GET /v2/onboarding": () => json(200, UNFINISHED), ...WITH_FILE }
   await withGuidedOverview(async (overview, store) => {
     let host = await overview()
     await until("the checklist", () => host.querySelector(".onboard") !== null)
@@ -771,7 +863,7 @@ test("asking for the checklist while it already shows is not a choice: once fini
     store.setGuideHidden(localStorage as unknown as Storage, false)
     assert.equal(localStorage.getItem("mirabase-console-guide-hidden:prn_root"), null, "nothing to remember: it was showing")
     // They finish the guide; on this visit the checklist stays (3 of 3).
-    routes = { "GET /v2/onboarding": () => json(200, FINISHED) }
+    routes = { "GET /v2/onboarding": () => json(200, FINISHED), ...WITH_FILE }
     host = await overview()
     await settled(host)
     assert.ok(host.querySelector(".onboard") !== null, "finished on this visit: still shown")
@@ -785,7 +877,7 @@ test("asking for the checklist while it already shows is not a choice: once fini
 
 test("while a step is open the Overview reads the milestones again, not while the tab is hidden, and stops once every step is done", { timeout: 40_000 }, async () => {
   let reads = 0
-  routes = { "GET /v2/onboarding": () => { reads += 1; return json(200, reads >= 2 ? FINISHED : UNFINISHED) } }
+  routes = { "GET /v2/onboarding": () => { reads += 1; return json(200, reads >= 2 ? FINISHED : UNFINISHED) }, ...WITH_FILE }
   const hidden = Object.getOwnPropertyDescriptor(document, "hidden")
   try {
     await withGuidedOverview(async (overview) => {

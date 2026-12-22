@@ -75,7 +75,8 @@ function connection(id: string, keyId: string, created: string): McpConnection {
   }
 }
 
-function fakeApi(rows: readonly RequestLog[]) {
+/** `files`: how many files the Space holds; an empty Space has the shared get-started state. */
+function fakeApi(rows: readonly RequestLog[], files = 1) {
   const requests: RequestLogFilters[] = []
   const calls: string[] = []
   return {
@@ -83,6 +84,7 @@ function fakeApi(rows: readonly RequestLog[]) {
     api: {
       baseUrl: "https://api.test",
       fetch: async () => new Response("{}", { status: 404 }),
+      spaceProcessing: async () => ({ counts: { queued: 0, processing: 0, searchable: 0, ready: files, failed: 0 } }),
       requestLogs: async (filters: RequestLogFilters) => { calls.push("requestLogs"); requests.push(filters); return { data: rows, retention_days: 14 } },
       listKeys: async () => { calls.push("listKeys"); return { data: [{ id: "key_default", name: "Default key", prefix: "mb_live_x", capabilities: [], created_at: "2026-11-01T00:00:00Z", principal_id: "prn_owner" }] } },
       mcpConnections: async () => { calls.push("mcpConnections"); return { data: [connection("oac_old", "key_mcp_old", "2026-12-11T12:00:00Z"), connection("oac_new", "key_mcp_new", "2026-12-16T12:00:00Z")] } },
@@ -203,6 +205,14 @@ test("logs: empty states tell an empty account from filters that match nothing",
   const filtered = await mount({ api: fakeApi([]).api, session: session("admin"), navigate: () => undefined })
   assert.match(filtered.querySelector(".state-block")?.textContent ?? "", /No requests match these filters\./u)
   assert.ok([...filtered.querySelectorAll(".state-block button")].some((button) => button.textContent === "Clear filters"))
+})
+
+test("logs: an account that has not started gets the one next step every empty page names, not a key form", async () => {
+  history.replaceState(null, "", "/logs")
+  const host = await mount({ api: fakeApi([], 0).api, session: session("owner"), navigate: () => undefined })
+  const block = host.querySelector(".state-block")
+  assert.match(block?.textContent ?? "", /No API requests in the last 24 hours/u)
+  assert.deepEqual([...block?.querySelectorAll("a, button") ?? []].map((link) => [link.textContent, link.getAttribute("href")]), [["Add content →", "/?start=add"]])
 })
 
 test("logs: an invalid error code shows a hint and sends no request; a valid one applies after a pause", async () => {

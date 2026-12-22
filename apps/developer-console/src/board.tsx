@@ -10,7 +10,7 @@ import { formatBytes } from "./snippets.ts"
 import { ModalityIcon, parsedSummary } from "./pages/DataView.tsx"
 import {
   appendUnique, duplicateGroups, EMPTY_SNAPSHOT, isLiveMemory, mergeEntries, modalityOf, sourceIds, statsOf,
-  type AuditEvent, type Entry, type KnowledgeState, type Memory, type Snapshot, type Stats, type TreeItem,
+  type Entry, type KnowledgeState, type Memory, type Snapshot, type Stats, type TreeItem,
 } from "./space-data.ts"
 import { recordHref } from "./overview-model.ts"
 import { tallyOf, type Tally } from "./tally.ts"
@@ -31,13 +31,12 @@ export type Board = {
   readonly setSpace: (id: string) => void
   readonly snapshot: Snapshot
   readonly stats: Stats
-  readonly events: readonly AuditEvent[]
   readonly liveKeys: number
   /** The keys not revoked, as the first page of the key list has them; empty for a member (the list is 403). */
   readonly keys: readonly ApiKey[]
   /** The first page was the whole key list: `keys` is every live key, not the first of more. */
   readonly keysComplete: boolean
-  /** The last read of the keys or the audit events failed (not a 403): `keys` and `events` are what was read before, or empty. */
+  /** The last read of the keys failed (not a 403): `keys` is what was read before, or empty. */
   readonly extrasUnread: boolean
   readonly loading: boolean
   readonly error: string
@@ -64,11 +63,11 @@ export type Board = {
   readonly candidateTally: Tally
 }
 
-/** 看板要的东西一次读齐：Space、Key、最近的审计记录，再读选中那个 Space 的文件、解析状态和记忆。 */
+/** 看板要的东西一次读齐：Space 和 Key，再读选中那个 Space 的文件、解析状态和记忆。 */
 /**
- * Key 的列表和审计只认团队的 Owner 和 Admin，普通成员读是 403 `forbidden`。看板对他照常显示文件和记忆，
- * 这两样按“没有”算，不让整块看板因此报错。会话失效（401）照常报错。其他失败（5xx、429、断网）也不拖垮看板：这一样读不到
- * （`undefined`），看板留着上一次读到的，文件和记忆照常读，并用 `extrasUnread` 说明这两样没读到，不当作“没有”。
+ * Key 的列表只认团队的 Owner 和 Admin，普通成员读是 403 `forbidden`。看板对他照常显示文件和记忆，
+ * Key 按“没有”算，不让整块看板因此报错。会话失效（401）照常报错。其他失败（5xx、429、断网）也不拖垮看板：读不到
+ * （`undefined`）时看板留着上一次读到的，文件和记忆照常读，并用 `extrasUnread` 说明 Key 没读到，不当作“没有”。
  */
 async function adminOnly<T>(load: Promise<Page<T>>): Promise<Page<T> | undefined> {
   try {
@@ -88,8 +87,8 @@ async function adminOnly<T>(load: Promise<Page<T>>): Promise<Page<T> | undefined
  */
 type KeptBoard = { readonly snapshot: Snapshot }
 const keptBoards = new Map<string, KeptBoard>()
-/** The account's own lists beside it: the live keys of the first page (`keysComplete`: that page was all of them) and recent events. */
-let keptExtras: { readonly owner: string; readonly events: readonly AuditEvent[]; readonly keys: readonly ApiKey[]; readonly keysComplete: boolean } | undefined
+/** The account's own list beside it: the live keys of the first page (`keysComplete`: that page was all of them). */
+let keptExtras: { readonly owner: string; readonly keys: readonly ApiKey[]; readonly keysComplete: boolean } | undefined
 onSpaceAccountChange(() => {
   keptBoards.clear()
   keptExtras = undefined
@@ -105,7 +104,6 @@ export function useBoard(api: Api): Board {
   const [spaceId, setSpaceId] = useState<string | undefined>(() => shared.current?.id ?? shared.currentId)
   const kept = spaceId === undefined ? undefined : keptBoards.get(keptKey(spaceId))
   const [snapshot, setSnapshot] = useState<Snapshot>(() => kept?.snapshot ?? EMPTY_SNAPSHOT)
-  const [events, setEvents] = useState<readonly AuditEvent[]>(() => extrasOf()?.events ?? [])
   const [keys, setKeys] = useState<readonly ApiKey[]>(() => extrasOf()?.keys ?? [])
   const [keysComplete, setKeysComplete] = useState(() => extrasOf()?.keysComplete ?? true)
   const [extrasUnread, setExtrasUnread] = useState(false)
@@ -128,21 +126,20 @@ export function useBoard(api: Api): Board {
     setLoading(keptBefore === undefined)
     setError("")
     setErrorCode(undefined)
-    // The Space's own lists are read beside the list of Spaces, keys and events, not after them: one round trip less on
+    // The Space's own lists are read beside the list of Spaces and keys, not after them: one round trip less on
     // every open and every switch. Used only when the list confirms that Space; otherwise it is read again below.
     const early = target === undefined ? undefined : { id: target, read: api.snapshot(target) }
     early?.read.catch(() => undefined)
     try {
-      const [spaceList, keyPage, eventPage] = await Promise.all([loadSpaces(api, { force: options.force === true }), adminOnly(api.listKeys()), adminOnly(api.auditEvents())])
+      const [spaceList, keyPage] = await Promise.all([loadSpaces(api, { force: options.force === true }), adminOnly(api.listKeys())])
       if (mine !== generation.current) return
-      setExtrasUnread(keyPage === undefined || eventPage === undefined)
-      if (keyPage !== undefined && eventPage !== undefined) {
+      setExtrasUnread(keyPage === undefined)
+      if (keyPage !== undefined) {
         const liveKeys = keyPage.data.filter((key) => key.revoked_at === undefined)
         const allKeys = keyPage.next_cursor === undefined
         setKeys(liveKeys)
         setKeysComplete(allKeys)
-        setEvents(eventPage.data)
-        keptExtras = { owner: spaceStoreOwner(), events: eventPage.data, keys: liveKeys, keysComplete: allKeys }
+        keptExtras = { owner: spaceStoreOwner(), keys: liveKeys, keysComplete: allKeys }
       }
       const space = currentSpaceOf(spaceList, target)
       setSpaceId(space?.id)
@@ -249,7 +246,6 @@ export function useBoard(api: Api): Board {
     },
     snapshot,
     stats,
-    events,
     liveKeys: keys.length,
     keys,
     keysComplete,

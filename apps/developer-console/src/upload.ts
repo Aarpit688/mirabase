@@ -143,15 +143,39 @@ async function receiptOf(response: Response): Promise<WriteReceipt> {
   return { entryId: body.entry?.id ?? "", versionId: body.version_id ?? "", created: body.version_created !== false, proposal: false }
 }
 
-async function send(transport: Transport, path: string, init: RequestInit): Promise<Response> {
-  let response: Response
+async function request(transport: Transport, path: string, init: RequestInit): Promise<Response> {
   try {
-    response = await transport.fetch(`${transport.baseUrl}${path}`, { credentials: "include", ...init })
+    return await transport.fetch(`${transport.baseUrl}${path}`, { credentials: "include", ...init })
   } catch {
     throw new ApiError(0, "network_error", "could not reach the API")
   }
+}
+
+async function send(transport: Transport, path: string, init: RequestInit): Promise<Response> {
+  const response = await request(transport, path, init)
   if (!response.ok) throw await errorOf(response)
   return response
+}
+
+/** How often a write is sent again after the API asked to slow down, and the longest wait it is given each time. */
+const RATE_RETRIES = 5
+const RATE_WAIT_MAX_S = 60
+
+/**
+ * `send`, waiting out the request rate (429 `rate_limited`) for as long as the API says: a folder of small files goes
+ * faster than an account may write per minute, and the rest of it should follow, not fail. An exhausted quota is a 429
+ * too, and no wait helps it.
+ */
+async function sendPaced(transport: Transport, path: string, init: RequestInit, wait: (ms: number) => Promise<void>): Promise<Response> {
+  for (let left = RATE_RETRIES; ; left -= 1) {
+    const response = await request(transport, path, init)
+    if (response.ok) return response
+    const error = await errorOf(response)
+    if (left === 0 || error.status !== 429 || error.code !== "rate_limited") throw error
+    const asked = Number(response.headers.get("retry-after") ?? "")
+    await wait(Math.min(RATE_WAIT_MAX_S, asked > 0 ? asked : 5) * 1000)
+    if (init.signal?.aborted === true) throw error
+  }
 }
 
 const filesPath = (spaceId: string, path: string): string =>
@@ -163,18 +187,20 @@ export type UploadOptions = {
   /** Bytes sent so far of the whole file. */
   readonly onProgress?: (sent: number, total: number) => void
   readonly signal?: AbortSignal
+  /** How a wait for the request rate is spent; tests do not sit it out. */
+  readonly wait?: (ms: number) => Promise<void>
 }
 
 /** Writes `file` at `path` in the Space: one `PUT` when it fits, a multipart upload when it does not. */
 export async function uploadFile(transport: Transport, spaceId: string, path: string, file: Blob & { readonly name: string }, options: UploadOptions = {}): Promise<WriteReceipt> {
   const mediaType = mediaTypeOf(file)
   if (!needsUpload(file.size)) {
-    const response = await send(transport, filesPath(spaceId, path), {
+    const response = await sendPaced(transport, filesPath(spaceId, path), {
       method: "PUT",
       headers: { "content-type": mediaType, ...(options.replace === true ? {} : { "if-none-match": "*" }) },
       body: file,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
-    })
+    }, options.wait ?? ((ms) => new Promise((resolve) => { setTimeout(resolve, ms) })))
     options.onProgress?.(file.size, file.size)
     return receiptOf(response)
   }

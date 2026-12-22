@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { edition } from "#edition"
+import { addsContent } from "../edition/types.ts"
 import { SpaceNotice } from "../space-notice.tsx"
 import { spaceStoreOwner, useSpaces } from "../space-store.ts"
 import { ConfirmPanel, DataActionsContext, NoticeBar, ProgressNote, useCapabilities, type Notice } from "../actions.tsx"
@@ -45,7 +46,7 @@ import {
   NewFolderForm, TextEditor, UploadList, WriteBar, useDropZone, useUploads, writeReason, type EditTarget,
 } from "../file-writes.tsx"
 import { isEditable } from "../text-edit.ts"
-import type { Transport } from "../upload.ts"
+import { PUT_MAX_BYTES, type Transport } from "../upload.ts"
 
 export type DataLens = "files" | "memory"
 
@@ -1390,10 +1391,12 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
   const [writing, setWriting] = useState<"folder" | EditTarget | undefined>(undefined)
   const spaceIdNow = board.space?.id
   useEffect(() => { setFolder("/"); setWriting(undefined) }, [spaceIdNow])
-  const reasonAt = (at: string) => writeReason(edition.fileWrites, capabilities, board.space, at)
+  // This console may add files, and may also replace and edit them and make folders (`edition.fileWrites`), or only add.
+  const adds = addsContent(edition)
+  const reasonAt = (at: string) => writeReason(adds, capabilities, board.space, at)
   const writeBlocked = reasonAt(folder)
   const afterWrite = useCallback(() => { board.reload(); progress.kick() }, [board, progress])
-  const uploads = useUploads(transport, afterWrite)
+  const uploads = useUploads(transport, afterWrite, edition.fileWrites ? undefined : PUT_MAX_BYTES)
   const [dropNote, setDropNote] = useState("")
   const queueFiles = (files: readonly File[], into: string, folders = 0) => {
     setDropNote(folders > 0 ? t("files.dropFolders", { n: folders }) : "")
@@ -1406,7 +1409,7 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
     uploads.add(files, spaceIdNow, into)
   }
   const dropArea = lens === "files" && tab === "files" && writing === undefined
-  const drop = useDropZone(dropArea && edition.fileWrites, folder, queueFiles, dropArea ? () => { setDropNote(t("files.dropOff")) } : undefined)
+  const drop = useDropZone(dropArea && adds, folder, queueFiles, dropArea ? () => { setDropNote(t("files.dropOff")) } : undefined)
   const editEntry = useCallback((entry: Entry) => {
     if (entry.file === null) return
     setWriting({ kind: "edit", path: entry.file.path })
@@ -1568,7 +1571,15 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
                 <TextEditor
                   key={writing.kind === "edit" ? `edit:${writing.path}` : `new:${writing.folder}`}
                   transport={transport} spaceId={board.space.id} target={writing}
-                  onSaved={(_receipt, path) => { setFolder(dirOf(path)); afterWrite() }}
+                  onSaved={(_receipt, path) => {
+                    setFolder(dirOf(path))
+                    afterWrite()
+                    // A console that only adds files cannot save the same file again: the editor closes and says what was written.
+                    if (!edition.fileWrites) {
+                      setWriting(undefined)
+                      setNotice({ text: t("editor.saved", { path }) })
+                    }
+                  }}
                   onClose={() => { setWriting(undefined) }}
                 />
               )}
@@ -1582,20 +1593,20 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
                   </div>
                 )
                 : <FilePreview api={api} entry={selectedEntry} version={version} onVersion={setVersion} onClose={closePreview} details={previewDetails} />)}
-              {/* Drawn from the first frame (the edition decides it, not a response): disabled until the Space is known. Mirabase
-                  Cloud writes files with an API key only, so it gets one line with the next step instead. */}
-              {filesLens && !previewOpen && !edition.fileWrites && (board.loading || board.denied || hasFiles(board.snapshot)) && (
+              {/* Drawn from the first frame (the edition decides it, not a response): disabled until the Space is known. A console
+                  that cannot add files gets one line with the next step instead. */}
+              {filesLens && !previewOpen && !adds && (board.loading || board.denied || hasFiles(board.snapshot)) && (
                 <p className="muted small files-write-note">{t("perm.fileWritesKey")} <NextLink href="/quickstart">{t("empty.openQuickstart")}</NextLink></p>
               )}
-              {filesLens && edition.fileWrites && !previewOpen && (writing === undefined || writing === "folder") && (
+              {filesLens && adds && !previewOpen && (writing === undefined || writing === "folder") && (
                 <WriteBar
                   folder={folder} onFolder={setFolder} reason={writeBlocked} ready={board.space !== undefined}
                   onFiles={(files) => { queueFiles(files, folder) }}
-                  onNewFolder={() => { setWriting("folder") }}
+                  onNewFolder={edition.fileWrites ? () => { setWriting("folder") } : undefined}
                   onNewFile={() => { setWriting({ kind: "new", folder }) }}
                 />
               )}
-              {filesLens && edition.fileWrites && (
+              {filesLens && adds && (
                 <input
                   ref={uploadInput} type="file" multiple hidden tabIndex={-1} aria-hidden="true"
                   onChange={(event) => {
@@ -1615,7 +1626,7 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
               {filesLens && dropNote !== "" && <p className="muted small" role="status">{dropNote}</p>}
               {filesLens && !previewOpen && (writing === undefined || writing === "folder") && (
                 <UploadList
-                  uploads={uploads}
+                  uploads={uploads} replaces={edition.fileWrites}
                   onOpen={(item) => {
                     const entryId = item.receipt?.entryId
                     if (entryId !== undefined && entryId !== "") setSelection({ kind: "file", id: entryId })
@@ -1634,7 +1645,7 @@ export function DataView({ api, lens, session }: { readonly api: Api; readonly l
                       board={board} selection={selection} onSelect={setSelection} onOpen={edition.fileReads ? openPreview : undefined} picked={picked} onPick={setPicked} onDeleteKey={askPicked}
                       filter={fileFilter} onFilter={(next) => { setFileFilter(next); setPicked(new Set()); syncStateToLocation(next.state) }} failed={facts.failed}
                       pickBar={pickBar}
-                      {...(edition.fileWrites ? { folder, onUploadInto: (into: string) => { uploadTarget.current = into; uploadInput.current?.click() } } : {})}
+                      {...(adds ? { folder, onUploadInto: (into: string) => { uploadTarget.current = into; uploadInput.current?.click() } } : {})}
                     />
                   )
                   : (

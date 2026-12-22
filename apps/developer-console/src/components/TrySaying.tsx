@@ -1,15 +1,15 @@
 import { useI18n } from "../i18n.ts"
 import { CopyButton } from "../ui.tsx"
-import { TRY_EMPTY_FOLLOWUP, tryLines, tryText } from "./try-saying.ts"
+import { tryLines, tryText } from "./try-saying.ts"
 
 /**
  * "Try saying": what to say to a connected AI tool, in the interface language with a copy button per line. On an empty library only the
- * lines that work with nothing saved are shown, and the followup says what to ask once something is.
+ * lines that work with nothing saved are shown, and the followup says what to ask once something is. That sentence is the
+ * console's own: the guide's `emptyFollowup` is written for the agent to say ("I'll look it up first").
  */
 export function TrySaying({ empty, canWrite = true }: { readonly empty: boolean; readonly canWrite?: boolean }) {
   const { t, language } = useI18n()
   const lines = tryLines({ empty, canWrite })
-  const followup = tryText(TRY_EMPTY_FOLLOWUP, language)
   if (lines.length === 0) return null
   return (
     <section className="try-saying" aria-label={t("try.title")}>
@@ -26,7 +26,7 @@ export function TrySaying({ empty, canWrite = true }: { readonly empty: boolean;
           )
         })}
       </ul>
-      {empty && <p className="muted small" lang={followup.lang}>{followup.text}</p>}
+      {empty && <p className="muted small">{t("try.followup")}</p>}
     </section>
   )
 }

@@ -389,9 +389,9 @@ export function DocsLink({ path, children, className = "text-link" }: { readonly
  * The header of every signed-in page: the title, the Space it shows (Space-scoped pages), one line saying what the
  * page is for, ending in a link to its docs, and the page's actions on the right. Title, line and docs come from the
  * page's entry in `routes.ts`; `title` and `subtitle` override them only where an edition words the page differently
- * (the local edition's Members). `intro` is one sentence said before that line, in the same paragraph: the Overview puts
- * the product sentence there, the one the sign-in page says. The action slot is always drawn, so the content below does
- * not move when an action appears.
+ * (the local edition's Members) or the line does not hold yet (the Overview of an empty Space). `intro` is one sentence
+ * said before that line, in the same paragraph: the Overview puts the product sentence there, the one the sign-in page
+ * says. The action slot is always drawn, so the content below does not move when an action appears.
  */
 export function PageHeader({ route, title, subtitle, intro, space, action }: {
   readonly route?: RoutePath | undefined

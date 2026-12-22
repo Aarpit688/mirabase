@@ -103,7 +103,7 @@ In the checkout of a one-machine stack no variable is needed. `./scripts/self-ho
 
 | Page | What it shows |
 |---|---|
-| Overview | What is stored and connected in a Space: files, searchable sources, memories, context requests |
+| Overview | What is stored and connected in a Space: files, searchable sources, memories, context requests. In an empty Space it is where you start: write a memory or upload files and ask a question about them, or copy one prompt that connects an agent. When you come back, it lists what agents did and which files and memories were added since your last visit |
 | Quickstart | Create a key, then write, read and search a file with commands that carry your engine's address |
 | Files | The tree of a Space, each file's processing state, versions and differences, the memories made from it, trash |
 | Knowledge | Facts, tables and topics extracted from the files of a Space, each with its source. Needs the knowledge layer (`MIRABASE_KNOWLEDGE_MAP=on`, see [Configuration](configuration.md)); with the layer off, the page names the setting |

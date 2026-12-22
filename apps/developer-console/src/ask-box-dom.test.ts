@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { act, createElement, type ComponentType, type Context, type ReactNode } from "react"
 import type { Root } from "react-dom/client"
 import { after, before, beforeEach, test } from "node:test"
@@ -86,6 +87,24 @@ test("an answer shows its source chips and counts as the first ask", async () =>
   assert.match(host.textContent ?? "", /Based on 1 source/u)
   assert.equal(host.querySelectorAll(".ask-source").length, 1)
   assert.equal(asked, 1)
+})
+
+test("a memory cited by its own text, and a long suggested question, wrap instead of widening a phone's page", async () => {
+  const style = document.createElement("style")
+  style.textContent = ["./styles.css", "./modules/checklist/checklist.css"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n")
+  document.head.appendChild(style)
+  try {
+    const memory = { citation_id: "c1", entry_id: "ent_2", version_id: "v1", title: "We ship the Quokka release on Friday. Tina owns the launch checklist.", source: "memory" }
+    const host = await mount("es", AskBox, { api: api(() => ({ body: { status: "answered", answer: "Tina [c1].", citations: [memory] } })), spaceId: "spc_1", onAsked: () => undefined })
+    await ask(host, "Who owns the checklist?")
+    const source = host.querySelector(".ask-source")
+    assert.equal(source?.textContent, memory.title)
+    for (const element of [source, ...host.querySelectorAll(".ask-suggest button")]) {
+      assert.equal(window.getComputedStyle(element as never).whiteSpace, "normal", element?.textContent ?? "")
+    }
+  } finally {
+    style.remove()
+  }
 })
 
 test("an abstention is not a first ask: nothing was answered and no source was shown", async () => {

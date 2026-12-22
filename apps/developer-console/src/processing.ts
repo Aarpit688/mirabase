@@ -133,6 +133,24 @@ export const PROGRESS_PAGES = 10
 /** 逐条问处理状态的上限：还在抽文本的多于这么多份时不问，合成一格。轮询要客气。 */
 export const PROBE_LIMIT = 24
 
+/**
+ * The Space's summary without the memories that were written as such: each is counted there like a file, but no file list
+ * holds it. Where the whole list is loaded, what it lacks is taken off, so two files and a memory are never "3 files".
+ * Ready and searchable go first: that is where such a memory is. Anything else is left as the server counted it.
+ */
+export function filesOnly(summary: ProcessingSummary, entries: readonly Pick<Entry, "id" | "knowledge">[], complete: boolean): ProcessingSummary {
+  let extra = total(summary.counts) - entries.length
+  if (summary.source !== "space" || !complete || extra <= 0) return summary
+  const listed = fromEntries(entries).counts
+  const counts: Record<Bucket, number> = { ...summary.counts }
+  for (const bucket of ["ready", "searchable"] as const) {
+    const over = Math.min(extra, Math.max(0, counts[bucket] - listed[bucket]))
+    counts[bucket] -= over
+    extra -= over
+  }
+  return { ...summary, counts }
+}
+
 export function total(counts: Counts): number {
   return BUCKETS.reduce((sum, bucket) => sum + counts[bucket], 0)
 }

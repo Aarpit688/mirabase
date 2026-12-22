@@ -148,6 +148,35 @@ function multipartEngine(options: { readonly received?: readonly number[]; reado
   })
 }
 
+test("too many writes a minute: the file waits as long as the API asks and is sent again; an exhausted quota is not retried", async () => {
+  const waits: number[] = []
+  const answers = (list: readonly (readonly [number, string, string?])[]) => {
+    let sent = 0
+    const transport: Transport = {
+      baseUrl: "https://api.test",
+      fetch: async () => {
+        const [status, code, after] = list[Math.min(sent, list.length - 1)]!
+        sent += 1
+        return new Response(JSON.stringify(status < 300 ? { entry: { id: "ent_1" }, version_id: "ver_1", version_created: true } : { error: { code, message: code } }), {
+          status, headers: { "content-type": "application/json", ...(after === undefined ? {} : { "retry-after": after }) },
+        })
+      },
+    }
+    return { transport, sent: () => sent }
+  }
+  const options = { wait: async (ms: number) => { waits.push(ms) } }
+  const file = new File(["a"], "a.md")
+  const paced = answers([[429, "rate_limited", "3"], [429, "rate_limited"], [429, "rate_limited", "600"], [201, ""]])
+  assert.equal((await uploadFile(paced.transport, "spc_1", "/a.md", file, options)).entryId, "ent_1")
+  assert.deepEqual(waits, [3_000, 5_000, 60_000], "as long as asked, five seconds when it is not said, never more than a minute")
+  const quota = answers([[429, "quota_exceeded", "3"]])
+  await assert.rejects(uploadFile(quota.transport, "spc_1", "/a.md", file, options), (error) => error instanceof ApiError && error.code === "quota_exceeded")
+  assert.equal(quota.sent(), 1)
+  const never = answers([[429, "rate_limited", "1"]])
+  await assert.rejects(uploadFile(never.transport, "spc_1", "/a.md", file, options))
+  assert.equal(never.sent(), 6, "it gives up in the end")
+})
+
 test("a file over 16 MiB: create the upload with size, type and SHA-256, PUT each part with the required headers, complete with every ETag", async () => {
   const { transport, seen } = multipartEngine()
   const file = fileOf(40 * MiB + 5, "big.pdf", "application/pdf")

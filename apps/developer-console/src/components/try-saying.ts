@@ -12,7 +12,6 @@ import { htmlLang, type Language } from "../i18n.ts"
 export type TryLine = { readonly needs: string; readonly when: string } & LocalText
 
 export const TRY_LINES: readonly TryLine[] = guide.tryAsking
-export const TRY_EMPTY_FOLLOWUP: LocalText = guide.emptyFollowup
 
 /** A line in the interface language (the guide has each in English, Chinese and Spanish), with its `lang`. */
 export function tryText(line: LocalText, language: Language): { readonly text: string; readonly lang: string } {

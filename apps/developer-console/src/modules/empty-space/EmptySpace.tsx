@@ -4,18 +4,11 @@ import { NextLink } from "../kit/AppLink.tsx"
 import { ModuleFrame } from "../kit/ModuleFrame.tsx"
 
 /**
- * The empty Space: what happens to files once they are written, drawn rather than described, one short line per layer
- * (Files, Knowledge, Memory, Context). It has no solid button: where there is a get-started guide, the checklist above
- * holds the page's one primary action (the first unfinished step). Once a key exists it offers the next step by name ("Write a file →"), and Quickstart as a
- * named link. Where the console uploads files itself (the local edition) it links to the Files page instead.
+ * The empty Space of someone who does not start it (a Member; an Owner or Admin gets the first-run block): what happens to
+ * files once they are written, drawn rather than described, one short line per layer (Files, Knowledge, Memory,
+ * Context). Where the console uploads files itself it links to the Files page.
  */
-export function EmptySpaceModule({ manages, keyReady, onWrite }: {
-  readonly manages: boolean
-  /** An API key exists, so a file can be written. */
-  readonly keyReady: boolean
-  /** Opens the setup step that writes a file; `undefined` where there is no setup dialog. */
-  readonly onWrite: (() => void) | undefined
-}) {
+export function EmptySpaceModule() {
   const { t } = useI18n()
   const layers: readonly (readonly [MessageKey, MessageKey])[] = [
     ["chain.files", "overview.empty.files"],
@@ -23,12 +16,6 @@ export function EmptySpaceModule({ manages, keyReady, onWrite }: {
     ["chain.memory", "overview.empty.memory"],
     ["chain.context", "overview.empty.context"],
   ]
-  const write = edition.fileWrites
-    ? <NextLink href="/files">{t("empty.uploadFiles")}</NextLink>
-    : manages && keyReady && onWrite !== undefined
-      ? <button type="button" className="overview-next" onClick={onWrite}>{t("onboard.write")}<span aria-hidden="true"> →</span></button>
-      : null
-  const quickstart = manages && edition.hasRoute("/quickstart") ? <NextLink href="/quickstart">{t("empty.openQuickstart")}</NextLink> : null
   return (
     <ModuleFrame id="empty-space" title={t("overview.empty.title")} className="overview-empty">
       <div className="overview-empty-body">
@@ -41,7 +28,7 @@ export function EmptySpaceModule({ manages, keyReady, onWrite }: {
             </li>
           ))}
         </ol>
-        {(write !== null || quickstart !== null) && <div className="overview-empty-actions">{write}{quickstart}</div>}
+        {edition.fileWrites && <div className="overview-empty-actions"><NextLink href="/files">{t("files.upload")}</NextLink></div>}
       </div>
     </ModuleFrame>
   )

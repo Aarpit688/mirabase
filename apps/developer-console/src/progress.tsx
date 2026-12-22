@@ -9,8 +9,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { ApiError, type Api, type EntryProcessing } from "./api.ts"
 import { useI18n, type MessageKey, type Translate } from "./i18n.ts"
 import {
-  addSample, AWAIT_FIRST_MS, BUCKETS, PROGRESS_PAGES, countsEqual, enrichmentNote, estimateEta, etaParts, factsOf, fromEntries, fromSpaceSummary, inFlight, nextDelay, POLL_START_MS, PROBE_LIMIT,
-  processingStatus, processingSummaryText, total, type ProcessingSummary, type Sample,
+  addSample, AWAIT_FIRST_MS, BUCKETS, PROGRESS_PAGES, countsEqual, enrichmentNote, estimateEta, etaParts, factsOf, filesOnly, fromEntries, fromSpaceSummary, inFlight, nextDelay, POLL_START_MS, PROBE_LIMIT,
+  processingStatus, processingSummaryText, total, type Counts, type ProcessingSummary, type Sample,
 } from "./processing.ts"
 import { Disclosure } from "./layers/Disclosure.tsx"
 import { keptRead, keptWrite } from "./kept.ts"
@@ -18,7 +18,10 @@ import type { Entry } from "./space-data.ts"
 import { tallyText, type Tally } from "./tally.ts"
 
 export type ProcessingState = {
+  /** The files (and links and conversations) of the Space; memories written as such are not among them (`filesOnly`). */
   readonly summary: ProcessingSummary
+  /** Everything the server counts, those memories included: changes whenever content of any kind arrives or is processed. */
+  readonly everything: Counts
   readonly etaSeconds: number | undefined
   /** 第一次向服务端问过了（成功或失败）。之前的数来自看板读到的那一份，可能不全。 */
   readonly checked: boolean
@@ -219,7 +222,7 @@ export function useProcessing(api: Api, source: ProcessingSource, options: { rea
   const switching = summarizedFor.current !== spaceId
   const keptNow = switching ? keptOf(spaceId) : undefined
   const shownSummary = switching ? keptNow ?? fromEntries(entries, undefined, partialList) : summary
-  return { summary: shownSummary, etaSeconds: switching ? undefined : eta, checked: checked || keptShown || keptNow !== undefined, refreshing, kick, refresh }
+  return { summary: filesOnly(shownSummary, entries, !partialList), everything: shownSummary.counts, etaSeconds: switching ? undefined : eta, checked: checked || keptShown || keptNow !== undefined, refreshing, kick, refresh }
 }
 
 

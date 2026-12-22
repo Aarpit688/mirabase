@@ -94,18 +94,6 @@ export type Memory = {
   readonly served?: { readonly count?: number; readonly last_served_at?: string }
 }
 
-export type AuditEvent = {
-  readonly id: string
-  readonly action: string
-  readonly outcome: "allowed" | "denied" | "failed"
-  readonly principal_id: string
-  readonly key_id?: string
-  readonly space_id?: string
-  readonly resource_kind: string
-  readonly resource_id?: string
-  readonly created_at: string
-}
-
 /** 看板里能继续往下读的三份列表。 */
 export type ListKind = "tree" | "entries" | "memories"
 

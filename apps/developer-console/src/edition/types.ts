@@ -16,6 +16,7 @@ import type { ComponentType } from "react"
 
 import type { Api, Session } from "../api.ts"
 import type { Board, OnboardingData } from "../board.tsx"
+import type { AgentKeyRequest, IssuedForAgent } from "../connect-agent.ts"
 import type { ConnectClientId } from "../connect-clients.ts"
 import type { MessageKey } from "../i18n.ts"
 import type { OnboardingStep, Progress } from "../onboarding.ts"
@@ -116,6 +117,11 @@ export type Edition = {
    * alone), and the steps. Drawn on the Overview, Quickstart, API keys and Connected agents.
    */
   readonly AgentConnect: ComponentType<AgentConnectProps>
+  /**
+   * Issues a key for one agent with the edition's own recipe (the first-run block's one-click setup prompt). Unset: the
+   * API's (`issueAgentKey` in `connect-agent.ts`).
+   */
+  readonly issueAgentKey?: (request: AgentKeyRequest) => Promise<IssuedForAgent>
   /** The prepaid-token section of the Usage page; an edition without billing has none. Calls `onReady` once read. */
   readonly UsageBilling: ComponentType<{ readonly api: Api; readonly onReady: () => void }> | undefined
   /**
@@ -125,6 +131,12 @@ export type Edition = {
    * page draws those actions disabled with the reason instead of offering requests that would return 403.
    */
   readonly fileWrites: boolean
+  /**
+   * Whether the console may add content where it may not change what is there: a new file where no file is, a new
+   * memory. No replacing, editing or folders, which stay with `fileWrites`. Unset: the same as `fileWrites`. Shared
+   * pages read it through `addsContent`.
+   */
+  readonly fileAdds?: boolean
   /**
    * Whether the console reads file contents: the preview of a file, its versions and the difference between two. The
    * local edition forwards with the key `mirabase web` holds, so it can; a Cloud console session cannot read bytes,
@@ -137,4 +149,9 @@ export type Edition = {
   readonly accountLabel?: string
   /** A quiet line under the account block: the versions of what serves this console. */
   readonly VersionNote?: ComponentType
+}
+
+/** Whether the console can add content itself: a new file or a memory (`fileAdds`, which defaults to `fileWrites`). */
+export function addsContent(edition: Pick<Edition, "fileWrites" | "fileAdds">): boolean {
+  return edition.fileAdds ?? edition.fileWrites
 }

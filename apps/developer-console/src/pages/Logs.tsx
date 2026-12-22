@@ -7,7 +7,8 @@ import {
   queryOfFilters, RANGES, routeChoices, sharedNameIds, STATUS_CLASSES, statusTone, type KeyRef, type LogFilterForm, type Range,
 } from "../observe/logs-model.ts"
 import { localeOf, lookup, useI18n } from "../i18n.ts"
-import { loadSpaces } from "../space-store.ts"
+import { useBareSpace } from "../space-content.ts"
+import { loadSpaces, useSpaces } from "../space-store.ts"
 import { useObserveText, type ObserveKey } from "../observe/strings.ts"
 import type { RequestLog, RetrievalTrace } from "../observe/types.ts"
 import { Picker, type PickerOption } from "../picker.tsx"
@@ -16,6 +17,7 @@ import {
   useOverflowMark,
 } from "../ui.tsx"
 import { NextLink } from "../modules/kit/AppLink.tsx"
+import { GetStartedEmpty } from "../modules/kit/GetStartedEmpty.tsx"
 import { Disclosure } from "../layers/Disclosure.tsx"
 import { ruleLabel, TraceStrip } from "../layers/ContextStrip.tsx"
 import { useLayerText } from "../layers/strings.ts"
@@ -339,6 +341,8 @@ function LogsView({ api, session, navigate }: { readonly api: Api; readonly sess
   const selectedLog = logs.find((log) => log.id === selected)
   const filtered = isFiltered(filters)
   const clear = () => { setFilters(EMPTY_FILTERS); setCodeDraft(""); setCodeSettled("") }
+  // No request and nothing in the Space either: the account has not started, so the next step is the one every page names.
+  const bare = useBareSpace(api, useSpaces(api).current?.id)
   const empty = loaded && !loading && logs.length === 0 && error === undefined && cursor === undefined
   const firstLoad = !loaded && logs.length === 0
 
@@ -426,7 +430,11 @@ function LogsView({ api, session, navigate }: { readonly api: Api; readonly sess
           {error !== undefined && logs.length === 0 && <ErrorState error={error} onRetry={() => { void load() }} />}
           {empty && (filtered
             ? <StateBlock title={o("logs.empty.filtered")} action={<button type="button" className="button button-quiet" onClick={clear}>{o("logs.clear")}</button>} />
-            : <StateBlock title={o("logs.empty.title")} action={<NextLink href="/keys">{t("empty.createKey")}</NextLink>}>{o("logs.empty.body")}</StateBlock>)}
+            : bare === undefined
+              ? null
+              : bare
+                ? <GetStartedEmpty title={o("logs.empty.title")} lead={o("logs.empty.body")} />
+                : <StateBlock title={o("logs.empty.title")} action={<NextLink href="/keys">{t("empty.createKey")}</NextLink>}>{o("logs.empty.body")}</StateBlock>)}
           <div className="logs-foot">
             {/* A failed reload or "Load more" keeps the rows; its error takes the status line, so nothing is inserted above them. */}
             {error !== undefined && logs.length > 0

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import { ApiError } from "./api.ts"
-import { askSpace, sourceCount } from "./modules/ask/ask-model.ts"
+import { askSettling, askSpace, SETTLE_TRIES, sourceCount, sourceHref, type AskOutcome } from "./modules/ask/ask-model.ts"
 
 type Handler = (path: string, body: Record<string, unknown>) => { status?: number; body: unknown }
 
@@ -53,4 +53,36 @@ test("any other failure is raised, not turned into a search", async () => {
 
 test("sources are counted by file, not by passage", () => {
   assert.equal(sourceCount([{ entry_id: "a" }, { entry_id: "a" }, { entry_id: "b" }]), 2)
+})
+
+test("right after a write, nothing found is asked again; the first other outcome is the answer", async () => {
+  const outcomes: AskOutcome[] = [
+    { kind: "abstained", reason: "no_evidence" }, { kind: "passages", hits: [] }, { kind: "answer", text: "Tina [c1]", citations: [] },
+  ]
+  let waits = 0
+  let asked = 0
+  const outcome = await askSettling(async () => outcomes[asked++] ?? { kind: "abstained", reason: "no_evidence" }, { wait: async () => undefined, onWait: () => { waits += 1 } })
+  assert.equal(outcome.kind, "answer")
+  assert.deepEqual([asked, waits], [3, 2])
+})
+
+test("a model that saw the content and could not answer is not asked again, nor is a question left behind", async () => {
+  for (const reason of ["model_abstained", "insufficient_evidence", "deadline_exceeded", undefined]) {
+    let asked = 0
+    await askSettling(async () => { asked += 1; return { kind: "abstained", reason } }, { wait: async () => undefined })
+    assert.equal(asked, 1, String(reason))
+  }
+  let asked = 0
+  const never = async (): Promise<AskOutcome> => { asked += 1; return { kind: "abstained", reason: "no_evidence" } }
+  await askSettling(never, { wait: async () => undefined, stopped: () => true })
+  assert.equal(asked, 1, "the box was closed while it waited")
+  asked = 0
+  assert.equal((await askSettling(never, { wait: async () => undefined })).kind, "abstained")
+  assert.equal(asked, SETTLE_TRIES, "it gives up")
+})
+
+test("a memory opens on the Memory page, anything else as its file", () => {
+  assert.equal(sourceHref({ entry_id: "ent_1", source: "memory" }), "/memory?select=memory%3Aent_1")
+  assert.equal(sourceHref({ entry_id: "ent_1", source: "knowledge" }), "/files?select=file%3Aent_1")
+  assert.equal(sourceHref({ entry_id: "ent_1" }), "/files?select=file%3Aent_1")
 })

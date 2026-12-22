@@ -67,8 +67,8 @@ test("the checklist has three outcome rows, the next step as the one solid butto
   })
   assert.equal(host.querySelectorAll("ol li").length, 3)
   assert.match(host.textContent ?? "", /Connect an agent/u)
-  assert.match(host.textContent ?? "", /Write a file/u)
-  assert.match(host.textContent ?? "", /Retrieve context/u)
+  assert.match(host.textContent ?? "", /Add content/u)
+  assert.match(host.textContent ?? "", /Ask a question/u)
   assert.match(host.textContent ?? "", /0 of 3 completed/u)
   assert.equal(host.querySelector(".try-saying"), null)
   const solid = host.querySelectorAll(".button-primary")
@@ -103,7 +103,7 @@ test("once the Space has data the checklist is one line: progress and the next s
   assert.equal(host.querySelector(".try-saying"), null, "folded: one line")
   assert.match(host.querySelector(".onboard-count")?.textContent ?? "", /1 of 3 completed/u)
   const next = host.querySelector(".onboard-line-action .overview-next") as unknown as HTMLElement
-  assert.match(next.textContent ?? "", /Write a file →/u)
+  assert.match(next.textContent ?? "", /Add content →/u)
   await act(async () => { next.click() })
   assert.deepEqual(steps, ["add"])
   const toggle = [...host.querySelectorAll("button")].find((button) => button.textContent === "Show steps") as unknown as HTMLElement
@@ -123,7 +123,7 @@ test("a Member's checklist names the two steps they can do as links, with their 
   assert.equal(host.querySelector(".onboard-count"), null, "no progress")
   const rows = [...host.querySelectorAll("ol li")] as unknown as HTMLElement[]
   assert.deepEqual(rows.map((row) => row.querySelector(".onboard-number")?.textContent), ["01", "03"])
-  assert.deepEqual(rows.map((row) => row.querySelector(".onboard-name")?.textContent), ["Connect an agent", "Retrieve context"])
+  assert.deepEqual(rows.map((row) => row.querySelector(".onboard-name")?.textContent), ["Connect an agent", "Ask a question"])
   assert.equal(host.querySelector("ol button"), null, "the rows are not buttons")
   assert.deepEqual([...host.querySelectorAll(".onboard-link a")].map((link) => link.getAttribute("href")), ["/connections", "/context"])
   assert.match(host.textContent ?? "", /An Owner or Admin creates API keys\./u)
@@ -137,6 +137,19 @@ test("Try saying on an empty library offers fewer lines than a full one", async 
   const fullHost = await mount("en", TrySaying, { empty: false })
   assert.ok(emptyCount > 0)
   assert.ok(fullHost.querySelectorAll("li").length > emptyCount)
+})
+
+test("Try saying on an empty library ends with what to ask later, in the console's own words; with content it does not", async () => {
+  for (const language of ["en", "zh", "es"] as const) {
+    for (const empty of [true, false]) {
+      if (root !== undefined) act(() => { root?.unmount() })
+      document.body.innerHTML = '<main id="main"><div id="root"></div></main>'
+      const host = await mount(language, TrySaying, { empty })
+      const paragraphs = [...host.querySelectorAll(".try-saying > p")].map((line) => line.textContent)
+      const t = i18n.translator(language)
+      assert.deepEqual(paragraphs, empty ? [t("try.empty"), t("try.followup")] : [t("try.lead")], language)
+    }
+  }
 })
 
 test("Try saying on an empty library never names a number of lines other than the ones it shows", async () => {

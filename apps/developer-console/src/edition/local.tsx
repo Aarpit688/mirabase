@@ -15,7 +15,7 @@ import { ApiError, createApi, type Api, type Session } from "../api.ts"
 import { sentenceGap, useI18n } from "../i18n.ts"
 import { LocalAgentHosts } from "../pages/LocalAgentHosts.tsx"
 import { BootShell, errorText, PageHeader, Skeleton, StateBlock, Topbar, usePageTitle } from "../ui.tsx"
-import { localFetch, localPage, localRequest, localRole, type LocalStatus } from "./local-transport.ts"
+import { issueLocalAgentKey, localFetch, localPage, localRequest, localRole, type LocalStatus } from "./local-transport.ts"
 import type { AgentConnectProps, ConsoleProps, Edition, EditionPageProps, PageFilter } from "./types.ts"
 
 // The edition's pages and its connect form are read when first drawn, like the shared pages (`App.tsx`).
@@ -187,6 +187,7 @@ export const edition: Edition = {
   Page,
   Onboarding: undefined,
   AgentConnect: LocalAgentConnect,
+  issueAgentKey: issueLocalAgentKey,
   UsageBilling: undefined,
   // `mirabase web` forwards with its key: uploads, folders and edits go through it (`local-transport.ts`).
   fileWrites: true,

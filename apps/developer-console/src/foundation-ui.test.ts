@@ -1,7 +1,9 @@
 // The shared page parts, rendered to HTML: the page header, error sentences, the armed destructive button and the page
 // for an address the session cannot open. Components are `.tsx`, so they are loaded through Vite like `key-screens.test.ts`.
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { after, before, test } from "node:test"
+import { Window } from "happy-dom"
 import { createElement, type ComponentType, type Context, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createServer, type ViteDevServer } from "vite"
@@ -47,6 +49,31 @@ test("the page header: title and purpose from routes.ts, a docs link at the end 
   assert.match(zh, /<div class="page-actions"><button>Go<\/button><\/div>/u)
   // Billing's docs page is not published: the line has no link.
   assert.doesNotMatch(render("en", createElement(PageHeader, { route: "/billing" })), /Read the docs/u)
+})
+
+test("on a phone the page's action stands beside the title, and the Space and the line take the whole width under both", async () => {
+  const PageHeader = ui.PageHeader as ComponentType<Record<string, unknown>>
+  const html = render("en", createElement(PageHeader, { route: "/files", space: createElement("span", null, "S"), action: createElement("button", null, "Go") }))
+  const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8")
+  for (const [width, phone] of [[390, true], [1280, false]] as const) {
+    const window = new Window({ url: "https://console.test/", width, height: 844 })
+    try {
+      window.document.head.innerHTML = `<style>${css}</style>`
+      window.document.body.innerHTML = html
+      const style = (selector: string) => {
+        const part = window.document.querySelector(selector)
+        assert.ok(part, selector)
+        return window.getComputedStyle(part)
+      }
+      // The heading's own box steps aside, so the title, the action and the rest are laid out together, in rows.
+      assert.equal(style(".page-heading").display, phone ? "contents" : "flex", `${width} px`)
+      assert.equal(style(".page-header").flexWrap, phone ? "wrap" : "", `${width} px`)
+      for (const first of ["h1", ".page-actions"]) assert.equal(style(first).order, "", `${width} px: ${first}`)
+      for (const under of [".page-meta-row", ".lead"]) assert.deepEqual([style(under).order, style(under).width], phone ? ["1", "100%"] : ["", ""], `${width} px: ${under}`)
+    } finally {
+      await window.happyDOM.close()
+    }
+  }
 })
 
 test("error sentences: the code's own sentence, a capability by its name, else the status; never the server's text", () => {
