@@ -457,6 +457,7 @@ async function main(args: readonly string[]): Promise<number> {
       ownerFromTag: values.get("--owner-from-tag"),
       includeHistory: switches.has("--include-history"),
       agentName: values.get("--name"),
+      owner: values.get("--owner"),
     },
     named,
   );

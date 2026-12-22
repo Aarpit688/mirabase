@@ -29,6 +29,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - MCP: a Gemini CLI host guide and copy-paste `settings.json` under `integrations/mcp/hosts/gemini-cli/`.
 - `@mirabase/migrate`: `markdown` source (also accepted as `obsidian`) for Markdown folders and Obsidian vaults (`npx @mirabase/migrate markdown <folder>`), with automatic detection of `.obsidian/` vaults and Markdown folders with attachments.
 - `@mirabase/migrate`: the `mirabase-migrate` command accepts `langmem` as another name for `langgraph`.
+- `@mirabase/migrate`: the `graphiti` source reads what Graphiti's REST server returns: a facts file (`{"facts": [...]}` from `POST /search` or `/get-memory`) is filed under the group its name gives (`<group_id>.json`) or `--owner`, and the episode list of `GET /episodes/{group_id}` keeps message episodes stored with `POST /messages` as one conversation, with each speaker's role, leaving system messages out.
 - `@mirabase/migrate`: `mirabase-migrate -v` prints the version, like `--version`.
 - MCP: `mirabase-mcp --version` prints the package version, `mirabase-mcp help` prints the usage, and the usage describes every flag.
 - CLI: `mirabase completion bash|zsh|fish` completes the agent host after `mirabase connect` (`claude-code`, `codex`, `cursor`, ...), from the same list `connect` accepts.

@@ -79,6 +79,9 @@ describe("auto-detection", () => {
     "cognee-omp": "cognee",
     "generic.jsonl": "generic",
     "graphiti-dump.jsonl": "graphiti",
+    "graphiti-rest-episodes.json": "graphiti",
+    // A Graphiti REST facts file has the shape of a Zep facts response and no group_id: name the source.
+    "graphiti-rest-facts.json": "zep",
     "hindsight-bank.json": "hindsight",
     "hindsight-document.json": "hindsight",
     "hindsight-memories-page-1.json": "hindsight",
@@ -310,6 +313,49 @@ describe("Zep and Graphiti, fixed", () => {
       text: "The household owns a red kettle",
       sourceId: "edge-2",
     });
+  });
+});
+
+describe("Graphiti REST server responses", () => {
+  const facts = readFileSync(at("graphiti-rest-facts.json"), "utf8");
+
+  test("a facts file is filed under the group its name gives, or --owner; an invalidated fact is left out", () => {
+    const plan = load("graphiti", [write("household.json", facts)]);
+    expect(plan.source).toBe("graphiti");
+    expect(plan.items.map((item) => [item.type, item.owner, item.sourceId])).toEqual([["memory", "household", "fact-1"]]);
+    expect(plan.items[0]).toMatchObject({ text: "The household needs a new kettle", occurredAt: "2026-05-01T09:00:00.000Z" });
+    expect(provenance(plan.items[0] as never, "graphiti")).toMatchObject({ imported_from: "graphiti", source_kind: "NEEDS" });
+    expect(skippedOf(plan)).toEqual({ fact_no_longer_valid: 1 });
+    expect(reconciled(plan)).toBe(true);
+    expect(load("graphiti", [write("facts.json", facts)], { owner: "household" }).items.map((item) => item.owner)).toEqual(["household"]);
+    const history = load("graphiti", [write("household.json", facts)], { includeHistory: true });
+    expect(history.items.find((item) => item.sourceId === "fact-2")).toMatchObject({ type: "text", owner: "household", title: "Earlier fact (ended 2026-05-03)" });
+  });
+
+  test("an episode list: messages become one conversation in time order, text and JSON episodes dated texts", () => {
+    const plan = load("graphiti", ["graphiti-rest-episodes.json"]);
+    expect(plan.items.map((item) => [item.type, item.owner])).toEqual([
+      ["text", "household"],
+      ["text", "household"],
+      ["conversation", "household"],
+    ]);
+    expect(plan.items[0]).toMatchObject({ sourceId: "ep-3", title: "Graphiti episode: note", text: "Kettle warranty runs until 2028.", occurredAt: "2026-04-30T00:00:00.000Z" });
+    expect(plan.items[1]).toMatchObject({ sourceId: "ep-4", title: "Graphiti episode: shop order", occurredAt: "2026-05-04T12:00:00.000Z" });
+    expect(plan.items[2]).toMatchObject({
+      sessionId: "graphiti-household",
+      messages: [
+        { role: "Lena", content: "We need a new kettle.", timestamp: "2026-05-01T09:00:00.000Z" },
+        { role: "assistant", content: "The blue one is on sale.", timestamp: "2026-05-01T09:00:10.000Z" },
+      ],
+    });
+    expect(skippedOf(plan)).toEqual({ message_role_system: 1 });
+    expect(reconciled(plan)).toBe(true);
+  });
+
+  test("the facts and the episodes of one group, read together, land under that group", () => {
+    const plan = load("graphiti", [write("household.json", facts), at("graphiti-rest-episodes.json")]);
+    expect(new Set(plan.items.map((item) => item.owner))).toEqual(new Set(["household"]));
+    expect(plan.items.map((item) => item.type).sort()).toEqual(["conversation", "memory", "text", "text"]);
   });
 });
 

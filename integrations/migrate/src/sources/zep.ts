@@ -15,8 +15,10 @@
  * - Nodes, observations and thread summaries are derived data and are counted, not imported.
  *
  * Graphiti (`flavour: "graphiti"`) is read by the same code from a dump of its graph (see the README for the
- * queries): every row's `group_id` is its owner, message episodes become one conversation per group ordered by
- * time, and text episodes become text Entries.
+ * queries) or from what its REST server returns (`{ facts }` from `POST /search` or `/get-memory`, the episode list
+ * of `GET /episodes/{group_id}`): every row's `group_id` is its owner, message episodes become one conversation per
+ * group ordered by time, and text and JSON episodes become text Entries. Facts carry no `group_id`, so a facts file
+ * holds one group: `--owner <group_id>`, else the file's name (`<group_id>.json`).
  */
 import {
   compact,
@@ -54,6 +56,11 @@ export interface ZepOptions {
   /** Stands in for a thread id the file does not carry (the file's name). */
   readonly name?: string | undefined;
   readonly flavour?: "zep" | "graphiti" | undefined;
+  /**
+   * Graphiti: the group of rows that carry no `group_id` (a REST facts file, `{ facts: [FactResult] }`), from
+   * `--owner`. Without it the file's name stands in for the group, as the README's recipe saves it: `<group_id>.json`.
+   */
+  readonly group?: string | undefined;
   readonly owners?: ZepOwnerMap | undefined;
   /** Keep facts the source marked as no longer true, as dated text Entries. */
   readonly includeHistory?: boolean | undefined;
@@ -318,17 +325,26 @@ class Reader {
     });
     for (const [group, chat] of chats) {
       const ordered = [...chat.rows].sort((left, right) => (instant(left.valid_at) ?? instant(left.created_at) ?? "").localeCompare(instant(right.valid_at) ?? instant(right.created_at) ?? ""));
-      const messages: PlanMessage[] = ordered.map((row) => {
+      const messages: PlanMessage[] = [];
+      for (const row of ordered) {
         const content = row.content as string;
         const split = content.indexOf(": ");
         const head = split > 0 ? content.slice(0, split) : "";
         const usable = head !== "" && Array.from(head).length <= 128 && !/[\r\n]/u.test(head);
-        const named = usable ? head : "user";
+        // Graphiti's REST server (`POST /messages`) stores a message as `<role>(<role_type>): <content>`, with an empty
+        // role when the message named none. A dump written another way has `<name>: <content>`.
+        const typed = usable ? /^(.*)\((user|assistant|system)\)$/u.exec(head) : null;
+        if (typed?.[2] === "system") {
+          this.skipped.add("message_role_system");
+          continue;
+        }
+        const named = typed !== null ? (typed[2] === "assistant" ? "assistant" : (typed[1] as string).trim() || "user") : usable ? head : "user";
         const role = ROLES[named.toLowerCase()] ?? named;
         const timestamp = instant(row.valid_at) ?? instant(row.created_at);
         const id = text(row.uuid);
-        return { role, content: usable ? content.slice(split + 2) : content, ...(timestamp === undefined ? {} : { timestamp }), ...(id === undefined ? {} : { id }) };
-      });
+        messages.push({ role, content: usable ? content.slice(split + 2) : content, ...(timestamp === undefined ? {} : { timestamp }), ...(id === undefined ? {} : { id }) });
+      }
+      if (messages.length === 0) continue;
       if (this.source === "graphiti") this.items.push(...conversation(this.source, `graphiti-${group}`, messages, { owner: chat.owner, title: `Graphiti group ${group}` }));
       else this.items.push(...conversation(this.source, `zep-graph-${group}`, messages, { owner: chat.owner, title: `Zep graph messages ${group}` }));
     }
@@ -424,6 +440,11 @@ class Reader {
     }
   }
 
+  /** Graphiti: the group of rows without `group_id`: `--owner`, else the file's name. */
+  private groupOfFile(name: string | undefined): string | undefined {
+    return this.options.group ?? name;
+  }
+
   root(root: unknown, name: string | undefined): void {
     if (Array.isArray(root) && root.length > 0 && root.every(isEnvelope)) {
       for (const page of root) this.root(page, name);
@@ -431,11 +452,11 @@ class Reader {
     }
     if (Array.isArray(root)) {
       if (root.length > 0 && root.every((row) => kindOf(row) === "unknown")) throw new Error("Not a Zep list: expected messages, graph edges or episodes.");
-      this.list({}, root, threadIdOfName(name), edgeOwnerOfName(name));
+      this.list({}, root, threadIdOfName(name), this.source === "graphiti" ? this.groupOfFile(name) : edgeOwnerOfName(name));
       return;
     }
     if (!isObject(root)) throw new Error("Not a Zep response: expected a JSON object or array.");
-    const owner = this.ownerOf(root);
+    const owner = this.ownerOf(root) ?? (this.source === "graphiti" ? this.groupOfFile(name) : undefined);
     let read = false;
     if (Array.isArray(root.nodes)) {
       for (const node of root.nodes) if (isObject(node) && text(node.uuid) !== undefined && text(node.name) !== undefined) this.nodeNames.set(node.uuid as string, node.name as string);

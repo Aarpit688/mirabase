@@ -1,0 +1,28 @@
+{
+  "facts": [
+    {
+      "uuid": "fact-1",
+      "name": "NEEDS",
+      "fact": "The household needs a new kettle",
+      "valid_at": "2026-05-01T09:00:00Z",
+      "invalid_at": null,
+      "created_at": "2026-05-01T09:00:20Z",
+      "expired_at": null,
+      "source_node_uuid": "node-1",
+      "target_node_uuid": "node-2",
+      "episodes": ["ep-1"]
+    },
+    {
+      "uuid": "fact-2",
+      "name": "OWNS",
+      "fact": "The household owns a red kettle",
+      "valid_at": "2024-01-01T00:00:00Z",
+      "invalid_at": "2026-05-03T00:00:00Z",
+      "created_at": "2026-05-01T09:00:21Z",
+      "expired_at": null,
+      "source_node_uuid": "node-1",
+      "target_node_uuid": "node-3",
+      "episodes": ["ep-2"]
+    }
+  ]
+}
