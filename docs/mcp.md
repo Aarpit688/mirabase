@@ -156,7 +156,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/mcp" -H "Authorization: Bearer $AGENT_KEY" 
   | jq -ec '.result.content[0].text | fromjson | .effective_capabilities'
 ```
 
-With `"write_mode": "proposal"` instead of `direct`, the agent still writes the files it created itself directly; a write or edit to any other file becomes a [proposal](glossary.md) that waits for a reviewer (`mira.files.write` and `mira.files.edit` send `Prefer: handling=proposal` on their own; over REST a write without that header is refused with `403 proposal_required`). Deletes, reverts and moves of other files are refused. The commands below use `AGENT_KEY`, so the client never holds the root key. Add `knowledge:answer` to both `grant_capabilities` lists (that is, to `CAPS`) if the agent should use `mira.answer`.
+With `"write_mode": "proposal"` instead of `direct`, the agent still writes the files it created itself directly; a write or edit to any other file becomes a [proposal](glossary.md) that waits for a reviewer (`mira.files.write` and `mira.files.edit` send `Prefer: handling=proposal` on their own; over REST a write without that header is refused with `403 proposal_required`). The Space's owner and the agent itself also find the proposed version in the file's history (`mira.files.history` without `lineage`, or `mira_history` on `/mcp/lean`), marked as a proposal with its status; it is never the current version. Deletes, reverts and moves of other files are refused. The commands below use `AGENT_KEY`, so the client never holds the root key. Add `knowledge:answer` to both `grant_capabilities` lists (that is, to `CAPS`) if the agent should use `mira.answer`.
 
 ### Keep, revoke and replace the key
 

@@ -4,6 +4,7 @@ import { z } from "zod"
 import type { DeveloperApiLimits } from "../../developer-api/config.js"
 import type { Engine } from "../../engine.js"
 import { EngineError } from "../../engine-error.js"
+import { DEV_PROPOSAL_STATUSES, type DevProposalStatus } from "../../entries/version-proposal.js"
 import { VersionMessageSchema } from "../../entries/version-writer.js"
 import { recordAccessEvent } from "../../access/access-events.js"
 import { requireCapability, type AuthServices } from "../../access/auth/index.js"
@@ -11,10 +12,7 @@ import { parseCloudResourceId } from "../../requests/cloud-resource-input.js"
 import { developerSpaceId } from "../developer-default-space.js"
 import type { DeveloperLimiter } from "../developer-limits.js"
 import { authenticateCloudRequest, parseCloudInput, readCloudJson, type CloudHonoEnv } from "../http.js"
-import {
-  DEV_PROPOSAL_STATUSES, decideProposal, listVisibleProposals, proposalDiff, readVisibleProposal,
-  type DevProposalStatus, type ProposalDecision,
-} from "../proposals.js"
+import { decideProposal, listVisibleProposals, proposalDiff, readVisibleProposal, type ProposalDecision } from "../proposals.js"
 import { assertOnlyQuery, parseDeveloperPage, queryError, singleQuery, type RawQuery } from "./developer-page.js"
 import { requireVisibleSpace } from "./developer-space-routes.js"
 

@@ -186,6 +186,11 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- Version lists say which versions are only proposed changes. The Space's owner and the agent that proposed the change
+  see such a version in the list, and it looked like the file's newest version, even after a reviewer had rejected it. It
+  now carries `proposal` (`id`, and `status`: `open`, `approved`, `rejected` or `withdrawn`) in the versions endpoints of
+  `/v2`, in `mira.files.history` (not with `lineage: true`) and in the TypeScript, Python and Go SDKs; `mira_history`
+  says it in words.
 - `@mirabase/langgraph`: `examples/memory-graph.ts` failed at once with `ERR_MODULE_NOT_FOUND`, because it imported
   `../src/index.js` and Node's type stripping does not map `.js` to `.ts`. It now imports `@mirabase/langgraph`, the
   built package, as the Vercel AI example does.

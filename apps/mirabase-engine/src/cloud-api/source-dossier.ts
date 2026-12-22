@@ -34,8 +34,8 @@ import { errorCodeOf } from "../processing-contracts/error-code.js"
  *
  * No parallel permission path. The route has already read the Entry with `readDeveloperEntry` (the predicate of
  * `GET /v2/entries/{id}`); every statement here is about that Entry or starts from an existing predicate:
- * - versions through `entryVisibility` + `visibleVersionSql` (the predicate of `GET .../versions`, so a held proposal
- *   is not listed or counted);
+ * - versions through `entryVisibility` + `visibleVersionSql` (the predicate of `GET .../versions`, so only the Space's
+ *   owner and its author see a held proposal, here without its status);
  * - facts through `visibleFactRowsSql` (the predicate of `GET /v2/memories/{id}`);
  * - every related Entry through `entryVisibility` + `e.deleted = FALSE` (the predicate of `GET /v2/entries/{id}`),
  *   applied in the same statement before the per-rule limit, so an unreadable Entry takes no place, changes no count

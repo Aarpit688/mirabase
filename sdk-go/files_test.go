@@ -224,6 +224,20 @@ func TestFileVersionsListsByPath(t *testing.T) {
 	}
 }
 
+func TestVersionsSayWhichAreProposedChanges(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("GET", "/v2/entries/ent_1/versions", jsonReply(200, `{"data":[{"id":"ver_2","entry_id":"ent_1","status":"accepted","updated_from":"ver_1","created_at":"2026-12-02T00:00:00Z","proposal":{"id":"proposal_1","status":"open"}},{"id":"ver_1","entry_id":"ent_1","status":"published","created_at":"2026-12-01T00:00:00Z"}]}`))
+	c, _ := newTestClient(t, f)
+
+	versions, err := c.Entries.ListVersions("ent_1", nil).Collect(context.Background())
+	if err != nil || len(versions) != 2 {
+		t.Fatalf("%v %v", versions, err)
+	}
+	if p := versions[0].Proposal; p == nil || p.ID != "proposal_1" || p.Status != "open" || versions[1].Proposal != nil {
+		t.Fatalf("%+v", versions)
+	}
+}
+
 func TestEntryVersionsRevertAndRestore(t *testing.T) {
 	f := newFakeServer(t)
 	entry := `{"id":"ent_1","space_id":"s","title":"t","latest_version_id":"ver_3","metadata":{},"file":null,"knowledge":{"state":"indexed"}}`

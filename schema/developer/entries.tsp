@@ -385,6 +385,22 @@ namespace MirabaseDev {
      * one its writer read. Compare the two with `diff`.
      */
     stale_base?: true;
+
+    /**
+     * Present only on a version written as a proposed change: which proposal, and where it stands. Such a version is
+     * never the current one, whatever the status: an approval writes its content as another version, the proposal's
+     * `approved_version_id`. Only the Space owner and the Agent that wrote it can see such a version.
+     */
+    proposal?: DevVersionProposal;
+  }
+
+  /** The proposal a version was written as. `GET /v2/proposals/{proposal_id}` returns it in full. */
+  model DevVersionProposal {
+    /** Starts with `proposal_`. */
+    id: DevId;
+
+    /** The same status as on the proposal itself. */
+    status: DevProposalStatus;
   }
 
   /**
@@ -1392,7 +1408,7 @@ namespace MirabaseDev {
     @route("/{entry_id}/versions")
     @extension("x-mirabase-stage", "live")
     @extension("x-mirabase-capability", "knowledge:read")
-    @doc("List the versions of an Entry, newest first. Needs `knowledge:read`.")
+    @doc("List the versions of an Entry, newest first. A version with `proposal` is only a proposed change, never the current version; the Space owner and the Agent that wrote it see it in the list. Needs `knowledge:read`.")
     @summary("List versions")
     listVersions(@path entry_id: DevId, ...DevPageQuery, ...DevRequestHeaders):
       { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevPage<DevVersion>; } | DevReadErrors;

@@ -808,8 +808,8 @@ people's files, \`revert\` and memory writes cannot be proposed and stay 403. An
 proposals in a Space: the next is 409 \`too_many_open_proposals\`.
 
 A proposal is not a version: \`GET .../versions\` shows the proposed content only to its author and the Space owner,
-and it is never searched. Its author and reviewers (the Space owner, and editors who can change the file directly,
-inside their \`write_root\`)
+marked with \`proposal: {id, status}\`, and it is never searched. Its author and reviewers (the Space owner, and
+editors who can change the file directly, inside their \`write_root\`)
 see it with \`GET .../spaces/{space_id}/proposals\` (\`status\` defaults to \`open\`, and takes \`entry_id\` and
 \`author_id\`), \`GET /v2/proposals/{id}\`, and \`GET /v2/proposals/{id}/diff?against=base|latest\`; anyone else gets 404.
 A reviewer \`POST\`s \`.../approve\` with an optional \`{message}\` or \`.../reject\`; the author can \`.../withdraw\`. Approval

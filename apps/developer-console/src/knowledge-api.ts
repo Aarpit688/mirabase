@@ -18,6 +18,7 @@
  * Session-readable everywhere, and used in every mode: `GET /v2/spaces/{id}/processing` (the strip and the pipeline),
  * `GET /v2/entries?state=failed` (failed sources), `POST /v2/retrieval/context` (Inspect).
  */
+import type { ProposalStatus } from "./access-api.ts"
 import { ApiError, type Api } from "./api.ts"
 import type { Entry, Memory } from "./space-data.ts"
 
@@ -302,6 +303,8 @@ export type ListedVersion = {
   readonly edit?: DossierVersion["edit"]
   /** Who wrote it, where the engine records writers; `null` for a version written before it did. */
   readonly written_by?: VersionWrittenBy | null
+  /** Only on a version written as a proposed change, which is never the file's current version. */
+  readonly proposal?: { readonly id: string; readonly status: ProposalStatus }
 }
 
 export type DossierProcessor = {

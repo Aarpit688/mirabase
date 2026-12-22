@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { hasCapability, type AuthContext, type Capability } from "../../access/auth/index.js"
 import { RetrievalFilterSchema, MetadataSchema } from "../../entries/entry-metadata.js"
+import type { DevProposalStatus } from "../../entries/version-proposal.js"
 import { VersionMessageArgumentSchema } from "../../entries/version-writer.js"
 import { AGENT_NOTE_SESSION_PREFIX } from "../conversation-batch.js"
 import type { CloudApiLanes } from "../lanes.js"
@@ -675,18 +676,26 @@ function oneLine(value: string): string {
 
 const ARRAY_OF_OBJECTS = { type: "array", items: OBJECT } as const
 
+/** What became of a version written as a proposed change (`entries/version-proposal.ts`). */
+const PROPOSAL_STATES: Readonly<Record<DevProposalStatus, string>> = {
+  open: "waiting for review", approved: "approved as another version", rejected: "rejected", withdrawn: "withdrawn",
+}
+
 /**
- * One version in mira_history: when, who wrote it (`entries/version-writer.ts`), what changed, the base it was written
- * on and its message. A version from before writers were recorded says so instead of guessing.
+ * One version in mira_history: when, who wrote it (`entries/version-writer.ts`), whether it is only a proposed change,
+ * what changed, the base it was written on and its message. A version from before writers were recorded says so instead
+ * of guessing.
  */
 function versionLine(version: Readonly<Record<string, unknown>>): string {
   const writer = version["written_by"]
   const name = record(writer)?.["writer_name"]
   const who = writer === null ? ", writer not recorded"
     : record(writer) === undefined ? "" : ` by ${typeof name === "string" ? storedName(name) : "an unnamed writer"}`
+  const proposal = record(version["proposal"])
   const lines = linesOf(record(version["edit"]))
   const base = text(version["base_version_id"])
   const facts = [
+    ...(proposal === undefined ? [] : [`proposed, ${PROPOSAL_STATES[proposal["status"] as DevProposalStatus]} (${String(proposal["id"])})`]),
     ...(lines === undefined ? [] : [lines]),
     ...(base === undefined ? [] : [`based on ${base}${version["stale_base"] === true ? ", an older version" : ""}`]),
   ]
@@ -714,7 +723,7 @@ async function history(context: DeveloperToolContext, input: z.output<typeof HIS
     if (!result.ok) return result
     const versions = (Array.isArray(result.body["data"]) ? result.body["data"] : []).map(record).filter((item) => item !== undefined)
     // The etag a revert needs is that of the file's latest version, read from the file itself: the newest listed
-    // version is not always the latest (a discarded edit stays listed).
+    // version is not always the latest (a proposed change is listed too, and a discarded edit stays listed).
     const meta = await call(context, { method: "GET", path: files("files", { path: input.path, view: "meta" }) })
     if (!meta.ok) return meta
     const etag = text(record(meta.body["file"])?.["etag"])

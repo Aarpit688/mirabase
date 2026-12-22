@@ -18,6 +18,8 @@ All notable changes to the Mirabase Go SDK. The version follows the TypeScript a
   and `Weights` (`ContextWeights`) on `ContextParams` and `AnswerParams`, as the TypeScript and Python SDKs have them.
 - `Files.Versions` lists a file's versions by path (`GET /v2/spaces/{space_id}/files/versions`), newest first, as the
   TypeScript SDK's `files.versions` does.
+- `EntryVersion.Proposal` is set on a version that is only a proposed change, with the proposal's id and status, as
+  `proposal` in the TypeScript and Python SDKs.
 - The short path: `Client.Remember`, `RememberMessages`, `Recall` and `Forget` store and recall memory in one line
   each, with the defaults of `remember`, `recall` and `forget` in the TypeScript and Python SDKs.
   Their options to wait for search and for memories are not ported yet.

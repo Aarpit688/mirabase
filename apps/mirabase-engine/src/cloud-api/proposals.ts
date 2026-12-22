@@ -12,6 +12,7 @@ import { assertEmbedderReadyForEntry } from "../entries/embedding-gate.js"
 import type { EntryRow } from "../entries/entry-state.js"
 import { enqueuePreparedVersion, writePreparedVersion, type PreparedVersion } from "../entries/entry-version.js"
 import { beginEntryWriteAuthority, lockEntryWriteTarget, type EntryWritePolicy } from "../entries/entry-write-authority.js"
+import { DEV_PROPOSAL_STATUSES, proposalStatusOf, type DevProposalStatus } from "../entries/version-proposal.js"
 import { prepareVersionReplay, replayProvenance } from "../entries/version-replay.js"
 import { readEntryPaths } from "../paths/resolve.js"
 import { openPathWriter } from "../paths/store.js"
@@ -134,10 +135,6 @@ export async function submitProposal(
   }
 }
 
-export const DEV_PROPOSAL_STATUSES = ["open", "approved", "rejected", "withdrawn"] as const
-
-export type DevProposalStatus = (typeof DEV_PROPOSAL_STATUSES)[number]
-
 export const DevProposalSchema = z.object({
   id: z.string(),
   space_id: z.string(),
@@ -178,17 +175,7 @@ type ProposalRow = {
   readonly size: string | null
 }
 
-/**
- * Stored `accepted` is exposed as `approved`. `superseded` is written only through `/v1` and does not occur here; it is
- * reported as the closed state `rejected`.
- */
-function statusOf(status: string): DevProposalStatus {
-  if (status === "accepted") return "approved"
-  if (status === "open" || status === "rejected" || status === "withdrawn") return status
-  return "rejected"
-}
-
-/** List parameters use the public names; convert back for the query. */
+/** List parameters use the public names (`proposalStatusOf`); convert back for the query. */
 function storedStatus(status: DevProposalStatus): string {
   return status === "approved" ? "accepted" : status
 }
@@ -208,7 +195,7 @@ function isoOf(text: string): string {
 }
 
 function proposalView(row: ProposalRow, path: string | undefined): DevProposal {
-  const status = statusOf(row.status)
+  const status = proposalStatusOf(row.status)
   const reviewed = status === "approved" || status === "rejected"
   const size = Number(row.size ?? 0)
   return {

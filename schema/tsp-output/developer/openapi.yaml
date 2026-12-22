@@ -10802,7 +10802,7 @@ paths:
     get:
       operationId: Entries_listVersions
       summary: List versions
-      description: List the versions of an Entry, newest first. Needs `knowledge:read`.
+      description: List the versions of an Entry, newest first. A version with `proposal` is only a proposed change, never the current version; the Space owner and the Agent that wrote it see it in the list. Needs `knowledge:read`.
       parameters:
         - name: entry_id
           in: path
@@ -53186,6 +53186,12 @@ components:
           description: |-
             `true` when `base_version_id` was not the version this one replaced: the write overwrote a newer version than the
             one its writer read. Compare the two with `diff`.
+        proposal:
+          $ref: "#/components/schemas/DevVersionProposal"
+          description: |-
+            Present only on a version written as a proposed change: which proposal, and where it stands. Such a version is
+            never the current one, whatever the status: an approval writes its content as another version, the proposal's
+            `approved_version_id`. Only the Space owner and the Agent that wrote it can see such a version.
       description: One immutable version of an Entry. Its content never changes; only `status` moves while it is processed.
     DevVersionDiff:
       type: object
@@ -53278,6 +53284,19 @@ components:
       description: |-
         How a version came about. Versions merged before branch merges were recorded report `edit`. `title` is a new title
         over the same bytes.
+    DevVersionProposal:
+      type: object
+      required:
+        - id
+        - status
+      properties:
+        id:
+          $ref: "#/components/schemas/DevId"
+          description: Starts with `proposal_`.
+        status:
+          $ref: "#/components/schemas/DevProposalStatus"
+          description: The same status as on the proposal itself.
+      description: The proposal a version was written as. `GET /v2/proposals/{proposal_id}` returns it in full.
     DevVersionStatus:
       type: string
       enum:

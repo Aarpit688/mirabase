@@ -6,8 +6,9 @@ import { leanMcpTool } from "./lean-tools.js"
 import type { CloudMcpResourceContext } from "./resource-bridge.js"
 
 // What the lean tools say about who wrote a version: the save receipt (version, the version it replaced, the base the
-// agent read, lines added and removed, the writer) and one line per version in mira_history. `/v2` is stubbed, so the
-// text for each shape of answer is exact; the real routes are covered by `developer-api/version-writer.test.ts`.
+// agent read, lines added and removed, the writer) and one line per version in mira_history, which also says when a
+// version is only a proposed change. `/v2` is stubbed, so the text for each shape of answer is exact; the real routes are
+// covered by `developer-api/version-writer.test.ts` and `developer-api/proposals.test.ts`.
 
 const LANES = { servesReads: true, servesWrites: true }
 const PROTOCOL = { structuredOutput: true, inputErrorsAsToolResults: true }
@@ -154,5 +155,29 @@ describe("mira_history: one line per version with its writer", () => {
       "- ver_2 2026-12-17T09:00:00.000Z by an unnamed writer",
       "- ver_1 2026-12-01T09:00:00.000Z, writer not recorded",
     ])
+  })
+
+  test("a proposed change says so, with what became of it and the proposal's id; the etag is that of the current version", async () => {
+    const byGrok = { written_by: { writer_name: "Grok" }, edit: { kind: "patch", lines_added: 1, lines_removed: 1 } }
+    const versions = [
+      { id: "ver_6", status: "accepted", created_at: "2026-12-22T14:00:00.000Z", ...byGrok, message: "Raise the limit", proposal: { id: "proposal_4", status: "open" } },
+      { id: "ver_5", status: "accepted", created_at: "2026-12-22T13:00:00.000Z", ...byGrok, base_version_id: "ver_3", proposal: { id: "proposal_3", status: "rejected" } },
+      { id: "ver_4", status: "accepted", created_at: "2026-12-22T12:00:00.000Z", ...byGrok, proposal: { id: "proposal_2", status: "withdrawn" } },
+      { id: "ver_3", status: "published", created_at: "2026-12-22T11:00:00.000Z", ...byGrok },
+      { id: "ver_2", status: "accepted", created_at: "2026-12-22T10:00:00.000Z", ...byGrok, proposal: { id: "proposal_1", status: "approved" } },
+      { id: "ver_1", status: "published", created_at: "2026-12-01T09:00:00.000Z", written_by: null },
+    ]
+    const answer = ({ path }: Sent) => path.includes("/files/versions") ? { data: versions } : { file: { etag: "\"ver_3\"" } }
+    const result = await run("mira_history", { path: "/plan.md" }, context(answer))
+    expect(result.content[0]?.text.split("\n")).toEqual([
+      "Versions of /plan.md, newest first (etag \"ver_3\"):",
+      "- ver_6 2026-12-22T14:00:00.000Z by Grok, proposed, waiting for review (proposal_4), +1/-1 lines: Raise the limit",
+      "- ver_5 2026-12-22T13:00:00.000Z by Grok, proposed, rejected (proposal_3), +1/-1 lines, based on ver_3",
+      "- ver_4 2026-12-22T12:00:00.000Z by Grok, proposed, withdrawn (proposal_2), +1/-1 lines",
+      "- ver_3 2026-12-22T11:00:00.000Z by Grok, +1/-1 lines",
+      "- ver_2 2026-12-22T10:00:00.000Z by Grok, proposed, approved as another version (proposal_1), +1/-1 lines",
+      "- ver_1 2026-12-01T09:00:00.000Z, writer not recorded",
+    ])
+    expect(result.structuredContent).toEqual({ path: "/plan.md", versions, etag: "\"ver_3\"" })
   })
 })

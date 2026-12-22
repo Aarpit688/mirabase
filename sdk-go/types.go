@@ -101,11 +101,20 @@ type EntryVersion struct {
 	// Edit says how the bytes were written (a partial edit or a whole new original). Nil on versions written before
 	// the server recorded it.
 	Edit *VersionEdit `json:"edit,omitempty"`
+	// Proposal is set only on a version written as a proposed change, which is never the current version.
+	Proposal *VersionProposal `json:"proposal,omitempty"`
 }
 
 // VersionEdit is how a version's bytes were written.
 type VersionEdit struct {
 	Kind string `json:"kind"`
+}
+
+// VersionProposal is the proposal a version was written as.
+type VersionProposal struct {
+	ID string `json:"id"`
+	// Status is open, approved, rejected or withdrawn. An approval writes the content as another version.
+	Status string `json:"status"`
 }
 
 // FileWrite is the result of writing a file on main.
