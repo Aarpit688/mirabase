@@ -21,7 +21,7 @@
     "@mirabase/sdk": "link:.sdk/developer",
     "@types/node": "24.19.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
