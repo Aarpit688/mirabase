@@ -1,0 +1,43 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Mirabase",
+  "description": "Open-source context system and long-term memory for AI agents. Its Context Compiler turns versioned files, searchable knowledge and long-term memory into one cited context pack per task, within a token budget. Claude Code, Codex, Cursor and any other MCP client share a Space; applications use the REST API or the TypeScript, Python and Go SDKs.",
+  "folders": ["docs", "sdk", "sdk-python", "sdk-go", "clients/mirabase-cli", "examples", "integrations"],
+  "excludeFolders": [
+    "docs/zh-CN",
+    "docs/community",
+    "docs/registry",
+    "docs/runbooks",
+    "docs/secret-scanning",
+    "clients/mirabase-cli/internal",
+    "clients/mirabase-cli/packaging",
+    "examples/branch-review/docs",
+    "examples/chat-with-your-files/handbook",
+    "examples/research-assistant/papers",
+    "examples/stub-model",
+    "integrations/migrate/test"
+  ],
+  "excludeFiles": [
+    "README.de.md",
+    "README.es.md",
+    "README.fr.md",
+    "README.ja.md",
+    "README.ko.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "contributing-docs.md",
+    "releasing.md",
+    "review-bot.md",
+    "PRIVACY.md",
+    "requirements.txt",
+    "install-link.txt"
+  ],
+  "rules": [
+    "For a task, call POST /v2/retrieval/context (mb.context in the Python and TypeScript SDKs, mira.context over MCP) with a token budget, and give the model the pack it returns instead of raw search results.",
+    "Give each end user a Space of their own: mb.space_for(user_id) in Python, mb.spaceFor(userId) in TypeScript.",
+    "When you overwrite a file, send If-Match with the version ID you read. On 412 precondition_failed, read the file again and apply your change to the new version.",
+    "A write returns before processing ends. Send Prefer: wait=10 with the write when the next step has to find the new text.",
+    "When a fact is in a file, change the file: the memories extracted from it follow the new version. Save a memory yourself only for a fact that no file states.",
+    "Over MCP, sign in at /mcp for six simpler tools, or connect to /mcp/full for every mira.* tool."
+  ]
+}
