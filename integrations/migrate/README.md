@@ -338,7 +338,7 @@ npx @mirabase/migrate langmem store.jsonl --space-per-user   # the same reader
 
 ### Migrate from MemOS to Mirabase
 
-Pass a MemCube dump folder (its `textual_memory.json`, tree or preference memory), or saved MemOS Cloud `get/memory`
+Pass a MemCube dump folder (its `textual_memory.json`: tree, general, flat or preference memory), or saved MemOS Cloud `get/memory`
 responses. That endpoint returns up to `size` (10 by default, at most 50) rows of each kind per `page`: save every
 page, raising `page` until it reaches `pages`, and pass them together. A page that is not the last is reported.
 

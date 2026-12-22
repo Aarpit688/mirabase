@@ -1,6 +1,6 @@
 /**
  * Which product an export came from, from its shape: the entry names of a folder or archive, and at most the first
- * 256 KiB of a file. Nothing is planned or sent; a wrong guess only means the reader refuses the file.
+ * 256 KiB of a file. Nothing is planned or sent here. Naming the source in the command skips this guess.
  */
 import { closeSync, type Dirent, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -67,6 +67,12 @@ function sample(name: string, head: Buffer, complete: boolean): unknown {
 }
 
 const has = (row: Fields, ...names: string[]) => names.every((name) => row[name] !== undefined && row[name] !== null);
+/** Statuses typical of MemOS. `archived` or `deleted` alone could be anyone's metadata. */
+const MEMOS_STATUSES = new Set(["activated", "resolving"]);
+
+function isMemosPayloadRow(row: Fields): boolean {
+  return isObject(row.payload) && (typeof row.payload.memory === "string" || typeof row.payload.preference === "string");
+}
 
 function classifyRows(list: readonly unknown[]): Detection | undefined {
   const rows = list.filter(isObject).slice(0, 50);
@@ -82,12 +88,27 @@ function classifyRows(list: readonly unknown[]): Detection | undefined {
   if (any((row) => typeof row.fact === "string" && (has(row, "source_node_uuid") || has(row, "valid_at") || has(row, "uuid")))) return sure("zep", "Zep facts");
   if (any((row) => typeof row.role_type === "string" || (typeof row.thread_id === "string" && typeof row.content === "string"))) return sure("zep", "Zep messages");
   if (any((row) => isObject(row.payload) && typeof row.payload.data === "string")) return sure("mem0", "Mem0 vector store rows");
+  if (any(isMemosPayloadRow)) return sure("memos", "MemOS textual memory");
   if (any((row) => row.type === "document" || (typeof row.role === "string" && typeof row.content === "string" && typeof row.session_id === "string" && row.role_type === undefined))) {
     return guess("generic", "rows in the generic format");
   }
   if (any((row) => typeof row.memory === "string" && isObject(row.metadata) && typeof row.metadata.memory_type === "string")) return sure("memos", "MemOS textual memory");
-  if (any((row) => typeof row.memory === "string" && (has(row, "user_id") || has(row, "agent_id") || has(row, "hash") || Array.isArray(row.categories)))) return sure("mem0", "Mem0 memory list");
+  if (any((row) => typeof row.memory === "string" && (has(row, "user_id") || has(row, "agent_id") || has(row, "run_id") || has(row, "app_id") || has(row, "hash") || Array.isArray(row.categories)))) return sure("mem0", "Mem0 memory list");
+  // Before the MemOS metadata rule: a Supermemory row can carry `metadata.user_id` too.
   if (any((row) => typeof row.isStatic === "boolean" || typeof row.isLatest === "boolean")) return sure("supermemory", "Supermemory memories");
+  if (
+    any(
+      (row) =>
+        typeof row.memory === "string" &&
+        isObject(row.metadata) &&
+        (typeof row.metadata.preference_type === "string" ||
+          typeof row.metadata.user_id === "string" ||
+          (typeof row.metadata.status === "string" && MEMOS_STATUSES.has(row.metadata.status)) ||
+          Array.isArray(row.metadata.embedding)),
+    )
+  ) {
+    return sure("memos", "MemOS textual memory");
+  }
   if (any((row) => typeof row.fact_type === "string" && typeof row.text === "string")) return sure("hindsight", "Hindsight memory list");
   if (any((row) => typeof row.fact === "string")) return guess("zep", "Zep facts");
   if (any((row) => typeof row.memory === "string")) return guess("mem0", "Mem0 memory list");
@@ -137,6 +158,10 @@ export function classify(root: unknown): Detection | undefined {
       if (found !== undefined) return found;
     }
   }
+  const values = Object.values(root);
+  if (values.length > 0 && values.every(Array.isArray) && values.some((list) => list.some((row) => isObject(row) && isMemosPayloadRow(row)))) {
+    return sure("memos", "MemOS preference memory");
+  }
   if (typeof root.role === "string" || typeof root.text === "string") return classifyRows([root]);
   return undefined;
 }
@@ -148,6 +173,8 @@ function classifyText(head: string): Detection | undefined {
   if (contains("chat_messages")) return sure("claude", "Claude conversations");
   if (contains("agents", "blocks")) return sure("letta", "Letta agent file");
   if (contains("result", "points", "payload")) return sure("mem0", "Mem0 vector store dump (Qdrant)");
+  // Before the Mem0 list: these rows can carry `user_id` too. Mem0's own vector rows keep the text under `data`.
+  if (contains("vector", "payload") && /"memory"\s*:/u.test(head) && !/"data"\s*:/u.test(head)) return sure("memos", "MemOS textual memory");
   if (contains("memory", "user_id") || contains("memory", "hash")) return sure("mem0", "Mem0 memory list");
   if (contains("fact", "source_node_uuid")) return sure("zep", "Zep facts");
   if (contains("nodes", "memory_type")) return sure("memos", "MemOS textual memory");

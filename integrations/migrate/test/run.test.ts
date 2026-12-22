@@ -1283,6 +1283,29 @@ describe("the command", () => {
     expect([...StateLog.read(state).records()]).toHaveLength(2);
   });
 
+  test("memos-general and memos-flat fixtures auto-detect, count deleted separately from archived, and note left-behind fields", async () => {
+    const general = fileURLToPath(new URL("./fixtures/memos-general.json", import.meta.url));
+    const dryRun = await run([general], offline());
+    expect(dryRun.status).toBe(0);
+    expect(dryRun.stdout).toContain("Detected: MemOS textual memory.");
+    expect(dryRun.stdout).toContain("Read 5 records from 1 input (MemOS):");
+    expect(dryRun.stdout).toContain("archived in the source: 1");
+    expect(dryRun.stdout).toContain("deleted in the source: 1");
+    expect(dryRun.stdout).toContain("Left behind from MemOS records: vectors, embeddings, history and sources");
+
+    const flat = fileURLToPath(new URL("./fixtures/memos-flat.json", import.meta.url));
+    const flatJson = await run([flat, "--json"], offline());
+    expect(flatJson.status).toBe(0);
+    const parsed = JSON.parse(flatJson.stdout);
+    expect(parsed.summary.source).toBe("memos");
+    expect(parsed.summary.byType.memory).toBe(2);
+    expect(parsed.summary.skipped).toEqual([
+      { reason: "archived", count: 1 },
+      { reason: "deleted", count: 1 },
+    ]);
+    expect(requests).toEqual([]);
+  });
+
   test("folder imports stay idempotent both ways between generic and markdown (including colliding names), write only edited notes, and ignore .trash additions", async () => {
     const notes = join(dir, "Notes");
     mkdirSync(join(notes, "sub"), { recursive: true });

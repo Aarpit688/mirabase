@@ -1,13 +1,14 @@
 /**
  * MemOS: `textual_memory.json` (what a MemCube's textual memory dumps: `{ nodes, edges }`, a list of
- * `{ id, memory, metadata }`, or, for preference memory, `{ <collection>: [{ id, payload }] }`), a MemCube dump folder,
- * and saved MemOS Cloud `get/memory` responses (`memory_detail_list`, `preference_detail_list`,
- * `profile_detail_list`, `event_detail_list`, `skill_detail_list`, `tool_memory_detail_list`; field names as in
- * MemOS's Get Memory reference, read 2026-12-19).
+ * `{ id, vector, payload }` general-backend rows or `{ id, memory, metadata }` flat rows, or, for preference memory,
+ * `{ <collection>: [{ id, vector, payload }] }`), a MemCube dump folder, and saved MemOS Cloud `get/memory` responses
+ * (`memory_detail_list`, `preference_detail_list`, `profile_detail_list`, `event_detail_list`, `skill_detail_list`,
+ * `tool_memory_detail_list`; field names as in MemOS's Get Memory reference, read 2026-12-19).
  *
  * By `metadata.memory_type`: long-term and user memories become memories, preference memories become preference
  * memories, tool, skill and raw-file memories become text Entries. Working memory, outer memory and context entries
- * are short-lived and left out, and so are archived and deleted memories.
+ * are short-lived and left out, and so are archived and deleted memories. Vectors, embeddings, history and sources are
+ * left behind and noted in the plan.
  *
  * In a MemCube folder only `textual_memory.json` is opened. Its `config.json`, model caches (`*.pickle`) and
  * adapters (`*.adapter`, `*.safetensors`) are listed as left out and never opened.
@@ -26,12 +27,54 @@ function nodesOf(root: unknown): unknown[] | undefined {
   return undefined;
 }
 
-/** A vector-store row (`{ id, payload }`, as preference memory dumps it) as a node: the payload's text and fields. */
-function hoist(row: Fields): Fields {
+const LEFT_BEHIND_ORDER = ["vectors", "embeddings", "history", "sources"] as const;
+
+function hasNonEmpty(obj: Fields | undefined, key: string): boolean {
+  if (obj === undefined) return false;
+  const value = obj[key];
+  if (value === undefined || value === null) return false;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "string") return value.trim() !== "";
+  return true;
+}
+
+function recordLeftBehind(raw: Fields, leftBehind: Set<string>): void {
+  const payload = isObject(raw.payload) ? raw.payload : undefined;
+  const metadata = isObject(payload?.metadata) ? payload.metadata : isObject(raw.metadata) ? raw.metadata : undefined;
+  if (hasNonEmpty(raw, "vector") || hasNonEmpty(payload, "vector")) leftBehind.add("vectors");
+  if (hasNonEmpty(metadata, "embedding") || hasNonEmpty(payload, "embedding") || hasNonEmpty(raw, "embedding")) leftBehind.add("embeddings");
+  if (hasNonEmpty(metadata, "history") || hasNonEmpty(payload, "history") || hasNonEmpty(raw, "history")) leftBehind.add("history");
+  if (hasNonEmpty(metadata, "sources") || hasNonEmpty(payload, "sources") || hasNonEmpty(raw, "sources")) leftBehind.add("sources");
+}
+
+function leftBehindNote(seen: ReadonlySet<string>): string | undefined {
+  const names = LEFT_BEHIND_ORDER.filter((name) => seen.has(name));
+  if (names.length === 0) return undefined;
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const hasEmbeddings = seen.has("vectors") || seen.has("embeddings");
+  return hasEmbeddings ? `Left behind from MemOS records: ${list} (Mirabase builds its own embeddings).` : `Left behind from MemOS records: ${list}.`;
+}
+
+function rowId(value: unknown): string | undefined {
+  return typeof value === "number" ? String(value) : text(value);
+}
+
+/** A vector-store row (`{ id, vector, payload }`, as general or preference memory dumps it) as a node. */
+function hoist(row: Fields, fromPreferenceCollection: boolean): Fields {
   if (!isObject(row.payload) || typeof row.memory === "string") return row;
   const payload = row.payload;
   const metadata = isObject(payload.metadata) ? payload.metadata : payload;
-  return { id: row.id, memory: payload.memory ?? payload.preference ?? payload.content, metadata: { memory_type: "PreferenceMemory", ...metadata } };
+  const isPreference =
+    fromPreferenceCollection ||
+    text(payload.preference_type) !== undefined ||
+    text(payload.preference) !== undefined ||
+    text(metadata.preference_type) !== undefined ||
+    text(metadata.preference) !== undefined;
+  const nextMetadata: Fields = { ...metadata };
+  if (isPreference && text(nextMetadata.memory_type) === undefined) nextMetadata.memory_type = "PreferenceMemory";
+  if (text(payload.preference_type) !== undefined && text(nextMetadata.preference_type) === undefined) nextMetadata.preference_type = payload.preference_type;
+  if (text(payload.preference) !== undefined && text(nextMetadata.preference) === undefined) nextMetadata.preference = payload.preference;
+  return { id: rowId(row.id) ?? rowId(payload.id), memory: payload.memory ?? payload.preference ?? payload.content, metadata: nextMetadata };
 }
 
 /** A preference memory dump: an object whose every value is a list of `{ id, payload }` or `{ id, memory }` rows. */
@@ -44,17 +87,19 @@ function preferenceCollections(root: unknown): unknown[] | undefined {
   return rows.length > 0 && rows.every(shaped) ? rows : undefined;
 }
 
-function node(raw: Fields, items: PlanItem[], skipped: SkipLog): void {
-  const row = hoist(raw);
+function node(raw: Fields, items: PlanItem[], skipped: SkipLog, leftBehind: Set<string>, fromPreferenceCollection: boolean): void {
+  recordLeftBehind(raw, leftBehind);
+  const row = hoist(raw, fromPreferenceCollection);
   const metadata = isObject(row.metadata) ? row.metadata : {};
   const body = text(row.memory);
   if (body === undefined) return skipped.add("empty");
   const status = text(metadata.status);
-  if (status === "archived" || status === "deleted") return skipped.add("archived");
-  const type = text(metadata.memory_type) ?? "LongTermMemory";
+  if (status === "deleted") return skipped.add("deleted");
+  if (status === "archived") return skipped.add("archived");
+  const type = text(metadata.memory_type) ?? (fromPreferenceCollection ? "PreferenceMemory" : "LongTermMemory");
   const leftOut = LEFT_OUT[type];
   if (leftOut !== undefined) return skipped.add(leftOut);
-  const id = typeof row.id === "number" ? String(row.id) : text(row.id);
+  const id = rowId(row.id);
   const owner = text(metadata.user_id);
   const occurredAt = instant(metadata.created_at);
   const meta = compact({
@@ -69,12 +114,12 @@ function node(raw: Fields, items: PlanItem[], skipped: SkipLog): void {
     items.push(textItem("memos", id, title, body, { owner, occurredAt, meta }));
     return;
   }
-  const preference = type === "PreferenceMemory" || text(metadata.preference_type) !== undefined;
+  const preference = type === "PreferenceMemory" || fromPreferenceCollection || text(metadata.preference_type) !== undefined || text(metadata.preference) !== undefined;
   if (!preference && !MEMORY_TYPES.has(type)) return skipped.add("unknown_row");
   items.push(statement("memos", id, body.trim(), { owner, memoryKind: preference ? "preference" : "decision", occurredAt, label: "MemOS memory", meta }));
 }
 
-function cloud(root: Fields, items: PlanItem[], skipped: SkipLog, notes: string[]): boolean {
+function cloud(root: Fields, items: PlanItem[], skipped: SkipLog, notes: string[], leftBehind: Set<string>): boolean {
   const data = isObject(root.data) ? root.data : root;
   let read = false;
   const list = (name: string): Fields[] => {
@@ -83,6 +128,7 @@ function cloud(root: Fields, items: PlanItem[], skipped: SkipLog, notes: string[
     read = true;
     return value.filter((row): row is Fields => {
       if (!isObject(row)) skipped.add("not_an_object");
+      else recordLeftBehind(row, leftBehind);
       return isObject(row);
     });
   };
@@ -95,7 +141,7 @@ function cloud(root: Fields, items: PlanItem[], skipped: SkipLog, notes: string[
   const archived = (row: Fields) => {
     const status = text(row.status);
     if (status === undefined || status === "activated") return false;
-    skipped.add("archived");
+    skipped.add(status === "deleted" ? "deleted" : "archived");
     return true;
   };
   for (const row of list("memory_detail_list")) {
@@ -215,16 +261,22 @@ export function planMemos(root: unknown): Plan {
   const skipped = new SkipLog();
   const items: PlanItem[] = [];
   const notes: string[] = [];
-  const nodes = nodesOf(root) ?? preferenceCollections(root);
+  const leftBehind = new Set<string>();
+  const directNodes = nodesOf(root);
+  const prefNodes = directNodes === undefined ? preferenceCollections(root) : undefined;
+  const nodes = directNodes ?? prefNodes;
+  const fromPreferenceCollection = directNodes === undefined && prefNodes !== undefined;
   if (nodes !== undefined) {
     for (const row of nodes) {
       if (!isObject(row)) skipped.add("not_an_object");
-      else node(row, items, skipped);
+      else node(row, items, skipped, leftBehind, fromPreferenceCollection);
     }
     if (isObject(root) && Array.isArray(root.edges) && root.edges.length > 0) skipped.add("graph_relation", root.edges.length);
-  } else if (!(isObject(root) && cloud(root, items, skipped, notes))) {
-    throw new Error("Not a MemOS export: expected textual_memory.json ({ nodes, edges }, or a preference memory's collections) or a saved MemOS Cloud response.");
+  } else if (!(isObject(root) && cloud(root, items, skipped, notes, leftBehind))) {
+    throw new Error("Not a MemOS export: expected textual_memory.json ({ nodes, edges }, a list of memories, or a preference memory's collections) or a saved MemOS Cloud response.");
   }
+  const omitted = leftBehindNote(leftBehind);
+  if (omitted !== undefined) notes.push(omitted);
   return finish("memos", items, skipped, notes);
 }
 

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "gen-1",
+    "vector": [0.125, -0.375, 0.625],
+    "payload": {
+      "id": "gen-1",
+      "memory": "Deniz runs PostgreSQL for primary storage",
+      "metadata": {
+        "user_id": "deniz",
+        "session_id": "s-10",
+        "tags": ["infra"],
+        "created_at": "2026-04-10T09:00:00Z",
+        "updated_at": "2026-04-11T10:00:00Z",
+        "status": "activated",
+        "embedding": [0.912, -0.224],
+        "history": [
+          {
+            "event": "ADD",
+            "old_memory": null,
+            "new_memory": "SENTINEL_HISTORY_ENTRY"
+          }
+        ],
+        "sources": [
+          {
+            "type": "chat",
+            "content": "SENTINEL_SOURCE_QUOTE"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "gen-2",
+    "vector": [0.25, 0.5, -0.125],
+    "payload": {
+      "id": "gen-2",
+      "memory": "Deniz prefers concise release notes",
+      "metadata": {
+        "user_id": "deniz",
+        "preference_type": "explicit_preference",
+        "status": "activated"
+      }
+    }
+  },
+  {
+    "id": "gen-3",
+    "vector": [-0.5, 0.25, 0.75],
+    "payload": {
+      "id": "gen-3",
+      "preference": "Deniz prefers morning standups",
+      "user_id": "deniz",
+      "status": "activated"
+    }
+  },
+  {
+    "id": "gen-4",
+    "vector": [0.1, 0.2, 0.3],
+    "payload": {
+      "id": "gen-4",
+      "memory": "Deniz used MySQL in 2024",
+      "metadata": {
+        "user_id": "deniz",
+        "status": "archived"
+      }
+    }
+  },
+  {
+    "id": "gen-5",
+    "vector": [0.4, 0.5, 0.6],
+    "payload": {
+      "id": "gen-5",
+      "memory": "Temporary scratchpad entry",
+      "metadata": {
+        "user_id": "deniz",
+        "status": "deleted"
+      }
+    }
+  }
+]
