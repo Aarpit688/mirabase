@@ -126,7 +126,8 @@ The log is tied to the API and the placement it was written for. Importing the s
 engine or Space with the same log is refused: use `--state <another file>`. A log written by version 0.11.7 is
 upgraded in place (a copy is kept as `<file>.v1.bak`) and its items still count as written. Each write also sends
 an `Idempotency-Key`, which the service honours for 24 hours. The log is appended after every write and readable by
-you alone (mode 0600).
+you alone (mode 0600). On Windows the file takes the access rights of the folder it is in instead, so keep it in a
+private folder.
 
 ## Large imports: rate limits, resuming, Ctrl-C
 

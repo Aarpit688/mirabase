@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, test } from "vitest";
 
@@ -40,7 +40,7 @@ const fixture = (name: string): any => JSON.parse(readFileSync(at(name), "utf8")
 const now = new Date("2026-11-26T00:00:00Z");
 const skippedOf = (plan: Plan) => Object.fromEntries(plan.skipped.map(({ reason, count }) => [reason, count]));
 const load = (source: Source, names: string[], options: Parameters<typeof planInputs>[2] = {}) =>
-  planInputs(source, expandInputs(names.map((name) => (name.startsWith("/") ? name : at(name)))), { now, ...options });
+  planInputs(source, expandInputs(names.map((name) => (isAbsolute(name) ? name : at(name)))), { now, ...options });
 const reconciled = (plan: Plan) => plan.read === plan.items.length + plan.skipped.reduce((sum, entry) => sum + entry.count, 0);
 
 let dir: string;
@@ -1527,7 +1527,7 @@ describe("pull mem0", () => {
       ["m3", { type: "user", id: "nora" }],
       ["m4", { type: "agent", id: "helpdesk" }],
     ]);
-    expect(statSync(out).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(out).mode & 0o777).toBe(0o600);
     expect(lines).toContain("  user nora: 3/3");
     expect(lines.at(-1)).toBe(`Next: mirabase-migrate mem0 ${out}`);
     expect(`${readFileSync(out, "utf8")}${lines.join("\n")}`).not.toContain(KEY);

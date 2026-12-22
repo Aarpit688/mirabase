@@ -410,7 +410,7 @@ describe("the state file", () => {
       { t: "memory", sp: "", id: "mem_1", e: "ent_m1", p: 1, sid: "a1" },
       { t: "text", sp: "", e: expect.stringMatching(/^ent_/u), sid: "a3" },
     ]);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readState(file).size).toBe(2);
   });
 
