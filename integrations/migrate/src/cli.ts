@@ -366,7 +366,7 @@ function plan(source: Source, inputs: readonly Input[], options: Parameters<type
   try {
     return planInputs(source, inputs, options);
   } catch (error) {
-    if (!named || source === "claude-code" || !(error instanceof Error)) throw error;
+    if (!named || source === "claude-code" || !(error instanceof Error) || error.message.includes("--owner <group_id>")) throw error;
     for (const input of inputs) {
       let other: ReturnType<typeof detectSource>;
       try {
@@ -457,6 +457,7 @@ async function main(args: readonly string[]): Promise<number> {
       ownerFromTag: values.get("--owner-from-tag"),
       includeHistory: switches.has("--include-history"),
       agentName: values.get("--name"),
+      owner: values.get("--owner"),
     },
     named,
   );

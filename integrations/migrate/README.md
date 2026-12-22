@@ -33,7 +33,7 @@ to a file first.
 | Mem0 Platform | `MEM0_API_KEY=… npx @mirabase/migrate pull mem0 --out mem0.jsonl` (every user, agent, app and run, every page) | Every memory under its user, agent, app or run, with categories, metadata and dates |
 | Mem0 open source | `m.get_all(filters={"user_id": "…"}, top_k=100000)` saved as JSON, or a dump of the vector store ([below](#migrate-from-mem0-to-mirabase)) | The same, read from the memory list or from raw Qdrant, pgvector or SQLite rows |
 | Zep | Save the responses of its list endpoints ([loop below](#migrate-from-zep-to-mirabase)) | Conversations with their message times, facts that still hold as memories, text episodes as texts |
-| Graphiti | Three Cypher queries saved as JSON Lines ([below](#migrate-from-graphiti-to-mirabase)) | Chat episodes as one conversation per group, current facts as memories, text episodes as texts |
+| Graphiti | Three Cypher queries saved as JSON Lines, or the REST server's responses saved as JSON ([below](#migrate-from-graphiti-to-mirabase)) | Chat episodes as one conversation per group, current facts as memories, text and JSON episodes as texts |
 | Letta | `letta memory export --agent <id> --out <dir>` (memory folder), the agent's Cloud backup folder, or the agent file (`.af`) | Memory files as files with their folders and frontmatter, the conversation, archival passages as memories, attached files as files |
 | Hindsight | `POST /v1/default/banks/<bank>/transfer/export` (bank archive) and `GET /v1/default/banks/<bank>/pages/export` (pages) | The original text of every document, sessions as conversations, pages as files |
 | MemOS | The MemCube dump folder (`textual_memory.json`), or saved MemOS Cloud responses | Long-term and user memories, preferences and profile properties; events, skills and tool notes as texts |
@@ -260,6 +260,20 @@ npx @mirabase/migrate graphiti episodes.jsonl facts.jsonl entities.jsonl --space
 ```
 
 The queries name each property; they leave embeddings out.
+
+Or save what the Graphiti REST server returns, one group at a time: `POST /search` or `POST /get-memory` for the
+facts, `GET /episodes/<group_id>?last_n=<n>` for the episodes. Facts carry no `group_id`, so save a facts
+response as `<group_id>.json` and the file name files them under that group (or save it as `facts.json` and pass
+`--owner <group_id>`; with neither, the facts are refused rather than filed under no group). A row whose
+`group_id` is empty names Graphiti's default group and goes to the default Space, whatever the file is called;
+episodes name their own group. Message episodes become one conversation per group, text and JSON episodes become
+texts, and facts the source marked as no longer true are left out (`--include-history` keeps them as dated texts).
+Search returns the facts that match a query, so for everything in the graph the Cypher queries above are the
+complete export.
+
+```sh
+npx @mirabase/migrate graphiti household.json household-episodes.json --space-per-user
+```
 
 ### Migrate from Letta to Mirabase
 

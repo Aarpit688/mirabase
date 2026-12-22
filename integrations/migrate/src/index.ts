@@ -98,7 +98,7 @@ export const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "
 export function planExport(
   source: Source,
   root: unknown,
-  options: { name?: string; now?: Date; includeHistory?: boolean; agentName?: string } & HindsightOptions = {},
+  options: { name?: string; now?: Date; includeHistory?: boolean; agentName?: string; owner?: string } & HindsightOptions = {},
 ): Plan {
   switch (source) {
     case "mem0":
