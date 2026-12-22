@@ -220,24 +220,30 @@ export type LockedSideStageEntry = {
 /**
  * Locks the entry when a side stage job commits (same lock order as publish and Space moves: after the jobs row, the
  * entry before anything else). A live entry, or one soft-deleted but not yet cleaned up (`cleanup_pending`, not
- * purged), can be locked; returns undefined after cleanup or purge.
+ * purged), is returned; undefined after cleanup or purge.
+ *
+ * After cleanup the entry is locked all the same: a restore publishes the version again and schedules this step, and
+ * that job is dropped while this one still counts as active (see `entryRetiredForProcessing`).
  */
 export async function lockSideStageEntry(tx: Transaction, job: JobRow): Promise<LockedSideStageEntry | undefined> {
-  const result = await tx.query<LockedSideStageEntry>(
-    `SELECT deleted, current_version_id, collection_id, memory_exclude FROM entries
-      WHERE id = $1 AND tenant = $2
-        AND (deleted = FALSE OR (deletion_status = 'cleanup_pending' AND deletion_mode IS DISTINCT FROM 'purge'))
+  const result = await tx.query<LockedSideStageEntry & { readonly usable: boolean | null }>(
+    `SELECT deleted, current_version_id, collection_id, memory_exclude,
+            deleted = FALSE OR deletion_status = 'cleanup_pending' AS usable
+       FROM entries
+      WHERE id = $1 AND tenant = $2 AND (deleted = FALSE OR deletion_mode IS DISTINCT FROM 'purge')
       FOR UPDATE`,
     [job.entry_id, job.tenant],
   )
-  return result.rows[0]
+  const entry = result.rows[0]
+  return entry?.usable === true ? entry : undefined
 }
 
 /**
  * Soft-deleted and not yet cleaned up: defer, do not mark done. Undoing the delete in this window keeps derived data
  * and reruns nothing (`restoreEntryInTransaction`), so a job that finished as done would leave the restored entry
- * without its summary, classification or distillation. The model is not called while deferred. After cleanup the entry
- * can no longer be locked and the job ends as done; a restore then reprocesses and publish schedules the stages again.
+ * without its summary, classification or distillation. The model is not called while deferred. After cleanup
+ * `lockSideStageEntry` returns nothing and the job ends as done; a restore then reprocesses and publish schedules the
+ * stages again.
  */
 export function deferWhileSoftDeleted(job: JobRow, entry: LockedSideStageEntry): SideStageFollowUp {
   return { versionId: entry.current_version_id ?? job.version_id, delaySeconds: SOFT_DELETED_RECHECK_SECONDS }

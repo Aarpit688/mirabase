@@ -30,19 +30,24 @@ import { SUMMARY_META_PREFIX } from "./stage-summarize.js"
  * would deadlock (40P01) with another stage passing the gate at the same time. Taking the lock the UPDATE needs makes
  * later stages queue at the gate; it still excludes cleanup's UPDATE and does not block the `FOR KEY SHARE` that
  * child-table foreign-key checks take.
+ *
+ * An entry in the trash is locked after its cleanup too, although nothing is written: a restore queues the version again,
+ * and its job is dropped while this one still counts as active (`jobs_active_stage_uq`). Without the lock a restore
+ * between this check and the end of the job left the version without a job. A purge cannot be restored, so its tombstone
+ * is not locked.
  * A version already rewritten to `deleted` by purge, with its entry row gone, is voided the same way.
  */
 export async function entryRetiredForProcessing(tx: Transaction, job: JobRow, runId?: ProcessingRunId): Promise<boolean> {
-  const live = await tx.query<{ readonly id: string }>(
-    `SELECT e.id FROM entries e
+  const locked = await tx.query<{ readonly live: boolean | null }>(
+    `SELECT (e.deleted = FALSE OR e.deletion_status = 'cleanup_pending')
+            AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.id = $3 AND v.status = 'deleted') AS live
+       FROM entries e
       WHERE e.id = $1 AND e.tenant = $2
-        AND (e.deleted = FALSE
-          OR (e.deletion_status = 'cleanup_pending' AND e.deletion_mode IS DISTINCT FROM 'purge'))
-        AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.id = $3 AND v.status = 'deleted')
+        AND (e.deleted = FALSE OR e.deletion_mode IS DISTINCT FROM 'purge')
       FOR NO KEY UPDATE OF e`,
     [job.entry_id, job.tenant, job.version_id],
   )
-  if (live.rows.length > 0) return false
+  if (locked.rows[0]?.live === true) return false
   // This processing run (`beginStageRun`) is void: record it as cancelled so no lineage record stays running forever.
   if (runId !== undefined) {
     await tx.query(

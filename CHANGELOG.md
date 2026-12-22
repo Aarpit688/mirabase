@@ -178,6 +178,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   built package, as the Vercel AI example does.
 - A file deleted right after it was written no longer leaves a failed `index` job. The job, claimed before the delete, found
   the text already cleared, was tried three times and ended as failed, which counted as a processing failure.
+- A file restored from the trash at the moment one of its processing jobs ended could stay unprocessed for good: it was in
+  the tree but not in search, or came back without its memories. The restore's new job was dropped because the old one,
+  which had already found the file deleted, still counted as active. The restore now waits for that job to end.
 - API document, `/llms.txt`, and the README files and comments of the SDKs: they said that reads go on for an account
   with no tokens left or blocked by a debt (Mirabase Cloud only). Searches and context requests get 402
   `balance_insufficient` as well; what goes on is listing, reading, downloading, exporting and deleting stored data.

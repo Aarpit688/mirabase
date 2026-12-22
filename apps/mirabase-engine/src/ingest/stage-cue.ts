@@ -289,7 +289,7 @@ export async function runCue(engine: Engine, job: JobRow): Promise<void> {
     await assertActiveLease(tx, job)
     const locked = await lockSideStageEntry(tx, job)
     // In the trash with cleanup not run: nothing is written, and the job waits for the restore or the cleanup
-    // (`deferWhileSoftDeleted`). After cleanup or purge the entry cannot be locked and the job ends.
+    // (`deferWhileSoftDeleted`). After cleanup or purge nothing is returned and the job ends.
     if (locked?.deleted === true) {
       outcome = "deferred"
       await finishSideStageJob(tx, job, deferWhileSoftDeleted(job, locked))
