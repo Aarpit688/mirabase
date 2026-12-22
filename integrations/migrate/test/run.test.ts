@@ -452,6 +452,31 @@ describe("the state file", () => {
     expect(third.calls).toEqual([]);
   });
 
+  test("a changed memory uses a different idempotency key, and retrying the change keeps that key", async () => {
+    const file = join(tmp(), "state.json");
+    const original = planMem0([{ id: "a1", memory: "Likes green tea", user_id: "nora" }]);
+    const edited = planMem0([{ id: "a1", memory: "Likes oolong tea", user_id: "nora" }]);
+    const first = recorder();
+    await applyPlan(first.target, original, { state: ledger(file), provenance: false });
+    const edit = recorder();
+    await applyPlan(edit.target, edited, { state: ledger(file), provenance: false });
+
+    let attempted: unknown;
+    const refused = recorder((call) => {
+      if (call.method !== "memories.correct") return undefined;
+      attempted = call.args[2];
+      return apiError(401);
+    });
+    const stopped = await applyPlan(refused.target, original, { state: ledger(file), provenance: false });
+    expect(stopped).toMatchObject({ updated: 0, stopped: expect.any(String) });
+    expect(attempted).toMatchObject({ idempotencyKey: expect.stringMatching(/^migrate-mem0-[0-9a-f]{40}$/u) });
+    expect(attempted).not.toEqual(first.calls[0]?.args[1]);
+    expect(attempted).not.toEqual(edit.calls[0]?.args[2]);
+    const retry = recorder();
+    expect(await applyPlan(retry.target, original, { state: ledger(file), provenance: false })).toMatchObject({ updated: 1, failed: [] });
+    expect(retry.calls[0]?.args[2]).toEqual(attempted);
+  });
+
   test("an edited memory imported by 0.11.7 is written once more, and reverting it updates Mirabase again", async () => {
     const file = join(tmp(), "state.json");
     writeState(file, new Set([keyOf("mem0", "memory", "a1", "Likes green tea")]));
@@ -667,6 +692,9 @@ describe("the command", () => {
   let dir: string;
   let server: Server;
   let requests: { method: string; path: string; key: string | undefined; idempotency: string | undefined; body: any }[];
+  let fileContents: Map<string, string>;
+  let deleted: Set<string>;
+  let failSecondEntryDelete: boolean;
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), "mirabase-migrate-cli-"));
@@ -676,7 +704,10 @@ describe("the command", () => {
     const texts = new Map<string, string>();
     // The Space's files route plus the file path (in the query) to its Entry, and the Entries deleted.
     const fileEntries = new Map<string, string>();
-    const deleted = new Set<string>();
+    fileContents = new Map();
+    deleted = new Set();
+    failSecondEntryDelete = false;
+    const fileWrites = new Map<string, string>();
     // A stand-in Mirabase API on loopback.
     server = createServer((request, response) => {
       let raw = "";
@@ -702,8 +733,16 @@ describe("the command", () => {
         if (method === "PUT" && path.includes("/files")) {
           const url = new URL(path, "http://127.0.0.1");
           const file = `${url.pathname}?${url.searchParams.get("path") ?? ""}`;
-          if (!fileEntries.has(file)) fileEntries.set(file, `ent_f${String(fileEntries.size + 1)}`);
-          return reply(200, { entry: { id: fileEntries.get(file) }, version_id: "ver_1", version_created: true });
+          const idempotency = request.headers["idempotency-key"] as string | undefined;
+          const replay = idempotency === undefined ? undefined : fileWrites.get(idempotency);
+          // Replaying a write returns its old response without changing the file or taking it out of the trash.
+          if (replay !== undefined) return reply(200, { entry: { id: replay }, version_id: "ver_1", version_created: true });
+          const entry = fileEntries.get(file) ?? `ent_f${String(fileEntries.size + 1)}`;
+          fileEntries.set(file, entry);
+          fileContents.set(entry, raw);
+          deleted.delete(`/v2/entries/${entry}`);
+          if (idempotency !== undefined) fileWrites.set(idempotency, entry);
+          return reply(200, { entry: { id: entry }, version_id: "ver_1", version_created: true });
         }
         if (method === "DELETE" && path.startsWith("/v2/memories/")) {
           if (deleted.has(path)) return reply(404, { error: { code: "not_found", message: "no such memory" } });
@@ -711,6 +750,9 @@ describe("the command", () => {
           return reply(200, { memory_id: path.slice(13), status: "forgotten", restorable: true });
         }
         if (method === "DELETE" && path.startsWith("/v2/entries/")) {
+          if (failSecondEntryDelete && requests.filter((request) => request.method === "DELETE" && request.path.startsWith("/v2/entries/")).length === 2) {
+            return reply(401, { error: { code: "unauthorized", message: "invalid key" } });
+          }
           if (deleted.has(path)) return reply(404, { error: { code: "not_found", message: "no such entry" } });
           deleted.add(path);
           return reply(200, { entry_id: path.slice(12), deleted: true });
@@ -1163,6 +1205,82 @@ describe("the command", () => {
       { reason: "not_text", count: 1 },
     ]);
     expect(requests).toEqual([]);
+  });
+
+  test.each(["generic", "markdown"])("reverting a file under %s sends a fresh idempotency key", async (source) => {
+    const notes = join(dir, "Notes");
+    mkdirSync(notes);
+    const file = join(notes, "a.md");
+    const original = "# Original note\n";
+    const edited = "# Edited note\n";
+    const args = [source, notes, "--apply", "--json"];
+    const keys: (string | undefined)[] = [];
+    for (const text of [original, edited, original]) {
+      writeFileSync(file, text);
+      requests.length = 0;
+      const result = await run(args, env());
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout).report).toMatchObject({ written: 1, alreadyDone: 0, failed: [] });
+      const writes = posts();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]?.method).toBe("PUT");
+      expect(writes[0]?.idempotency).toMatch(/^migrate-[a-z]+-[0-9a-f]{40}$/u);
+      keys.push(writes[0]?.idempotency);
+      expect(new Set(keys).size).toBe(keys.length);
+      expect([...fileContents.values()]).toEqual([text]);
+    }
+    requests.length = 0;
+    const rerun = await run(args, env());
+    expect(rerun.status).toBe(0);
+    expect(JSON.parse(rerun.stdout).report).toMatchObject({ written: 0, alreadyDone: 1, failed: [] });
+    expect(posts()).toEqual([]);
+  });
+
+  test.each(["generic", "markdown"])("an interrupted undo restores the first file when re-imported as %s", async (source) => {
+    const notes = join(dir, "Notes");
+    mkdirSync(notes);
+    writeFileSync(join(notes, "a.md"), "# Note A\n");
+    writeFileSync(join(notes, "b.md"), "# Note B\n");
+    const state = `${notes}.mirabase-import.state`;
+    const first = await run(["generic", notes, "--apply", "--json"], env());
+    expect(first.status).toBe(0);
+    expect(JSON.parse(first.stdout).report).toMatchObject({ written: 2, failed: [] });
+    const edited = "# Edited note A\n";
+    writeFileSync(join(notes, "a.md"), edited);
+    const edit = await run(["markdown", notes, "--apply", "--json"], env());
+    expect(edit.status).toBe(0);
+    expect(JSON.parse(edit.stdout).report).toMatchObject({ written: 1, alreadyDone: 1, failed: [] });
+    const before = [...StateLog.read(state).records()];
+    expect(before).toHaveLength(3);
+    const a = before.filter((record) => record.sid === "a.md");
+    const b = before.filter((record) => record.sid === "b.md");
+    expect(a).toHaveLength(2);
+    expect(b).toHaveLength(1);
+    expect(a[0]?.e).toBeDefined();
+    expect(a[1]?.e).toBe(a[0]?.e);
+    expect(b[0]?.e).toBeDefined();
+    expect(b[0]?.e).not.toBe(a[0]?.e);
+    const aPath = `/v2/entries/${a[0]?.e}`;
+    const bPath = `/v2/entries/${b[0]?.e}`;
+
+    requests.length = 0;
+    failSecondEntryDelete = true;
+    const undo = await run(["undo", "--state", state, "--apply", "--json"], env());
+    expect(undo.status).toBe(1);
+    expect(JSON.parse(undo.stdout).report).toMatchObject({ deleted: 1, failed: [{ key: b[0]?.k, message: expect.any(String) }], stopped: expect.any(String) });
+    expect(requests.filter((request) => request.method === "DELETE").map((request) => request.path)).toEqual([aPath, bPath]);
+    expect([...deleted]).toEqual([aPath]);
+    expect([...StateLog.read(state).records()]).toEqual(b);
+
+    requests.length = 0;
+    const restored = await run([source, notes, "--apply", "--json"], env());
+    expect(restored.status).toBe(0);
+    expect(JSON.parse(restored.stdout).report).toMatchObject({ written: 1, alreadyDone: 1, failed: [] });
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]).toMatchObject({ method: "PUT", body: edited });
+    expect(new URL(posts()[0]?.path ?? "", "http://127.0.0.1").searchParams.get("path")).toMatch(/\/a\.md$/u);
+    expect([...deleted]).toEqual([]);
+    expect([...StateLog.read(state).records()]).toHaveLength(2);
   });
 
   test("folder imports stay idempotent both ways between generic and markdown (including colliding names), write only edited notes, and ignore .trash additions", async () => {

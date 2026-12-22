@@ -198,6 +198,8 @@ Template for each release. Keep the headings in this order and leave out the emp
   no longer also counted as kept. `undoPlan()` now returns each memory and Entry once and counts `preexisting` per
   memory, not per record; a caller that carries out the plan itself should mark as undone every record that names the
   same id, as `undoImport()` does.
+- `@mirabase/migrate`: changed items include the previous recorded content digest in their Idempotency-Key, so an
+  import, edit and revert within the server's 24-hour window no longer replays the original import response.
 - TypeScript SDK: multipart uploads now validate `part_size` and `part_number` bounds before slicing or looping and
   send the refreshed `required_headers` when re-signing an expired part URL after HTTP 403.
 - TypeScript SDK: `verifyWebhookSignature` now rejects more than one `t=`, trailing data after a timestamp or

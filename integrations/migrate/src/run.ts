@@ -310,9 +310,9 @@ export function provenance(item: PlanItem, source: Source | string): Record<stri
   return out;
 }
 
-/** The idempotency key of one write: a changed item, or the tail of a grown conversation, gets its own. */
-export function idempotencyKeyOf(source: string, key: string, digest: string, start?: number): string {
-  const parts = [key, digest, ...(start === undefined ? [] : [String(start)])];
+/** The idempotency key of one write, including the previous digest for a changed item and the start of a conversation tail. */
+export function idempotencyKeyOf(source: string, key: string, digest: string, start?: number, previousDigest?: string): string {
+  const parts = [key, digest, ...(start === undefined ? [] : [String(start)]), ...(previousDigest === undefined ? [] : ["previous", previousDigest])];
   return `migrate-${source}-${createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 40)}`;
 }
 
@@ -536,8 +536,7 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
     ...(item.sourceId === undefined ? {} : { sid: item.sourceId }),
   });
 
-  const writeMemory = async (item: PlanItem & { type: "memory" }, destination: Destination, record: StateRecord | undefined, correcting: boolean): Promise<void> => {
-    const idempotencyKey = idempotencyKeyOf(plan.source, item.key, item.digest);
+  const writeMemory = async (item: PlanItem & { type: "memory" }, destination: Destination, record: StateRecord | undefined, correcting: boolean, idempotencyKey: string): Promise<void> => {
     const memories = destination.target.memories;
     const result =
       correcting && record?.id !== undefined && memories.correct !== undefined
@@ -584,6 +583,8 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
     }
     const state = ledger.has(item);
     const record = ledger.recordOf(item);
+    // A revert must not replay the original write, but retrying the same change must keep its key.
+    const keyFor = (start?: number) => idempotencyKeyOf(plan.source, item.key, item.digest, start, state === "changed" ? record?.d : undefined);
     const destination = destinationOf(item.owner);
     let counted: "written" | "updated" | "done" | "left" = "written";
     try {
@@ -599,7 +600,7 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
         const correcting = !shrank && state === "changed" && record?.id !== undefined && destination.target.memories.correct !== undefined;
         if (state === "changed" && !correcting && !shrank) changedWithoutId += 1;
         counted = correcting || shrank ? "updated" : "written";
-        await writeMemory(item, destination, record, correcting);
+        await writeMemory(item, destination, record, correcting, keyFor());
         if (shrank) {
           shrankIntoMemory += 1;
           const remove = destination.target.entries.delete;
@@ -628,7 +629,7 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
                 redact_secrets: redact,
                 ...(item.occurredAt === undefined ? {} : { occurred_at: item.occurredAt }),
               },
-              { idempotencyKey: idempotencyKeyOf(plan.source, item.key, item.digest) },
+              { idempotencyKey: keyFor() },
             ),
           );
           const entry = entryIdOf(result);
@@ -671,7 +672,7 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
                 sessionId: item.sessionId,
                 metadata: provenance(item, plan.source),
                 redactSecrets: redact,
-                idempotencyKey: idempotencyKeyOf(plan.source, item.key, item.digest, start),
+                idempotencyKey: keyFor(start),
                 ...(item.title === undefined ? {} : { title: item.title }),
               },
             ),
@@ -683,7 +684,7 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
       } else {
         const result = await run.attempt(() =>
           destination.target.files.write(item.path, item.text, {
-            idempotencyKey: idempotencyKeyOf(plan.source, item.key, item.digest),
+            idempotencyKey: keyFor(),
             metadata: provenance(item, plan.source),
             ...(item.occurredAt === undefined ? {} : { occurredAt: item.occurredAt }),
           }),
