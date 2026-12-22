@@ -113,8 +113,9 @@ PAYMENT_REQUIRED_CODES = ("balance_insufficient", "key_token_limit_reached", "bu
 class MirabasePaymentRequiredError(MirabaseError):
     """402, on deployments that sell prepaid tokens: ``balance_insufficient`` (the balance cannot pay for this;
     ``action`` is ``top_up_balance``), ``key_token_limit_reached`` (this key's token limit) or ``budget_exceeded`` (the
-    account's monthly budget; ``action`` is ``raise_budget``). Reads of existing data keep working. Never retried: it
-    does not change until someone acts in the console."""
+    account's monthly budget; ``action`` is ``raise_budget``). Listing, reading and deleting stored data keep working;
+    with no tokens left (``balance_insufficient``), searches and context requests are refused too. Never retried: it does
+    not change until someone acts in the console."""
 
 
 class MirabasePermissionError(MirabaseError):

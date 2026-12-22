@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen
-# spec sha256 ef801246bde8072f5a9d4cbb3ae591b57b0ea24c0e22b33c6056ab75ad31af65
+# spec sha256 33cf45d73452c8c4f82fc7723ba1b47f9772ca263a38de7b99e0bc2b09bde7bc
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -2938,7 +2938,7 @@ PreferenceAppliedHeader: TypeAlias = dict[str, Any]
 
 
 class PriceSheet(TypedDict):
-    """What things cost, in tokens, and the plans on sale. The same for every account on prepaid tokens.
+    """What things cost, in tokens, and the plans and top-ups on sale. The same for every account on prepaid tokens.
     """
     version: Required[str]
     unit: Required[Literal["token"]]
@@ -3638,7 +3638,7 @@ class TaskTraceRequest(TypedDict):
 
 
 class TokenPack(TypedDict):
-    """One token pack: how many tokens, for how much (in the smallest currency unit, cents for USD).
+    """A one-time top-up: how many tokens, for how much (in the smallest currency unit, cents for USD).
     """
     id: Required[str]
     tokens: Required[int]

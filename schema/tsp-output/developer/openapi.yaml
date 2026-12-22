@@ -147,7 +147,7 @@ tags:
   - name: MCP
     description: The same API as Model Context Protocol tools, for Agents.
   - name: Billing
-    description: "Prepaid tokens: the balance, its ledger, buying a pack, the price sheet, the monthly budget, alerts and the usage breakdown. These operations exist only on deployments that sell tokens."
+    description: "Prepaid tokens: the balance, its ledger, the price sheet, the monthly budget, alerts and the usage breakdown. These operations exist only on deployments that sell tokens."
 paths:
   /llms.txt:
     get:
@@ -40624,13 +40624,14 @@ components:
         writes_blocked:
           type: boolean
           description: |-
-            True while a debt blocks the account: writes, model work and answers answer 402 `balance_insufficient`, reads go
-            on. Unpaid storage alone blocks only after a grace period (`storage_grace_until`); any other debt blocks at once.
-            Data is never deleted for want of payment.
+            True while a debt blocks the account: writes, searches, context requests, answers and model work answer 402
+            `balance_insufficient`, as they do when no tokens are left. Listing, reading, downloading, exporting and deleting
+            stored data go on. Unpaid storage alone blocks only after a grace period (`storage_grace_until`); any other debt
+            blocks at once. Data is never deleted for want of payment.
         storage_grace_until:
           type: string
           format: date-time
-          description: "Only unpaid storage is owed: writes stay open until then."
+          description: "Only unpaid storage is owed: the debt does not block the account until then."
         tier:
           type: string
           enum:
@@ -40639,7 +40640,8 @@ components:
             - empty
           description: |-
             Sets the request rates: `paid` (purchased tokens left) the full rates, `grant` (only grant tokens) the starter
-            rates, `empty` a low read rate; writes and model work answer 402 `balance_insufficient`. See `GET /v2/limits`.
+            rates, `empty` (nothing to spend) a low rate for the requests that still work; the others answer 402
+            `balance_insufficient`, as under `writes_blocked`. See `GET /v2/limits`.
         low_balance:
           type: boolean
         next_expiry:
@@ -40684,22 +40686,26 @@ components:
             version: 2026-12-16.1
             unit: token
             plans:
-              - id: starter
-                tokens_per_month: 190000000
+              - id: pro
+                tokens_per_month: 250000000
                 price_minor: 1900
                 currency: USD
                 interval: month
-              - id: builder
-                tokens_per_month: 1000000000
-                price_minor: 8000
+              - id: growth
+                tokens_per_month: 1400000000
+                price_minor: 9900
                 currency: USD
                 interval: month
-              - id: scale
-                tokens_per_month: 5000000000
-                price_minor: 35000
+              - id: business
+                tokens_per_month: 6000000000
+                price_minor: 39900
                 currency: USD
                 interval: month
-            packs: []
+            packs:
+              - id: top_up
+                tokens: 100000000
+                price_minor: 1000
+                currency: USD
             signup_grant:
               tokens: 150000000
               valid_days: 90
@@ -44261,7 +44267,7 @@ components:
             balance_insufficient:
               status:
                 - 402
-              description: "With prepaid tokens on: the account's token balance cannot cover this write, model call, or answer. Add tokens in the console; reads of existing data keep working."
+              description: "With prepaid tokens on: the account's token balance cannot pay for this write, search, context request, answer, or model call. Add tokens in the console; listing, reading, exporting, and deleting stored data keep working."
             key_token_limit_reached:
               status:
                 - 402
@@ -47950,7 +47956,7 @@ components:
           description: "How this entry changed the debt: positive when it opened debt, negative when it paid or forgave it."
         operation:
           type: string
-          description: "What it was for: `write`, `search`, `context.standard`, `answer`, `index`, `summary`, `storage`, `purchase_starter`, …"
+          description: "What it was for: `write`, `search`, `context.standard`, `answer`, `index`, `summary`, `storage`, `purchase_top_up`, …"
         quantity:
           type: integer
           format: int64
@@ -49639,8 +49645,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevTokenPack"
-          description: "Token packs are no longer sold: empty. Read `plans`."
-          deprecated: true
+          description: One-time top-ups on sale. Empty on a deployment that sells none.
         signup_grant:
           type: object
           properties:
@@ -49668,7 +49673,9 @@ components:
         purchased_valid_days:
           type: integer
           format: int32
-          description: How long purchased tokens stay valid. Tokens are spent oldest expiry first.
+          description: |-
+            How long the tokens of a top-up stay valid. A plan's tokens last until the end of the billing period they were
+            paid for. Tokens are spent oldest expiry first.
         requests:
           type: array
           items:
@@ -49691,7 +49698,7 @@ components:
           required:
             - free_bytes
             - tokens_per_gib_day
-      description: What things cost, in tokens, and the plans on sale. The same for every account on prepaid tokens.
+      description: What things cost, in tokens, and the plans and top-ups on sale. The same for every account on prepaid tokens.
     DevPrincipal:
       type: object
       required:
@@ -50081,8 +50088,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevTokenPack"
-          description: "Token packs are no longer sold: empty. Read `plans`."
-          deprecated: true
+          description: One-time top-ups on sale. Empty on a deployment that sells none.
         signup_grant:
           type: object
           properties:
@@ -50110,7 +50116,9 @@ components:
         purchased_valid_days:
           type: integer
           format: int32
-          description: How long purchased tokens stay valid. Tokens are spent oldest expiry first.
+          description: |-
+            How long the tokens of a top-up stay valid. A plan's tokens last until the end of the billing period they were
+            paid for. Tokens are spent oldest expiry first.
         requests:
           type: array
           items:
@@ -51789,7 +51797,7 @@ components:
       properties:
         id:
           type: string
-          description: "`starter`, `builder` or `scale`."
+          description: "`pro`, `growth` or `business`."
         tokens_per_month:
           type: integer
           format: int64
@@ -51979,7 +51987,7 @@ components:
       properties:
         id:
           type: string
-          description: "`starter`, `builder` or `scale`."
+          description: Such as `top_up`.
         tokens:
           type: integer
           format: int64
@@ -51988,7 +51996,7 @@ components:
           format: int64
         currency:
           type: string
-      description: "One token pack: how many tokens, for how much (in the smallest currency unit, cents for USD)."
+      description: "A one-time top-up: how many tokens, for how much (in the smallest currency unit, cents for USD)."
     DevTokenUsageCategory:
       type: object
       required:

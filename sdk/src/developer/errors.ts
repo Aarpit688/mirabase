@@ -139,8 +139,9 @@ export class MirabaseAuthenticationError extends MirabaseError {
 }
 
 /**
- * The `code` of every 402 the API sends, on deployments that sell prepaid tokens. Reads of existing data keep working
- * while a write, model call or answer is refused for one of these.
+ * The `code` of every 402 the API sends, on deployments that sell prepaid tokens. Listing, reading and deleting stored
+ * data keep working while a write, model call or answer is refused for one of these. With no tokens left
+ * (`balance_insufficient`), searches and context requests are refused too.
  */
 export const PAYMENT_REQUIRED_CODES = ["balance_insufficient", "key_token_limit_reached", "budget_exceeded"] as const;
 

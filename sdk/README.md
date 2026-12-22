@@ -365,7 +365,8 @@ response arrived (network failure or timeout), and `MirabaseConfigError` a mista
 before anything was sent.
 
 On deployments that sell prepaid tokens, a write, model call or answer the account cannot pay for fails with
-`MirabasePaymentRequiredError`; reads of existing data keep working. `error.code` says which limit
+`MirabasePaymentRequiredError`. With no tokens left (`balance_insufficient`), searches and context requests fail
+the same way; listing, reading and deleting stored data keep working. `error.code` says which limit
 (`PAYMENT_REQUIRED_CODES` lists them) and `error.action` what to do: `top_up_balance` or `raise_budget` in the
 console. A 429 `quota_exceeded` names the used-up quota in `error.quota`.
 

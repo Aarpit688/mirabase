@@ -408,7 +408,7 @@ namespace MirabaseDev {
       },
       balance_insufficient: #{
         status: #[402],
-        description: "With prepaid tokens on: the account's token balance cannot cover this write, model call, or answer. Add tokens in the console; reads of existing data keep working."
+        description: "With prepaid tokens on: the account's token balance cannot pay for this write, search, context request, answer, or model call. Add tokens in the console; listing, reading, exporting, and deleting stored data keep working."
       },
       key_token_limit_reached: #{
         status: #[402],

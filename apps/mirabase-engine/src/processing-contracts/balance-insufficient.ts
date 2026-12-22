@@ -6,8 +6,9 @@ import { isModelQuotaExceeded } from "./quota-exceeded.js"
  * `MIRABASE_DEVELOPER_BILLING=on`). Thrown **before** the work is done: a write, a model call's reservation, an answer.
  *
  * - In a request it is **402 `balance_insufficient`**, not retryable: waiting does not help, a top-up does. 402 rather
- *   than the 429 of `quota_exceeded` because nothing resets on its own; the remediation is `top_up_balance`. Reads of data
- *   the account already has never get it (they slow down instead, `EMPTY_BALANCE_RATES`).
+ *   than the 429 of `quota_exceeded` because nothing resets on its own; the remediation is `top_up_balance`. A search, a
+ *   context request and an answer get it too; listing and reading stored data never do (they slow down instead,
+ *   `EMPTY_BALANCE_RATES`).
  * - In background work the job is **parked, not failed** (`jobs/transitions.ts`): it waits without spending attempts and
  *   is woken by the next credit (purchase, grant, adjustment). The stored reason starts with `balance_insufficient:`.
  *
@@ -21,8 +22,9 @@ export class BalanceInsufficientError extends EngineError {
    * `cap`: what refused it. `balance` (the default) is the account's tokens; `key_limit` is the token limit of the API key
    * the request or job runs under (402 `key_token_limit_reached`); `budget` is the account's monthly budget (402
    * `budget_exceeded`); `grant_daily` is the daily cap of an account with only grant tokens (402 `balance_insufficient`).
-   * All four refuse the same work (writes, model work, answers) and park background jobs the same way;
-   * only the code, the message and the remediation differ.
+   * All four refuse model work and answers, and park background jobs the same way; all but `grant_daily` also refuse
+   * writes, and an empty balance also refuses searches and context requests. Otherwise only the code, the message and the
+   * remediation differ.
    */
   constructor(readonly operation: string, readonly cap: SpendCap = "balance", readonly episode?: CapEpisode) {
     super(SPEND_CAP_CODES[cap], 402, spendCapMessage(cap, operation), undefined, false)

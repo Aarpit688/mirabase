@@ -6,9 +6,9 @@ using Http;
 using OpenAPI;
 
 namespace MirabaseDev {
-  /** One token pack: how many tokens, for how much (in the smallest currency unit, cents for USD). */
+  /** A one-time top-up: how many tokens, for how much (in the smallest currency unit, cents for USD). */
   model DevTokenPack {
-    /** `starter`, `builder` or `scale`. */
+    /** Such as `top_up`. */
     id: string;
 
     tokens: int64;
@@ -18,7 +18,7 @@ namespace MirabaseDev {
 
   /** A monthly subscription plan: how many tokens each month, for how much (in the smallest currency unit, cents for USD). */
   model DevSubscriptionPlan {
-    /** `starter`, `builder` or `scale`. */
+    /** `pro`, `growth` or `business`. */
     id: string;
 
     tokens_per_month: int64;
@@ -47,7 +47,7 @@ namespace MirabaseDev {
     per_unit?: Record<int64>;
   }
 
-  /** What things cost, in tokens, and the plans on sale. The same for every account on prepaid tokens. */
+  /** What things cost, in tokens, and the plans and top-ups on sale. The same for every account on prepaid tokens. */
   model DevPriceSheet {
     version: string;
     unit: "token";
@@ -55,8 +55,7 @@ namespace MirabaseDev {
     /** The monthly plans on sale, cheapest first. Empty on a deployment that sells none. */
     plans: DevSubscriptionPlan[];
 
-    /** Token packs are no longer sold: empty. Read `plans`. */
-    #deprecated "Token packs are no longer sold; read `plans`."
+    /** One-time top-ups on sale. Empty on a deployment that sells none. */
     packs: DevTokenPack[];
 
     /** Given once per account, on its first billable request. */
@@ -73,7 +72,10 @@ namespace MirabaseDev {
       tokens: int64;
     };
 
-    /** How long purchased tokens stay valid. Tokens are spent oldest expiry first. */
+    /**
+     * How long the tokens of a top-up stay valid. A plan's tokens last until the end of the billing period they were
+     * paid for. Tokens are spent oldest expiry first.
+     */
     purchased_valid_days: int32;
 
     requests: DevRequestCharge[];
@@ -139,11 +141,11 @@ namespace MirabaseDev {
       version: "2026-12-16.1",
       unit: "token",
       plans: #[
-        #{ id: "starter", tokens_per_month: 190000000, price_minor: 1900, currency: "USD", interval: "month" },
-        #{ id: "builder", tokens_per_month: 1000000000, price_minor: 8000, currency: "USD", interval: "month" },
-        #{ id: "scale", tokens_per_month: 5000000000, price_minor: 35000, currency: "USD", interval: "month" }
+        #{ id: "pro", tokens_per_month: 250000000, price_minor: 1900, currency: "USD", interval: "month" },
+        #{ id: "growth", tokens_per_month: 1400000000, price_minor: 9900, currency: "USD", interval: "month" },
+        #{ id: "business", tokens_per_month: 6000000000, price_minor: 39900, currency: "USD", interval: "month" }
       ],
-      packs: #[],
+      packs: #[#{ id: "top_up", tokens: 100000000, price_minor: 1000, currency: "USD" }],
       signup_grant: #{ tokens: 150000000, valid_days: 90 },
       monthly_grant: #{ tokens: 20000000 },
       purchased_valid_days: 365,
@@ -178,18 +180,20 @@ namespace MirabaseDev {
     debt_tokens?: int64;
 
     /**
-     * True while a debt blocks the account: writes, model work and answers answer 402 `balance_insufficient`, reads go
-     * on. Unpaid storage alone blocks only after a grace period (`storage_grace_until`); any other debt blocks at once.
-     * Data is never deleted for want of payment.
+     * True while a debt blocks the account: writes, searches, context requests, answers and model work answer 402
+     * `balance_insufficient`, as they do when no tokens are left. Listing, reading, downloading, exporting and deleting
+     * stored data go on. Unpaid storage alone blocks only after a grace period (`storage_grace_until`); any other debt
+     * blocks at once. Data is never deleted for want of payment.
      */
     writes_blocked?: boolean;
 
-    /** Only unpaid storage is owed: writes stay open until then. */
+    /** Only unpaid storage is owed: the debt does not block the account until then. */
     storage_grace_until?: utcDateTime;
 
     /**
      * Sets the request rates: `paid` (purchased tokens left) the full rates, `grant` (only grant tokens) the starter
-     * rates, `empty` a low read rate; writes and model work answer 402 `balance_insufficient`. See `GET /v2/limits`.
+     * rates, `empty` (nothing to spend) a low rate for the requests that still work; the others answer 402
+     * `balance_insufficient`, as under `writes_blocked`. See `GET /v2/limits`.
      */
     tier?: "paid" | "grant" | "empty";
 
@@ -222,7 +226,7 @@ namespace MirabaseDev {
     /** How this entry changed the debt: positive when it opened debt, negative when it paid or forgave it. */
     debt_change?: int64;
 
-    /** What it was for: `write`, `search`, `context.standard`, `answer`, `index`, `summary`, `storage`, `purchase_starter`, … */
+    /** What it was for: `write`, `search`, `context.standard`, `answer`, `index`, `summary`, `storage`, `purchase_top_up`, … */
     operation: string;
 
     /** How much of `unit` the operation used: model tokens, pages, seconds, writes, requests, MiB-days. */

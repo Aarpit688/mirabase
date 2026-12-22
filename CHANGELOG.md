@@ -55,6 +55,10 @@ Template for each release. Keep the headings in this order and leave out the emp
     from an unset environment variable; that gives the unpinned client `WithSpace("")` used to give. Call
     `Client.Space` only with an id. Python: omit `space` instead of passing `""`. TypeScript wrappers: omit `space`
     instead of passing `""`.
+- API document: the plan ids on the billing price sheet (`plans[].id` in `GET /v2/billing/prices` and
+  `GET /v2/billing/balance`, Mirabase Cloud only) are now `pro`, `growth` and `business` instead of `starter`, `builder`
+  and `scale`. Code that compares these ids needs the new values; the field is still a string. Paid plans had not opened
+  when the ids changed, so no account was on an old one.
 
 ### Added
 
@@ -156,11 +160,16 @@ Template for each release. Keep the headings in this order and leave out the emp
   console `mirabase web` serves sends its own that way.
 - Console, on a phone: a page's button (Refresh, New key, New Space) is on the title's row when it fits there. It took a
   row of its own under the description.
+- API document: `packs` on the billing price sheet is no longer deprecated. It lists the one-time top-ups on sale, and
+  is empty on a deployment that sells none.
 
 ### Fixed
 
 - A file deleted right after it was written no longer leaves a failed `index` job. The job, claimed before the delete, found
   the text already cleared, was tried three times and ended as failed, which counted as a processing failure.
+- API document, `/llms.txt`, and the README files and comments of the SDKs: they said that reads go on for an account
+  with no tokens left or blocked by a debt (Mirabase Cloud only). Searches and context requests get 402
+  `balance_insufficient` as well; what goes on is listing, reading, downloading, exporting and deleting stored data.
 - The link to the API page in the README of `@mirabase/sdk` and of `mirabase` on PyPI was relative to this repository and
   led nowhere from the registry pages.
 - The README of `@mirabase/cli` describes the console that `mirabase web` opens, and says that `sync` pushes to a branch.

@@ -205,8 +205,8 @@ export const REMEDIATION_ACTIONS: Readonly<Record<string, string>> = {
   // Memory dreaming.
   dream_run_in_flight: "wait_for_job",
   dreaming_disabled: "enable_memory_dreaming",
-  // Prepaid tokens (`developer-api/billing/`, only when enabled). The balance cannot cover this write, model call or
-  // answer; waiting does not help. Reads of existing data never return this code.
+  // Prepaid tokens (`developer-api/billing/`, only when enabled). The balance cannot pay for this write, search,
+  // context request, answer or model call; waiting does not help. Listing and reading stored data never return this code.
   balance_insufficient: "top_up_balance",
   // Usage controls: the key's limit or the account's monthly budget is reached. Wait
   // for the next period or have an Owner or Admin raise it.

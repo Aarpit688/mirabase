@@ -12,8 +12,8 @@ import (
 // Error codes worth branching on. The full registry is in the API reference (`x-mirabase-error-codes`); new codes
 // can be added, so treat an unknown code by its HTTP status.
 const (
-	// CodeBalanceInsufficient (402): the account's prepaid token balance cannot pay for this write, model call or
-	// answer. Add tokens in the console; reads keep working.
+	// CodeBalanceInsufficient (402): the account's prepaid token balance cannot pay for this write, search, context
+	// request, answer or model call. Add tokens in the console; listing, reading and deleting stored data keep working.
 	CodeBalanceInsufficient = "balance_insufficient"
 	// CodeKeyTokenLimitReached (402): the API key reached its token limit. An owner or admin raises it in the
 	// console, or wait for its period to end.
