@@ -450,6 +450,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
   - [许可证](#许可证)
 - **更多**
   - [文档](docs/README.md)
+  - [常见问题](docs/zh-CN/faq.md)
   - [路线图](ROADMAP.md)
   - [工程总览](https://mirabase.io/zh/roadmap/overview)
 
