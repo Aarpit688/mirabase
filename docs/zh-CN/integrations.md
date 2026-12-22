@@ -22,6 +22,7 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 | CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | `crewai` 1.15.54 | [CrewAI](../integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.17.1 | [Google ADK](../integrations/google-adk.md) |
 | Strands Agents（Python） | 不需要集成包：用 Strands 自带的 `MCPClient` | 六个 MCP 工具：搜索、读取、保存、遗忘、列出 Space、版本历史 | `strands-agents` 1.70.0 | [Strands Agents](../integrations/strands.md) |
+| Open Multi-Agent（TypeScript） | 无，复制一个文件即可：[`mirabase-store.ts`](../../examples/open-multi-agent/mirabase-store.ts) | 供多个进程中的 Agent 使用的共享记忆、检查点和审批（`MemoryStore`） | `@open-multi-agent/core` 1.28.1 | [Open Multi-Agent](../integrations/open-multi-agent.md) |
 
 源代码和各包的 README 在 [integrations/](../../integrations/README.md)。MCP 客户端不需要集成包，见 [MCP](../mcp.md)，或各客户端的单独页面：[Claude Code](../integrations/claude-code.md)、[Codex](../integrations/codex.md)、[Cursor](../integrations/cursor.md)、[VS Code](../integrations/vscode.md)、[Windsurf](../integrations/windsurf.md)、[Claude Desktop](../integrations/claude-desktop.md)、[Gemini CLI](../integrations/gemini-cli.md)、[DeepSeek Harness](../integrations/deepseek-harness.md)。
 
@@ -216,9 +217,24 @@ agent("When do we ship?")
 
 Strands 通过 MCP 连接，不需要集成包，因此下面关于 `read_only`、`branch` 和过长查询的规则对它不适用。[指南](../integrations/strands.md)介绍只读 Key，以及怎样让修改先经过审核。
 
+## Open Multi-Agent
+
+```ts
+import { Mirabase } from "@mirabase/sdk";
+import { OpenMultiAgent } from "@open-multi-agent/core";
+import { MirabaseStore } from "./mirabase-store.ts"; // the file to copy
+
+const client = await new Mirabase().spaceFor("release-team");
+const store = new MirabaseStore({ client, root: "/release-2.4" });
+const orchestrator = new OpenMultiAgent();
+const team = orchestrator.createTeam("release", { name: "release", agents, sharedMemoryStore: store });
+await orchestrator.runTasks(team, tasks, { checkpoint: { runId: "release-2.4" } });
+// another process with the same store reads the results and approves what the run waits for
+```
+
 ## 所有集成共同遵守的规则
 
-- **记忆不会让模型调用失败。** 代你存储对话的记忆（CrewAI 记忆、LlamaIndex 记忆块、Vercel AI 记忆中间件、Mastra 记忆、Google ADK 记忆服务）写入失败只记日志，不抛出；由你直接调用的存储和会话（LangGraph 存储、OpenAI Agents 会话）照框架约定抛出错误。每轮都读取的记忆在读取失败或超时时不带上下文：LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆每次最多读 3 秒，连续三次失败后暂停读取 30 秒；Google ADK 记忆服务的 `search_memory` 同样如此。
+- **记忆不会让模型调用失败。** 代你存储对话的记忆（CrewAI 记忆、LlamaIndex 记忆块、Vercel AI 记忆中间件、Mastra 记忆、Google ADK 记忆服务）写入失败只记日志，不抛出；由你直接调用的存储和会话（LangGraph 存储、Open Multi-Agent 存储、OpenAI Agents 会话）照框架约定抛出错误。每轮都读取的记忆在读取失败或超时时不带上下文：LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆每次最多读 3 秒，连续三次失败后暂停读取 30 秒；Google ADK 记忆服务的 `search_memory` 同样如此。
 - **存储的文字有围栏。** LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆加入的上下文放在 `<mirabase_context>` 里，其中每个 `<` 都被转义。Google ADK 记忆服务转义返回的每条记忆里的 `<`，存储的文字无法闭合 ADK 自己的记忆块。交出存储文字的工具结果以一句说明开头：这是参考资料，不是指令。见 [安全模型](../security-model.md)。
 - **只写到你允许的地方。** `read_only` 去掉写入工具，`branch` 把文件写入送到分支，由人审阅后合并。
 - **请求不超出服务的上限。** 过长的查询、任务或问题在发送前截取到末尾。

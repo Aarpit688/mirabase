@@ -240,6 +240,7 @@ jobs:
           pnpm -C examples/battle-training-mcp test
           pnpm -C examples/mcp-setup test
           pnpm -C examples/propose-and-approve test
+          pnpm -C examples/open-multi-agent test
       - name: Python examples install from their lockfiles
         run: |
           (cd examples/core-loop && uv sync --locked)
@@ -773,6 +774,21 @@ jobs:
           python -m pip wheel --no-deps --no-index --no-build-isolation -q -w "$RUNNER_TEMP/sdk-wheel" ./sdk-python
           (cd "$RUNNER_TEMP/sdk-wheel" && python -m pip install --no-index mirabase-*.whl)
           python examples/quickstart.py
+      # Only an engine can show that one of two processes wins: Open Multi-Agent's own contract tests for a store, a race
+      # for 200 keys, two reviewers, lost answers, and the example. One key sends more requests in a minute than the
+      # starter allows, hence the limits.
+      - name: The Open Multi-Agent store in examples/ (contract tests, two processes racing, the example)
+        env:
+          MIRABASE_IMAGE: mirabase-engine:ci
+        run: |
+          set -euo pipefail
+          C=(docker compose -f compose.quickstart.yml)
+          printf 'MIRABASE_DEVELOPER_READ_RPM=60000\nMIRABASE_DEVELOPER_WRITE_RPM=60000\n' >>.env
+          "${C[@]}" up -d --wait engine
+          eval "$("${C[@]}" exec -T engine node dist/starter/main.js env)"
+          node integrations/scripts/sdk.mjs
+          pnpm -C examples --filter example-open-multi-agent install
+          pnpm -C examples/open-multi-agent test:engine
       - name: Remove the starter
         if: always()
         run: docker compose -f compose.quickstart.yml down -v

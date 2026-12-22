@@ -54,6 +54,7 @@ Not built, and why:
 | [mcp-setup](../examples/mcp-setup/) | MCP | Configs for four clients, smoke test (MCP and REST see the same version), prompt pack | `pnpm start` |
 | [coding-agent-memory](../examples/coding-agent-memory/) | Node, TypeScript SDK | Project memory for a coding agent: a Space per repository, decision records as versioned files, pinned preferences, cited "why did we choose X?" | `pnpm start` |
 | [core-loop](../examples/core-loop/) | TypeScript and Python SDKs | Write a file, store a conversation, a context pack for a task, a cited answer | `pnpm start`, `uv run --env-file .env main.py` |
+| [open-multi-agent](../examples/open-multi-agent/) | Node, `@open-multi-agent/core`, TypeScript SDK | A `MemoryStore` in one file to copy: agents in two processes share memory, and a reviewer in a third approves an action | `pnpm start` |
 
 `pnpm dev:stack` on its own has no answer or distillation model. The examples set it up with their **stub model**
 ([examples/stub-model](../examples/stub-model/)), which quotes evidence and is not a language model; the READMEs say

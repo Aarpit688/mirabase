@@ -9,6 +9,10 @@ The engine, SDKs and CLI depend on third-party packages that are downloaded at b
 and are not redistributed in this repository. Their exact versions are pinned in pnpm-lock.yaml,
 schema/package-lock.json and clients/mirabase-cli/go.sum; each package carries its own license.
 
+examples/open-multi-agent/test/memory-store-contract.ts is a test file of Open Multi-Agent
+(https://github.com/open-multi-agent/open-multi-agent), Copyright (c) Shenzhen YuanASI Technology
+Co., Ltd. and open-multi-agent contributors, under the MIT License, which the file contains.
+
 The container image built from apps/mirabase-engine/Dockerfile additionally contains:
 
 - the production dependencies of the engine under /app/node_modules, each with its own license

@@ -10,3 +10,4 @@ packages:
   - "coding-agent-memory"
   - "sandcastle-memory"
   - "battle-training-mcp"
+  - "open-multi-agent"
