@@ -1,7 +1,14 @@
 # @mirabase/vercel-ai
 
-Mirabase for the [Vercel AI SDK](https://ai-sdk.dev) (`ai` 7): tools, a memory middleware, and Mirabase's cited
-answer as a model.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations#vercel-ai-sdk) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Example: chat with your files](../../../examples/chat-with-your-files/) · [Use case: per-user memory](https://mirabase.io/use-cases/per-user-memory)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects Mirabase to the [Vercel AI SDK](https://ai-sdk.dev) (`ai` 7): tools, a memory middleware, and
+Mirabase's cited answer as a model.
 
 Status: `0.11.8`, released with the SDKs under the same version. Tested with `ai` 7.0.173. Apache-2.0.
 
@@ -15,16 +22,26 @@ npm install @mirabase/vercel-ai @mirabase/sdk ai
 
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
+
 ## Use
 
 ```ts
 import { openai } from "@ai-sdk/openai";                        // or any other AI SDK provider
-import { Mirabase } from "@mirabase/sdk/developer";
+import { Mirabase } from "@mirabase/sdk";
 import { mirabaseMemory, mirabaseTools } from "@mirabase/vercel-ai";
 import { generateText, stepCountIs, wrapLanguageModel } from "ai";
 
 const model = openai("gpt-5-mini");                             // the language model that writes the reply
 const mb = await new Mirabase().spaceFor("user-42");            // one Space per end user
+await mb.files.write("/notes/launch.md", "We ship on Friday. Tina owns the launch.\n", { waitSeconds: 10 });
+
 const { text } = await generateText({
   model: wrapLanguageModel({ model, middleware: mirabaseMemory({ client: mb, sessionId: "chat-1" }) }),
   tools: mirabaseTools({ client: mb }),                          // search, answer, read/write/list files
@@ -32,6 +49,11 @@ const { text } = await generateText({
   prompt: "What did we decide about the launch?",
 });
 ```
+
+Before the model call the middleware adds what Mirabase knows for this message; the tools cite files by path and version.
+After it, Mirabase stores the turn as a conversation in that user's Space and distills memories from it in the
+background, each linked to its source, so a later session starts with them. The [console](https://console.mirabase.io)
+shows the files and the memories.
 
 No model key? `mirabaseAnswerModel({ client: mb })` is a model whose answers come from Mirabase, with every
 citation as a `source` part, streaming included. For a chat page, stream the draft as reasoning so the page has

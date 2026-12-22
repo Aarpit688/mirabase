@@ -1,7 +1,7 @@
 {
   "name": "@mirabase/langgraph",
   "version": "0.11.8",
-  "description": "Mirabase long-term memory store for LangGraph.js",
+  "description": "Long-term memory store for LangGraph.js, from Mirabase: items are versioned files, searchable by meaning with no embedder of your own",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,7 +22,7 @@
   "engines": {
     "node": ">=22"
   },
-  "homepage": "https://github.com/mirabase/mirabase/tree/main/integrations/js/langgraph#readme",
+  "homepage": "https://mirabase.io/developers/integrations#langgraph",
   "keywords": [
     "mirabase",
     "ai-agents",

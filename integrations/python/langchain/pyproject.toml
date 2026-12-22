@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mirabase-langchain"
 version = "0.11.8"
-description = "Mirabase retriever, chat history, document loader and tools for LangChain"
+description = "Versioned files, cited search and long-term memory for LangChain, from Mirabase: retriever, chat history, document loader and tools"
 keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "rag", "retriever", "langchain", "llm"]
 readme = "README.md"
 license = "Apache-2.0"
@@ -24,12 +24,12 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://mirabase.io/developers"
+Documentation = "https://mirabase.io/developers/integrations"
 Repository = "https://github.com/mirabase/mirabase"
 Source = "https://github.com/mirabase/mirabase/tree/main/integrations/python/langchain"
-Documentation = "https://mirabase.io/developers/integrations"
-Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mirabase/mirabase/issues"
-Homepage = "https://mirabase.io/developers"
+Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 # Exact versions the tests run against (uv.lock pins the rest).

@@ -1,7 +1,14 @@
 # mirabase-google-adk
 
-Mirabase for Google's [Agent Development Kit](https://google.github.io/adk-docs/) (ADK, Python): a memory service
-(`BaseMemoryService`) and the five Mirabase tools.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations#google-adk) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Use case: per-user memory](https://mirabase.io/use-cases/per-user-memory)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects Mirabase to Google's [Agent Development Kit](https://google.github.io/adk-docs/) (ADK, Python): a
+memory service (`BaseMemoryService`) and the five Mirabase tools.
 
 Status: `0.11.8`, held back from releases: CI builds and tests it with the other integrations, but the release does
 not upload it to PyPI until it is approved. Tested with `google-adk` 2.16.0 on Python 3.13. Apache-2.0.
@@ -10,6 +17,14 @@ not upload it to PyPI until it is approved. Tested with `google-adk` 2.16.0 on P
 
 Not on PyPI: build it from this checkout, see [Develop](../../README.md#develop). It takes the developer SDK
 (`mirabase`) of the same release.
+
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
 
 ## Use
 
@@ -34,6 +49,9 @@ agent = LlmAgent(
 runner = Runner(agent=agent, app_name="support", session_service=InMemorySessionService(), memory_service=memory)
 # After a conversation: await memory.add_session_to_memory(session)
 ```
+
+After `add_session_to_memory`, the user's conversation is in a Space of its own, and Mirabase distills memories from it in
+the background, each with its source. The next session finds them by meaning through `load_memory`.
 
 ## What is in it
 

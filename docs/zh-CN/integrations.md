@@ -19,7 +19,7 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 | LlamaIndex | `mirabase-llamaindex` | 检索器、问答引擎、读取器、记忆块 | `llama-index-core` 0.14.26 | [LlamaIndex](../integrations/llamaindex.md) |
 | OpenAI Agents SDK | `mirabase-openai-agents`、`@mirabase/openai-agents` | 严格模式工具、会话 | `openai-agents` 0.25.0、`@openai/agents` 0.22.0 | [OpenAI Agents SDK](../integrations/openai-agents.md) |
 | Mastra | `@mirabase/mastra` | 工具、记忆处理器 | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
-| CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | `crewai` 1.15.41、1.15.44 | [CrewAI](../integrations/crewai.md) |
+| CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | `crewai` 1.15.52 | [CrewAI](../integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.16.0 | [Google ADK](../integrations/google-adk.md) |
 
 源代码和各包的 README 在 [integrations/](../../integrations/README.md)。MCP 客户端不需要集成包，见 [MCP](../mcp.md)。

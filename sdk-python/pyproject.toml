@@ -29,11 +29,12 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/mirabase/mirabase"
-Issues = "https://github.com/mirabase/mirabase/issues"
-Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 Homepage = "https://mirabase.io/developers"
 Documentation = "https://mirabase.io/developers/sdks"
+Repository = "https://github.com/mirabase/mirabase"
+Source = "https://github.com/mirabase/mirabase/tree/main/sdk-python"
+Issues = "https://github.com/mirabase/mirabase/issues"
+Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

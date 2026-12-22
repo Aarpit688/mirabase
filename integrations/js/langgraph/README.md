@@ -1,8 +1,15 @@
 # @mirabase/langgraph
 
-Mirabase for [LangGraph.js](https://docs.langchain.com/oss/javascript/langgraph/stores): a
-long-term memory store (`BaseStore`) whose items are versioned JSON files in a Mirabase Space, searchable by meaning
-with no embedder of your own.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations#langgraph) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Example: a graph with memory](examples/memory-graph.ts) · [Use case: per-user memory](https://mirabase.io/use-cases/per-user-memory)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package gives [LangGraph.js](https://docs.langchain.com/oss/javascript/langgraph/stores) a long-term memory store
+(`BaseStore`) whose items are versioned JSON files in a Mirabase Space, searchable by meaning with no embedder of your
+own. The Python package is [`mirabase-langgraph`](https://pypi.org/project/mirabase-langgraph/).
 
 Status: `0.11.8`, released with the SDKs under the same version. Tested with `@langchain/langgraph` 1.7.5 and `@langchain/langgraph-checkpoint`
 1.2.3 on Node 24. Apache-2.0.
@@ -23,10 +30,18 @@ npm install @mirabase/langgraph @mirabase/sdk @langchain/langgraph-checkpoint
 
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
+
 ## Use
 
 ```ts
-import { Mirabase } from "@mirabase/sdk/developer";
+import { Mirabase } from "@mirabase/sdk";
 import { MirabaseStore } from "@mirabase/langgraph";
 
 const mb = new Mirabase(); // MIRABASE_API_KEY
@@ -34,8 +49,11 @@ const store = new MirabaseStore({ client: await mb.spaceFor("user-42") }); // on
 await store.put(["user-42", "memories"], "diet", { text: "Ada is vegetarian." });
 await store.search(["user-42", "memories"], { query: "what does Ada eat?", limit: 3 });
 
-const graph = builder.compile({ store }); // nodes read it as runtime.store
+const graph = builder.compile({ store }); // your StateGraph; nodes read the store as runtime.store
 ```
+
+Each item is a file in the user's Space: every `put` keeps the earlier version, the search finds the item by meaning, and
+the next thread, or another process with the same Space, reads it back.
 
 [examples/memory-graph.ts](examples/memory-graph.ts) is a graph that stores each message and recalls related ones for
 the next.

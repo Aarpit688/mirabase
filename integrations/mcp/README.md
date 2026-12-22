@@ -1,12 +1,20 @@
 # @mirabase/mcp
 
-Connects agent hosts to the Mirabase MCP server: an interactive installer that edits the hosts' own config files and
-lets each host sign in with OAuth or use an API key, plus one-click install links and copy-paste configs for Claude
-Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness (`dsh`), Gemini CLI and goose. No link or snippet contains a key: each names an environment variable that holds the agent's key (VS Code asks once and
-keeps it as a secret; Claude Desktop takes a placeholder you replace), so they can be published as they are. The
-files under `hosts/` and the documentation name it `AGENT_KEY`, so that a shell where the root key is loaded as
-`MIRABASE_API_KEY` does not hand that key to an agent. The installer and the functions below default to
-`MIRABASE_API_KEY`; pass `--key-env AGENT_KEY` (`keyEnv: "AGENT_KEY"` in code) to match.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/agents) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Example: MCP setup and prompts](../../examples/mcp-setup/) · [Use case: coding agent memory](https://mirabase.io/use-cases/coding-agent-memory)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects your agent hosts to the Mirabase MCP server. `npx @mirabase/mcp install` finds the applications on
+your computer and lets each one sign in with OAuth or use an API key; there are also one-click install links and
+copy-paste configs for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness (`dsh`), Gemini
+CLI and goose. Once connected, an agent can save notes, files and memories in your Spaces and find them again in a later
+session, or from another application, with their source.
+
+**What you need.** An account on the [console](https://console.mirabase.io) (sign in with GitHub or a code sent to your
+email; the free plan needs no card), or [your own engine](https://mirabase.io/developers/self-hosting) and a key it issued.
 
 Status: `0.11.8`, released with the SDKs under the same version. Apache-2.0.
 
@@ -121,6 +129,12 @@ in the server's checkout): a self-hosted server has no OAuth sign-in, so every h
 
 One folder per host under [`hosts/`](hosts/), each with a short README. A test keeps the files in step with the code
 and sends each one's handshake to a stand-in MCP server.
+
+No link or snippet contains a key: each names an environment variable that holds the agent's key (VS Code asks once and
+keeps it as a secret; Claude Desktop takes a placeholder you replace), so they can be published as they are. The
+files under `hosts/` and the documentation name it `AGENT_KEY`, so that a shell where the root key is loaded as
+`MIRABASE_API_KEY` does not hand that key to an agent. The installer and the functions below default to
+`MIRABASE_API_KEY`; pass `--key-env AGENT_KEY` (`keyEnv: "AGENT_KEY"` in code) to match.
 
 | Host | Files | What you need | Checked against |
 | --- | --- | --- | --- |

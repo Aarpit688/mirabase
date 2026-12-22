@@ -1,8 +1,16 @@
 # @mirabase/migrate
 
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Comparisons and migration steps](https://mirabase.io/compare) · [Use cases](https://mirabase.io/use-cases)
+
 Migrate from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph, LangMem, Supermemory, Cognee, ChatGPT,
 Claude, or Markdown folders and Obsidian vaults to Mirabase with one command: your memories, conversations and
 documents, with their owners, ids and times.
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+What you import becomes versioned files, conversations and memories that every agent connected to the Space can use.
 
 Released with the SDKs, under the same version number. Apache-2.0. Node.js 22 or later.
 

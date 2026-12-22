@@ -1,7 +1,14 @@
 # mirabase-llamaindex
 
-Mirabase for [LlamaIndex](https://docs.llamaindex.ai) (`llama-index-core` 0.14): a retriever, a query engine that
-answers with citations, a reader, and a long-term memory block for `Memory`.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations#llamaindex) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Example: a research assistant](../../../examples/research-assistant/) · [Use case: a support knowledge base](https://mirabase.io/use-cases/support-knowledge-base)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects Mirabase to [LlamaIndex](https://docs.llamaindex.ai) (`llama-index-core` 0.14): a retriever, a
+query engine that answers with citations, a reader, and a long-term memory block for `Memory`.
 
 Status: `0.11.8`, released with the SDKs under the same version. Tested with `llama-index-core` 0.14.26 on Python 3.13. Apache-2.0.
 
@@ -17,18 +24,31 @@ On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environmen
 
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
+
 ## Use
 
 ```python
 from mirabase import Mirabase
 from mirabase_llamaindex import MirabaseQueryEngine, MirabaseReader, MirabaseRetriever
 
-mb = Mirabase()
+mb = Mirabase()  # MIRABASE_API_KEY
+mb.files.write("/notes/launch.md", "We ship on Friday. Tina owns the launch.\n", wait_seconds=10)
+
 response = MirabaseQueryEngine(client=mb).query("When do we ship?")
 print(response, response.metadata["status"], [n.node.metadata["path"] for n in response.source_nodes])
 nodes = MirabaseRetriever(mb, similarity_top_k=5).retrieve("launch owner")
 documents = MirabaseReader(mb).load_data(path="/notes")
 ```
+
+The answer cites its passages as `[c1]`, and `source_nodes` name the file path and version behind each one. When your files
+do not say, `status` is `abstained` and the engine does not guess.
 
 ### Long-term memory for an agent
 

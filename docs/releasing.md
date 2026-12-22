@@ -527,6 +527,19 @@ section in the release notes. With the
 signature copied, the `cosign verify` command of the release notes works with the Docker Hub name, and
 `gh attestation verify oci://$DST@$DIGEST --repo mirabase/mirabase` works on either name.
 
+## Texts of the registry pages
+
+npm and PyPI show each package's README and metadata, so those pages change with a release. Three texts live outside a
+package, in [docs/registry/](registry/), and are pasted by hand when they change:
+
+| File | Where it goes |
+|---|---|
+| [`dockerhub-mirabase.md`](registry/dockerhub-mirabase.md) | Docker Hub, `mirabase/mirabase`: the comment on the first line is the short description (100 characters at most), the rest is the overview |
+| [`dockerhub-mirabase-engine.md`](registry/dockerhub-mirabase-engine.md) | Docker Hub, `mirabase/mirabase-engine`: the same |
+| [`homebrew-tap.md`](registry/homebrew-tap.md) | `README.md` of `mirabase/homebrew-tap` |
+
+They are read away from this repository, so every link in them is a full address.
+
 ## Updating tools used in CI and publishing
 
 - The three npm publishing jobs share the `verify-npm` step body. When updating npm, check the official

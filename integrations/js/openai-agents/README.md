@@ -1,7 +1,15 @@
 # @mirabase/openai-agents
 
-Mirabase for the [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/) (TypeScript): tools and a
-`Session` backed by Mirabase conversations. The Python package is `mirabase-openai-agents`.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations#openai-agents-sdk) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Examples with the SDKs and other frameworks](../../../examples/) · [Use case: per-user memory](https://mirabase.io/use-cases/per-user-memory)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects Mirabase to the [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/) (TypeScript):
+tools that search, answer from, read and write files, and a `Session` backed by Mirabase conversations. The Python
+package is [`mirabase-openai-agents`](https://pypi.org/project/mirabase-openai-agents/).
 
 Status: `0.11.8`, released with the SDKs under the same version. Tested with `@openai/agents` 0.22.0. Apache-2.0.
 
@@ -15,20 +23,37 @@ npm install @mirabase/openai-agents @mirabase/sdk @openai/agents
 
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
+
 ## Use
 
 ```ts
 import { Agent, run } from "@openai/agents";
-import { Mirabase } from "@mirabase/sdk/developer";
+import { Mirabase } from "@mirabase/sdk";
 import { MirabaseSession, mirabaseTools } from "@mirabase/openai-agents";
 
-const mb = await new Mirabase().spaceFor("user-42");
-const agent = new Agent({ name: "Assistant", instructions: "Answer from the user's files.", tools: mirabaseTools({
-client: mb }) });
+const mb = await new Mirabase().spaceFor("user-42"); // one Space per end user
+await mb.files.write("/notes/launch.md", "We ship on Friday. Tina owns the launch.\n", { waitSeconds: 10 });
+
+const agent = new Agent({
+  name: "Assistant",
+  instructions: "Answer from the user's files.",
+  tools: mirabaseTools({ client: mb }),
+});
 const session = new MirabaseSession({ client: mb, sessionId: "chat-1" });
 const result = await run(agent, "What did we decide about the launch?", { session });
 console.log(result.finalOutput);
 ```
+
+The agent answers from the files in the user's Space and can name the path and version of each source. Use the same
+session id again, in this process or another, and the conversation continues; Mirabase distills memories from it in the
+background.
 
 ## What is in it
 

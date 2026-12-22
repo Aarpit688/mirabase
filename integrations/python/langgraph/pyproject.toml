@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mirabase-langgraph"
 version = "0.11.8"
-description = "Mirabase long-term memory store for LangGraph"
+description = "Long-term memory store for LangGraph, from Mirabase: items are versioned files, searchable by meaning with no embedder of your own"
 keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "langgraph", "store", "llm"]
 readme = "README.md"
 license = "Apache-2.0"
@@ -26,12 +26,12 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://mirabase.io/developers"
+Documentation = "https://mirabase.io/developers/integrations#langgraph"
 Repository = "https://github.com/mirabase/mirabase"
 Source = "https://github.com/mirabase/mirabase/tree/main/integrations/python/langgraph"
-Documentation = "https://mirabase.io/developers/integrations"
-Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mirabase/mirabase/issues"
-Homepage = "https://mirabase.io/developers"
+Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 # Exact versions the tests run against (uv.lock pins the rest). `langgraph` runs a real graph in the tests.

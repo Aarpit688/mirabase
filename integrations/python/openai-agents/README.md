@@ -1,7 +1,15 @@
 # mirabase-openai-agents
 
-Mirabase for the [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/) (Python): tools and a session
-backed by Mirabase conversations. The TypeScript package is `@mirabase/openai-agents`.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations#openai-agents-sdk) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Example: session memory](examples/session_memory.py) · [Use case: per-user memory](https://mirabase.io/use-cases/per-user-memory)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects Mirabase to the [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/) (Python):
+tools that search, answer from, read and write files, and a session backed by Mirabase conversations. The TypeScript
+package is [`@mirabase/openai-agents`](https://www.npmjs.com/package/@mirabase/openai-agents).
 
 Status: `0.11.8`, released with the SDKs under the same version. Tested with `openai-agents` 0.25.0 on Python 3.13. Apache-2.0.
 
@@ -17,6 +25,14 @@ On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environmen
 
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
+
 ## Use
 
 ```python
@@ -24,11 +40,17 @@ from agents import Agent, Runner
 from mirabase import Mirabase
 from mirabase_openai_agents import MirabaseSession, mirabase_tools
 
-mb = Mirabase().space_for("user-42")
+mb = Mirabase().space_for("user-42")  # one Space per end user
+mb.files.write("/notes/launch.md", "We ship on Friday. Tina owns the launch.\n", wait_seconds=10)
+
 agent = Agent(name="Assistant", instructions="Answer from the user's files.", tools=mirabase_tools(mb))
 result = Runner.run_sync(agent, "What did we decide?", session=MirabaseSession(mb, "chat-1"))
 print(result.final_output)
 ```
+
+The agent answers from the files in the user's Space and can name the path and version of each source. Use the same
+session id again, in this process or another, and the conversation continues; Mirabase distills memories from it in the
+background.
 
 ## What is in it
 

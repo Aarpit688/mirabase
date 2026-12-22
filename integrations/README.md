@@ -23,7 +23,7 @@ build it from this checkout (see "Develop").
 | [OpenAI Agents SDK (TS)](js/openai-agents/) | `@mirabase/openai-agents` | Strict tools; `Session` on Mirabase conversations | `@openai/agents` 0.22.0 |
 | [OpenAI Agents SDK (Python)](python/openai-agents/) | `mirabase-openai-agents` | Strict tools; `SessionABC` on Mirabase conversations | `openai-agents` 0.25.0 |
 | [Mastra](js/mastra/) | `@mirabase/mastra` | Tools; memory processor (input: context, output: store the turn) | `@mastra/core` 1.83.0 |
-| [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.41, 1.15.44 |
+| [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.52 |
 | [Google ADK](python/google-adk/) | `mirabase-google-adk` | Memory service (`BaseMemoryService`: sessions stored as conversations, memories searched by meaning, one Space per app and user); tools | `google-adk` 2.16.0 |
 | [MCP install](mcp/) | `@mirabase/mcp` | Interactive installer that adds Mirabase to the hosts found on a machine, signing in with OAuth or using an API key; copy-paste configs and install links for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5) (`/mcp/lean` by default) | formats checked 2026-11-26 |
 | [Import from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee, ChatGPT and Claude exports](migrate/) | `@mirabase/migrate` | One command: detects the export on disk (JSON, JSON Lines, a folder or a ZIP archive) and writes memories, conversations, documents and files to Mirabase with their source ids and times; dry run by default, re-runs add only what is new | shapes read 2026-11-26; Hindsight 2026-12-18; other sources 2026-12-19 |
@@ -39,8 +39,8 @@ Not built, and why:
   indexed file per step. Mirabase is the long-term store (`BaseStore`) next to it.
 - **Mastra's own `Memory` storage adapters** are thread stores, so Mirabase plugs in as a processor next to them.
 - **CrewAI's `StorageBackend`** receives embeddings, not text, so `MirabaseMemory` subclasses CrewAI's `Memory`
-  instead (it overrides `model_post_init` and the store and recall methods; the tests run a real `Crew` on 1.15.41
-  and 1.15.44). Checked against the 1.15.44 source and https://docs.crewai.com/concepts/memory on 2026-11-22.
+  instead (it overrides `model_post_init` and the store and recall methods; the tests run a real `Crew` on 1.15.52).
+  Checked against the 1.15.44 source and https://docs.crewai.com/concepts/memory on 2026-11-22.
 
 ## Examples
 

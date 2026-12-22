@@ -1,7 +1,7 @@
 {
   "name": "@mirabase/langchain",
   "version": "0.11.8",
-  "description": "Mirabase retriever, chat history, document loader and tools for LangChain.js",
+  "description": "Versioned files, cited search and long-term memory for LangChain.js, from Mirabase: retriever, chat history, document loader and tools",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,7 +22,7 @@
   "engines": {
     "node": ">=22"
   },
-  "homepage": "https://github.com/mirabase/mirabase/tree/main/integrations/js/langchain#readme",
+  "homepage": "https://mirabase.io/developers/integrations",
   "keywords": [
     "mirabase",
     "ai-agents",

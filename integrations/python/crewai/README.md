@@ -1,9 +1,16 @@
 # mirabase-crewai
 
-Mirabase for [CrewAI](https://docs.crewai.com) (1.15): tools, knowledge searched in Mirabase, and CrewAI's unified
-`Memory` on Mirabase.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations#crewai) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Example: crew memory](examples/crew_memory.py) · [Use case: knowledge shared by several agents](https://mirabase.io/use-cases/multi-agent-shared-knowledge)
 
-Status: `0.11.8`, released with the SDKs under the same version. Tested with `crewai` 1.15.41 and 1.15.44 on Python 3.13;
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects Mirabase to [CrewAI](https://docs.crewai.com) (1.15): tools, knowledge searched in Mirabase, and
+CrewAI's unified `Memory` on Mirabase.
+
+Status: `0.11.8`, released with the SDKs under the same version. Tested with `crewai` 1.15.52 on Python 3.13;
 CrewAI needs Python < 3.14. Apache-2.0.
 
 ## Install
@@ -18,6 +25,14 @@ On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environmen
 
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
+
 ## Use
 
 ```python
@@ -25,7 +40,9 @@ from crewai import Agent, Crew, Task
 from mirabase import Mirabase
 from mirabase_crewai import mirabase_knowledge, mirabase_tools
 
-mb = Mirabase()
+mb = Mirabase()  # MIRABASE_API_KEY
+mb.files.write("/notes/launch.md", "We ship on Friday. Tina owns the launch.\n", wait_seconds=10)
+
 agent = Agent(
     role="Planner",
     goal="Answer from the team's notes",
@@ -36,6 +53,9 @@ agent = Agent(
 task = Task(description="When do we ship, and who owns it?", expected_output="A day and a name", agent=agent)
 print(Crew(agents=[agent], tasks=[task]).kickoff())
 ```
+
+The agent answers from passages that name their file path and version. With `MirabaseMemory`, what the crew produced is
+stored as a conversation, and Mirabase distills memories from it that the next run recalls.
 
 Crew memory in Mirabase ([examples/crew_memory.py](examples/crew_memory.py)):
 

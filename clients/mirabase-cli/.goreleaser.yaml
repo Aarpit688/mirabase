@@ -143,8 +143,8 @@ homebrew_casks:
       name: mirabase-release
       email: opensource@mirabase.io
     commit_msg_template: "mirabase {{ .Version }}"
-    # The CLI's documentation, until the website has a page for it.
-    homepage: "https://github.com/mirabase/mirabase/blob/main/docs/sdks.md#cli"
+    # The CLI's page on the website, the same address the npm package names (packaging/npm/build.mjs).
+    homepage: "https://mirabase.io/developers/cli"
     # Homebrew's style check wants "command-line", and no leading article or cask name.
     description: "Command-line client to mount, sync and version Mirabase Spaces"
     license: "Apache-2.0"

@@ -1,7 +1,7 @@
 {
   "name": "@mirabase/vercel-ai",
   "version": "0.11.8",
-  "description": "Mirabase tools and memory middleware for the Vercel AI SDK",
+  "description": "Versioned files, cited search and long-term memory for the Vercel AI SDK, from Mirabase: tools, memory middleware and an answer model with sources",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,7 +22,7 @@
   "engines": {
     "node": ">=22"
   },
-  "homepage": "https://github.com/mirabase/mirabase/tree/main/integrations/js/vercel-ai#readme",
+  "homepage": "https://mirabase.io/developers/integrations#vercel-ai-sdk",
   "keywords": [
     "mirabase",
     "ai-agents",

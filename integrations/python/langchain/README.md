@@ -1,7 +1,15 @@
 # mirabase-langchain
 
-Mirabase for [LangChain](https://python.langchain.com) (`langchain-core` 1.x): a retriever, a chat message history
-backed by Mirabase conversations, a document loader, and tools. The TypeScript package is `@mirabase/langchain`.
+[Website](https://mirabase.io) · [Documentation](https://mirabase.io/developers/integrations) · [Console](https://console.mirabase.io) · [GitHub](https://github.com/mirabase/mirabase) ·
+[Examples with the SDKs and other frameworks](../../../examples/) · [Use case: a support knowledge base](https://mirabase.io/use-cases/support-knowledge-base)
+
+[Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
+Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
+and extracted memories name the source they came from.
+
+This package connects Mirabase to [LangChain](https://python.langchain.com) (`langchain-core` 1.x): a retriever, a chat
+message history backed by Mirabase conversations, a document loader, and tools. The TypeScript package is
+[`@mirabase/langchain`](https://www.npmjs.com/package/@mirabase/langchain).
 
 Status: `0.11.8`, released with the SDKs under the same version. Tested with `langchain-core` 1.8.1 on Python 3.13. Apache-2.0.
 
@@ -17,19 +25,33 @@ On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environmen
 
 To build it from this checkout instead, see [Develop](../../README.md#develop).
 
+## Get an API key
+
+- **Mirabase Cloud:** sign in to the [console](https://console.mirabase.io), create a key on the API keys page and run
+  `export MIRABASE_API_KEY=mb_live_...`. The free plan needs no card.
+- **Your own engine** (open source, Apache-2.0): [run Mirabase yourself](https://mirabase.io/developers/self-hosting),
+  then set `MIRABASE_API_KEY` to a key it issued and `MIRABASE_API_URL` to its address, for example
+  `http://127.0.0.1:4010`. Extracted memories and cited answers need a language model connected to the engine.
+
 ## Use
 
 ```python
 from mirabase import Mirabase
 from mirabase_langchain import MirabaseChatMessageHistory, MirabaseLoader, MirabaseRetriever, create_mirabase_tools
 
-mb = Mirabase()
-docs = MirabaseRetriever(client=mb, k=5).invoke("when do we ship?")
-print(docs[0].metadata["path"], docs[0].metadata["version_id"], docs[0].metadata["citation_id"])
+mb = Mirabase()  # MIRABASE_API_KEY
+mb.files.write("/notes/launch.md", "We ship on Friday. Tina owns the launch.\n", wait_seconds=10)
+
+for doc in MirabaseRetriever(client=mb, k=5).invoke("when do we ship?"):
+    print(doc.page_content, doc.metadata["path"], doc.metadata["version_id"], doc.metadata["citation_id"])
 history = MirabaseChatMessageHistory(mb.space_for("user-42"), "chat-1")
 files = MirabaseLoader(mb, path="/notes").load()
 tools = create_mirabase_tools(mb, read_only=True)
 ```
+
+The retriever returns cited passages: each `Document` names the file's path and version, so your chain can show where an
+answer came from. The history keeps the chat as a conversation in that user's Space, and Mirabase distills memories from
+it in the background.
 
 ## What is in it
 

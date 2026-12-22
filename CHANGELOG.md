@@ -100,6 +100,13 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Changed
 
+- The npm and PyPI pages of every package open with what Mirabase is, what the package adds, where to get an API key or
+  run your own engine, and links to the website, the documentation, the console and use cases, and
+  most of them to an example. The
+  `homepage` of the npm packages (the integrations, `@mirabase/mcp`, `@mirabase/migrate` and the CLI) and of the Homebrew
+  cask is the matching page on mirabase.io, and every PyPI package has the same set of project links.
+- The LangChain, LlamaIndex, CrewAI, OpenAI Agents, Vercel AI and Mastra README examples store something first, so they
+  return a result in an empty Space.
 - Migrate: folder imports (`markdown` and `generic`) and automatic detection now skip hidden dot-folders such as
   `.obsidian/` and `.trash/` without reading them, so an unreadable one stops neither. Detection makes one exception: it
   looks in a `.claude/` at the root of the folder for `CLAUDE.md` and `rules/`, which mark a Claude Code project. The
@@ -127,6 +134,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- The link to the API page in the README of `@mirabase/sdk` and of `mirabase` on PyPI was relative to this repository and
+  led nowhere from the registry pages.
+- The README of `@mirabase/cli` describes the console that `mirabase web` opens, and says that `sync` pushes to a branch.
 - Console: Connected agents lists a person's own API key once an agent has used it (the request log holds a request made
   with it over MCP), whatever the key is called; before, such a key was hidden unless its name started with "Agent · ".
   The person's other working keys are behind "Show other API keys", each with its last client, because requests from an

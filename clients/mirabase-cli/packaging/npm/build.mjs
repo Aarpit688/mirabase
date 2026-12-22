@@ -62,7 +62,7 @@ const common = (version) => ({
   version,
   license: "Apache-2.0",
   author: "Mirabase",
-  homepage: "https://mirabase.io/developers",
+  homepage: "https://mirabase.io/developers/cli",
   repository: REPOSITORY,
   // Provenance is added by `npm publish --provenance` in CI (.github/workflows/release.yml, job cli-npm), not here: a local publish with
   // `provenance: true` fails outside a supported CI.
@@ -179,7 +179,8 @@ export function build(argv = process.argv.slice(2)) {
   writeJson(join(root, "package.json"), {
     name: "@mirabase/cli",
     ...common(args.version),
-    description: "The mirabase command line: mount, sync, branch and save git repositories in Mirabase Spaces",
+    description:
+      "The mirabase command line: sync or mount a versioned Mirabase Space as a folder, work on branches, save git repositories, open the console and connect coding agents",
     keywords: ["mirabase", "cli", "ai-agents", "agent-memory", "agent", "memory", "knowledge", "files", "sync", "fuse"],
     bin: { mirabase: "bin/mirabase.js" },
     files: ["bin/mirabase.js", "README.md", "LICENSE", "NOTICE"],

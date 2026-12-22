@@ -19,7 +19,7 @@ Each integration is a thin package over the official SDK (`mirabase` on PyPI, `@
 | LlamaIndex | `mirabase-llamaindex` | Retriever, query engine, reader, memory block | `llama-index-core` 0.14.26 | [LlamaIndex](integrations/llamaindex.md) |
 | OpenAI Agents SDK | `mirabase-openai-agents`, `@mirabase/openai-agents` | Strict tools, session | `openai-agents` 0.25.0, `@openai/agents` 0.22.0 | [OpenAI Agents SDK](integrations/openai-agents.md) |
 | Mastra | `@mirabase/mastra` | Tools, memory processor | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
-| CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.41, 1.15.44 | [CrewAI](integrations/crewai.md) |
+| CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.52 | [CrewAI](integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk` (not on PyPI yet: build it from the repository) | Memory service, tools | `google-adk` 2.16.0 | [Google ADK](integrations/google-adk.md) |
 
 The source and each package's README are in [integrations/](../integrations/README.md). MCP clients need no package: see [MCP](mcp.md).

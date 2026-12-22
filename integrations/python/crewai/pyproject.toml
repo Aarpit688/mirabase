@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mirabase-crewai"
 version = "0.11.8"
-description = "Mirabase tools and knowledge storage for CrewAI"
+description = "Versioned files, cited search and long-term memory for CrewAI, from Mirabase: tools, knowledge and crew memory"
 keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "rag", "crewai", "llm"]
 readme = "README.md"
 license = "Apache-2.0"
@@ -27,12 +27,12 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://mirabase.io/developers"
+Documentation = "https://mirabase.io/developers/integrations#crewai"
 Repository = "https://github.com/mirabase/mirabase"
 Source = "https://github.com/mirabase/mirabase/tree/main/integrations/python/crewai"
-Documentation = "https://mirabase.io/developers/integrations"
-Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mirabase/mirabase/issues"
-Homepage = "https://mirabase.io/developers"
+Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 # Exact versions the tests run against (uv.lock pins the rest).

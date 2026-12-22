@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mirabase-google-adk"
 version = "0.11.8"
-description = "Mirabase memory service and tools for Google's Agent Development Kit (ADK)"
+description = "Versioned files, cited search and long-term memory for Google's Agent Development Kit (ADK), from Mirabase: memory service and tools"
 keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "rag", "google-adk", "adk", "llm"]
 readme = "README.md"
 license = "Apache-2.0"
@@ -24,12 +24,12 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://mirabase.io/developers"
+Documentation = "https://mirabase.io/developers/integrations#google-adk"
 Repository = "https://github.com/mirabase/mirabase"
 Source = "https://github.com/mirabase/mirabase/tree/main/integrations/python/google-adk"
-Documentation = "https://mirabase.io/developers/integrations"
-Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mirabase/mirabase/issues"
-Homepage = "https://mirabase.io/developers"
+Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 # Exact versions the tests run against (uv.lock pins the rest).
