@@ -1,0 +1,12 @@
+extensions:
+  mirabase:
+    enabled: true
+    type: streamable_http
+    name: mirabase
+    description: Mirabase memory and files
+    uri: https://api.mirabase.io/mcp/lean
+    env_keys:
+      - AGENT_KEY
+    headers:
+      Authorization: Bearer $AGENT_KEY
+    timeout: 300
