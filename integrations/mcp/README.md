@@ -171,6 +171,7 @@ code) to match. For Cursor, both name a copy of the variable instead: `AGENT_AUT
 | [Gemini CLI](hosts/gemini-cli/) | `settings.json` | Gemini CLI, started from a shell that has the key variable | Gemini CLI MCP server and configuration documentation |
 | [goose](hosts/goose/) | `config.yaml` | goose, started from a shell that has the key variable | goose configuration documentation, and a session on goose 1.64.0 |
 | [Cline](hosts/cline/) | `cline_mcp_settings.json` | Cline in the editor, started from a shell that has the key variable, or the `cline` CLI with the key itself in its settings file | Cline MCP documentation |
+| [Zed](hosts/zed/) | `settings.json` | Zed, with the agent's key in your own settings file (Zed does not expand variables in headers) | Zed's Model Context Protocol documentation, and a session on Zed 1.33.0 |
 | [Claude Desktop](hosts/claude-desktop/) | `claude_desktop_config.json` | Claude Desktop, and Node.js for `npx`, which downloads `mcp-remote` from npm on first start | the `mcp-remote` README (pinned to 0.16.6) |
 | Claude on the web ([claude.ai](https://claude.ai/customize/connectors)) | None: add a custom connector with the address; sign in on Mirabase Cloud, or use the key for a self-hosted server ([docs/mcp.md](../../docs/mcp.md#hosted-chat-apps)) | Mirabase Cloud, or a server on a public `https` address: the connector connects from Anthropic's servers | claude.com/docs/connectors/custom/add-unlisted (read, not yet tried end to end) |
 

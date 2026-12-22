@@ -257,7 +257,7 @@ With an API key, each client needs two things: the server's address and the agen
 
 - **Keys, or sign-in on Mirabase Cloud.** A self-hosted engine accepts API keys only: a client that can send an `Authorization` header connects, and a connector that offers only OAuth sign-in (it takes a URL and no request header), such as ChatGPT's, cannot. Mirabase Cloud also supports OAuth sign-in: such a connector signs in, and you approve it in the Mirabase console ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud), [Hosted chat apps](#hosted-chat-apps)).
 - **Tool names.** The commands here use `/mcp` with an API key, whose tools are named `mira.*`: the names this page, the plugin's skills and its Codex section use. A client that [signs in](#sign-in-on-mirabase-cloud) at `/mcp` gets the lean set instead; it needs `/mcp/full` for the `mira.*` tools. `/mcp/lean` is a separate set of six tools with other names (`mira_search`, `mira_save`, …; see [Toolsets](#toolsets)); use it only with instructions written for those names.
-- **More clients.** [integrations/mcp](../integrations/mcp/) has a config file for each of Claude Code, Codex, Cursor, Devin Desktop (formerly Windsurf), VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5), and an [installer](#all-clients-on-this-machine) that writes them; and copy-paste configs for Gemini CLI, goose and Cline. Orca and Multica take the address and a header in their own settings ([Orca](#orca), [Multica](#multica)).
+- **More clients.** [integrations/mcp](../integrations/mcp/) has a config file for each of Claude Code, Codex, Cursor, Devin Desktop (formerly Windsurf), VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5), and an [installer](#all-clients-on-this-machine) that writes them; and copy-paste configs for Gemini CLI, goose, Cline and Zed. Orca and Multica take the address and a header in their own settings ([Orca](#orca), [Multica](#multica)).
 
 ### Claude Code
 
@@ -535,6 +535,28 @@ the six-tool list for memory and files (`mira_search`, `mira_save`, …), which 
 Cloud use `https://api.mirabase.io/mcp` (or `/mcp/lean`) instead; a self-hosted server takes the address above and the
 agent's key. The [Cline guide](../integrations/mcp/hosts/cline/) covers the settings file, the short tool list and the
 key.
+
+### Zed
+
+What you need: Zed (checked on 1.33.0), with the agent's key. Zed reads MCP servers from `context_servers` in its settings file (`zed:
+open settings file`); merge this entry into your own settings file, keeping your other settings and servers, and put the
+agent's key after `Bearer`:
+
+```json
+{
+  "context_servers": {
+    "mirabase": {
+      "url": "http://127.0.0.1:4010/mcp",
+      "headers": { "Authorization": "Bearer <your Mirabase API key>" }
+    }
+  }
+}
+```
+
+Zed does not expand environment variables in a remote server's headers, so the key sits in the settings file: keep it
+in your own settings, never in a project's `.zed/settings.json`, which is in the repository. Settings, AI, MCP Servers
+shows a green dot next to `mirabase` when the server is connected. The
+[Zed guide](../integrations/mcp/hosts/zed/) covers Mirabase Cloud and the short tool list.
 
 ### Claude Desktop
 
