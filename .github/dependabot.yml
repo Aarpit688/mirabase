@@ -63,6 +63,25 @@ updates:
       npm-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+    # A rule with `versions` holds back Dependabot's security pull requests for those versions too; one with
+    # `update-types` does not.
+    ignore:
+      # TypeScript 7 waits for pull requests of ours. In the root workspace, sdk/ needs TypeScript 5 (openapi-typescript
+      # 7), and TypeScript 7 no longer has the compiler API that scripts/architecture/check-module-boundaries.mjs and two
+      # SDK tests use (#402). /integrations moves to 7.1 by hand (#407 was 7.0.2, which gets no more fixes) and gets its
+      # minors and patches here again after that. Remove this once the root workspace has moved.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # The engine passes undici's Agent to Node's built-in fetch
+      # (apps/mirabase-engine/src/adapters/upstream-connections.ts). Node 24's fetch uses the dispatcher contract of
+      # undici 7; an undici 8 Agent rejects every request with "invalid onRequestStart method" (#405). Remove this once
+      # the engine runs on Node 26.
+      - dependency-name: undici
+        versions: ["8.x"]
+      # apps/mirabase-engine/src/adapters/dom.ts measures nesting with the parser linkedom builds with, and linkedom
+      # (0.18.15) requires htmlparser2 ^10.1.0 (#404). Both move together, by hand, once linkedom requires a newer major.
+      - dependency-name: htmlparser2
+        versions: ["11.x", "12.x"]
     commit-message:
       prefix: build
     labels: ["type/chore"]
@@ -84,6 +103,12 @@ updates:
     groups:
       review-client:
         patterns: ["*"]
+    ignore:
+      # 0.175.0 removed `codex cloud` (exec, status, diff), which scripts/review-bot/cloud.ts runs; 0.174.0 is the last
+      # version with it (#396). This also hides security updates to 0.175.0 or later. Remove it once cloud.ts uses
+      # `codex exec --cloud`.
+      - dependency-name: "@openai/codex"
+        versions: [">=0.175.0"]
     commit-message:
       prefix: ci
     labels: ["type/chore"]
@@ -114,6 +139,13 @@ updates:
       uv-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+    # The packages are published: their lowest supported framework version moves only for a reason of ours. This widens a
+    # range that no longer fits and leaves the others alone.
+    versioning-strategy: increase-if-necessary
+    ignore:
+      # The release builds with the hash-locked hatchling of scripts/publish/integrations-build-requirements.txt; both
+      # move together, by hand.
+      - dependency-name: hatchling
     commit-message:
       prefix: build
     labels: ["type/chore"]

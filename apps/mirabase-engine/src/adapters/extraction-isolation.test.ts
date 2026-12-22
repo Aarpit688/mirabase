@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -116,6 +117,21 @@ describe("dom.ts: measures the shape linkedom would build before building it", (
     const attributes = `<a ${Array.from({ length: MARKUP_LIMITS.xml.attributes + 1 }, (_, i) => `a${String(i)}="1"`).join(" ")}/>`
     expect(() => markupShape(attributes, "xml")).toThrow(/more than 1024 attributes/u)
   })
+
+  test("the shape is measured with the copy of htmlparser2 that linkedom builds with", () => {
+    const own = createRequire(import.meta.url)
+    const linkedom = createRequire(own.resolve("linkedom"))
+    expect(own.resolve("htmlparser2")).toBe(linkedom.resolve("htmlparser2"))
+  })
+
+  // htmlparser2 12 closes or skips these elements; linkedom, with htmlparser2 10, nests every one of them.
+  test.each(["<a>", "<h1>", "<form>", "<iframe><div>", "<noembed><div>", "<plaintext><div>", "<script/><div>"])(
+    "nested %s counts as deep as linkedom builds it",
+    (open) => {
+      const last = open.slice(open.lastIndexOf("<"))
+      expect(() => markupShape(`${open}${last.repeat(MARKUP_LIMITS.html.depth)}x`, "html")).toThrow(MarkupTooComplexError)
+    },
+  )
 
   test("measuring the shape is linear: it stops once depth exceeds the limit, so 8 MiB of nesting takes milliseconds", () => {
     const started = performance.now()
