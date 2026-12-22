@@ -160,6 +160,35 @@ attachments/raw/
 
 The file itself is synced, so every machine that syncs the Space follows the same rules. Two files with the same bytes at two paths are two files; `sync` does not merge them.
 
+### Import an Obsidian vault
+
+The Mirabase CLI imports an Obsidian vault's notes, attachments and canvases into a Space with `mirabase sync`, keeping their folder paths. No Obsidian plugin is needed. Obsidian's settings (`.obsidian/`) and trash (`.trash/`) stay on your machine ([What sync leaves out](#what-sync-leaves-out)); if you renamed Obsidian's configuration folder, add its name to `.mirabaseignore` before the first sync.
+
+Give the vault a Space of its own: the folder becomes the root of the Space, and `sync` also downloads what the Space already holds. Create one on the console's Spaces page and use the id from its **Copy Space ID** button in place of `ext:obsidian-vault` below, or create it with a key that has `knowledge:manage`:
+
+```bash
+curl -fsS -X PUT "${MIRABASE_API_URL:-https://api.mirabase.io}/v2/spaces/ext:obsidian-vault" \
+  -H "Authorization: Bearer $MIRABASE_API_KEY" \
+  -H "Content-Type: application/json" -d '{"name": "Obsidian vault"}' > /dev/null
+```
+
+Then upload the vault and publish it:
+
+```bash
+mirabase sync ~/path/to/Vault --space ext:obsidian-vault --once
+mirabase branch merge <branch> --message "Import Obsidian vault" --space ext:obsidian-vault
+```
+
+`mirabase sync --once` uploads the files that pass the sync filters to a branch, then prints a summary and the merge command for that branch. The merge publishes the notes to main, where agents find them in search and context packs once they are indexed. One merge command takes up to 1,000 files and folders. For a larger vault, merge folder by folder with `--paths "/Folder"` (repeat `--paths` for more files or folders), or [run the merge as a job](https://mirabase.io/developers/branches#async-merge), which takes up to 10,000. The CLI also keeps a read-only `.mirabase/memory/MEMORY.md` in the vault folder and never uploads it.
+
+A merged branch takes no more writes. To bring in later changes, open a new branch, with a new name each time, and sync to it:
+
+```bash
+mirabase branch create vault-update --space ext:obsidian-vault
+mirabase sync ~/path/to/Vault --space ext:obsidian-vault --branch vault-update --once
+mirabase branch merge vault-update --message "Update Obsidian vault" --space ext:obsidian-vault
+```
+
 ## Agent plugin
 
 The Claude Code plugin lives in its own repository, [mirabase/skills](https://github.com/mirabase/skills): the MCP server, skills that tell the agent what to store and when, and hooks that save the conversation so that memories can be distilled from it. Add it from Claude Code with `/plugin marketplace add mirabase/skills`, then `/plugin install mirabase@mirabase`. It needs Node.js 18 or newer on `PATH` for the hooks, and reads the address and the key from the environment Claude Code starts in: for a self-hosted engine set both `MIRABASE_API_URL` (without it the plugin talks to Mirabase Cloud) and `MIRABASE_API_KEY`, the agent's own key and not the root key. [MCP](mcp.md#claude-code) has the steps. For Codex, paste the section in its [codex/AGENTS.md](https://github.com/mirabase/skills/blob/main/codex/AGENTS.md) into your project's `AGENTS.md`.

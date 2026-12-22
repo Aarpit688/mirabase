@@ -130,6 +130,22 @@ Mirabase es un sistema de contexto de código abierto para agentes de IA, con li
 
 <img alt="Vídeo: entre 'Memory and' y 'for agents.' aparece una palabra en azul que pasa por files, versions, branches, permissions, Spaces y knowledge, hasta quedarse en more. Después, el diagrama de arquitectura se ilumina parte por parte bajo cuatro títulos: Files first (Sistema de archivos), Indexed history (Base de conocimiento), Cited memory (Memoria a largo plazo) y Compiled to fit (Context Compiler). Una flecha de vuelta a 'Your agent or app' indica que el compilador devuelve un paquete de contexto por tarea dentro de un presupuesto de tokens, con cada elemento citado. Termina con 'Optimal context for your agents.' y mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
+<a id="which-tools-does-mirabase-work-with"></a>
+## ¿Con qué herramientas funciona Mirabase?
+
+Mirabase se conecta a los agentes, las aplicaciones de chat, los espacios de trabajo y los frameworks que ya usas. Cada uno se conecta por MCP, la CLI o un paquete de SDK, y todos pueden trabajar sobre el mismo Space de archivos, conocimiento y memoria.
+
+| Herramienta | Qué hace Mirabase | Configuración |
+| --- | --- | --- |
+| Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness | Da a cada agente conectado herramientas MCP para archivos, búsqueda, memoria y paquetes de contexto | `npx @mirabase/mcp install` ([todos los clientes](docs/mcp.md#all-clients-on-this-machine)) |
+| Gemini CLI, goose | Da al agente herramientas MCP para archivos, búsqueda, memoria y paquetes de contexto | Pega la configuración: [Gemini CLI](integrations/mcp/hosts/gemini-cli/README.md) · [goose](integrations/mcp/hosts/goose/README.md) |
+| Claude, ChatGPT | Lleva tu Space de Mirabase Cloud al chat mediante un conector en el que inicias sesión | Añade `https://api.mirabase.io/mcp` como conector ([aplicaciones de chat alojadas](docs/mcp.md#hosted-chat-apps)) |
+| Orca | Da a los agentes que Orca ejecuta en un host un servidor de Mirabase compartido | Servidor personalizado con la dirección `/mcp` y una cabecera `Authorization` ([Orca](docs/mcp.md#orca)) |
+| Multica | Conecta cada agente de Multica con su propia clave, para que sus escrituras lleven su propio nombre | La pestaña MCP del agente ([Multica](docs/mcp.md#multica)) |
+| Obsidian | Importa las notas, los adjuntos y los lienzos de tu bóveda como archivos versionados en los que buscan los agentes | `mirabase sync <vault> --space <id> --once` y después fusiona la rama que muestra ([Obsidian](docs/sdks.md#import-an-obsidian-vault)) |
+| Claude Code y Codex en varios worktrees de git | Coordina sesiones en paralelo con traspasos, concesiones de edición de archivos y una clave por rol | `/mirabase:team-init` en Claude Code y después `/mirabase:team-assign` para cada worktree adicional, con `--codex` para Codex ([mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)) |
+| LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, Mastra, CrewAI, Vercel AI SDK | Añade herramientas, recuperadores o almacenes de memoria de Mirabase, según el framework | Paquetes de npm y PyPI ([integraciones](integrations/README.md#integrations)) |
+
 ## Inicio rápido
 
 **¿Cómo empiezo a usar Mirabase?**
@@ -435,6 +451,7 @@ Detén el entorno inicial con `docker compose -f compose.quickstart.yml down` (a
 ## Contenido
 
 - **Empezar**
+  - [Úsalo con tus herramientas](#which-tools-does-mirabase-work-with)
   - [Inicio rápido](#inicio-rápido)
     - [Migrar desde otro sistema de memoria](#migrate)
     - [Deja que tu agente lo configure](#deja-que-tu-agente-lo-configure)
@@ -787,7 +804,7 @@ Mirabase es el motor de código abierto; Mirabase Cloud es el servicio alojado e
 
 ### ¿Qué agentes y frameworks funcionan con Mirabase?
 
-Cualquier cliente MCP y cualquier cliente HTTP. `npx @mirabase/mcp install` escribe la configuración para Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop y DeepSeek Harness; hay SDK para TypeScript, Python y Go, e integraciones para LangChain, LangGraph, LlamaIndex, CrewAI, Google ADK, Mastra, el OpenAI Agents SDK y el Vercel AI SDK ([Integraciones](#integraciones)).
+Cualquier cliente MCP y cualquier cliente HTTP. `npx @mirabase/mcp install` escribe la configuración para Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop y DeepSeek Harness; hay SDK para TypeScript, Python y Go, e integraciones para LangChain, LangGraph, LlamaIndex, CrewAI, Google ADK, Mastra, el OpenAI Agents SDK y el Vercel AI SDK ([Integraciones](#integraciones)). · [Úsalo con tus herramientas](#which-tools-does-mirabase-work-with)
 
 Más respuestas: [docs/faq.md](docs/faq.md) · [mirabase.io/faq](https://mirabase.io/faq).
 

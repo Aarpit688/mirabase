@@ -130,6 +130,21 @@ Mirabase is an open-source context system for AI agents, licensed under Apache-2
 
 <img alt="Film: a blue word between 'Memory and' and 'for agents.' cycles through files, versions, branches, permissions, Spaces and knowledge, then settles on more. The architecture diagram then lights up one part at a time under four captions: Files first (File system), Indexed history (Knowledge base), Cited memory (Long-term memory) and Compiled to fit (Context Compiler). An arrow back to 'Your agent or app' shows the compiler returning one context pack per task within a token budget, with every item cited. It ends on 'Optimal context for your agents.' and mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
+## Which tools does Mirabase work with?
+
+Mirabase plugs into the agents, chat apps, workspaces and frameworks you already use. Each connects over MCP, the CLI or an SDK package, and all of them can work from the same Space of files, knowledge and memory.
+
+| Tool | What Mirabase does | Setup |
+| --- | --- | --- |
+| Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness | Gives each connected agent MCP tools for files, search, memory and context packs | `npx @mirabase/mcp install` ([all clients](docs/mcp.md#all-clients-on-this-machine)) |
+| Gemini CLI, goose | Gives the agent MCP tools for files, search, memory and context packs | Paste the config: [Gemini CLI](integrations/mcp/hosts/gemini-cli/README.md) · [goose](integrations/mcp/hosts/goose/README.md) |
+| Claude, ChatGPT | Brings your Mirabase Cloud Space into the chat through a connector you sign in to | Add `https://api.mirabase.io/mcp` as a connector ([hosted chat apps](docs/mcp.md#hosted-chat-apps)) |
+| Orca | Gives the agents Orca runs on a host one shared Mirabase server | Custom server with the `/mcp` address and an `Authorization` header ([Orca](docs/mcp.md#orca)) |
+| Multica | Connects each Multica agent with its own key, so its writes carry its own name | The agent's MCP tab ([Multica](docs/mcp.md#multica)) |
+| Obsidian | Imports your vault's notes, attachments and canvases as versioned files that agents search | `mirabase sync <vault> --space <id> --once`, then merge the branch it prints ([Obsidian](docs/sdks.md#import-an-obsidian-vault)) |
+| Claude Code and Codex across git worktrees | Coordinates parallel sessions with handoffs, file edit leases and a key per role | `/mirabase:team-init` in Claude Code, then `/mirabase:team-assign` for each other worktree, with `--codex` for Codex ([mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)) |
+| LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, Mastra, CrewAI, Vercel AI SDK | Adds Mirabase tools, retrievers or memory stores, depending on the framework | npm and PyPI packages ([integrations](integrations/README.md#integrations)) |
+
 ## Quickstart
 
 **How do I start using Mirabase?**
@@ -433,6 +448,7 @@ Stop the starter with `docker compose -f compose.quickstart.yml down` (add `-v` 
 ## Contents
 
 - **Get started**
+  - [Use it with your tools](#which-tools-does-mirabase-work-with)
   - [Quickstart](#quickstart)
     - [Migrate from another memory system](#migrate)
     - [Let your agent set it up](#let-your-agent-set-it-up)
@@ -784,7 +800,7 @@ Mirabase is the open-source engine; Mirabase Cloud is the hosted service at [mir
 
 ### Which agents and frameworks work with Mirabase?
 
-Any MCP client and any HTTP client. `npx @mirabase/mcp install` writes the configuration for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness; there are SDKs for TypeScript, Python and Go, and integrations for LangChain, LangGraph, LlamaIndex, CrewAI, Google ADK, Mastra, the OpenAI Agents SDK and the Vercel AI SDK ([Integrations](#integrations)).
+Any MCP client and any HTTP client. `npx @mirabase/mcp install` writes the configuration for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness; there are SDKs for TypeScript, Python and Go, and integrations for LangChain, LangGraph, LlamaIndex, CrewAI, Google ADK, Mastra, the OpenAI Agents SDK and the Vercel AI SDK ([Integrations](#integrations)). · [Use it with your tools](#which-tools-does-mirabase-work-with)
 
 More answers: [docs/faq.md](docs/faq.md) · [mirabase.io/faq](https://mirabase.io/faq).
 

@@ -130,6 +130,22 @@ Mirabase는 Apache-2.0 라이선스로 공개된, AI 에이전트를 위한 오�
 
 <img alt="영상: 'Memory and'와 'for agents.' 사이의 파란색 단어가 files, versions, branches, permissions, Spaces, knowledge로 차례로 바뀌고 마지막에 more에서 멈춥니다. 이어서 네 개의 제목에 맞춰 아키텍처 다이어그램의 각 부분이 차례로 강조됩니다. Files first(파일 시스템), Indexed history(지식 베이스), Cited memory(장기 메모리), Compiled to fit(Context Compiler) 순입니다. 컴파일러에서 'Your agent or app'으로 돌아가는 화살표는 작업마다 토큰 예산 안에서 컨텍스트 팩 하나가 반환되고, 팩의 모든 항목에 출처가 표시된다는 뜻입니다. 마지막에 'Optimal context for your agents.'와 mirabase.io가 나옵니다." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
+<a id="which-tools-does-mirabase-work-with"></a>
+## Mirabase는 어떤 도구와 함께 쓸 수 있나요?
+
+Mirabase는 이미 쓰고 있는 에이전트, 채팅 앱, 워크스페이스, 프레임워크에 연결됩니다. 각 도구는 MCP, CLI 또는 SDK 패키지로 연결되며, 모두 파일, 지식, 메모리가 담긴 같은 Space에서 작업할 수 있습니다.
+
+| 도구 | Mirabase가 하는 일 | 설정 |
+| --- | --- | --- |
+| Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness | 연결된 각 에이전트에 파일, 검색, 메모리, 컨텍스트 팩을 위한 MCP 도구를 제공합니다 | `npx @mirabase/mcp install` ([모든 클라이언트](docs/mcp.md#all-clients-on-this-machine)) |
+| Gemini CLI, goose | 에이전트에 파일, 검색, 메모리, 컨텍스트 팩을 위한 MCP 도구를 제공합니다 | 설정 붙여넣기: [Gemini CLI](integrations/mcp/hosts/gemini-cli/README.md) · [goose](integrations/mcp/hosts/goose/README.md) |
+| Claude, ChatGPT | 로그인해서 쓰는 커넥터로 Mirabase Cloud의 Space를 채팅에 가져옵니다 | `https://api.mirabase.io/mcp`를 커넥터로 추가 ([호스팅 채팅 앱](docs/mcp.md#hosted-chat-apps)) |
+| Orca | Orca가 한 호스트에서 실행하는 에이전트들에게 공유 Mirabase 서버 하나를 제공합니다 | `/mcp` 주소와 `Authorization` 헤더로 사용자 지정 서버 추가 ([Orca](docs/mcp.md#orca)) |
+| Multica | Multica 에이전트마다 자체 키로 연결해, 각 에이전트의 쓰기에 그 에이전트의 이름이 남습니다 | 에이전트의 MCP 탭 ([Multica](docs/mcp.md#multica)) |
+| Obsidian | 볼트의 노트, 첨부 파일, 캔버스를 에이전트가 검색하는 버전 관리 파일로 가져옵니다 | `mirabase sync <vault> --space <id> --once` 실행 후 출력된 브랜치를 병합 ([Obsidian](docs/sdks.md#import-an-obsidian-vault)) |
+| 여러 git worktree에서 실행하는 Claude Code와 Codex | 인계, 파일 편집 임대, 역할별 키로 병렬 세션을 조율합니다 | Claude Code에서 `/mirabase:team-init` 실행 후 다른 worktree마다 `/mirabase:team-assign` 실행, Codex는 `--codex` 추가 ([mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)) |
+| LangChain, LangGraph, LlamaIndex, OpenAI Agents SDK, Mastra, CrewAI, Vercel AI SDK | 프레임워크에 따라 Mirabase 도구, 리트리버 또는 메모리 스토어를 추가합니다 | npm 및 PyPI 패키지 ([연동](integrations/README.md#integrations)) |
+
 ## 빠른 시작
 
 **Mirabase는 어떻게 시작하나요?**
@@ -432,6 +448,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 ## 목차
 
 - **시작하기**
+  - [내 도구와 함께 쓰기](#which-tools-does-mirabase-work-with)
   - [빠른 시작](#빠른-시작)
     - [다른 메모리 시스템에서 옮겨 오기](#migrate)
     - [에이전트에게 설정 맡기기](#에이전트에게-설정-맡기기)
@@ -785,7 +802,7 @@ Mirabase는 오픈 소스 엔진이고, Mirabase Cloud는 같은 엔진과 API�
 
 ### 어떤 에이전트와 프레임워크에서 쓸 수 있나요?
 
-MCP 클라이언트와 HTTP 클라이언트라면 무엇이든 쓸 수 있습니다. `npx @mirabase/mcp install`은 Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness의 설정을 작성합니다. TypeScript, Python, Go SDK와 LangChain, LangGraph, LlamaIndex, CrewAI, Google ADK, Mastra, OpenAI Agents SDK, Vercel AI SDK 연동도 있습니다([연동](#연동)).
+MCP 클라이언트와 HTTP 클라이언트라면 무엇이든 쓸 수 있습니다. `npx @mirabase/mcp install`은 Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop, DeepSeek Harness의 설정을 작성합니다. TypeScript, Python, Go SDK와 LangChain, LangGraph, LlamaIndex, CrewAI, Google ADK, Mastra, OpenAI Agents SDK, Vercel AI SDK 연동도 있습니다([연동](#연동)). · [내 도구와 함께 쓰기](#which-tools-does-mirabase-work-with)
 
 더 많은 답변: [docs/faq.md](docs/faq.md) · [mirabase.io/faq](https://mirabase.io/faq).
 
