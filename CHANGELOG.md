@@ -216,6 +216,12 @@ Template for each release. Keep the headings in this order and leave out the emp
   so a receiver whose secret is unset no longer accepts payloads signed with an empty key. In TypeScript the verifiers
   return `false` instead of throwing; Standard Webhooks secrets that decode to no bytes, such as a bare `whsec_`, are
   rejected too.
+- TypeScript and Python SDKs: an `Authorization` header passed in an operation's input headers (`mb.raw.*({ headers })`
+  in TypeScript, `client.http.send(headers=...)` in Python) is now dropped, in any case and with surrounding spaces or
+  tabs, and the client's own API key is sent instead. Before, it could replace the key. The header is ignored, not
+  rejected: code that used it to act with another key must create a second client with that key. In Python a
+  header name given as bytes, such as `b"Authorization"`, is matched too, in the input headers and in
+  `RequestOptions.headers`; before, it was sent as a second Authorization field.
 - The arm64 images install busybox, busybox-binsh and ssl_client 1.37.0-r34, sqlite-libs 3.54.1-r1 and cups-libs
   2.4.21-r0, now that Alpine v3.23 publishes them for aarch64, and the temporary arm64 scan exception for their older
   revisions is removed: both platforms are scanned with no exception.
