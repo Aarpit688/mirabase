@@ -10,5 +10,7 @@
  *
  * "4": radical code points in the PDF text layer are folded to the unified ideographs, and a PDF metadata
  * title that is the file name of another format (`q4-review.html`) gives way to the first line.
+ *
+ * "5": HTML pages (files, mail, saved pages, e-book chapters) that leave out <html>, <head> or <body> keep their text.
  */
-export const PARSER_VERSION = "4"
+export const PARSER_VERSION = "5"

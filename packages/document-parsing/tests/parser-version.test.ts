@@ -12,6 +12,8 @@ import { PARSER_VERSION, decodeTextBytes, firstLineTitle, foldCjkRadicals, norma
 const GOLDEN: Readonly<Record<string, string>> = {
   "3": "dce7a4d97b50b1e5761c26016f4501af0ea33e16cb051e05f9c96cd448d24041",
   "4": "57e2d19073e8c6f42dd3d7d385a33cc3d86b3fabb2f1b9af9793e15bde4e0e56",
+  // Version 5 changes how the engine reads HTML; the text rules here are those of version 4.
+  "5": "57e2d19073e8c6f42dd3d7d385a33cc3d86b3fabb2f1b9af9793e15bde4e0e56",
 }
 
 const SAMPLES = [

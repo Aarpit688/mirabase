@@ -20,7 +20,7 @@ import { RawAsrSchema } from './recognition-schemas/asr.js'
 import { STRUCTURED_OUTPUT_ENV } from './structured-recognition.js'
 export { normalizeDocumentText, type PageRange } from '@mirabase/document-parsing'
 
-import { MarkupTooComplexError, parseHtml } from "./dom.js"
+import { MarkupTooComplexError, parsePage } from "./dom.js"
 import { replaceClosed } from "../security/closed-spans.js"
 import { replacePairedElements, type PairedElementOptions } from "../security/paired-elements.js"
 
@@ -885,10 +885,11 @@ const BLOCK_SELECTOR = "p,div,br,li,tr,h1,h2,h3,h4,h5,h6,section,article,blockqu
 export function htmlToPlainText(html: string): string {
   let text: string
   try {
-    const { document } = parseHtml(html)
-    for (const element of document.querySelectorAll("script,style,noscript,template,head")) element.remove()
-    for (const element of document.querySelectorAll(BLOCK_SELECTOR)) element.appendChild(document.createTextNode("\n"))
-    text = (document.body ?? document.documentElement)?.textContent ?? ""
+    const { document } = parsePage(html)
+    const { body } = document
+    for (const element of body.querySelectorAll("script,style,noscript,template")) element.remove()
+    for (const element of body.querySelectorAll(BLOCK_SELECTOR)) element.appendChild(document.createTextNode("\n"))
+    text = body.textContent ?? ""
   } catch (error) {
     if (!(error instanceof MarkupTooComplexError)) throw error
     text = markupToPlainText(html)
@@ -896,7 +897,7 @@ export function htmlToPlainText(html: string): string {
   return normalizeDocumentText(text.replace(/(?<![ \t])[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n"))
 }
 
-const PLAIN_TEXT_DROPPED: PairedElementOptions = { names: ["script", "style", "noscript", "template", "head"], ignoreCase: true, opener: "tag", closerSpace: true }
+const PLAIN_TEXT_DROPPED: PairedElementOptions = { names: ["script", "style", "noscript", "noframes", "template", "head"], ignoreCase: true, opener: "tag", closerSpace: true }
 /**
  * Opening or closing tags of the `BLOCK_SELECTOR` elements. Every match ends at `>`, and `replaceClosed` keeps it
  * linear.

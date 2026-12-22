@@ -1,4 +1,4 @@
-import { parseHtml, parseXml } from "./dom.js"
+import { parsePage, parseXml } from "./dom.js"
 import TurndownService from "turndown"
 import { PermanentProcessingError, type FilePayload, type ParsedDocument } from "@mirabase/document-parsing"
 import { CONTENT_MAX_CHARS } from "../contract.js"
@@ -71,7 +71,7 @@ export type EbookChapter = { readonly markdown: string; readonly title?: string 
  * No image URLs are produced because there is no attachment store to serve them.
  */
 export function ebookHtml(html: string, fallbackTitle?: string): EbookChapter {
-  const { document } = parseHtml(/<html[\s>]/iu.test(html) ? html : `<html><head></head><body>${html}</body></html>`)
+  const { document } = parsePage(html)
   for (const element of document.querySelectorAll("script,style,iframe,object,embed,svg,img")) element.remove()
   const heading = document.querySelector("h1,h2,h3,h4,h5,h6")?.textContent?.trim()
   const title = heading || document.querySelector("title")?.textContent?.trim() || fallbackTitle

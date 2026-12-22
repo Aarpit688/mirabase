@@ -372,7 +372,7 @@ describe("the pipeline does not bypass isolation", () => {
   const IN_THREAD_PARSERS = [
     "parseOfficeFile", "parseOoxmlFile", "parseTextFile", "parseHtmlFile", "parseEbook", "parseEmailFile", "extractArticle",
     "extractCoverUrl", "extractReadableArticle", "sanitizeStyledSnapshot", "createPdfTextExtractor", "xlsxTables", "parseTable",
-    "parseXmind", "parseSubtitle", "parseSvgFile", "htmlToPlainText", "parseHtml", "parseXml", "parseIntakeXml",
+    "parseXmind", "parseSubtitle", "parseSvgFile", "htmlToPlainText", "parseHtml", "parsePage", "parseXml", "parseIntakeXml",
     "runPluginParser",
   ]
   /** The parser modules themselves; calls between them happen inside the isolated thread. */

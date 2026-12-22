@@ -72,6 +72,12 @@ describe("EPUB ingestion", () => {
     expect(parsed.content).toBe("# Named chapter\n\nA short chapter.")
   })
 
+  it("reads a chapter without a <body> tag", () => {
+    const opf = '<package><manifest><item id="body" href="one.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="body"/></spine></package>'
+    const chapter = "<html><head><title>One</title></head><p>A short chapter.</p></html>"
+    expect(parseEpub(ebookFile(epub({ opf, chapters: { "OPS/one.xhtml": chapter } }))).content).toBe("# One\n\nA short chapter.")
+  })
+
   it("retains non-linear footnote spine entries", () => {
     const opf = '<package><manifest><item id="notes" href="one.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="notes" linear="no"/></spine></package>'
     expect(parseEpub(ebookFile(epub({ opf }))).content).toContain("脚注的文字")
@@ -260,6 +266,11 @@ describe("MOBI/PalmDOC/AZW3 ingestion", () => {
     expect(parsed.content).toBe("# KF8 Chapter\n\nAZW3 prose.")
     expect(parsed.meta?.["ebook"]).toMatchObject({ format: "azw3" })
     expect(parsed.content).not.toContain("color")
+  })
+
+  it("reads every page of a book that holds several, one after another", () => {
+    const text = ["One", "Two"].map((name) => `<html><head><title>${name}</title></head><body><h1>${name}</h1><p>Page ${name}.</p></body></html>`).join("\n")
+    expect(parseMobi(mobiFile(mobi({ version: 8, text }), "book.azw3")).content).toBe("# One\n\nPage One.\n\n# Two\n\nPage Two.")
   })
 
   it("selects the KF8 half of hybrid MOBI using EXTH 121", () => {
