@@ -698,7 +698,7 @@ jobs:
           echo "vector leg: the answer at rank $answer, the note sharing the question's words at rank $other; first result overall: $(jq -r '.data[0].path // "-"' result.json)"
       # The starter chooses no answer model by itself: the demo above ran without one. Asked for by name, the stand-in
       # runs the two steps that need a model, and the demo says on each of them that it is not a language model.
-      - name: Without a model the demo says so; the stand-in runs the whole loop when asked for by name
+      - name: Show the context pack without a model and label stand-in results
         env:
           MIRABASE_IMAGE: mirabase-engine:ci
         run: |
@@ -706,7 +706,8 @@ jobs:
           C=(docker compose -f compose.quickstart.yml)
           "${C[@]}" exec -T engine node dist/starter/main.js demo | tee demo-none.txt
           grep -q '^4\. Search: ' demo-none.txt
-          grep -q 'skipped: no language model is connected' demo-none.txt
+          grep -q '^5\. Context for your agent' demo-none.txt
+          grep -Eq '[1-9][0-9]* of 2000 tokens used' demo-none.txt
           ! grep -qi 'stand-in' demo-none.txt
           ./scripts/setup-models.sh --stack starter --provider stand-in --yes
           "${C[@]}" exec -T engine node dist/starter/main.js demo | tee demo-stand-in.txt

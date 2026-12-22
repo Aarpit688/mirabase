@@ -2,8 +2,7 @@ import { expect, test } from "vitest"
 
 import { runStarterDemo } from "./starter-demo.js"
 
-// The demo's last step with a model, against canned responses of the routes it calls (the routes themselves are covered
-// by starter-demo.test.ts on a real database). Only the stand-in note is under test here.
+// Exercise the demo's final messages with controlled responses. starter-demo.test.ts covers the real routes.
 
 type Route = readonly [method: string, pathPrefix: string, body: unknown]
 
@@ -28,21 +27,21 @@ const canned = (async (url: string | URL | Request, init?: RequestInit) => {
     : new Response(JSON.stringify(route[2]), { status: 200 })
 }) as typeof fetch
 
-async function demoLines(standIn: boolean): Promise<string> {
+async function demoLines(model: "stand-in" | "real" | "off", http = canned): Promise<string> {
   const lines: string[] = []
   await runStarterDemo({
     credentials: { api_url: "http://engine.test", api_key: "key", tenant_id: "tenant", space_id: "spc", key_id: "key_id" },
     localUrl: "http://engine.test",
-    modelConfigured: true,
-    standIn,
+    modelConfigured: model !== "off",
+    standIn: model === "stand-in",
     write: (line) => lines.push(line),
-    fetch: canned,
+    fetch: http,
   })
   return lines.join("\n")
 }
 
 test("an answer from the stand-in model says so and names the command that connects a real one", async () => {
-  const text = await demoLines(true)
+  const text = await demoLines("stand-in")
 
   expect(text).toContain("We ship the Quokka release on Monday. [c1]")
   expect(text).toContain("came from the stand-in model")
@@ -53,5 +52,23 @@ test("an answer from the stand-in model says so and names the command that conne
 })
 
 test("an answer from a real model has no stand-in note", async () => {
-  expect(await demoLines(false)).not.toContain("stand-in")
+  expect(await demoLines("real")).not.toContain("stand-in")
+})
+
+test("the model-free demo scopes context to its own Space and never presents a previous version as the edit", async () => {
+  const text = await demoLines("off", (async (url: string | URL | Request, init?: RequestInit) => {
+    if (new URL(String(url)).pathname !== "/v2/retrieval/context") return canned(url, init)
+    expect(init?.method).toBe("POST")
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      space_ids: ["spc_demo"], tier: "fast", render: "compact", budget_tokens: 2000,
+    })
+    return Response.json({
+      items: [{ citation_id: "c1", path: "/demo/launch.md", version_id: "ver_1" }],
+      tokens_used: 72, budget_tokens: 2000,
+    })
+  }) as typeof fetch)
+
+  expect(text).toContain("The edited version is not in the pack yet. Run the demo again in a few seconds.")
+  expect(text).not.toContain("[c1]")
+  expect(text).not.toContain("Pass rendered.text")
 })

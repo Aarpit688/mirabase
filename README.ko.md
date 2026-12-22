@@ -2,6 +2,8 @@
 
 **Mirabase는 AI 에이전트를 위한 오픈 소스 컨텍스트 시스템입니다. 에이전트에게 더 나은 컨텍스트를 제공하는 데 필요한 모든 것을 갖추고 있습니다.** Context Compiler는 버전 관리되는 파일, 검색 가능한 지식, 장기 메모리를 작업마다 출처가 달린 컨텍스트 팩 하나로 토큰 예산 안에서 만들고, 에이전트 네트워크 전체에서 일관되게 유지합니다. Claude Code, Codex, Cursor 등의 MCP 클라이언트는 하나의 Space를 공유하고, 애플리케이션은 REST API나 TypeScript, Python, Go SDK로 접근하며, 각자 자신의 권한을 가집니다. Mirabase는 Apache-2.0 라이선스입니다. 직접 호스팅하거나, 같은 엔진과 API로 운영되는 [Mirabase Cloud](https://mirabase.io)를 사용할 수 있습니다.
 
+Claude Code가 `launch.md`에서 출시일을 금요일에서 월요일로 변경합니다. Mirabase가 변경 사항을 색인한 뒤 새 채팅에서 Codex에 출시일을 물어보세요. Codex는 이전 대화를 읽지 않고도 **월요일**이라고 답하고 근거가 된 파일 버전을 제시할 수 있습니다. [Docker Compose로 인수인계 체험하기](docs/mcp.md#pick-up-the-starter-demo).
+
 <p align="center"><a href="https://mirabase.io"><img src="https://mirabase.io/media/christmas-2026.gif" alt="Mirabase가 전하는 메리 크리스마스" width="360"></a></p>
 
 **입력 토큰 82% 절감, 전체 컨텍스트 정확도의 96%.** Claude Haiku가 답변한 [LoCoMo](#벤치마크)의 비적대적 질문 1,540개에서 Mirabase 컨텍스트 팩은 질문당 입력 토큰을 82% 줄였고(31,299개 대신 5,510개), 전체 컨텍스트 정확도의 96%를 유지했습니다(86.10% 대비 82.92%). 합성 프로젝트 홀드아웃 질문 세트에서는 Mirabase 컨텍스트 팩이 총 8,829 토큰으로 22문항을 모두 맞혔고, 상위 20개 구절 검색은 18,856 토큰으로 22문항 중 18문항을 맞혔습니다. EverOS 평가 프레임워크의 LoCoMo 1,540문항에서 모든 시스템에 같은 답변 모델(gpt-4.1-mini)을 사용했을 때 Mirabase는 82.21%를 기록해, EverMemOS 논문(arXiv 2601.02163, 표 1)이 보고한 MemOS 80.76%와 Mem0 64.20%를 앞섰습니다.
@@ -182,17 +184,25 @@ npx @mirabase/migrate mem0 memories.json --apply    # MIRABASE_API_KEY의 계정
 빈 디렉터리에서 코딩 에이전트를 열고 아래 프롬프트를 붙여 넣으세요. 셸 명령을 실행할 수 있는 에이전트라면 Claude Code, Codex, Cursor, Gemini CLI 등 무엇이든 됩니다.
 
 ```text
-git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git 을 실행하고
-새로 생성된 mirabase 디렉터리로 이동한 뒤
-AGENTS.md 파일을 읽으세요. 해당 문서의 "If you were asked to set Mirabase up for someone" 섹션에
-설명된 대로 이 머신에 Mirabase를 설정하세요. 사전 요구 사항을 확인하고, Docker Compose로
-스타터 스택을 시작하고, 데모를 실행한 뒤 API URL과 키를 불러오세요.
-그다음 어떤 MCP 클라이언트를 사용하는지, 에이전트가 읽기만 할 수 있는지 쓰기도 할 수 있는지 물어보세요.
-docs/mcp.md 문서를 따라 default Space에 대해 해당 권한의 전용 API 키를 만들고, 그 키로 제 클라이언트를
-로컬 MCP 서버에 연결하세요. 제가 도구만 요청하지 않는 한 그 클라이언트에 mirabase/skills의 공식 스킬도
-설치하세요. 읽기 전용 키라면 대화 저장을 끄세요. 그다음 클라이언트의 서버 목록에 이 서버가 표시되는지 확인하세요.
-루트 키는 절대 클라이언트 설정에 넣지 말고, 키 전체를 출력하지도 마세요.
-각 단계를 설명하고, 명령이 실패하면 중단한 뒤 원인을 설명하세요.
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git
+mirabase 디렉터리로 이동하고 AGENTS.md의 "If you were asked to set Mirabase up for someone"
+섹션에서 1단계와 2단계를 따르세요. 사전 요구 사항을 확인하고 Docker Compose로 스타터 스택을 시작한 뒤
+데모를 실행하세요. 수정 후의 버전 ID를 기록하세요. 루트 키를 내보내는 단계는 건너뛰세요.
+어떤 MCP 클라이언트를 사용하는지, 데모를 이어서 할지 제 프로젝트를 시작할지 물어보세요.
+데모라면 다음 명령을 실행하고 이후에도 agent.env 대신 이 키 파일을 사용하세요.
+./scripts/self-host.sh agent --starter --read-only --space ext:starter-demo --name demo-reader
+. ~/.config/mirabase/agent-demo-reader.env
+제 프로젝트라면 쓰기를 허용할지 먼저 물어보세요. ./scripts/self-host.sh agent --starter 명령으로
+default Space 전용 키를 별도로 만들고 읽기 전용일 때는 --read-only 옵션을 추가하세요.
+. ~/.config/mirabase/agent.env 명령으로 프로젝트 키를 불러오세요.
+docs/mcp.md에 따라 선택한 키로 클라이언트를 로컬 MCP 서버에 연결하세요.
+제가 도구만 요청하지 않는 한 mirabase/skills의 공식 스킬도 설치하세요. 읽기 전용 키라면 대화 저장을 끄세요.
+클라이언트에 서버가 표시되는지 확인하고 선택한 키 파일을 불러와 클라이언트를 다시 시작하는 방법을 알려주세요.
+데모라면 새 채팅에서 mira.context를 호출할 수 있도록 다음 인수를 알려주세요.
+{"task":"When do we ship the Quokka release?","space_ids":["ext:starter-demo"],"tier":"fast","render":"json","budget_tokens":2000}
+출시일을 확인하고 /demo/launch.md를 출처로 인용하세요. version_id를 수정 후의 버전 ID와 비교하고
+tokens_used를 표시하세요. 루트 키를 클라이언트에 설정하거나 키 전체를 출력하지 마세요.
+각 단계를 설명하고 명령이 실패하면 중단한 뒤 원인을 설명하세요.
 ```
 
 에이전트가 MCP 클라이언트용으로, 선택한 접근 권한 그대로의 전용 키를 만듭니다. Mirabase를 불러오려면 클라이언트를 다시 시작하거나 새 세션을 여세요.

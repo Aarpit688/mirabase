@@ -2,6 +2,8 @@
 
 **Mirabase 是面向 AI Agent 的开源上下文系统，提供让 Agent 获得更好 Context 所需的一切。** Context Compiler 从版本化文件、知识库和长期记忆中，为每个任务编译一份带引用、符合 token 预算的上下文包，并在整个 Agent 网络中保持一致。Claude Code、Codex、Cursor 和其他 MCP 客户端共享同一个 Space，应用通过 REST API 或 TypeScript、Python、Go SDK 接入，各自按自己的权限读写资料。Mirabase 采用 Apache-2.0 许可证：可以自托管，也可以使用运行同一套引擎和 API 的 [Mirabase Cloud](https://mirabase.io/zh)。
 
+Claude Code 在 `launch.md` 里把发布日从周五改到周一。等 Mirabase 完成索引后，在 Codex 的新会话里问“什么时候发布？”即使看不到之前的对话，Codex 也能回答“**周一**”，并引用修改后的文件版本。[用 Docker Compose 试一次交接](docs/mcp.md#pick-up-the-starter-demo)。
+
 <p align="center"><a href="https://mirabase.io"><img src="https://mirabase.io/media/christmas-2026.gif" alt="Mirabase 祝你圣诞快乐" width="360"></a></p>
 
 **输入 token 减少 82%，准确率达到全量上下文的 96%。** 在 Claude Haiku 作答的 1,540 道非对抗 [LoCoMo](#基准评测) 题目上，Mirabase 上下文包每题平均输入 token 减少 82%（5,510 对 31,299），准确率达到全量上下文的 96%（82.92% 对 86.10%）。在留出的合成项目问题集上，Mirabase 上下文包共用 8,829 个 token 答对全部 22 题，前 20 段落检索用 18,856 个 token 答对 18 题。在 EverOS 评测框架的 1,540 道 LoCoMo 题目上，各系统使用同一回答模型（gpt-4.1-mini），Mirabase 得分 82.21%，领先 EverMemOS 论文（arXiv 2601.02163，表 1）报告的 MemOS（80.76%）和 Mem0（64.20%）。
@@ -182,13 +184,22 @@ npx @mirabase/migrate mem0 memories.json --apply    # 导入到 MIRABASE_API_KEY
 在空目录中打开你的编码 Agent，粘贴以下提示词。能运行 shell 命令的 Agent 都可以：Claude Code、Codex、Cursor、Gemini CLI 等。
 
 ```text
-运行 git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git，
-进入新建的 mirabase 目录并阅读 AGENTS.md。
-按照其中 "If you were asked to set Mirabase up for someone" 一节的说明在本机配置 Mirabase：检查前置条件，使用 Docker Compose 启动入门环境，运行演示程序，并加载 API URL 和密钥。
-然后询问我使用哪个 MCP 客户端，以及该 Agent 是仅允许读取还是同时允许写入。
-按照 docs/mcp.md 的说明，为默认 Space 创建具有对应权限的专用 API 密钥，并用该密钥将我的客户端连接到本地 MCP 服务。除非我要求只配置工具，否则同时为该客户端安装 mirabase/skills 中的官方 skills；如果密钥是只读的，请关闭对话保存。然后检查客户端中是否已列出该服务。
-切勿将根密钥写入客户端配置，也不要完整打印任何密钥。
-请说明每一步的操作。如果某条命令失败，请停止并解释原因。
+git clone --branch v0.11.8 --depth 1 https://github.com/mirabase/mirabase.git
+进入 mirabase 目录，按照 AGENTS.md 中 “If you were asked to set Mirabase up for someone”
+一节的前两步检查前置条件，用 Docker Compose 启动入门环境并运行演示。记下编辑后的版本 ID。
+跳过导出根密钥的步骤。请问我使用哪个 MCP 客户端，以及想接手演示还是开始自己的项目。
+如果接手演示，运行以下两条命令，后续也用这个密钥文件代替 agent.env。
+./scripts/self-host.sh agent --starter --read-only --space ext:starter-demo --name demo-reader
+. ~/.config/mirabase/agent-demo-reader.env
+如果开始自己的项目，先问我是否允许写入。用 ./scripts/self-host.sh agent --starter
+为 default Space 单独创建密钥，只读时加 --read-only，允许读写时不加。
+执行 . ~/.config/mirabase/agent.env 加载项目密钥。
+按 docs/mcp.md 用选定的密钥将客户端连接到本地 MCP 服务。除非我只要工具，否则安装
+mirabase/skills 的官方技能。使用只读密钥时关闭对话保存。确认客户端已列出该服务，
+告诉我如何加载选定的密钥文件并重启客户端。若接手演示，请让我在新会话中用以下参数调用 mira.context。
+{"task":"When do we ship the Quokka release?","space_ids":["ext:starter-demo"],"tier":"fast","render":"json","budget_tokens":2000}
+核对发布日期，引用 /demo/launch.md，将 version_id 与编辑后的版本 ID 比对，并显示 tokens_used。
+切勿将根密钥写入客户端配置，也不要完整打印任何密钥。请说明每一步。如果命令失败，请停止并解释原因。
 ```
 
 Agent 会为你的 MCP 客户端创建一个独立密钥，权限正是你选定的范围。重启客户端或打开新会话即可加载 Mirabase。

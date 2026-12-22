@@ -5,14 +5,9 @@ import { STAND_IN_NOTICE } from "./stand-in-notice.js"
 /**
  * The starter's demo: the core loop over the public REST API, against the engine in the same container.
  *
- *   write a file → edit it → list versions and diff → search → memories extracted from it, each pointing at a
- *   version → a cited answer
- *
- * It uses only `/v2` routes a client would use, with the starter's root key, in a Space of its own (`demo`), so the
- * default Space is left alone. The first four steps need no language model. Without one (the starter's default) the
- * last two say so and name the command that connects one, instead of failing. With the stand-in model the demo says,
- * before the first step and after the last, that it is not a language model: the output otherwise reads as if a model
- * had extracted the memories and written the answer.
+ * Write, edit, diff and search a file in a dedicated Space. With no chat model, finish with a real context pack
+ * for the caller's own agent. With a model, show extracted memories and a cited answer. Label the stand-in both
+ * before the first step and on each result it simulates.
  */
 
 export type DemoOptions = {
@@ -135,26 +130,46 @@ export async function runStarterDemo(options: DemoOptions): Promise<void> {
     out(`   "${hit.text}"`)
   }
 
-  // 5. Memories extracted from the file, each pointing at the version it came from.
   const connect = options.form === "all-in-one"
     ? "Recreate the container with the same data volume and LLM_BASE_URL, LLM_MODEL and LLM_API_KEY set on docker run."
     : "./scripts/setup-models.sh"
+  // A context pack works with the default starter, even before the user connects a chat model.
   if (!options.modelConfigured) {
-    out("5. Memories extracted from the file")
-    out("   skipped: no language model is connected. Files, versions and search still work.")
-  } else {
-    out(standIn
-      ? "5. Memories extracted from the file (by the stand-in: sentences copied from it; processing runs in the background)"
-      : "5. Memories extracted from the file (processing runs in the background)")
-    const memories = await waitForMemories(call, spaceId, v2, options.memoryTimeoutMs ?? 60_000)
-    if (memories.length === 0) {
-      out("   none yet; the worker may still be busy. Run the demo again in a few seconds.")
+    out("5. Context for your agent (POST /v2/retrieval/context)")
+    const { body } = await call("POST", "/v2/retrieval/context", json({
+      task: QUESTION, space_ids: [spaceId], tier: "fast", render: "compact", budget_tokens: 2000,
+    }))
+    const source = (body["items"] as Json[]).find((item) => item["version_id"] === v2 && item["path"] === PATH)
+    const rendered = String((body["rendered"] as Json | undefined)?.["text"] ?? "")
+    if (source === undefined || !rendered.includes(`[${String(source["citation_id"])}]`) || !rendered.includes(NEW_TEXT)) {
+      out("   The edited version is not in the pack yet. Run the demo again in a few seconds.")
     } else {
-      for (const memory of memories) {
-        out(`   "${memory.text}"`)
-        const where = memory.path ?? (memory.entryId === entryId ? PATH : memory.entryId)
-        out(`     from ${where} @ ${memory.versionId}${memory.versionId === v2 ? " (the edited version)" : ""}`)
-      }
+      out(rendered)
+      out(`   [${String(source["citation_id"])}] ${PATH} @ ${v2}`)
+      out(`   ${String(body["tokens_used"])} of ${String(body["budget_tokens"])} tokens used. Pass rendered.text to your agent.`)
+    }
+    // The Compose steps use self-host.sh, which cannot reach the all-in-one container.
+    const handoff = options.form === "all-in-one" ? "pick-up-the-demo-from-the-all-in-one-image" : "pick-up-the-starter-demo"
+    out(`   Ask a new agent in the same Space with a read-only key (docs/mcp.md#${handoff}).`)
+    out("")
+    out(`Done. The file and its versions stay in the Space "Starter demo" (${spaceId}).`)
+    out("To extract memories and generate cited answers, connect a model and run the demo again.")
+    out(`   ${connect}`)
+    return
+  }
+
+  // 5. Memories extracted from the file, each pointing at the version it came from.
+  out(standIn
+    ? "5. Memories extracted from the file (by the stand-in: sentences copied from it; processing runs in the background)"
+    : "5. Memories extracted from the file (processing runs in the background)")
+  const memories = await waitForMemories(call, spaceId, v2, options.memoryTimeoutMs ?? 60_000)
+  if (memories.length === 0) {
+    out("   none yet; the worker may still be busy. Run the demo again in a few seconds.")
+  } else {
+    for (const memory of memories) {
+      out(`   "${memory.text}"`)
+      const where = memory.path ?? (memory.entryId === entryId ? PATH : memory.entryId)
+      out(`     from ${where} @ ${memory.versionId}${memory.versionId === v2 ? " (the edited version)" : ""}`)
     }
   }
 
@@ -180,14 +195,7 @@ export async function runStarterDemo(options: DemoOptions): Promise<void> {
     }
   }
   out("")
-  out(options.modelConfigured
-    ? `Done. The file, its versions and its memories stay in the Space "Starter demo" (${spaceId}).`
-    : `Done. The file and its versions stay in the Space "Starter demo" (${spaceId}).`)
-  if (!options.modelConfigured) {
-    out("")
-    out("Next: choose the model that answers and extracts memories, then run the demo again:")
-    out(`        ${connect}`)
-  }
+  out(`Done. The file, its versions and its memories stay in the Space "Starter demo" (${spaceId}).`)
 }
 
 type DemoHit = { readonly path: string; readonly versionId: string; readonly text: string }

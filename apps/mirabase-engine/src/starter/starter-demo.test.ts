@@ -5,8 +5,8 @@ import { createApiKeyFixture, type ApiKeyFixture } from "../developer-api/api-ke
 import { FILE_ENV } from "../developer-api/file-test-support.js"
 import { runStarterDemo } from "./starter-demo.js"
 
-// The demo against real routes and a real database, without a model: the first four steps run, the memory and answer
-// steps say what to connect. With a model the same calls run; the starter's smoke test covers that path.
+// The demo against real routes and a real database, without a model: the edited version also anchors a context pack.
+// The starter smoke test covers the model path.
 
 let fixture: ApiKeyFixture
 let token: string
@@ -19,11 +19,12 @@ beforeAll(async () => {
 
 afterAll(async () => { await fixture.close() })
 
-test("write, edit, versions and diff, then the steps that need a model say so", async () => {
+test("a model-free run compiles context from the edit without calling the answer or memory endpoints", async () => {
   const app = fixture.appWithEnv(FILE_ENV)
   const lines: string[] = []
   const viaApp = (async (url: string | URL | Request, init?: RequestInit) => {
     const target = new URL(String(url))
+    expect(target.pathname).not.toMatch(/^\/v2\/(?:retrieval\/answer|memories)/u)
     return app.request(`${target.pathname}${target.search}`, init)
   }) as typeof fetch
   const run = (form: "compose" | "all-in-one" = "compose") => runStarterDemo({
@@ -42,15 +43,25 @@ test("write, edit, versions and diff, then the steps that need a model say so", 
   expect(text).toContain("+We ship the Quokka release on Monday.")
   // Search needs no language model. This fixture runs no worker, so the edit is found in the fresh-text buffer.
   expect(text).toMatch(/4\. Search: When do we ship the Quokka release\?\n {3}\/demo\/launch\.md @ ver_\S+ \(the edited version\)\n {3}"We ship the Quokka release on Monday\."/u)
-  expect(text).toContain("5. Memories extracted from the file\n   skipped: no language model is connected")
-  expect(text).toContain("503 answer_not_configured")
-  // Nothing is faked: the demo ends by naming the command that connects a model.
-  expect(lines.slice(-3).join("\n")).toContain("./scripts/setup-models.sh")
+  const version = text.match(/4\. Search: [^\n]+\n {3}\/demo\/launch\.md @ (ver_\S+)/u)?.[1]
+  expect(text).toContain("5. Context for your agent (POST /v2/retrieval/context)")
+  expect(text.split("5. Context")[1]).toContain(`/demo/launch.md @ ${version}`)
+  const handoff = text.split("5. Context")[1]
+  expect(handoff).toContain("We ship the Quokka release on Monday.")
+  expect(handoff).not.toContain("on Friday")
+  expect(handoff).toContain("docs/mcp.md#pick-up-the-starter-demo")
+  const tokens = Number(text.match(/(\d+) of 2000 tokens used/u)?.[1])
+  expect(tokens).toBeGreaterThan(0)
+  expect(tokens).toBeLessThanOrEqual(2000)
+  expect(text).toContain("rendered.text")
+  expect(lines.at(-1)).toContain("./scripts/setup-models.sh")
   expect(text).not.toContain("stand-in")
   // A rerun finds the same Space by its external id and adds versions to the same file.
   lines.length = 0
   await run("all-in-one")
   expect(lines.join("\n")).toMatch(/3\. History of \/demo\/launch\.md: 4 versions/u)
+  // self-host.sh, which the Compose handoff uses, cannot reach the all-in-one container.
+  expect(lines.join("\n")).toContain("docs/mcp.md#pick-up-the-demo-from-the-all-in-one-image")
   expect(lines.join("\n")).toContain("same data volume")
   expect(lines.join("\n")).toContain("LLM_BASE_URL, LLM_MODEL and LLM_API_KEY set on docker run")
   expect(lines.join("\n")).not.toContain("setup-models.sh")

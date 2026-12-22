@@ -54,34 +54,29 @@ and, once the starter runs, its containers and models.
    `./scripts/self-host.sh doctor --starter` names the cause and the fix (a failed model download, a blocked network,
    too little memory or disk); `docker compose -f compose.quickstart.yml logs engine` says why a later step fails.
 
-2. Show the loop (write, edit, history, search; with a model also memories and a cited answer). The demo runs inside
-   the container and needs no variables. Without a model it says which steps it skipped; that is not a failure:
+2. Run the demo inside the container. It writes and edits `/demo/launch.md` in `ext:starter-demo`. Keep the version
+   ID from its edit step for the handoff. Without a chat model, a source build shows a context pack and its token
+   count. The 0.11.8 image skips memory extraction and answers, but can still serve the pack over MCP.
 
    ```bash
    docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js demo
    ```
 
-3. Load the API URL and the root key. Shell variables do not survive between separate commands in most agent tools,
-   so put this line at the start of every command that uses `MIRABASE_API_URL` or `MIRABASE_API_KEY`, in the same
-   shell invocation:
+3. Ask which client they use. For a first trial, [pick up the starter demo](docs/mcp.md#pick-up-the-starter-demo).
+   A key scoped to `default` cannot read the demo. Give the agent read-only access to the demo Space and run the
+   `mira.context` check in that section. Show the citation, version ID and token count. Compare the version to
+   the edit in step 2.
 
    ```bash
-   eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)" && test -n "$MIRABASE_API_KEY"
+   ./scripts/self-host.sh agent --starter --read-only --space ext:starter-demo --name demo-reader
    ```
 
-   The API is on `http://127.0.0.1:4010` (`MIRABASE_PORT` changes it). Do not print the key in full.
+   This saves `~/.config/mirabase/agent-demo-reader.env`. Use that file in step 4.
+   If the user wants a separate workspace instead, ask whether to allow writes and use
+   `./scripts/self-host.sh agent --starter` (add `--read-only` for a reader). That key is for `default` and goes in
+   `~/.config/mirabase/agent.env`. Neither command requires exporting the root key. Never give it to a client.
 
-4. Connect the user's client and install the official skills for it. Ask which client they use, and whether the
-   agent may only read or also write (the `viewer` or `editor` role). In one shell invocation that starts with
-   step 3, create a key for the agent for the `default` Space
-   ([docs/mcp.md, "Give the agent its own key"](docs/mcp.md#give-the-agent-its-own-key)): the `memory:confirm` recipe
-   for an agent that writes, the read-only recipe for one that only reads. Save it as
-   [docs/mcp.md](docs/mcp.md#keep-revoke-and-replace-the-key) describes (`~/.config/mirabase/agent.env`).
-   `./scripts/self-host.sh agent --starter` (add `--read-only` for a reader) does all of this in one command and
-   prints the client lines; it needs no step 3. Never write the root key into a client configuration: it can do
-   everything in the tenant, including issuing keys.
-
-   Then set the client up with the skills from [mirabase/skills](https://github.com/mirabase/skills), as
+4. Connect the client and install the skills from [mirabase/skills](https://github.com/mirabase/skills), as
    [docs/mcp.md, "Connect a client"](docs/mcp.md#connect-a-client) describes:
 
    - **Claude Code:** install the plugin (`claude plugin marketplace add mirabase/skills`, then
@@ -89,16 +84,17 @@ and, once the starter runs, its containers and models.
      session start and save the text of each conversation to this Mirabase. The plugin brings its own MCP entry:
      do not also run `claude mcp add`, and if `claude mcp get mirabase` shows an entry added earlier, ask the user
      before you remove it. The plugin reads the key from the shell that starts Claude Code, so give the user the
-     line to start it with: `. ~/.config/mirabase/agent.env && MIRABASE_API_KEY="$AGENT_KEY" claude`. Check with
+     command for their key file. For the demo, use
+     `. ~/.config/mirabase/agent-demo-reader.env && MIRABASE_API_KEY="$AGENT_KEY" claude`. Check with
      `claude plugin list`.
    - **Codex:** add the server (`codex mcp add`, which stores the variable's name, not the key) and copy the skill
-     folders into `~/.agents/skills/`; tell the user to load `agent.env` before starting Codex. Check with
-     `codex mcp list`.
+     folders into `~/.agents/skills/`. Tell the user to load their key file before starting Codex. For the demo,
+     use `. ~/.config/mirabase/agent-demo-reader.env && codex`. Check with `codex mcp list`.
    - **Another client:** add the server from its section or the `mcpServers` JSON. If the client reads Agent
      Skills, copy the skill folders into its skills directory; if not, say that it gets the tools only.
 
-   With a read-only key the skills are installed all the same; conversations cannot be saved with it, so for Claude
-   Code add `export MIRABASE_CAPTURE=off` to `agent.env`. Use the tools-only setup (for Claude Code,
+   With a read-only key the skills are installed all the same. The script sets `MIRABASE_CAPTURE=off` for
+   Claude Code in the key file because conversations cannot be saved. Use the tools-only setup (for Claude Code,
    `claude mcp add --scope user`; without `--scope user` the server is available only in the directory where you
    ran the command) only when the user asks for it.
 
@@ -106,7 +102,8 @@ and, once the starter runs, its containers and models.
    when it starts, so the session you are running in, if it is that client, will not see the `mira.*` tools or the
    skills: the client's own list (above) is the check that it worked. Tell the user to quit and
    reopen the client, or to start a new session, before they try the tools; do not report failure because the tools
-   are missing from your own tool list.
+   are missing from your own tool list. For the demo, give the user the [handoff prompt](docs/mcp.md#pick-up-the-starter-demo)
+   to try in a fresh chat without giving the new agent the ship date.
 
 Afterwards:
 
