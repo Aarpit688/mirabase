@@ -2,7 +2,7 @@
 import { basename, extname } from "node:path";
 
 import { readExport } from "./files.js";
-import { entryBase, fileBundle, type Input, openArchive, openFolder } from "./inputs.js";
+import { entryBase, fileBundle, type Input, openArchive, openFolder, openFolderSkippingHidden } from "./inputs.js";
 import { mergePlans } from "./run.js";
 import { isObject, pageNotes, type Plan, type Source } from "./plan.js";
 import { planChatgpt, planChatgptBundle, planChatgptText } from "./sources/chatgpt.js";
@@ -101,12 +101,13 @@ function planLettaInputs(inputs: readonly Input[], options: LoadOptions): Plan[]
   return plans;
 }
 
-function bundleOf(input: Input) {
-  return input.kind === "dir" ? openFolder(input.path) : input.kind === "zip" ? openArchive(input.path) : fileBundle(input.path);
+/** `skipHidden`: dot-folders of a folder on disk are passed over without being read (the Markdown and text folder reader never reads them). */
+function bundleOf(input: Input, skipHidden: boolean) {
+  return input.kind === "dir" ? (skipHidden ? openFolderSkippingHidden(input.path) : openFolder(input.path)) : input.kind === "zip" ? openArchive(input.path) : fileBundle(input.path);
 }
 
-function withBundle<T>(input: Input, read: (bundle: ReturnType<typeof bundleOf>) => T): T {
-  const bundle = bundleOf(input);
+function withBundle<T>(input: Input, read: (bundle: ReturnType<typeof bundleOf>) => T, options: { skipHidden?: boolean } = {}): T {
+  const bundle = bundleOf(input, options.skipHidden === true);
   try {
     return read(bundle);
   } finally {
@@ -142,9 +143,9 @@ function planOne(source: Source, input: Input, options: LoadOptions): Plan {
     case "memos":
       return input.kind === "file" ? planMemos(readExport(input.path)) : withBundle(input, planMemosFolder);
     case "markdown":
-      return withBundle(input, planMarkdownFolder);
+      return withBundle(input, planMarkdownFolder, { skipHidden: true });
     case "generic":
-      return input.kind === "file" ? planGeneric(readExport(input.path), { name }) : withBundle(input, planGenericFolder);
+      return input.kind === "file" ? planGeneric(readExport(input.path), { name }) : withBundle(input, planGenericFolder, { skipHidden: true });
     case "cognee":
       return input.kind === "file" ? planCognee(readExport(input.path), { includeHistory: options.includeHistory }) : withBundle(input, (bundle) => planCogneeFolder(bundle, { includeHistory: options.includeHistory }));
     default:

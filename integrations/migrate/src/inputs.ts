@@ -68,15 +68,45 @@ export interface Bundle {
   size(name: string): number | undefined;
   read(name: string, maxBytes?: number): Buffer;
   close(): void;
+  /** Dot-folders the bundle passed over without listing what is in them (a folder opened with `openFolderSkippingHidden`), relative, with `/` between folders. */
+  hiddenFolders?(): string[];
 }
 
 const MAX_FOLDER_ENTRIES = 250_000;
 /** Per file read from a folder, unless a reader asks for more. */
 const MAX_FOLDER_FILE_BYTES = 1024 * 1024 * 1024;
 
-/** A folder on disk. `.git` folders and symbolic links are passed over. */
+/**
+ * The outermost dot-folder an entry sits in (`notes/.trash/a/b.md` and `notes/./.trash/c.md` → `notes/.trash`), or
+ * undefined. Plain `.` and `..` segments (such as `./a.md` in a zip) are not hidden folders.
+ */
+export function hiddenFolderOf(name: string): string | undefined {
+  const parts = name.split("/");
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    const part = parts[index] as string;
+    if (part === "" || part === "." || part === "..") continue;
+    if (part.startsWith(".")) return parts.slice(0, index + 1).filter((segment) => segment !== "" && segment !== ".").join("/");
+  }
+  return undefined;
+}
+
+/** A folder on disk. `.git` and `node_modules` folders and symbolic links are passed over. */
 export function openFolder(path: string): Bundle {
+  return folderBundle(path, false);
+}
+
+/**
+ * A folder on disk, as {@link openFolder} opens it, except that every other dot-folder (`.obsidian/`, `.trash/`, …) is
+ * passed over too, without being read: {@link Bundle.hiddenFolders} names them. Kept apart from `openFolder` so that
+ * its one-argument form (`paths.map(openFolder)`) stays as it was.
+ */
+export function openFolderSkippingHidden(path: string): Bundle {
+  return folderBundle(path, true);
+}
+
+function folderBundle(path: string, skipHidden: boolean): Bundle {
   const names: string[] = [];
+  const hidden: string[] = [];
   const sizes = new Map<string, number>();
   const walk = (folder: string) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -84,8 +114,10 @@ export function openFolder(path: string): Bundle {
       const full = join(folder, entry.name);
       const stat = lstatSync(full);
       if (stat.isSymbolicLink()) continue;
-      if (stat.isDirectory()) walk(full);
-      else if (stat.isFile()) {
+      if (stat.isDirectory()) {
+        if (skipHidden && entry.name.startsWith(".")) hidden.push(relative(path, full).split(sep).join("/"));
+        else walk(full);
+      } else if (stat.isFile()) {
         const name = relative(path, full).split(sep).join("/");
         names.push(name);
         sizes.set(name, stat.size);
@@ -95,10 +127,12 @@ export function openFolder(path: string): Bundle {
   };
   walk(path);
   names.sort();
+  hidden.sort();
   return {
     name: basename(resolve(path)),
     path,
     names: () => [...names],
+    hiddenFolders: () => [...hidden],
     size: (name) => sizes.get(name),
     read: (name, maxBytes = MAX_FOLDER_FILE_BYTES) => {
       const size = sizes.get(name);

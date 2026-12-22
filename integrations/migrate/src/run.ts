@@ -820,16 +820,47 @@ export interface UndoReport {
   readonly stopped?: string;
 }
 
-/** What undo would do with the records of a state file. */
+/** The memory or Entry a record names in Mirabase (ids are unique across Spaces), or undefined when it names none. */
+function undoTarget(record: StateRecord): string | undefined {
+  if (record.t === "memory") return record.id === undefined ? undefined : `memory\u0000${record.id}`;
+  return record.e === undefined ? undefined : `entry\u0000${record.e}`;
+}
+
+/** The records of a state file by the memory or Entry they name, in file order. */
+function byTarget(records: Iterable<StateRecord>): { groups: Map<string, StateRecord[]>; unnamed: StateRecord[] } {
+  const groups = new Map<string, StateRecord[]>();
+  const unnamed: StateRecord[] = [];
+  for (const record of records) {
+    const target = undoTarget(record);
+    if (target === undefined) unnamed.push(record);
+    else {
+      const group = groups.get(target);
+      if (group === undefined) groups.set(target, [record]);
+      else group.push(record);
+    }
+  }
+  return { groups, unnamed };
+}
+
+/**
+ * What undo would do with the records of a state file: each memory and Entry once, even when several records name it
+ * (a file written under both `generic` and `markdown` keeps a record under each). A memory is left alone only when
+ * every record of it says it existed before the import. A caller that carries out the plan itself must mark as undone
+ * every record that names the same memory or Entry id, as {@link undoImport} does, or the next undo tries it again.
+ */
 export function undoPlan(records: Iterable<StateRecord>): { memories: StateRecord[]; entries: StateRecord[]; preexisting: number } {
   const memories: StateRecord[] = [];
   const entries: StateRecord[] = [];
-  let preexisting = 0;
-  for (const record of records) {
-    if (record.t === "memory") {
-      if (record.pre === 1) preexisting += 1;
-      else if (record.id !== undefined) memories.push(record);
-    } else if (record.e !== undefined) entries.push(record);
+  const { groups, unnamed } = byTarget(records);
+  let preexisting = unnamed.filter((record) => record.t === "memory" && record.pre === 1).length;
+  for (const group of groups.values()) {
+    const first = group[0] as StateRecord;
+    if (first.t !== "memory") entries.push(first);
+    else {
+      const ours = group.find((record) => record.pre !== 1);
+      if (ours === undefined) preexisting += 1;
+      else memories.push(ours);
+    }
   }
   return { memories, entries, preexisting };
 }
@@ -843,7 +874,10 @@ export async function undoImport(
   records: Iterable<StateRecord>,
   options: Pick<ApplyOptions, "sleep" | "apiOrigin" | "onWait" | "signal"> & { onUndone: (key: string) => void },
 ): Promise<UndoReport> {
-  const { memories, entries, preexisting } = undoPlan(records);
+  const all = [...records];
+  const { memories, entries, preexisting } = undoPlan(all);
+  // Every record that names the same memory or Entry is marked undone with it.
+  const { groups } = byTarget(all);
   const run = runner(options);
   let forgotten = 0;
   let deleted = 0;
@@ -880,6 +914,8 @@ export async function undoImport(
     }
     if (record.t === "memory") forgotten += 1;
     else deleted += 1;
+    // The record undo acted on goes last: if the run stops in between, the next undo still finds it.
+    for (const named of groups.get(undoTarget(record) as string) ?? []) if (named !== record) options.onUndone(named.k);
     options.onUndone(record.k);
   }
   return { forgotten, deleted, keptPreexisting: preexisting, failed };

@@ -9,7 +9,7 @@
  *
  * A folder: every `.md` and `.txt` file becomes a file under `/imports/<folder name>/<relative path>`.
  */
-import { type Bundle, textOf } from "../inputs.js";
+import { type Bundle, hiddenFolderOf, textOf } from "../inputs.js";
 import {
   compact,
   conversation,
@@ -121,26 +121,24 @@ const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 /** True when an entry sits inside a dot-folder such as `.obsidian/` or `.trash/`. Plain `.` segments (such as `./a.md` in a zip) are not hidden folders. */
 export function isInHiddenFolder(name: string): boolean {
-  const parts = name.split("/");
-  for (let index = 0; index < parts.length - 1; index += 1) {
-    const part = parts[index] as string;
-    if (part === "" || part === "." || part === "..") continue;
-    if (part.startsWith(".")) return true;
-  }
-  return false;
+  return hiddenFolderOf(name) !== undefined;
 }
 
-/** A folder of Markdown and text files. Hidden dot-folders (`.obsidian/`, `.trash/`, ...) are skipped. */
+/** A folder of Markdown and text files. Hidden dot-folders (`.obsidian/`, `.trash/`, ...) are skipped, and each is counted once. */
 export function planGenericFolder(bundle: Bundle, source: "generic" | "markdown" = "generic"): Plan {
   const skipped = new SkipLog();
   const items: PlanItem[] = [];
   const folder = segment(bundle.name);
   const mirrorSource = source === "markdown" ? "generic" : "markdown";
-  for (const name of bundle.names()) {
-    if (isInHiddenFolder(name)) {
-      skipped.add("hidden_folder");
-      continue;
-    }
+  const names = bundle.names();
+  const hidden = new Set(bundle.hiddenFolders?.() ?? []);
+  for (const name of names) {
+    const hiddenFolder = hiddenFolderOf(name);
+    if (hiddenFolder !== undefined) hidden.add(hiddenFolder);
+  }
+  skipped.add("hidden_folder", hidden.size);
+  for (const name of names) {
+    if (hiddenFolderOf(name) !== undefined) continue;
     const lower = name.toLowerCase();
     if (!lower.endsWith(".md") && !lower.endsWith(".txt")) {
       skipped.add("not_text");

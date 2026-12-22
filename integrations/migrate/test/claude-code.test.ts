@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 
-import { applyPlan, detectSource, expandInputs, isMemoryFolder, type Plan, type PlanItem, planInputs, summarize, type Target } from "../src/index.js";
+import { applyPlan, detectAll, detectSource, expandInputs, isMemoryFolder, type Plan, type PlanItem, planInputs, summarize, type Target } from "../src/index.js";
 import { importsOf } from "../src/sources/claude-code.js";
 
 const fixtures = fileURLToPath(new URL("./fixtures/claude-code/", import.meta.url));
@@ -352,6 +352,39 @@ describe("claude-code: auto-detection", () => {
     write(agents, "AGENTS.md", "For agents.\n");
     write(agents, "README.md", "Hello.\n");
     expect(detect(agents)?.source).not.toBe("claude-code");
+  });
+
+  test("a project whose only marker is in .claude is a project, whatever other Markdown files it holds", () => {
+    for (const marker of [".claude/rules/style.md", ".claude/CLAUDE.md"]) {
+      const root = tmp();
+      write(root, marker, "Keep lines short.\n");
+      write(root, "README.md", "Hello.\n");
+      write(root, "docs/d.md", "A document.\n");
+      const found = detectAll(expandInputs([root]));
+      expect(found).toMatchObject({ detection: { source: "claude-code", confidence: "sure" } });
+      expect(files(plan([root])).map((item) => item.sourceId)).toEqual([marker]);
+    }
+  });
+
+  test("a folder below .claude that cannot be read stops nothing, and the rules beside it still count", () => {
+    const root = tmp();
+    write(root, "a.md", "A note.\n");
+    write(root, ".claude/rules/kept.md", "A rule.\n");
+    write(root, ".claude/rules/locked/b.md", "Another rule.\n");
+    const locked = join(root, ".claude/rules/locked");
+    chmodSync(locked, 0o000);
+    try {
+      expect(detect(root)?.source).toBe("claude-code");
+    } finally {
+      chmodSync(locked, 0o755);
+    }
+    chmodSync(join(root, ".claude"), 0o000);
+    try {
+      // Windows has no such permission, and root reads it anyway.
+      if (process.platform !== "win32" && process.getuid?.() !== 0) expect(detect(root)?.source).toBe("markdown");
+    } finally {
+      chmodSync(join(root, ".claude"), 0o755);
+    }
   });
 
   test("a CLAUDE.md next to a MEMORY.md is a project, not a Letta memory folder", () => {

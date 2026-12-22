@@ -55,7 +55,12 @@ Template for each release. Keep the headings in this order and leave out the emp
 - TypeScript and Python SDKs: `files.write` takes `message` and `baseVersionId` (`base_version_id` in Python), and `files.edit` takes `message`. They are sent as the `message` and `base_version_id` query parameters of `PUT /v2/spaces/{space_id}/files` and `PATCH` (only when given). A file over 16 MiB with `message` or `baseVersionId` is refused with `MirabaseConfigError` before anything is sent, because the multipart completion cannot carry them.
 - Go SDK: `Jobs.Cancel` stops a queued or running job (`POST /v2/jobs/{job_id}/cancel`), like `jobs.cancel` in TypeScript and Python.
 - MCP: a Gemini CLI host guide and copy-paste `settings.json` under `integrations/mcp/hosts/gemini-cli/`.
-- `@mirabase/migrate`: `markdown` source (also accepted as `obsidian`) for Markdown folders and Obsidian vaults (`npx @mirabase/migrate markdown <folder>`), with automatic detection of `.obsidian/` vaults and Markdown folders with attachments.
+- `@mirabase/migrate`: `markdown` source (also accepted as `obsidian`) for Markdown folders and Obsidian vaults
+  (`npx @mirabase/migrate markdown <folder>`), with automatic detection of `.obsidian/` vaults and Markdown folders with
+  attachments. An `.obsidian/` folder inside another dot-folder, such as `.trash/`, does not mark a vault. An empty
+  `.obsidian/` marks a vault in a folder on disk but not in a zip, which keeps no empty folders. A Markdown folder or
+  file named together with a folder of `.txt` files is read with `markdown`, and a Markdown folder named together with
+  a file detected as generic rows is read with `generic`; the `Detected:` line names each kind of input.
 - `@mirabase/migrate`: the `mirabase-migrate` command accepts `langmem` as another name for `langgraph`.
 - `@mirabase/migrate`: `mirabase-migrate -v` prints the version, like `--version`.
 - MCP: `mirabase-mcp --version` prints the package version, `mirabase-mcp help` prints the usage, and the usage describes every flag.
@@ -83,13 +88,18 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Changed
 
+- Migrate: folder imports (`markdown` and `generic`) and automatic detection now skip hidden dot-folders such as
+  `.obsidian/` and `.trash/` without reading them, so an unreadable one stops neither. Detection makes one exception: it
+  looks in a `.claude/` at the root of the folder for `CLAUDE.md` and `rules/`, which mark a Claude Code project. The
+  imports count each hidden folder once as left out, an empty one on disk included (`hidden_folder`, shown as "hidden
+  folders"; a dot-folder inside another counts with it). A `.git/` folder on disk is passed over without being counted,
+  as before.
 - `CONTRIBUTING.md` lists what a review checks before merging a pull request, and `AGENTS.md` sums it up for coding
   agents. The rule that a person claims one `good first issue` at a time is gone. The pull request template asks for
   one change per pull request, a test that fails without the change, and the same behaviour in the TypeScript, Python
   and Go SDKs.
 - Go SDK: `Search`, `Context`, `Answer` and `AnswerStream` send an empty, non-nil `Spaces` as `space_ids: []`, as the TypeScript and Python SDKs do, so the service answers 422. Before, an empty slice read the pinned Space or every Space; leave `Spaces` nil, or set `AllSpaces`, for those.
 - `@mirabase/migrate`: `mirabase-migrate --version` prints `mirabase-migrate <version>` instead of the bare version.
-- Migrate: folder imports (`markdown` and `generic`) now skip hidden dot-folders such as `.obsidian/` and `.trash/` and count them as left out (`hidden_folder`).
 - Python SDK: `Mirabase.space_id()` can be called without an argument, like `mb.spaceId()` in TypeScript, and
   `AsyncMirabase.space_id()` is now a coroutine: `await mb.space_id()`. Before, it returned the id without `await`.
 - `@mirabase/migrate`: the error for two files that would be written to one path now names both source files.
@@ -156,6 +166,11 @@ Template for each release. Keep the headings in this order and leave out the emp
   default Space, as a `project` memory does, instead of being sent with no Space. An `account` memory still carries
   none.
 - `@mirabase/migrate`: importing `.`, `./` or `..` now uses the folder's real name (not `unnamed`) and writes the default state file beside the folder, so `.` and the full path share one log; a log an earlier run wrote inside the folder is still found. The first run after upgrading imports such a folder once more under its real name, and for sources that name a session or owner after the folder (such as `letta`) that includes its conversations; run `mirabase-migrate undo` on the old log first to avoid a second copy.
+- `@mirabase/migrate`: `undo` forgets each memory and moves each Entry to the trash once, and counts each once, even
+  when several records of the state file name it. A memory this import made that a later run found already there is
+  no longer also counted as kept. `undoPlan()` now returns each memory and Entry once and counts `preexisting` per
+  memory, not per record; a caller that carries out the plan itself should mark as undone every record that names the
+  same id, as `undoImport()` does.
 - TypeScript SDK: multipart uploads now validate `part_size` and `part_number` bounds before slicing or looping and
   send the refreshed `required_headers` when re-signing an expired part URL after HTTP 403.
 - TypeScript SDK: `verifyWebhookSignature` now rejects more than one `t=`, trailing data after a timestamp or

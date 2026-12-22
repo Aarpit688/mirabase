@@ -28,6 +28,7 @@ import {
   StateLog,
   type Target,
   undoImport,
+  undoPlan,
   withOwner,
   writeState,
 } from "../src/index.js";
@@ -44,7 +45,8 @@ interface Call {
 }
 
 /** A stand-in for the Mirabase client that records what it is asked to do and answers like the API. */
-function recorder(fail?: (call: Call) => unknown, options: { createdAt?: string } = {}) {
+/** `ids`: put before every memory id, so two recorders that stand for one API do not hand out the same id. */
+function recorder(fail?: (call: Call) => unknown, options: { createdAt?: string; ids?: string } = {}) {
   const calls: Call[] = [];
   const made: { externalId: string; options: unknown }[] = [];
   let serial = 0;
@@ -62,7 +64,7 @@ function recorder(fail?: (call: Call) => unknown, options: { createdAt?: string 
       memories: {
         create: record("memories.create", (args) => {
           serial += 1;
-          return { id: `mem_${String(serial)}`, entry_id: `ent_m${String(serial)}`, text: (args[0] as { text: string }).text, created_at: options.createdAt ?? new Date().toISOString() };
+          return { id: `mem_${options.ids ?? ""}${String(serial)}`, entry_id: `ent_m${String(serial)}`, text: (args[0] as { text: string }).text, created_at: options.createdAt ?? new Date().toISOString() };
         }),
         correct: record("memories.correct", (args) => {
           serial += 1;
@@ -78,7 +80,8 @@ function recorder(fail?: (call: Call) => unknown, options: { createdAt?: string 
         delete: record("entries.delete"),
       },
       conversations: { add: record("conversations.add", () => ({ entry_id: `ent_c${String((serial += 1))}` })) },
-      files: { write: record("files.write", () => ({ entry: { id: `ent_f${String((serial += 1))}` } })) },
+      // A file is one Entry per Space, whichever write put it there.
+      files: { write: record("files.write", (args) => ({ entry: { id: `ent_f:${space}:${String(args[0])}` } })) },
       spaces: { get: record("spaces.get") },
       space: (id) => at(id),
       spaceFor: async (externalId, spaceOptions) => {
@@ -594,7 +597,7 @@ describe("the state file", () => {
   test("a memory that existed before the import is marked, and undo leaves it", async () => {
     const file = join(tmp(), "state.json");
     const state = ledger(file);
-    const old = recorder(undefined, { createdAt: "2025-01-01T00:00:00Z" });
+    const old = recorder(undefined, { createdAt: "2025-01-01T00:00:00Z", ids: "old" });
     await applyPlan(old.target, planGeneric([{ id: "x", text: "Likes tea" }]), { state, provenance: false });
     await applyPlan(recorder().target, planGeneric([{ id: "y", text: "Lives in Oslo" }, { id: "z", type: "document", title: "Notes", text: "Notes" }]), { state, provenance: false });
     const read = StateLog.read(file);
@@ -607,6 +610,39 @@ describe("the state file", () => {
     ]);
     expect(readFileSync(file, "utf8")).toContain('"undone":true');
     expect([...StateLog.read(file).records()].map((record) => record.sid)).toEqual(["x"]);
+  });
+
+  test("undo forgets each memory and trashes each Entry once, however many records name it, and marks every one of them undone", async () => {
+    const file = join(tmp(), "state.json");
+    const state = ledger(file);
+    // A file written under generic, then edited and written under markdown: one Entry, a record under each key.
+    state.record({ k: "generic:file:/imports/n/a.md", d: "1111111111111111", t: "file", sp: "", e: "ent_a" });
+    state.record({ k: "markdown:file:/imports/n/a.md", d: "2222222222222222", t: "file", sp: "", e: "ent_a" });
+    state.record({ k: "generic:file:/imports/n/b.md", d: "3333333333333333", t: "file", sp: "", e: "ent_b" });
+    state.record({ k: "m1", d: "4444444444444444", t: "memory", sp: "", id: "mem_1" });
+    // The same memory written again later under another key: the API answered with the memory this import made.
+    state.record({ k: "m2", d: "5555555555555555", t: "memory", sp: "", id: "mem_1", pre: 1 });
+    // Ids are unique across Spaces: a record of the same Entry under another Space id (the default Space by its id) is the same Entry.
+    state.record({ k: "other", d: "6666666666666666", t: "file", sp: "spc_default", e: "ent_a" });
+    // A memory that only ever existed before the import stays.
+    state.record({ k: "m3", d: "7777777777777777", t: "memory", sp: "", id: "mem_3", pre: 1 });
+    const read = StateLog.read(file);
+    const planned = undoPlan(read.records());
+    expect(planned.memories.map((record) => record.k)).toEqual(["m1"]);
+    expect(planned.entries.map((record) => record.k)).toEqual(["generic:file:/imports/n/a.md", "generic:file:/imports/n/b.md"]);
+    expect(planned.preexisting).toBe(1);
+    const undo = recorder();
+    const undone: string[] = [];
+    const report = await undoImport(undo.target, read.records(), { ...noSleep, onUndone: (key) => (undone.push(key), read.appendUndone(key)) });
+    expect(report).toMatchObject({ forgotten: 1, deleted: 2, keptPreexisting: 1, failed: [] });
+    expect(undo.calls.map((call) => [call.method, call.args[0]])).toEqual([
+      ["memories.forget", "mem_1"],
+      ["entries.delete", "ent_a"],
+      ["entries.delete", "ent_b"],
+    ]);
+    // The record undo acted on is marked last, so an undo stopped in between still finds what it has to finish.
+    expect(undone).toEqual(["m2", "m1", "markdown:file:/imports/n/a.md", "other", "generic:file:/imports/n/a.md", "generic:file:/imports/n/b.md"]);
+    expect([...StateLog.read(file).records()].map((record) => record.k)).toEqual(["m3"]);
   });
 
   test("the version 1 helpers keep working for library callers", () => {
@@ -638,6 +674,9 @@ describe("the command", () => {
     requests = [];
     let serial = 0;
     const texts = new Map<string, string>();
+    // The Space's files route plus the file path (in the query) to its Entry, and the Entries deleted.
+    const fileEntries = new Map<string, string>();
+    const deleted = new Set<string>();
     // A stand-in Mirabase API on loopback.
     server = createServer((request, response) => {
       let raw = "";
@@ -659,7 +698,23 @@ describe("the command", () => {
         if (method === "GET" && path.startsWith("/v2/memories/")) return reply(200, { id: path.slice(13), text: texts.get(path.slice(13)) });
         if (method === "PATCH" && path.startsWith("/v2/entries/")) return reply(200, { id: path.slice(12) });
         if (method === "GET" && path.startsWith("/v2/entries/")) return reply(200, { id: path.slice(12) });
-        if (method === "PUT" && path.includes("/files")) return reply(200, { entry_id: `ent_${String(serial)}`, version_id: "ver_1", etag: '"e1"' });
+        // A file is one Entry per Space, whichever write put it there.
+        if (method === "PUT" && path.includes("/files")) {
+          const url = new URL(path, "http://127.0.0.1");
+          const file = `${url.pathname}?${url.searchParams.get("path") ?? ""}`;
+          if (!fileEntries.has(file)) fileEntries.set(file, `ent_f${String(fileEntries.size + 1)}`);
+          return reply(200, { entry: { id: fileEntries.get(file) }, version_id: "ver_1", version_created: true });
+        }
+        if (method === "DELETE" && path.startsWith("/v2/memories/")) {
+          if (deleted.has(path)) return reply(404, { error: { code: "not_found", message: "no such memory" } });
+          deleted.add(path);
+          return reply(200, { memory_id: path.slice(13), status: "forgotten", restorable: true });
+        }
+        if (method === "DELETE" && path.startsWith("/v2/entries/")) {
+          if (deleted.has(path)) return reply(404, { error: { code: "not_found", message: "no such entry" } });
+          deleted.add(path);
+          return reply(200, { entry_id: path.slice(12), deleted: true });
+        }
         if (path.endsWith("/ingest")) return reply(202, { entry_id: `ent_${String(serial)}`, version_id: "ver_1", job_id: "job_1", knowledge: { state: "pending" } });
         if (path.endsWith("/conversations")) return reply(202, { entry_id: `ent_${String(serial)}` });
         return reply(404, { error: { code: "not_found", message: "no route" } });
@@ -1078,7 +1133,8 @@ describe("the command", () => {
       expect(explicit.status).toBe(0);
       expect(explicit.stdout).toContain("Read 5 records from 1 input (Markdown):");
       expect(explicit.stdout).toContain("  2 files\n");
-      expect(explicit.stdout).toContain("in hidden folders (.obsidian, .trash, …): 2");
+      // Each hidden folder is counted once, under a label that says folders.
+      expect(explicit.stdout).toContain("\n    hidden folders (.obsidian, .trash, …): 2\n");
       expect(explicit.stdout).toContain("files that are not UTF-8 text: 1");
       expect(explicit.stdout).not.toContain("Deleted Draft");
       expect(explicit.stdout).toContain("Nothing was sent. Add --apply to import.");
@@ -1175,6 +1231,20 @@ describe("the command", () => {
     expect(trashedJson.report).toMatchObject({ written: 0, updated: 0, alreadyDone: 5, failed: [] });
     expect(trashedJson.summary.skipped).toEqual([{ reason: "hidden_folder", count: 1 }]);
     expect(posts()).toEqual([]);
+
+    // 4b. a.md was written under both sources and has a record under each; undo moves each of the 5 Entries to the trash once.
+    const notesState = `${notes}.mirabase-import.state`;
+    const undoDry = await run(["undo", "--state", notesState, "--json"], env());
+    expect(undoDry.status).toBe(0);
+    expect(JSON.parse(undoDry.stdout)).toMatchObject({ applied: false, memories: 0, entries: 5 });
+    requests.length = 0;
+    const undone = await run(["undo", "--state", notesState, "--apply", "--json"], env());
+    expect(undone.status).toBe(0);
+    expect(JSON.parse(undone.stdout).report).toMatchObject({ forgotten: 0, deleted: 5, failed: [] });
+    const deletes = requests.filter((request) => request.method === "DELETE").map((request) => request.path);
+    expect(deletes).toHaveLength(5);
+    expect(new Set(deletes).size).toBe(5);
+    expect(readState(notesState).size).toBe(0);
 
     // 5. Reverse direction: fresh folder imported via auto-detect (markdown), re-run as generic -> 0 writes, edit -> generic writes 1 -> auto writes 0.
     const vault = join(dir, "VaultReverse");

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 
 import {
   type Bundle,
+  detectAll,
   detectSource,
   expandInputs,
   idempotencyKeyOf,
@@ -28,6 +29,7 @@ import {
   splitTopLevelArray,
   summarize,
 } from "../src/index.js";
+import { openFolderSkippingHidden } from "../src/inputs.js";
 import { folderZip, hindsightArchive, zip } from "./zip-fixture.js";
 
 const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
@@ -467,6 +469,128 @@ describe("Markdown and Obsidian vaults", () => {
       expect(skippedOf(plan)).toEqual({ hidden_folder: 3 });
       expect(reconciled(plan)).toBe(true);
     }
+  });
+
+  test("the Markdown and text folder reader and detection never open dot-folders, and other readers still list them", () => {
+    const folder = join(dir, "locked-vault");
+    mkdirSync(join(folder, ".obsidian"), { recursive: true });
+    mkdirSync(join(folder, "notes", ".drafts"), { recursive: true });
+    mkdirSync(join(folder, ".private"));
+    writeFileSync(join(folder, ".obsidian", "app.json"), "{}");
+    writeFileSync(join(folder, "notes", ".drafts", "draft.md"), "# Draft\n");
+    writeFileSync(join(folder, "notes", "kept.md"), "# Kept\n");
+    const listed = openFolder(folder);
+    expect(listed.names()).toEqual([".obsidian/app.json", "notes/.drafts/draft.md", "notes/kept.md"]);
+    const skipping = openFolderSkippingHidden(folder);
+    expect(skipping.names()).toEqual(["notes/kept.md"]);
+    expect(skipping.hiddenFolders?.()).toEqual([".obsidian", ".private", "notes/.drafts"]);
+    // A dot-folder that cannot be read stops neither detection nor the import.
+    chmodSync(join(folder, ".private"), 0o000);
+    try {
+      // Windows has no such permission, and root reads it anyway.
+      if (process.platform !== "win32" && process.getuid?.() !== 0) expect(() => openFolder(folder)).toThrow(/EACCES/u);
+      expect(detectSource({ path: folder, kind: "dir" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+      for (const source of ["markdown", "generic"] as const) {
+        const plan = planInputs(source, expandInputs([folder]));
+        expect(plan.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual(["/imports/locked-vault/notes/kept.md"]);
+        expect(skippedOf(plan)).toEqual({ hidden_folder: 3 });
+        expect(reconciled(plan)).toBe(true);
+      }
+    } finally {
+      chmodSync(join(folder, ".private"), 0o755);
+    }
+  });
+
+  test(".obsidian/ marks a vault only when no folder above it is hidden", () => {
+    const chatgpt = join(dir, "chatgpt-export");
+    mkdirSync(join(chatgpt, ".trash", "Old", ".obsidian"), { recursive: true });
+    writeFileSync(join(chatgpt, "conversations.json"), '[{"mapping":{}}]');
+    writeFileSync(join(chatgpt, ".trash", "Old", ".obsidian", "app.json"), "{}");
+    expect(detectSource({ path: chatgpt, kind: "dir" })).toEqual({ source: "chatgpt", confidence: "sure", what: "ChatGPT data export" });
+    const chatgptZip = write(
+      "chatgpt-trash.zip",
+      zip([
+        { name: "conversations.json", data: '[{"mapping":{}}]' },
+        { name: ".trash/Old/.obsidian/app.json", data: "{}" },
+      ]),
+    );
+    expect(detectSource({ path: chatgptZip, kind: "zip" })).toEqual({ source: "chatgpt", confidence: "sure", what: "ChatGPT data export" });
+    // A vault zipped with its folder: `.obsidian/` sits under a visible folder.
+    const vaultZip = write(
+      "vault-in-folder.zip",
+      zip([
+        { name: "Vault/.obsidian/app.json", data: "{}" },
+        { name: "Vault/note.md", data: "# Note\n" },
+        { name: "Vault/agents/memory.md", data: "# Agent memory\n" },
+      ]),
+    );
+    expect(detectSource({ path: vaultZip, kind: "zip" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+    // On disk a dot-folder is not opened, so an empty `.obsidian/` marks a vault and counts as one hidden folder. A zip
+    // keeps no empty folders, so there an empty `.obsidian/` does neither.
+    const bare = join(dir, "bare-vault");
+    mkdirSync(join(bare, ".obsidian"), { recursive: true });
+    mkdirSync(join(bare, "notes"));
+    writeFileSync(join(bare, "notes", "n.md"), "# N\n");
+    expect(detectSource({ path: bare, kind: "dir" })).toEqual({ source: "markdown", confidence: "sure", what: "Obsidian vault" });
+    expect(skippedOf(planInputs("markdown", expandInputs([bare])))).toEqual({ hidden_folder: 1 });
+    // One hidden folder however its entries are spelled.
+    const spelled = write(
+      "trash-spellings.zip",
+      zip([
+        { name: "notes/.trash/a.md", data: "# A\n" },
+        { name: "notes/./.trash/b.md", data: "# B\n" },
+        { name: "notes/kept.md", data: "# Kept\n" },
+      ]),
+    );
+    expect(skippedOf(planInputs("markdown", expandInputs([spelled])))).toEqual({ hidden_folder: 1 });
+  });
+
+  test("a Markdown folder goes with a folder of text files, or with rows files, in either order", () => {
+    const notes = join(dir, "Notes");
+    const transcripts = join(dir, "Transcripts");
+    mkdirSync(notes);
+    mkdirSync(transcripts);
+    writeFileSync(join(notes, "a.md"), "# A\n");
+    writeFileSync(join(transcripts, "t.txt"), "Transcript\n");
+    const rows = write("rows.json", JSON.stringify([{ id: "r1", text: "Likes tea" }]));
+    const note = write("note.md", "# Single note\n");
+    expect(detectSource({ path: notes, kind: "dir" })?.source).toBe("markdown");
+    expect(detectSource({ path: transcripts, kind: "dir" })?.source).toBe("generic");
+    expect(detectSource({ path: rows, kind: "file" })?.source).toBe("generic");
+
+    for (const paths of [
+      [notes, transcripts],
+      [transcripts, notes],
+      [note, transcripts],
+    ]) {
+      const found = detectAll(expandInputs(paths));
+      const whats = paths.map((path) => (path === note ? "Markdown file" : path === notes ? "Markdown folder" : "folder of text files"));
+      expect(found).toEqual({ detection: { source: "markdown", confidence: "guess", what: `${whats.join(" and ")}, read as markdown` } });
+    }
+    // Three or more kinds are listed with commas and a final "and".
+    const vault = join(dir, "Vault");
+    mkdirSync(join(vault, ".obsidian"), { recursive: true });
+    writeFileSync(join(vault, ".obsidian", "app.json"), "{}");
+    writeFileSync(join(vault, "v.md"), "# V\n");
+    expect(detectAll(expandInputs([vault, notes, transcripts]))).toEqual({
+      detection: { source: "markdown", confidence: "sure", what: "Obsidian vault, Markdown folder and folder of text files, read as markdown" },
+    });
+    const together = planInputs("markdown", expandInputs([transcripts, notes]));
+    expect(together.items.map((item) => (item.type === "file" ? item.path : ""))).toEqual(["/imports/Transcripts/t.txt", "/imports/Notes/a.md"]);
+
+    // The generic reader reads rows files and folders alike, as before the markdown source.
+    for (const paths of [
+      [notes, rows],
+      [rows, notes],
+    ]) {
+      const found = detectAll(expandInputs(paths));
+      expect("detection" in found && found.detection).toMatchObject({ source: "generic", what: paths[0] === notes ? "Markdown folder and rows in the generic format, read as generic" : "rows in the generic format and Markdown folder, read as generic" });
+      const plan = planInputs("generic", expandInputs(paths));
+      expect(plan.items.map((item) => item.type).sort()).toEqual(["file", "memory"]);
+    }
+
+    // A single .md file is read by the markdown reader only, and a rows file by the generic reader only.
+    expect(detectAll(expandInputs([note, rows]))).toEqual({ problem: expect.stringContaining("different products") });
   });
 
   test(".obsidian/ wins over filename rules, and filename rules ignore hidden dot-folders", () => {
