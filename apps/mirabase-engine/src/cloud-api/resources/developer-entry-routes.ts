@@ -168,9 +168,8 @@ function registerEntryReads(
   app.get("/v2/entries/:entry_id/content", async (context) => {
     const auth = await authenticateCloudRequest(context, authServices)
     requireCapability(auth, "knowledge:read")
-    // Hono dispatches HEAD as GET: the body would be dropped with nobody closing the stream, leaving the original's
-    // connection and file handle open, and the audit would record a read of the original. The spec has no HEAD here;
-    // use `HEAD files` or `view=meta` for metadata.
+    // Hono dispatches HEAD as GET: the original would be opened only to be cancelled, and the audit would record a read
+    // of it. The spec has no HEAD here; use `HEAD files` or `view=meta` for metadata.
     if (context.req.method === "HEAD") return context.body(null, 405, { allow: "GET" })
     const raw = context.req.queries()
     assertOnlyQuery(raw, ["view", "version", "as_of", ...TEXT_WINDOW_QUERY])

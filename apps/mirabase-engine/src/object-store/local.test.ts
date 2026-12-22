@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { Hono } from "hono"
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import { PrincipalIdSchema, TenantIdSchema } from "../access/auth/model.js"
 import { createObjectStoreFromEnv, isObjectStoreAvailable, objectStoreConfigProblem } from "./factory.js"
@@ -158,6 +158,23 @@ test("a signed download serves the signed media type as an attachment and honors
   expect(await part.text()).toBe("knowledge")
   await expect(store.presignDownload({ tenantId: OTHER_TENANT, objectRef, expiresInSeconds: 60, mediaType: "text/plain" }))
     .rejects.toMatchObject({ code: "upload_not_found" })
+})
+
+test("a HEAD request on a signed download answers with the headers and closes the object it opened", async () => {
+  // At least as large as the 64 KiB a stream reads ahead: a smaller file reaches its end and closes by itself.
+  const body = Buffer.alloc(64 * 1024, 0x61)
+  const objectRef = await store.putObject({ tenantId: TENANT, objectId: "cap_1", body, mediaType: "text/plain" })
+  const download = await store.presignDownload({ tenantId: TENANT, objectRef, expiresInSeconds: 60, mediaType: "text/plain" })
+  const open = vi.spyOn(store, "openSignedDownload")
+  const response = await app.request(path(download.url), { method: "HEAD" })
+  expect(response.status).toBe(200)
+  expect(response.headers.get("content-length")).toBe(String(body.byteLength))
+  expect(response.body).toBeNull()
+  // Hono runs the GET handler for HEAD. The stream it dropped must be cancelled: a cancelled stream reads as ended, a
+  // forgotten one still returns the bytes and keeps its file open.
+  expect(open).toHaveBeenCalledTimes(1)
+  const opened = await open.mock.results[0]?.value as Awaited<ReturnType<LocalObjectStore["openSignedDownload"]>>
+  expect((await opened.body.getReader().read()).done).toBe(true)
 })
 
 test("multipart: parts arrive through signed URLs, resign reports received parts, completion checks ETags", async () => {

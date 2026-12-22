@@ -350,6 +350,12 @@ Template for each release. Keep the headings in this order and leave out the emp
 - The arm64 images install busybox, busybox-binsh and ssl_client 1.37.0-r34, sqlite-libs 3.54.1-r1 and cups-libs
   2.4.21-r0, now that Alpine v3.23 publishes them for aarch64, and the temporary arm64 scan exception for their older
   revisions is removed: both platforms are scanned with no exception.
+- Engine: `hono` is 4.13.28. It fixes GHSA-mw99-gmf7-9h45: a `HEAD` request on a signed download from the local object
+  store now closes the file it opened; before, each one on a file of 64 KiB or more left it open until the engine
+  stopped. It also fixes GHSA-4g8q-x826-x59j, which did not affect the engine: no route has the shape it needs.
+- Engine: `@hono/node-server` is 2.1.13. It fixes GHSA-9p9w-j23h-x3px: a request with a crafted `Host` header could be
+  answered by another route than the one in its request line, which gets around a reverse proxy that allows or blocks
+  by path. Such a request now gets a 400.
 
 ## [0.11.8] - 2026-12-19
 
