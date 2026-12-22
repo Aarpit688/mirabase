@@ -20,7 +20,8 @@ export function signWebhookPayload(secret: string, timestamp: number, body: stri
   return `t=${String(timestamp)},v1=${digest}`
 }
 
-const TIMESTAMP = /^\d{1,12}$/u
+const ASCII_OWS = /^[ \t]+|[ \t]+$/gu
+const TIMESTAMP = /^(?:0|[1-9]\d{0,11})$/u
 const DIGEST = /^[0-9a-f]{64}$/u
 
 /** Receiver-side check. `nowSeconds` comes from the caller (tests pin it). */
@@ -37,8 +38,9 @@ export function verifyWebhookSignature(input: {
   if (!Number.isFinite(tolerance) || tolerance < 0 || !Number.isFinite(input.nowSeconds)) return false
   if (input.header.length > 1_024) return false
   const parts = input.header.split(",").map((part) => {
-    const separator = part.indexOf("=")
-    return separator < 0 ? [part.trim(), undefined] as const : [part.slice(0, separator).trim(), part.slice(separator + 1).trim()] as const
+    const trimmed = part.replace(ASCII_OWS, "")
+    const separator = trimmed.indexOf("=")
+    return separator < 0 ? [trimmed, undefined] as const : [trimmed.slice(0, separator), trimmed.slice(separator + 1)] as const
   })
   const stamps = parts.filter(([name]) => name === "t")
   // Exactly one timestamp: with two, which one the MAC covered would depend on the parser.

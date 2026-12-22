@@ -51,7 +51,7 @@ func VerifyWebhookSignature(secret, header string, body []byte, params *WebhookV
 			now = params.Now
 		}
 	}
-	if secret == "" || header == "" {
+	if secret == "" || header == "" || len(header) > 1024 {
 		return false
 	}
 
@@ -59,8 +59,11 @@ func VerifyWebhookSignature(secret, header string, body []byte, params *WebhookV
 	timestamps := 0
 	var signatures []string
 	for _, part := range strings.Split(header, ",") {
-		name, value, ok := strings.Cut(strings.TrimSpace(part), "=")
+		name, value, ok := strings.Cut(strings.Trim(part, " \t"), "=")
 		if !ok {
+			if name == "t" {
+				timestamps++
+			}
 			continue
 		}
 		switch name {
@@ -112,7 +115,7 @@ func ParseWebhook(secret, header string, body []byte, v any, params *WebhookVeri
 // isDigits reports whether s is 1 to 12 ASCII digits, the timestamp shape
 // Mirabase sends. \d would also match other scripts' digits.
 func isDigits(s string) bool {
-	if len(s) == 0 || len(s) > 12 {
+	if len(s) == 0 || len(s) > 12 || (len(s) > 1 && s[0] == '0') {
 		return false
 	}
 	for _, c := range s {

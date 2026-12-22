@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 
 import { signWebhookPayload, verifyWebhookSignature, WEBHOOK_SIGNATURE_TOLERANCE_SECONDS } from "./webhook-signature.js"
@@ -46,4 +47,31 @@ test("an empty secret never verifies, even against a header signed with an empty
   const forged = signWebhookPayload("", T, BODY)
   expect(verifyWebhookSignature({ secret: "", header: forged, body: BODY, nowSeconds: T })).toBe(false)
   expect(verifyWebhookSignature({ secret: SECRET, header: signWebhookPayload(SECRET, T, BODY), body: BODY, nowSeconds: T })).toBe(true)
+})
+
+test("shared webhook signature vectors", () => {
+  const vectors = JSON.parse(
+    readFileSync(new URL("../../../../sdk/test-vectors/webhooks/mirabase-signature.json", import.meta.url), "utf8"),
+  ) as {
+    defaults: { secret: string; body: string; nowSeconds: number; toleranceSeconds: number }
+    cases: Array<{
+      name: string
+      header: string
+      expected: boolean
+      secret?: string
+      body?: string
+      nowSeconds?: number
+      toleranceSeconds?: number
+    }>
+  }
+  for (const c of vectors.cases) {
+    const ok = verifyWebhookSignature({
+      secret: c.secret ?? vectors.defaults.secret,
+      header: c.header,
+      body: c.body ?? vectors.defaults.body,
+      nowSeconds: c.nowSeconds ?? vectors.defaults.nowSeconds,
+      toleranceSeconds: c.toleranceSeconds ?? vectors.defaults.toleranceSeconds,
+    })
+    expect(ok, c.name).toBe(c.expected)
+  }
 })

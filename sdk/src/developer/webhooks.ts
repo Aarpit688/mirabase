@@ -21,6 +21,9 @@ export interface VerifyWebhookOptions {
 
 const encoder = new TextEncoder();
 const DIGEST = /^[0-9a-f]{64}$/u;
+const ASCII_OWS = /^[ \t]+|[ \t]+$/gu;
+const TIMESTAMP_PATTERN = /^(?:0|[1-9]\d{0,11})$/u;
+const MAX_HEADER_LENGTH = 1024;
 
 function toHex(bytes: ArrayBuffer): string {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -39,19 +42,19 @@ function sameText(left: string, right: string): boolean {
  */
 export async function verifyWebhookSignature(options: VerifyWebhookOptions): Promise<boolean> {
   // An unset secret must not become an empty HMAC key that anyone can sign with (Web Crypto would throw on it).
-  if (options.header == null || !options.secret) return false;
+  if (options.header == null || !options.secret || options.header.length > MAX_HEADER_LENGTH) return false;
   const tolerance = options.toleranceSeconds ?? 300;
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
   if (!Number.isFinite(tolerance) || tolerance < 0 || !Number.isFinite(now)) return false;
   const parts = options.header.split(",").map((part) => {
-    const trimmed = part.trim();
+    const trimmed = part.replace(ASCII_OWS, "");
     const sep = trimmed.indexOf("=");
     return sep < 0 ? ([trimmed, undefined] as const) : ([trimmed.slice(0, sep), trimmed.slice(sep + 1)] as const);
   });
   const stamps = parts.filter(([name]) => name === "t");
   // Exactly one timestamp: with two, which one the MAC covered would depend on the parser.
   const timestamp = stamps.length === 1 ? stamps[0]?.[1] : undefined;
-  if (timestamp === undefined || !/^\d{1,12}$/u.test(timestamp)) return false;
+  if (timestamp === undefined || !TIMESTAMP_PATTERN.test(timestamp)) return false;
   if (Math.abs(now - Number(timestamp)) > tolerance) return false;
   const body = typeof options.body === "string" ? encoder.encode(options.body) : options.body;
   const signed = new Uint8Array(timestamp.length + 1 + body.length);
@@ -99,6 +102,9 @@ function headerOf(headers: VerifyStandardWebhookOptions["headers"], name: string
 }
 
 function base64Bytes(text: string): Uint8Array<ArrayBuffer> {
+  if (text.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(text)) {
+    throw new Error("Invalid base64 secret");
+  }
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);

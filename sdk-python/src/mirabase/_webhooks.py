@@ -21,8 +21,9 @@ from numbers import Rational
 from ._generated import types
 
 # ASCII only: ``\d`` also matches other scripts' digits, which ``int()`` accepts but ``.encode("ascii")`` rejects.
-_TIMESTAMP = re.compile(r"[0-9]{1,12}")
+_TIMESTAMP = re.compile(r"(?:0|[1-9][0-9]{0,11})")
 _SIGNATURE = re.compile(r"[0-9a-f]{64}")
+_MAX_HEADER_LENGTH = 1024
 
 
 def verify_webhook_signature(
@@ -36,7 +37,7 @@ def verify_webhook_signature(
     """True when ``header`` is a valid, fresh signature of ``body``. Several ``v1`` values (a future rotation) are fine.
     An empty secret never verifies."""
     # An unset secret (``os.getenv`` returning "") must not turn into an empty HMAC key that anyone can sign with.
-    if header is None or not secret:
+    if header is None or not secret or len(header) > _MAX_HEADER_LENGTH:
         return False
     timestamp, signatures = _parse_signature_header(header)
     if timestamp is None or not signatures:
@@ -132,8 +133,10 @@ def _parse_signature_header(header: str) -> tuple[str | None, list[str]]:
     timestamps: list[str] = []
     signatures: list[str] = []
     for raw_part in header.split(","):
-        name, sep, value = raw_part.strip().partition("=")
+        name, sep, value = raw_part.strip(" \t").partition("=")
         if not sep:
+            if name == "t":
+                timestamps.append("")
             continue
         if name == "t":
             timestamps.append(value)

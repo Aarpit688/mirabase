@@ -4,7 +4,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -161,4 +164,63 @@ func signForTest(secret string, timestamp int64, body string) string {
 	mac.Write([]byte("."))
 	mac.Write([]byte(body))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func TestWebhookSharedVectors(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "sdk", "test-vectors", "webhooks", "mirabase-signature.json"))
+	if err != nil {
+		t.Fatalf("read shared vectors: %v", err)
+	}
+	var file struct {
+		Defaults struct {
+			Secret           string `json:"secret"`
+			Body             string `json:"body"`
+			NowSeconds       int64  `json:"nowSeconds"`
+			ToleranceSeconds int64  `json:"toleranceSeconds"`
+		} `json:"defaults"`
+		Cases []struct {
+			Name             string  `json:"name"`
+			Header           string  `json:"header"`
+			Expected         bool    `json:"expected"`
+			ExpectedGo       *bool   `json:"expectedGo"`
+			Secret           *string `json:"secret"`
+			Body             *string `json:"body"`
+			NowSeconds       *int64  `json:"nowSeconds"`
+			ToleranceSeconds *int64  `json:"toleranceSeconds"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatalf("unmarshal shared vectors: %v", err)
+	}
+	for _, tc := range file.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			secret := file.Defaults.Secret
+			if tc.Secret != nil {
+				secret = *tc.Secret
+			}
+			body := file.Defaults.Body
+			if tc.Body != nil {
+				body = *tc.Body
+			}
+			now := file.Defaults.NowSeconds
+			if tc.NowSeconds != nil {
+				now = *tc.NowSeconds
+			}
+			tol := file.Defaults.ToleranceSeconds
+			if tc.ToleranceSeconds != nil {
+				tol = *tc.ToleranceSeconds
+			}
+			want := tc.Expected
+			if tc.ExpectedGo != nil {
+				want = *tc.ExpectedGo
+			}
+			params := &WebhookVerifyParams{
+				Tolerance: time.Duration(tol) * time.Second,
+				Now:       func() time.Time { return time.Unix(now, 0) },
+			}
+			if got := VerifyWebhookSignature(secret, tc.Header, []byte(body), params); got != want {
+				t.Fatalf("got %v, want %v", got, want)
+			}
+		})
+	}
 }

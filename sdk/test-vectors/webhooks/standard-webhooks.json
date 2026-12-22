@@ -1,0 +1,32 @@
+{
+  "description": "Shared Standard Webhooks verification test vectors for TypeScript and Python SDKs.",
+  "defaults": {
+    "body": "{\"type\":\"billing.alert\"}",
+    "nowSeconds": 1700000100,
+    "toleranceSeconds": 300,
+    "headers": {
+      "webhook-id": "msg_123",
+      "webhook-timestamp": "1700000000"
+    }
+  },
+  "cases": [
+    {
+      "name": "valid padded base64 secret",
+      "secret": "whsec_YWJj",
+      "signature": "v1,L+c0PMhVlkMa8HoGL7H65b9G8c53rlhyXoOFrh+pTGg=",
+      "expected": true
+    },
+    {
+      "name": "unpadded base64 secret rejected",
+      "secret": "whsec_YWI",
+      "signature": "v1,U+WooFAkJnrFeIZ9PM/kJRBl1YhmJbEQPN6OqrfSki4=",
+      "expected": false
+    },
+    {
+      "name": "base64 secret with embedded whitespace rejected",
+      "secret": "whsec_YW Jj",
+      "signature": "v1,L+c0PMhVlkMa8HoGL7H65b9G8c53rlhyXoOFrh+pTGg=",
+      "expected": false
+    }
+  ]
+}

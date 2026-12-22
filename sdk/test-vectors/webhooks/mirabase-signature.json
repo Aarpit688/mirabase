@@ -1,0 +1,111 @@
+{
+  "description": "Shared Mirabase-Signature verification test vectors for TypeScript, Python, Go SDKs, and the engine.",
+  "defaults": {
+    "secret": "whsec_test",
+    "body": "{\"type\":\"space.changes\"}",
+    "nowSeconds": 1700000100,
+    "toleranceSeconds": 300
+  },
+  "goToleranceNote": "Go WebhookVerifyParams.Tolerance=0 means DefaultWebhookTolerance (300s) by struct zero-value convention; cases with toleranceSeconds=0 test exact-second matching in TS, Python, and Engine, and use expectedGo=true for Go.",
+  "cases": [
+    {
+      "name": "valid signature",
+      "header": "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": true
+    },
+    {
+      "name": "ascii space and tab around parts",
+      "header": " \tt=1700000000\t ,  v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579 ",
+      "expected": true
+    },
+    {
+      "name": "dual v1 key rotation",
+      "header": "t=1700000000,v1=0000000000000000000000000000000000000000000000000000000000000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": true
+    },
+    {
+      "name": "bare t token before valid t",
+      "header": "t,t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "bare t token after valid t",
+      "header": "t=1700000000,t,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "duplicate t field",
+      "header": "t=1700000000,t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "leading U+FEFF BOM around part",
+      "header": "\ufefft=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "leading U+0085 NEL around part",
+      "header": "\u0085t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "whitespace around equals sign",
+      "header": "t = 1700000000,v1 = c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "header exceeding 1024 characters",
+      "header": "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x",
+      "expected": false
+    },
+    {
+      "name": "timestamp with leading zero",
+      "header": "t=01700000000,v1=2d8024dfaaf594b99779204c9114b8a45468ff161b671b88484488257711be34",
+      "expected": false
+    },
+    {
+      "name": "zero timestamp within tolerance",
+      "header": "t=0,v1=f246c6a7e323e22851142d9d323a97a5399a4390428145ec518cd8dfa8db1cb1",
+      "nowSeconds": 0,
+      "expected": true
+    },
+    {
+      "name": "uppercase hex v1",
+      "header": "t=1700000000,v1=C61DD2E85730E87BCC01DA4F3DEF4257FA40C61C6E792A34051971EE140F7579",
+      "expected": false
+    },
+    {
+      "name": "empty secret",
+      "secret": "",
+      "header": "t=1700000000,v1=994fdaa5b27d996bae6cdf8283469e732cc52c0815fa10a9556b132223fe5b82",
+      "expected": false
+    },
+    {
+      "name": "tampered body",
+      "body": "{\"type\":\"space.deleted\"}",
+      "header": "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "expired timestamp",
+      "nowSeconds": 1700000301,
+      "header": "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false
+    },
+    {
+      "name": "exact second tolerance=0 match",
+      "nowSeconds": 1700000000,
+      "toleranceSeconds": 0,
+      "header": "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": true
+    },
+    {
+      "name": "exact second tolerance=0 mismatch",
+      "nowSeconds": 1700000001,
+      "toleranceSeconds": 0,
+      "header": "t=1700000000,v1=c61dd2e85730e87bcc01da4f3def4257fa40c61c6e792a34051971ee140f7579",
+      "expected": false,
+      "expectedGo": true
+    }
+  ]
+}
