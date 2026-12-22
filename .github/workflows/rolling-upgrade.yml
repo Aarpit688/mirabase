@@ -1,0 +1,91 @@
+name: Rolling upgrade
+
+# The previous release and this checkout share one database (scripts/compat/rolling-upgrade.mjs): the database is migrated
+# under the running release, workers of both finish what the other queued, then run at the same time, and at the end the
+# previous release runs alone again. A pull request that would make the old workers fail, or keep the old release from
+# going on after a rollback, fails here instead of during an upgrade.
+#
+# When a pending migration is not declared backward compatible, a notice says that the next release needs a stopped
+# upgrade, and that upgrade is rehearsed instead.
+
+on:
+  pull_request:
+    # The schema, the queue, and the code that puts jobs into it.
+    paths:
+      - apps/mirabase-engine/src/migrations/**
+      - apps/mirabase-engine/src/jobs/**
+      - apps/mirabase-engine/src/ingest/**
+      - apps/mirabase-engine/src/entries/**
+      - apps/mirabase-engine/src/processing/**
+      - apps/mirabase-engine/src/consolidation/**
+      - apps/mirabase-engine/src/lifecycle/**
+      - apps/mirabase-engine/src/search-projection/**
+      - apps/mirabase-engine/src/cloud-api/entry-commands.ts
+      - apps/mirabase-engine/src/cloud-api/proposals.ts
+      - scripts/compat/**
+      - .github/workflows/rolling-upgrade.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rolling-upgrade-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: The previous release and this one on one database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ADMIN_PASSWORD: ci-admin
+      MIRABASE_OWNER_PASSWORD: ci-owner
+      MIRABASE_RUNTIME_PASSWORD: ci-runtime
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 2
+        with:
+          # The previous release is checked out from its tag.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        timeout-minutes: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        timeout-minutes: 2
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The roles of the starter: the engine refuses to serve as a superuser.
+      - name: Empty PostgreSQL with the owner and runtime roles
+        timeout-minutes: 2
+        run: |
+          docker run -d --name database -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=mirabase -e POSTGRES_PASSWORD="$ADMIN_PASSWORD" -e MIRABASE_OWNER_PASSWORD -e MIRABASE_RUNTIME_PASSWORD \
+            -v "$PWD/deploy/quickstart/initdb:/docker-entrypoint-initdb.d:ro" \
+            postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+      - name: Check out the previous release
+        timeout-minutes: 1
+        run: |
+          tag="$(git tag --list 'v[0-9]*' --merged HEAD --sort=-v:refname | grep -vE -- '-' | head -n 1)"
+          [ -n "$tag" ] || { echo "::error::no release tag is an ancestor of this commit" >&2; exit 1; }
+          echo "Previous release: $tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          git worktree add --detach "$RUNNER_TEMP/previous" "$tag"
+      - name: Build both engines
+        timeout-minutes: 6
+        run: |
+          build() { (cd "$1" && pnpm install --frozen-lockfile --filter '@mirabase/engine...' && pnpm --filter @mirabase/engine build); }
+          build . > "$RUNNER_TEMP/current.log" 2>&1 & current=$!
+          build "$RUNNER_TEMP/previous" > "$RUNNER_TEMP/previous.log" 2>&1 & previous=$!
+          wait "$current" || { cat "$RUNNER_TEMP/current.log"; exit 1; }
+          wait "$previous" || { cat "$RUNNER_TEMP/previous.log"; exit 1; }
+      - name: Rehearse the upgrade
+        timeout-minutes: 6
+        run: |
+          ready() { docker exec database psql -qtA -h 127.0.0.1 -U postgres -d mirabase -c "SELECT 1 FROM pg_roles WHERE rolname = 'mirabase_runtime'" | grep -q 1; }
+          for _ in $(seq 60); do ready && break; sleep 1; done
+          ready || { docker logs --tail 40 database; exit 1; }
+          node scripts/compat/rolling-upgrade.mjs --previous "$RUNNER_TEMP/previous" \
+            --admin-url "postgres://postgres:$ADMIN_PASSWORD@127.0.0.1:5432/mirabase" \
+            --owner-url "postgres://mirabase_owner:$MIRABASE_OWNER_PASSWORD@127.0.0.1:5432/mirabase" \
+            --runtime-url "postgres://mirabase_runtime:$MIRABASE_RUNTIME_PASSWORD@127.0.0.1:5432/mirabase"
