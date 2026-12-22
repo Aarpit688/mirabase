@@ -126,6 +126,7 @@ Template for each release. Keep the headings in this order and leave out the emp
   `[![:digit:]]`) no longer match `/` or split on inner `]`, unknown `[:name:]` classes drop the rule as in git, a
   leading `]` or escaped `\]` in a class is a literal `]` instead of dropping or breaking the rule, and trailing-slash
   directory paths are normalized consistently.
+- Engine: `GET /v2/versions/{id}/status` for a version blocked on a missing recognition step now names the step ("Text recognition for images is not set up on this deployment." or "Speech recognition is not set up on this deployment."), as the job already did, instead of the generic `not_configured` message (#336).
 - CrewAI: `MirabaseMemory.recall` now uses a 3-second timeout by default, skips retries and pauses searches for
   30 seconds after three consecutive failures (#192).
 - CLI: `MIRABASE_API_URL` refuses query strings, fragments, link-local and unspecified addresses, and treats numeric

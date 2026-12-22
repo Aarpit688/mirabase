@@ -7,6 +7,7 @@ import { createClientDb } from "../db/db-pg.js"
 import type { Db } from "../db/db.js"
 import { connectTestPg } from "../testing/pg-test-config.js"
 import { processUntilIdle } from "../ingest.js"
+import { JobNotConfiguredError } from "../jobs/types.js"
 import { MAX_PREFER_WAITERS_PER_TENANT, preferWaitersHeld, waitForVersionsSettled } from "../cloud-api/prefer-wait.js"
 import { PrincipalIdSchema, TenantIdSchema, type AuthContext } from "../access/auth/index.js"
 import { FILE_ENV, type FileWriteBody, type Json } from "./file-test-support.js"
@@ -157,6 +158,29 @@ describe("status by version: visibility", () => {
     expect((await batchStatus(w, Array.from({ length: 101 }, (_, index) => `ver_${String(index)}`))).status).toBe(422)
     const writeOnly = await w.fixture.seedKey({ principalId: "principal-alice", capabilities: ["knowledge:write"] })
     expect((await versionStatus(w, plain.version_id, writeOnly.token)).status).toBe(403)
+  })
+})
+
+/** A 1×1 PNG and a WAV header with no samples: enough for the type check, never read by the stubbed parsers below. */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64")
+const WAV = Buffer.from("UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=", "base64")
+
+describe("status by version: a missing recognition step", () => {
+  test.each([
+    ["ocr", "/scans/receipt.png", "image/png", PNG, "Text recognition for images is not set up on this deployment."],
+    ["asr", "/calls/standup.wav", "audio/wav", WAV, "Speech recognition is not set up on this deployment."],
+  ] as const)("a version blocked on a missing %s step is failed with a message that names the step", async (slot, path, type, bytes, sentence) => {
+    const w = await open(FILE_ENV)
+    const blocked = () => Promise.reject(new JobNotConfiguredError(slot))
+    w.fixture.engine.parsers.parseImage = blocked
+    w.fixture.engine.parsers.parseAudio = blocked
+    const written = await body<{ version_id: string }>(await w.app.request(`${SPACE}/files?path=${encodeURIComponent(path)}`, {
+      method: "PUT", headers: keyHeaders(w.admin.token, { "content-type": type }), body: bytes,
+    }), 201)
+    await processUntilIdle(w.fixture.engine)
+    const status = await body<{ error: { message: string } }>(await versionStatus(w, written.version_id))
+    expect(status).toMatchObject({ state: "failed", terminal: true, retryable: true, error: { code: "not_configured" } })
+    expect(status.error.message.startsWith(sentence), status.error.message).toBe(true)
   })
 })
 

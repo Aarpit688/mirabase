@@ -2,7 +2,8 @@ import { expect, test, vi } from "vitest"
 import type { Db, QueryResult, Transaction } from "@mirabase/database"
 import { ContendedRetryError, DeferredRetryError, ProviderRateLimitError, ProviderUnavailableError } from "../processing-contracts.js"
 import { renderPrometheus, resetMetrics } from "../observability/metrics.js"
-import { blockLeasedJob, failLeasedJob, reclaimExpiredJobs } from "./transitions.js"
+import { blockLeasedJob, failLeasedJob, NOT_CONFIGURED_VERSION_ERROR, reclaimExpiredJobs } from "./transitions.js"
+import { writeStatusOf } from "../cloud-api/write-status.js"
 import { fallBackFromUnusableLatest } from "../processing/fallback-latest.js"
 import { LeaseTokenSchema, WorkerIdSchema, type JobLease, type JobStage } from "./types.js"
 
@@ -250,6 +251,36 @@ test("a missing-capability finalization whose lease expires while waiting for th
   })
   expect(await blockLeasedJob(db, lease, "ocr")).toBe(false)
   expect(query.mock.calls.some(([sql]) => sql.startsWith("UPDATE versions"))).toBe(false)
+})
+
+// Issue #336: the version's status must name the missing step, not only the job. `blockLeasedJob` writes the error
+// that `GET /v2/versions/{id}/status` reads (`write-status.ts`), so the stored text is fed to that reader here.
+test.each([
+  ["ocr", /^Text recognition for images is not set up on this deployment\./u],
+  ["asr", /^Speech recognition is not set up on this deployment\./u],
+] as const)("a version blocked on a missing %s step reports that step in its status", async (slot, expected) => {
+  const { db, lease, query } = fixture("parse", "failed", 0)
+  expect(await blockLeasedJob(db, lease, slot)).toBe(true)
+  const write = query.mock.calls.find(([sql]) => sql.startsWith("UPDATE versions"))
+  const stored = write?.[1]?.[0]
+  if (typeof stored !== "string") throw new Error("blockLeasedJob wrote no version error")
+  const status = writeStatusOf({
+    entryId: lease.entryId, versionId: lease.versionId, versionStatus: "failed", versionError: stored, publishedAt: null,
+    latestVersionId: lease.versionId, currentVersionId: null, fresh: false, active: [], failures: [],
+  })
+  expect(status).toMatchObject({ state: "failed", retryable: true, error: { code: "not_configured" } })
+  expect(status.error?.message).toMatch(expected)
+})
+
+test("a version stored with the old slotless not_configured error still reports the generic message", () => {
+  const status = writeStatusOf({
+    entryId: "entry-a", versionId: "version-a", versionStatus: "failed", versionError: NOT_CONFIGURED_VERSION_ERROR, publishedAt: null,
+    latestVersionId: "version-a", currentVersionId: null, fresh: false, active: [], failures: [],
+  })
+  expect(status.error).toEqual({
+    code: "not_configured",
+    message: "A processing step this content needs is not set up on this deployment. The file is stored and readable; reprocess it once that step is enabled.",
+  })
 })
 
 test.each(["parse", "cleanup", "purge", "projection"] as const)("the reclaimer skips a busy %s resource without spending an attempt", async (stage) => {

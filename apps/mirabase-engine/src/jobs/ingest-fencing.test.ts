@@ -19,7 +19,7 @@ import {
   reconcileNotConfiguredVersions,
   requestJobCancellation,
 } from "./fencing.js"
-import { NOT_CONFIGURED_VERSION_ERROR } from "./transitions.js"
+import { NOT_CONFIGURED_VERSION_ERROR, notConfiguredVersionError } from "./transitions.js"
 import { JobNotConfiguredError } from "./types.js"
 import { KNOWLEDGE_APPEND_AUTHORIZATION } from "../authority/tier-policy.js"
 
@@ -199,7 +199,7 @@ test("blocks a not configured provider without retry burn", async () => {
       [job.rows[0]?.version_id ?? ""],
     )
     expect(version.rows[0]?.status).not.toBe("processing")
-    expect(version.rows[0]).toEqual({ status: "failed", error: NOT_CONFIGURED_VERSION_ERROR })
+    expect(version.rows[0]).toEqual({ status: "failed", error: notConfiguredVersionError("structured_text_vision") })
   } finally {
     await engine.db.close()
     rmSync(l0Dir, { recursive: true, force: true })
