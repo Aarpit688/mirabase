@@ -2,6 +2,8 @@
 
 Cursor's agent can keep project knowledge outside the chat: connect it to Mirabase over MCP, and it reads files, decisions and memories from one Space and saves new ones there. For Mirabase Cloud, [add the server to Cursor in one click](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), then open Customize in the sidebar, select MCPs, and sign in at `mirabase`. No key is needed.
 
+Since 30 November 2026 the app is called Grok Build (formerly Cursor). It still reads `mcp.json` from the `.cursor` folders, so the steps are the same, and this page keeps the name Cursor.
+
 ## What you need
 
 - Cursor with MCP servers enabled.
