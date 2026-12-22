@@ -1,10 +1,13 @@
 # Mirabase for Dify
 
-Search Mirabase files and ask questions about them from Dify. Both tools expose source paths and version IDs through
-the workflow's `citations` output.
+Search Mirabase files and ask questions about them from Dify. Both read-only tools expose source paths and version IDs
+through the workflow's `citations` output.
 
-See the [setup and remote-debug guide](../../docs/integrations/dify.md). Use a dedicated Mirabase key with access to
-the Space you want to query. Answer uses the answer model configured in Mirabase.
+Use a dedicated read-only Mirabase key with access to the Space you want to query. Set the base URL to
+`https://api.mirabase.io` or your reachable self-hosted Mirabase endpoint. Answer uses the answer model configured in
+Mirabase. See the [setup and remote-debug guide](https://github.com/mirabase/mirabase/blob/main/docs/integrations/dify.md).
+The [source repository](https://github.com/mirabase/mirabase) tracks plugin support in
+[GitHub Issues](https://github.com/mirabase/mirabase/issues).
 
 ## Development
 

@@ -182,6 +182,23 @@ jobs:
           uv run --python 3.12 --locked ruff check .
           uv run --python 3.12 --locked ruff format --check .
           uv run --python 3.12 --locked pytest -q
+      - name: Package the Dify plugin
+        env:
+          DIFY_CLI_VERSION: "0.6.17"
+          DIFY_CLI_SHA256: bde32d4cc8fccd44b516012596b074f1d93dafdf883458db83b7ffd1fbe6697d
+        run: |
+          cli="$RUNNER_TEMP/dify"
+          curl --fail --silent --show-error --location --retry 3 --output "$cli" \
+            "https://github.com/langgenius/dify-plugin-daemon/releases/download/$DIFY_CLI_VERSION/dify-plugin-linux-amd64"
+          printf '%s  %s\n' "$DIFY_CLI_SHA256" "$cli" | sha256sum --check --strict -
+          chmod +x "$cli"
+          "$cli" plugin package integrations/dify --output_path "$RUNNER_TEMP/mirabase.difypkg"
+      - name: Upload the Dify plugin package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mirabase-dify
+          path: ${{ runner.temp }}/mirabase.difypkg
+          if-no-files-found: error
 
   # The examples install the integrations the way a user would: the SDK packed from this checkout and the built
   # integration packages (examples/scripts/setup.mjs). examples/pnpm-lock.yaml is not committed (.gitignore), so their

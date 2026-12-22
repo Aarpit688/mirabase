@@ -1,6 +1,6 @@
 [project]
 name = "mirabase-dify"
-version = "0.0.1"
+version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = ["dify-plugin==0.11.1", "mirabase==0.11.8"]
 
