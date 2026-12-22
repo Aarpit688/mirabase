@@ -2,6 +2,7 @@ version: 0.1.0
 type: plugin
 author: mirabase
 name: mirabase
+tags: [search, rag]
 label:
   en_US: Mirabase
   zh_Hans: Mirabase
