@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 from crewai import Agent, Crew, Task
 from crewai.knowledge.source.string_knowledge_source import StringKnowledgeSource
 from crewai.llms.base_llm import BaseLLM
@@ -41,6 +42,15 @@ def test_tools_validate_and_call_the_api(server):
     search_tool = tools[0]
     assert set(search_tool.args_schema.model_fields) == {"query", "limit", "path"}
     assert search_tool.args_schema.model_fields["limit"].default is None
+
+
+def test_a_call_with_an_unknown_argument_never_reaches_the_api(server):
+    server.with_default_space()
+    [search] = mirabase_tools(client_for(server), include=["mirabase_search"])
+    assert search.args_schema.model_json_schema()["additionalProperties"] is False
+    with pytest.raises(ValueError, match="folder"):
+        search.run(query="launch", folder="/private")
+    assert server.requests == []
 
 
 def test_knowledge_storage_searches_mirabase(server):

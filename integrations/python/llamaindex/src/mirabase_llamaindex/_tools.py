@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from llama_index.core.tools import FunctionTool
 from mirabase import Mirabase
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from ._shared import ToolName, ToolSpec, tool_specs
 
@@ -28,7 +28,7 @@ def _args_model(spec: ToolSpec) -> type[BaseModel]:
         else:
             fields[name] = (base, Field(description=description))
     model_name = "".join(part.capitalize() for part in spec.name.split("_")) + "Input"
-    return create_model(model_name, **fields)
+    return create_model(model_name, __config__=ConfigDict(extra="forbid"), **fields)
 
 
 def _tool(spec: ToolSpec) -> FunctionTool:

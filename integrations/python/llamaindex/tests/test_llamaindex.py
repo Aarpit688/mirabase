@@ -55,6 +55,17 @@ def test_a_write_call_without_content_never_reaches_the_api(server):
     assert server.requests == []
 
 
+def test_a_call_with_an_unknown_argument_never_reaches_the_api(server):
+    server.with_default_space()
+    [search] = mirabase_tools(client_for(server), include=["mirabase_search"])
+    assert search.metadata.fn_schema.model_json_schema()["additionalProperties"] is False
+    arguments = {"query": "launch", "folder": "/private"}
+    for output in (call_tool(search, arguments), asyncio.run(acall_tool(search, arguments))):
+        assert output.is_error
+        assert "folder" in output.content
+    assert server.requests == []
+
+
 def test_a_write_call_with_an_empty_string_still_writes(server):
     server.with_default_space()
     server.route("PUT", f"/v2/spaces/{SPACE}/files", {"json": {"version_id": "ver_1", "entry_id": "ent_1"}})
