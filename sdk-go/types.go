@@ -115,6 +115,11 @@ type FileWrite struct {
 	PreviousVersionID string `json:"previous_version_id,omitempty"`
 	// VersionCreated is false when the same bytes and media type were written again.
 	VersionCreated bool `json:"version_created"`
+	// BaseVersionID is the version the write said it read (FileWriteParams.BaseVersionID), when a version was
+	// created.
+	BaseVersionID string `json:"base_version_id,omitempty"`
+	// StaleBase is true when a version was created and BaseVersionID was not the version it replaced.
+	StaleBase bool `json:"stale_base,omitempty"`
 
 	Meta ResponseMeta `json:"-"`
 }

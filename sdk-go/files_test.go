@@ -51,6 +51,49 @@ func TestFilesWriteSendsConditionsAndQuery(t *testing.T) {
 	}
 }
 
+func TestFilesWriteSendsMessageAndBaseVersion(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("PUT", "/v2/spaces/spc_1/files", jsonReply(200, strings.TrimSuffix(writeJSON, "}")+`,"base_version_id":"ver_0","stale_base":true}`))
+	c, _ := newTestClient(t, f, WithSpace("spc_1"))
+	res, err := c.Files.WriteString(context.Background(), "/plan.md", "hi", &FileWriteParams{Message: "Fix the dates", BaseVersionID: "ver_0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.BaseVersionID != "ver_0" || !res.StaleBase {
+		t.Fatalf("%+v", res)
+	}
+	q := f.requests[0].Query
+	if strings.Join(q["message"], ",") != "Fix the dates" || strings.Join(q["base_version_id"], ",") != "ver_0" {
+		t.Fatalf("query %v", q)
+	}
+	if _, err := c.Files.WriteString(context.Background(), "/plan.md", "hi", nil); err != nil {
+		t.Fatal(err)
+	}
+	if q := f.requests[1].Query; q["message"] != nil || q["base_version_id"] != nil {
+		t.Fatalf("unset fields were sent: %v", q)
+	}
+}
+
+func TestFilesLargeWriteRefusesMessageAndBaseVersion(t *testing.T) {
+	f := newFakeServer(t)
+	// No pinned Space: even the default Space lookup must not be sent.
+	c, _ := newTestClient(t, f)
+	big := make([]byte, MaxPutBytes+1)
+	for _, p := range []*FileWriteParams{{Message: "why"}, {BaseVersionID: "ver_1"}} {
+		_, err := c.Files.Write(context.Background(), "/big.bin", big, p)
+		var apiErr *Error
+		if !errors.As(err, &apiErr) || apiErr.Code != "upload_unsupported_option" || apiErr.Action != "fix_request" {
+			t.Fatalf("write %+v: %v", p, err)
+		}
+		if _, err := c.Files.Upload(context.Background(), "/big.bin", bytes.NewReader(big), int64(len(big)), p); !errors.As(err, &apiErr) || apiErr.Code != "upload_unsupported_option" {
+			t.Fatalf("upload %+v: %v", p, err)
+		}
+	}
+	if len(f.requests) != 0 {
+		t.Fatalf("sent %d requests", len(f.requests))
+	}
+}
+
 func TestFilesPreconditionFailed(t *testing.T) {
 	f := newFakeServer(t)
 	f.route("PUT", "/v2/spaces/spc_1/files", apiError(412, CodePreconditionFailed, `,"current_version_id":"ver_9"`))

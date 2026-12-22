@@ -44,6 +44,13 @@ type FileWriteParams struct {
 	WaitSeconds int
 	// SessionID is your id for the conversation this change came from. Main only.
 	SessionID string
+	// Message is why the file changed, one line of 1 to 120 characters, stored as the version's message. Main
+	// only. Not with a file over MaxPutBytes: the multipart upload cannot carry it.
+	Message string
+	// BaseVersionID is the version this write was based on, when you do not send IfMatch. It is recorded, not
+	// enforced: the write still succeeds and FileWrite.StaleBase is true when the file has moved on. Main only.
+	// Not with a file over MaxPutBytes: the multipart upload cannot carry it.
+	BaseVersionID string
 	// OccurredAt is when the content happened; retrieval's time filter goes by it. Main only.
 	OccurredAt *time.Time
 	// Metadata replaces the Entry's metadata as a whole; nil keeps what is there. Main only.
@@ -77,7 +84,7 @@ func (s *FilesService) Write(ctx context.Context, path string, content []byte, p
 	if err != nil {
 		return nil, err
 	}
-	query := urlValues(map[string]string{"path": path, "session_id": p.SessionID, "occurred_at": formatTime(p.OccurredAt), "memory_exclude": boolParam(p.MemoryExclude)})
+	query := urlValues(map[string]string{"path": path, "session_id": p.SessionID, "message": p.Message, "base_version_id": p.BaseVersionID, "occurred_at": formatTime(p.OccurredAt), "memory_exclude": boolParam(p.MemoryExclude)})
 	if p.Metadata != nil {
 		// The body is the file's bytes, so metadata rides in the query as JSON.
 		data, _ := json.Marshal(p.Metadata)
@@ -288,8 +295,13 @@ type completedPart struct {
 
 // Upload sends a file of any size through the multipart upload flow, reading it from r without holding it in
 // memory: the parts go straight to object storage on short-lived signed URLs that carry no API key. Write calls it
-// for bodies over MaxPutBytes. WaitSeconds does not apply.
+// for bodies over MaxPutBytes. WaitSeconds does not apply, and Message or BaseVersionID is refused with the
+// code upload_unsupported_option before anything is sent, because the upload's completion cannot carry them.
 func (s *FilesService) Upload(ctx context.Context, path string, r io.ReaderAt, size int64, params *FileWriteParams, opts ...RequestOption) (*FileWrite, error) {
+	if params != nil && (params.Message != "" || params.BaseVersionID != "") {
+		// The completion has no query for these, so refuse rather than drop them silently.
+		return nil, configError("upload_unsupported_option", "Message and BaseVersionID are not sent with a multipart upload (a file over 16 MiB): the completion cannot carry them.", "fix_request")
+	}
 	if size < 0 {
 		return nil, configError("invalid_upload_size", "The upload size must not be negative.", "fix_request")
 	}
