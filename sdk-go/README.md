@@ -129,7 +129,7 @@ document says can close the `<mirabase_context>` block. On a pinned client (`mb.
 | `WithAPIKey(key)` | `MIRABASE_API_KEY` | Surrounding white space is dropped; any other character outside printable ASCII is refused before anything is sent, and the error never contains the key. |
 | `WithBaseURL(url)` | `MIRABASE_API_URL`, then `https://api.mirabase.io` | `https`, or `http` on hosts that stay private: loopback, private addresses, `.localhost`, `.local`, `.internal` and one-label service names (`http://mirabase:4379`). No credentials, query or fragment; never a link-local address such as a cloud metadata service. |
 | `WithInsecureHTTP()` | off | Allows plain `http` on a public host name, which sends the key unencrypted. |
-| `WithSpace(id)` | the default Space | Pins the client to a Space. `mb.Space(id)` and `mb.SpaceFor(ctx, externalID, nil)` do the same per end user. |
+| `WithSpace(id)` | the default Space | Pins the client to a Space. `mb.Space(id)` and `mb.SpaceFor(ctx, externalID, nil)` do the same per end user. `WithSpace` and `mb.Space` refuse an empty or white-space-only id with `CodeInvalidSpaceID` before anything is sent. |
 | `WithTimeout(d)` | 60s | Per attempt. A streamed answer's clock stops at the headers; a 45 s idle timer takes over. |
 | `WithMaxRetries(n)` | 3 | See [Retries](#retries). |
 | `WithMaxRetryAfter(d)` | 60s | A longer `Retry-After` is returned as the error instead of waited out. |

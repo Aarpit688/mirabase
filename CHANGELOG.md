@@ -23,6 +23,32 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ## [Unreleased]
 
+### Breaking changes
+
+- SDKs: an empty or whitespace-only Space id is refused in more places with `invalid_space_id` before a request is
+  sent, instead of being replaced by another Space or sent as is. This extends the check on `space()` and the client
+  options, listed under Fixed for TypeScript and Python.
+  - Python: `space=""` on the methods that take only `space` (such as `entries.purge_trash`, `entries.ingest`,
+    `webhooks.create`, `branches.create` and `snapshots.create`), an Entry given as `{"path": ..., "space": ""}` and
+    `space_id("")` used the pinned Space, then the default Space. So `entries.purge_trash(space="")` purged trashed
+    Entries of a Space the call did not name. A whitespace-only id was sent as is.
+  - Python: an Entry given as `{"path": ..., "space_id": ...}` now uses that Space; the key used to be ignored.
+    `space` and `space_id` with different values raise `conflicting_space`.
+  - Python model-client wrappers: `mirabase={"space": ""}` on one call used the wrapper's Space, or the client's, as
+    if no Space was given. That call now runs without memory and reports `invalid_space_id`.
+  - TypeScript model-client wrappers: a call's `space: ""` was passed on as is, and storing the turn then failed.
+    That call now runs without memory and reports `invalid_space_id`. `wrapOpenAI`, `wrapAnthropic` and `autoMemory`
+    now throw `invalid_space_id` when given `space: ""`, as the Python wrappers already did.
+  - Go: an empty or whitespace-only id makes `WithSpace` fail `NewClient`. It makes `Client.Space` return a client
+    that sends nothing: a call that would send a request returns `CodeInvalidSpaceID`. An empty id used to give an
+    unpinned client that wrote to the default Space and read every Space the key can read. A whitespace-only one was
+    sent as is.
+  - Go: a call's `Space` field of only white space is refused. Left `""`, it still means not given.
+  - To migrate, leave the Space out when you have none. Go: leave out `WithSpace` when the value is empty, for example
+    from an unset environment variable; that gives the unpinned client `WithSpace("")` used to give. Call
+    `Client.Space` only with an id. Python: omit `space` instead of passing `""`. TypeScript wrappers: omit `space`
+    instead of passing `""`.
+
 ### Added
 
 - Go SDK: `Jobs.Cancel` stops a queued or running job (`POST /v2/jobs/{job_id}/cancel`), like `jobs.cancel` in TypeScript and Python.

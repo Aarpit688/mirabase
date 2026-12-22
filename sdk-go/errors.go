@@ -41,6 +41,9 @@ const (
 	CodeInvalidBaseURL = "invalid_base_url"
 	// CodeSpaceRequired: the key has no default Space; name one.
 	CodeSpaceRequired = "space_required"
+	// CodeInvalidSpaceID: the Space id given to [WithSpace] or [Client.Space] is empty or only white space, or a call's
+	// Space field is only white space (a Space field left "" means not given).
+	CodeInvalidSpaceID = "invalid_space_id"
 	// CodeCursorRepeated: a list returned a next_cursor it had already returned.
 	CodeCursorRepeated = "pagination_cursor_repeated"
 	// CodeStreamEnded: an answer stream ended before its final event.

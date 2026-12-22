@@ -4,6 +4,7 @@ All notable changes to the Mirabase Go SDK. The version follows the TypeScript a
 
 ## Unreleased
 
+- Breaking: an empty or white-space-only id makes `WithSpace` fail `NewClient`, and makes `Client.Space` return a client that sends nothing (a call that would send a request returns `CodeInvalidSpaceID`). An empty id used to give an unpinned client that wrote to the default Space and read every Space the key can read; a white-space-only one was sent as is. A call's `Space` field of only white space is refused too.
 - `Jobs.Cancel` stops a running job. It sends no `Idempotency-Key` (cancelling a finished job returns it unchanged) and is retried like a read.
 - Webhooks: `VerifyWebhookSignature` and `ParseWebhook` check the `Mirabase-Signature` header (HMAC-SHA256, a five-minute tolerance, key rotation), so a Go service no longer writes the check itself.
 - `Spaces.Update` renames a Space or changes its description, external id, extraction settings or

@@ -38,7 +38,7 @@ type clientConfig struct {
 	timeout       time.Duration
 	maxRetries    *int
 	maxRetryAfter *time.Duration
-	space         string
+	space         *string
 	insecureHTTP  bool
 	hook          func(ResponseMeta)
 	userAgent     string
@@ -71,8 +71,9 @@ func WithMaxRetries(n int) Option { return func(c *clientConfig) { c.maxRetries 
 func WithMaxRetryAfter(d time.Duration) Option { return func(c *clientConfig) { c.maxRetryAfter = &d } }
 
 // WithSpace pins the client to a Space: calls that address a Space use it, and retrieval and list calls read only
-// it unless a call names other Spaces. See also [Client.Space].
-func WithSpace(spaceID string) Option { return func(c *clientConfig) { c.space = spaceID } }
+// it unless a call names other Spaces. See also [Client.Space]. An empty or white-space-only spaceID makes
+// [NewClient] fail with [CodeInvalidSpaceID]; leave the option out for an unpinned client.
+func WithSpace(spaceID string) Option { return func(c *clientConfig) { c.space = &spaceID } }
 
 // WithInsecureHTTP allows a plain-http base URL on a public host name. The API key then crosses the network
 // unencrypted: never use it across the internet.
@@ -135,6 +136,13 @@ func NewClient(opts ...Option) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	pinned := ""
+	if cfg.space != nil {
+		if err := usableSpaceID(*cfg.space); err != nil {
+			return nil, err
+		}
+		pinned = *cfg.space
+	}
 	base := strings.TrimSpace(os.Getenv("MIRABASE_API_URL"))
 	implicitDefault := base == "" && cfg.baseURL == nil
 	if base == "" {
@@ -183,7 +191,7 @@ func NewClient(opts ...Option) (*Client, error) {
 		t.streamIdle = cfg.streamIdle
 	}
 	t.http = redirectSafe(cfg.httpClient)
-	return newClient(t, cfg.space, &defaultSpace{}), nil
+	return newClient(t, pinned, &defaultSpace{}), nil
 }
 
 func newClient(t *transport, pinned string, def *defaultSpace) *Client {
@@ -223,9 +231,20 @@ func (c *Client) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(c.String())
 func (c *Client) BaseURL() string { return c.t.baseURL }
 
 // Space returns a client pinned to one Space, sharing this client's connection and settings. Its search, context,
-// answer and list calls read that Space only unless a call names other Spaces.
+// answer and list calls read that Space only unless a call names other Spaces. An empty or white-space-only spaceID
+// returns a client that sends nothing: a call that would send a request returns [CodeInvalidSpaceID] instead.
 func (c *Client) Space(spaceID string) *Client {
-	return newClient(c.t, spaceID, c.defSpace)
+	t := c.t
+	if err := usableSpaceID(spaceID); err != nil || t.refused != nil {
+		// A copy, so the refusal stays with this client and a valid id pins a client that works again.
+		copied := *t
+		copied.refused = err
+		t = &copied
+	}
+	if t.refused != nil {
+		return newClient(t, "", c.defSpace)
+	}
+	return newClient(t, spaceID, c.defSpace)
 }
 
 // SpaceFor returns a client pinned to the Space that carries your own id for it (such as your user id), creating
@@ -242,7 +261,15 @@ func (c *Client) SpaceFor(ctx context.Context, externalID string, params *Ensure
 func (c *Client) SpaceID(ctx context.Context) (string, error) { return c.spaceID(ctx, "") }
 
 func (c *Client) spaceID(ctx context.Context, override string) (string, error) {
+	// The client of Space with an unusable id: refused even when the default Space is already known.
+	if c.t.refused != nil {
+		return "", c.t.refused
+	}
 	if override != "" {
+		// A call's Space field is a string, so "" can only mean "not given"; white space alone is a mistake.
+		if err := usableSpaceID(override); err != nil {
+			return "", err
+		}
 		return override, nil
 	}
 	if c.pinned != "" {
@@ -264,6 +291,14 @@ func (c *Client) spaceID(ctx context.Context, override string) (string, error) {
 	}
 	d.id = space.ID
 	return d.id, nil
+}
+
+// usableSpaceID refuses a Space id that is empty or only white space, as the TypeScript and Python SDKs do.
+func usableSpaceID(spaceID string) error {
+	if strings.TrimSpace(spaceID) == "" {
+		return configError(CodeInvalidSpaceID, "The Space id must be a non-empty string.", "fix_request")
+	}
+	return nil
 }
 
 // Whoami describes the key the client uses: its tenant, principal and effective capabilities.
