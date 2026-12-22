@@ -7,6 +7,7 @@
     "start": "node --env-file-if-exists=.env demo.ts",
     "serve": "node --env-file-if-exists=.env server.ts",
     "e2e": "node --env-file-if-exists=.env demo.ts --check",
+    "test": "node --test test/isolation.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

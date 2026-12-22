@@ -19,6 +19,8 @@ pnpm serve                         # the same bot over HTTP: curl -s localhost:3
 `pnpm e2e` checks it: Alice's second answer uses what she said, Bob's does not, a search in Bob's Space finds none of
 Alice's words, and (waiting up to `MEMORY_WAIT_SECONDS`) Alice gets a distilled memory and Bob gets none of hers.
 
+For an offline isolation check (no running engine, no API key, no network beyond `127.0.0.1`), run `pnpm test`.
+
 ## The code that matters (`bot.ts`)
 
 ```ts
