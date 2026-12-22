@@ -53,7 +53,7 @@ x-logging: &logging
 
 services:
   postgres:
-    image: ${MIRABASE_PG_IMAGE:-postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67}
+    image: ${MIRABASE_PG_IMAGE:-postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325}
     restart: unless-stopped
     logging: *logging
     mem_limit: ${MIRABASE_PG_MEMORY:-2g}
@@ -70,7 +70,7 @@ services:
       retries: 60
 
   qdrant:
-    image: ${MIRABASE_QDRANT_IMAGE:-qdrant/qdrant:v1.20.3@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649}
+    image: ${MIRABASE_QDRANT_IMAGE:-qdrant/qdrant:v1.20.4@sha256:82ffd84c4e2fff9634e7d2ef1e48c17f397585e0f96e6d90362b95c89d8e6439}
     restart: unless-stopped
     logging: *logging
     mem_limit: ${MIRABASE_QDRANT_MEMORY:-2g}
@@ -91,7 +91,7 @@ services:
       retries: 60
 
   objects:
-    image: ${MIRABASE_S3_IMAGE:-chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f}
+    image: ${MIRABASE_S3_IMAGE:-chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168}
     restart: unless-stopped
     logging: *logging
     mem_limit: ${MIRABASE_OBJECTS_MEMORY:-1g}

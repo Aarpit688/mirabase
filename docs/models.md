@@ -35,10 +35,10 @@ replaces one.
 |---|---|---|---|---|
 | Engine (API and workers) | yes | yes | `ghcr.io/mirabase/mirabase-engine`, the published image of the release | 4 GiB (`MIRABASE_ENGINE_MEMORY`) |
 | PostgreSQL, the main database | yes | yes | `postgres:17-alpine`. The `vector` extension is not used | 2 GiB (`MIRABASE_PG_MEMORY`) |
-| Vector index | **no**: vectors stay in PostgreSQL and the engine searches them exactly, up to 50,000 chunks per query (`MIRABASE_PG_DENSE_MAX_POINTS`) | Qdrant 1.20.3 | `qdrant/qdrant:v1.20.3` | 2 GiB (`MIRABASE_QDRANT_MEMORY`) |
-| Object store for originals | **no**: a directory on the engine's volume | SeaweedFS 4.57, S3-compatible | `chrislusf/seaweedfs:4.57` | 1 GiB (`MIRABASE_OBJECTS_MEMORY`) |
+| Vector index | **no**: vectors stay in PostgreSQL and the engine searches them exactly, up to 50,000 chunks per query (`MIRABASE_PG_DENSE_MAX_POINTS`) | Qdrant 1.20.4 | `qdrant/qdrant:v1.20.4` | 2 GiB (`MIRABASE_QDRANT_MEMORY`) |
+| Object store for originals | **no**: a directory on the engine's volume | SeaweedFS 4.58, S3-compatible | `chrislusf/seaweedfs:4.58` | 1 GiB (`MIRABASE_OBJECTS_MEMORY`) |
 | Embedding model server | yes | yes | llama.cpp's server image (`ghcr.io/ggml-org/llama.cpp:server`) | 2 GiB (`MIRABASE_EMBED_MEMORY`) |
-| Embedding model download (runs once and exits) | yes | yes | `curlimages/curl:8.23.0` | |
+| Embedding model download (runs once and exits) | yes | yes | `curlimages/curl:8.24.0` | |
 | Stand-in model (idle unless you choose it) | yes | no | the engine image | 512 MiB |
 | TLS proxy (only with `MIRABASE_DOMAIN`) | no | optional | `caddy:2.11.9-alpine` | 256 MiB |
 

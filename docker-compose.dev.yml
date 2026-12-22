@@ -33,7 +33,7 @@ services:
   # The engine accepts plain http to the vector index only on a loopback address (search-projection/qdrant/config.ts),
   # which is what this is: the port is bound to 127.0.0.1 and the engine runs on the host.
   qdrant:
-    image: ${MIRABASE_DEV_QDRANT_IMAGE:-qdrant/qdrant:v1.20.3}
+    image: ${MIRABASE_DEV_QDRANT_IMAGE:-qdrant/qdrant:v1.20.4}
     ports:
       - "127.0.0.1:${MIRABASE_DEV_QDRANT_PORT:-63379}:6333"
     mem_limit: 768m
@@ -55,7 +55,7 @@ services:
   # SeaweedFS speaks the S3 calls the engine uses (path-style, multipart, ranged GET). The credentials are in
   # scripts/dev/seaweedfs-s3.json; they only exist inside this stack.
   objects:
-    image: ${MIRABASE_DEV_S3_IMAGE:-chrislusf/seaweedfs:4.57}
+    image: ${MIRABASE_DEV_S3_IMAGE:-chrislusf/seaweedfs:4.58}
     # Reap the ssl_client helpers that BusyBox wget leaves behind on HTTPS health checks.
     init: true
     # weed itself, as root, as in docker-compose.yml: the image's entrypoint drops to uid 1000 since SeaweedFS 4, and

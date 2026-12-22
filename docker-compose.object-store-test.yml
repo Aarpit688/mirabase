@@ -22,7 +22,7 @@ name: mirabase-object-store-test
 
 services:
   objects:
-    image: chrislusf/seaweedfs:4.57
+    image: chrislusf/seaweedfs:4.58
     # Reap the ssl_client helpers that BusyBox wget leaves behind on HTTPS health checks.
     init: true
     # weed itself, as root, as in docker-compose.yml: the image's entrypoint drops to uid 1000 since SeaweedFS 4, and

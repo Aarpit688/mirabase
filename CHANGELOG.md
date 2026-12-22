@@ -148,6 +148,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   its token count. The setup guide shows how a new client can check that version with read-only access to the demo
   Space, from the Compose starter and from the all-in-one image.
 - Console: the agent prompts run the installer of 0.11.8, `npx -y @mirabase/mcp@0.11.8 install` (it was 0.11.7).
+- The one-machine Compose stack runs Qdrant 1.20.4 (was 1.20.3) and SeaweedFS 4.58 (was 4.57), and a newer build of the
+  PostgreSQL 17 image. The Compose files and the Helm chart download the embedding model with curl 8.24.0, and the chart
+  uses the same llama.cpp image as `compose.quickstart.yml` again.
 - The Compose files and the all-in-one image's default engine name the published 0.11.8 engine image by digest, and
   the clone lines of the README files and `docs/` name `v0.11.8`. The Docker Hub lines name 0.11.6, the newest
   version on Docker Hub.

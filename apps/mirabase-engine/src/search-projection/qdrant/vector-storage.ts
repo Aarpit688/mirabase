@@ -17,7 +17,7 @@
  * under a 448 MiB cap from 13 ms to 43 ms. Oversampling 1, 1.5, 2 and 3 gave the same top 24 there; 2 is kept as
  * margin for real embeddings, and costs `limit × 2` reads of original vectors per search.
  *
- * The settings only use fields that exist on both Qdrant versions it is tested on: 1.12.5 and 1.20.3 (tests and
+ * The settings only use fields that exist on both Qdrant versions it is tested on: 1.12.5 and 1.20 (tests and
  * self-hosting). 1.20 marks `on_disk` and `always_ram` deprecated in favour of `memory`, but still accepts them and
  * reports them back.
  *
@@ -108,7 +108,7 @@ export function sparseStorageParams(storage: QdrantVectorStorage): Record<string
  * The `params` member of every dense query, whatever `quantization` says: the switch is about creating collections,
  * while the collection being searched may be quantized either way (created before a fallback to `off`, or migrated by
  * another process). Qdrant ignores the parameter on a collection without quantization (the live test pins this on
- * 1.12.5 and 1.20.3); on a quantized one it is what keeps scores exact, because int8 scalar search does not rescore by
+ * 1.12.5 and 1.20); on a quantized one it is what keeps scores exact, because int8 scalar search does not rescore by
  * default.
  */
 export function denseSearchParams(storage: Pick<QdrantVectorStorage, "oversampling"> = DEFAULT_VECTOR_STORAGE): {
