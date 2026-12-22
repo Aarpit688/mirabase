@@ -59,6 +59,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - `@mirabase/migrate`: the `mirabase-migrate` command accepts `langmem` as another name for `langgraph`.
 - `@mirabase/migrate`: `mirabase-migrate -v` prints the version, like `--version`.
 - MCP: `mirabase-mcp --version` prints the package version, `mirabase-mcp help` prints the usage, and the usage describes every flag.
+- TypeScript and Python SDKs: `files.read(path, { view: "text", offset, maxChars })` and `entries.content(entry, { view: "text", offset, maxChars })` read a window of a long text, and Python's `files.view(path, "text", offset=..., max_chars=...)` and `entries.content(entry, view="text", offset=..., max_chars=...)` do the same. The reply's `content_window` gives `next_offset` for the next window; before, only `mb.raw` could ask for one.
 - CLI: `mirabase completion bash|zsh|fish` completes the agent host after `mirabase connect` (`claude-code`, `codex`, `cursor`, ...), from the same list `connect` accepts.
 - The starter's `node dist/starter/main.js help` (also `-h` and `--help`) lists its four commands, `serve`, `env`, `demo` and `redistill`, and exits 0; before, it was refused as an unknown command with exit code 2.
 - Go SDK: `VerifyWebhookSignature` and `ParseWebhook` check the `Mirabase-Signature` header (HMAC-SHA256, a five-minute tolerance, key rotation, an empty secret fails closed), so a Go service no longer writes the check itself.
