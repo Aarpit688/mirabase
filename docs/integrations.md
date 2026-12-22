@@ -22,7 +22,7 @@ Each integration is a thin package over the official SDK (`mirabase` on PyPI, `@
 | CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.52 | [CrewAI](integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk` (not on PyPI yet: build it from the repository) | Memory service, tools | `google-adk` 2.16.0 | [Google ADK](integrations/google-adk.md) |
 
-The source and each package's README are in [integrations/](../integrations/README.md). MCP clients need no package: see [MCP](mcp.md).
+The source and each package's README are in [integrations/](../integrations/README.md). MCP clients need no package: see [MCP](mcp.md), or the page for [Claude Code](integrations/claude-code.md), [Codex](integrations/codex.md), [Cursor](integrations/cursor.md), [VS Code](integrations/vscode.md), [Windsurf](integrations/windsurf.md), [Claude Desktop](integrations/claude-desktop.md), [Gemini CLI](integrations/gemini-cli.md) or [DeepSeek Harness](integrations/deepseek-harness.md).
 
 ## Install
 

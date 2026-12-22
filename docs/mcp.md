@@ -23,7 +23,7 @@ npx @mirabase/mcp install
 | Codex | `npx @mirabase/mcp install --auth oauth --hosts codex --yes`, then `codex mcp login mirabase`; or an agent key with `codex mcp add mirabase --url … --bearer-token-env-var AGENT_KEY` | `codex mcp add` with the agent key (not the root key) exported as `AGENT_KEY` | With a key, put the `export` line in your shell profile |
 | Anything else | The address `https://api.mirabase.io/mcp` | The address and the header | A client that speaks MCP over HTTP |
 
-The menus of each tool change; the sections below have the details and the current wording.
+The menus of each tool change; the sections below have the details and the current wording. A shorter page for each client on your computer has the steps, a check and the common mistakes: [Claude Code](integrations/claude-code.md), [Codex](integrations/codex.md), [Cursor](integrations/cursor.md), [VS Code](integrations/vscode.md), [Windsurf](integrations/windsurf.md), [Claude Desktop](integrations/claude-desktop.md), [Gemini CLI](integrations/gemini-cli.md) and [DeepSeek Harness](integrations/deepseek-harness.md).
 
 ## Pick up the starter demo
 
@@ -351,7 +351,7 @@ The entry holds the variable's name, not the key: its header is a `!!js` express
 
 Then install the skills. dsh reads Agent Skills from `~/.agents/skills/` (the folder Codex reads too), `~/.dsh/skills/`, and `.agents/skills/` or `.dsh/skills/` in a repository; copy the skill folders of mirabase/skills there as in the [Codex section](#codex). It reads instructions from `AGENTS.md` (and `CLAUDE.md`) in the project and its parents, and from `~/.agents/AGENTS.md` and `~/.dsh/AGENTS.md`, so the [codex/AGENTS.md](https://github.com/mirabase/skills/blob/main/codex/AGENTS.md) section works here the same way.
 
-- **Tool names.** dsh names a tool `mcp__<server>__<tool>` and allows only letters, digits, `_` and `-`, so on `/mcp` a dotted name gets the dot replaced and a short hash added: `mira.recall` becomes `mcp__mirabase__mira_recall_<hash>`. The skills say `mira.recall`, and the agent calls the renamed tool all the same; on `/mcp/lean` the names (`mira_search`, …) are kept.
+- **Tool names.** dsh names a tool `mcp__<server>__<tool>` and allows only letters, digits, `_` and `-`, so on `/mcp` a dotted name gets the dot replaced and a short hash added: `mira.search` becomes `mcp__mirabase__mira_search_<hash>`. The skills say `mira.search`, and the agent calls the renamed tool all the same; on `/mcp/lean` the names (`mira_search`, …) are kept.
 - **No hooks.** The plugin's hooks, which save each conversation and put the Space's memory in front of the agent at session start, do not run in dsh. Its bridge for Claude Code hooks is experimental and not installed with the CLI, and it gives a hook no transcript and no session end. The `mirabase` skill tells the agent to save the conversation itself, which needs a key that writes; the agent reads the memory through the tools.
 - **Credentials store.** dsh's `${credential:…}` references need its credentials provider, which the `headless` profile leaves out; the environment variable works in every profile.
 

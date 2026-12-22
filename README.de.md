@@ -126,7 +126,7 @@ Mirabase ist ein quelloffenes Kontextsystem für KI-Agenten unter der Apache-2.0
 - **Langzeitgedächtnis.** Jede aus Dateien und Gesprächen extrahierte Erinnerung nennt ihre Quellversion und ihren Quellsatz und folgt der Datei, wenn sie sich ändert; überholte Fakten bleiben in der Historie. Auch Erinnerungen, die du direkt schreibst, können Quellen mitführen.
 - **Context Compiler.** Ein Aufruf liefert die belegten Passagen und Erinnerungen, die eine Aufgabe braucht, innerhalb ihres Token-Budgets: bei 1.540 LoCoMo-Fragen 82% weniger Eingabe-Tokens als der vollständige Kontext, bei 96% seiner Genauigkeit ([Benchmarks](#benchmarks)).
 
-**Wie schneidet Mirabase im Vergleich zu anderen Gedächtnissystemen ab?** Bei den sieben Datei- und Gedächtnisfähigkeiten, die [mirabase.io/compare](https://mirabase.io/compare) anhand der öffentlichen Dokumentation jedes Anbieters prüft, unterstützt Mirabase alle sieben; Hindsight unterstützt drei, Zep zwei, Letta eine und Mem0 keine ([Häufige Fragen](#faq)).
+**Wie schneidet Mirabase im Vergleich zu anderen Gedächtnissystemen ab?** Bei den sieben Datei- und Gedächtnisfähigkeiten, die [mirabase.io/compare](https://mirabase.io/compare) anhand der öffentlichen Dokumentation jedes Anbieters prüft, unterstützt Mirabase alle sieben; die Dokumentation von OpenViking beschreibt vier vollständig, die von Hindsight drei, die von Zep zwei, die von Letta eine und die von Mem0 keine ([Häufige Fragen](#faq)).
 
 <img alt="Film: Zwischen 'Memory and' und 'for agents.' erscheinen nacheinander in Blau files, versions, branches, permissions, Spaces und knowledge; am Ende bleibt more stehen. Danach leuchtet das Architekturdiagramm unter vier Überschriften Teil für Teil auf: Files first (Dateisystem), Indexed history (Wissensbasis), Cited memory (Langzeitgedächtnis) und Compiled to fit (Context Compiler). Ein Pfeil führt vom Compiler zurück zu 'Your agent or app': Der Compiler liefert pro Aufgabe ein Kontextpaket innerhalb eines Token-Budgets und gibt für jeden Eintrag die Quelle an. Zum Schluss erscheinen 'Optimal context for your agents.' und mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
@@ -300,6 +300,8 @@ Die Clients funktionieren mit einer selbst gehosteten Engine und mit Mirabase Cl
 | Mirabase Cloud MCP | `npx @mirabase/mcp install` | Node.js 22+. Fragt, welche Agenten verbunden werden sollen und ob sie sich per OAuth anmelden oder einen API-Schlüssel verwenden ([Details](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`, für deine eigene Engine zusätzlich `MIRABASE_API_URL` ([Im Code verwenden](#im-code-verwenden)) |
 | CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS oder Linux; `MIRABASE_API_KEY`, für deine eigene Engine zusätzlich `MIRABASE_API_URL` ([CLI](docs/sdks.md#cli)) |
+
+**Eine Seite pro Agent** (auf Englisch), mit den Schritten, einer Prüfung und den häufigen Fehlern: [Claude Code](docs/integrations/claude-code.md) · [Codex](docs/integrations/codex.md) · [Cursor](docs/integrations/cursor.md) · [VS Code](docs/integrations/vscode.md) · [Windsurf](docs/integrations/windsurf.md) · [Claude Desktop](docs/integrations/claude-desktop.md) · [Gemini CLI](docs/integrations/gemini-cli.md) · [DeepSeek Harness](docs/integrations/deepseek-harness.md).
 
 Um Dateien, Versionen und Erinnerungen im Browser anzusehen, installiere die CLI und führe `./scripts/self-host.sh console` im Checkout eines Stacks für einen Rechner aus (`--starter` für den Starter), oder `mirabase web --open` in der Shell, in die du API-Adresse und Schlüssel geladen hast ([die Konsole](docs/sdks.md#the-console)).
 
@@ -770,17 +772,20 @@ Alle drei liefen im Evaluations-Framework EverOS mit demselben Antwortmodell, gp
 <a id="faq"></a>
 ## Häufige Fragen
 
-### Worin unterscheidet sich Mirabase von Mem0, Zep, Letta und Hindsight?
+### Worin unterscheidet sich Mirabase von Mem0, Zep, Letta, Hindsight und OpenViking?
 
-Mirabase bewahrt neben der Erinnerung auch die Quelle: Eine Apache-2.0-Engine enthält versionierte Dateien, eine Wissensbasis, ein Langzeitgedächtnis und den Context Compiler, sodass jede extrahierte Erinnerung die Dateiversion und den Satz nennt, aus dem sie stammt, und der Datei folgt, wenn sie sich ändert. Der [Vergleich auf mirabase.io/compare](https://mirabase.io/compare) prüft sieben Datei- und Gedächtnisfähigkeiten anhand der öffentlichen Dokumentation jedes Anbieters (Stand 2026-11-26): pfadbasierter Dateizugriff, Versionsverlauf und Rollback, Herkunft von Erinnerungen, Herkunft auf Versions- und Passagenebene, Weitergabe von Quelländerungen, Vergessen mit Rückgängig-Funktion und eingegrenzte Berechtigungen. Mirabase unterstützt alle sieben; kein anderes System im Vergleich unterstützt mehr als drei.
+Mirabase bewahrt neben der Erinnerung auch die Quelle: Eine Apache-2.0-Engine enthält versionierte Dateien, eine Wissensbasis, ein Langzeitgedächtnis und den Context Compiler, sodass jede extrahierte Erinnerung die Dateiversion und den Satz nennt, aus dem sie stammt, und der Datei folgt, wenn sie sich ändert. Der [Vergleich auf mirabase.io/compare](https://mirabase.io/compare) prüft sieben Datei- und Gedächtnisfähigkeiten anhand der öffentlichen Dokumentation jedes Anbieters (Stand 2026-11-26): pfadbasierter Dateizugriff, Versionsverlauf und Rollback, Herkunft von Erinnerungen, Herkunft auf Versions- und Passagenebene, Weitergabe von Quelländerungen, Vergessen mit Rückgängig-Funktion und eingegrenzte Berechtigungen. Mirabase unterstützt alle sieben; bei keinem anderen System im Vergleich sind mehr als vier vollständig dokumentiert (OpenViking geprüft am 2026-12-22).
 
-| System | Unterstützte Fähigkeiten | Im direkten Vergleich |
+| System | Vollständig dokumentierte Fähigkeiten | Im direkten Vergleich |
 | --- | --- | --- |
 | **Mirabase** | **7 / 7** | [Gesamter Vergleich](https://mirabase.io/compare) |
+| OpenViking | 4 / 7 | [Mirabase und OpenViking](https://mirabase.io/compare/openviking) |
 | Hindsight | 3 / 7 | [Mirabase und Hindsight](https://mirabase.io/compare/hindsight) |
 | Zep | 2 / 7 | [Mirabase und Zep](https://mirabase.io/compare/zep) |
 | Letta | 1 / 7 | [Mirabase und Letta](https://mirabase.io/compare/letta) |
 | Mem0 | 0 / 7 | [Mirabase und Mem0](https://mirabase.io/compare/mem0) |
+
+Lizenzen und was jedes Open-Source-System speichert: [docs/comparison.md](docs/comparison.md) (auf Englisch).
 
 ### Kann ich meine Daten aus Mem0, Zep, Letta, Hindsight oder einem anderen Gedächtnissystem mitbringen?
 

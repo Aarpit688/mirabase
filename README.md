@@ -126,7 +126,7 @@ Mirabase is an open-source context system for AI agents, licensed under Apache-2
 - **Long-term memory.** Every memory extracted from files and conversations cites its source version and sentence and follows the file when it changes; superseded facts stay in history. Memories you write directly can carry sources too.
 - **Context Compiler.** One call returns the cited passages and memories a task needs within its token budget: on 1,540 LoCoMo questions, 82% fewer input tokens than full context, at 96% of its accuracy ([Benchmarks](#benchmarks)).
 
-**How does Mirabase compare with other memory systems?** On the seven file and memory capabilities that [mirabase.io/compare](https://mirabase.io/compare) checks against each vendor's public documentation, Mirabase supports all seven; Hindsight supports three, Zep two, Letta one and Mem0 none ([FAQ](#faq)).
+**How does Mirabase compare with other memory systems?** On the seven file and memory capabilities that [mirabase.io/compare](https://mirabase.io/compare) checks against each vendor's public documentation, Mirabase supports all seven; the documentation of OpenViking describes four in full, Hindsight three, Zep two, Letta one and Mem0 none ([FAQ](#faq)).
 
 <img alt="Film: a blue word between 'Memory and' and 'for agents.' cycles through files, versions, branches, permissions, Spaces and knowledge, then settles on more. The architecture diagram then lights up one part at a time under four captions: Files first (File system), Indexed history (Knowledge base), Cited memory (Long-term memory) and Compiled to fit (Context Compiler). An arrow back to 'Your agent or app' shows the compiler returning one context pack per task within a token budget, with every item cited. It ends on 'Optimal context for your agents.' and mirabase.io." src="docs/assets/films/00-layers-compiler.gif" width="820">
 
@@ -297,6 +297,8 @@ The clients work with a self-hosted engine and with Mirabase Cloud. They connect
 | Mirabase Cloud MCP | `npx @mirabase/mcp install` | Node.js 22+. Asks which agents to connect and whether they sign in with OAuth or use an API key ([details](docs/mcp.md#all-clients-on-this-machine)) |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`, plus `MIRABASE_API_URL` for your own engine ([Use from code](#use-from-code)) |
 | CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS or Linux; `MIRABASE_API_KEY`, plus `MIRABASE_API_URL` for your own engine ([CLI](docs/sdks.md#cli)) |
+
+**One page per agent**, with the steps, a check and the common mistakes: [Claude Code](docs/integrations/claude-code.md) · [Codex](docs/integrations/codex.md) · [Cursor](docs/integrations/cursor.md) · [VS Code](docs/integrations/vscode.md) · [Windsurf](docs/integrations/windsurf.md) · [Claude Desktop](docs/integrations/claude-desktop.md) · [Gemini CLI](docs/integrations/gemini-cli.md) · [DeepSeek Harness](docs/integrations/deepseek-harness.md).
 
 To browse files, versions and memories in your browser, install the CLI and run `./scripts/self-host.sh console` in the checkout of a one-machine stack (`--starter` for the starter), or `mirabase web --open` in the shell where you loaded the API URL and key ([the console](docs/sdks.md#the-console)).
 
@@ -766,17 +768,20 @@ All three ran in the EverOS evaluation framework with the same answering model, 
 
 ## FAQ
 
-### How is Mirabase different from Mem0, Zep, Letta and Hindsight?
+### How is Mirabase different from Mem0, Zep, Letta, Hindsight and OpenViking?
 
-Mirabase keeps the source as well as the memory: one Apache-2.0 engine holds versioned files, a knowledge base, long-term memory and the Context Compiler, so every extracted memory cites the file version and sentence it came from and follows the file when it changes. The [comparison at mirabase.io/compare](https://mirabase.io/compare) checks seven file and memory capabilities against each vendor's public documentation (2026-11-26): path-based file access, version history and rollback, memory provenance, version- and passage-level provenance, source change propagation, forgetting with undo, and scoped permissions. Mirabase supports all seven; no other system in the comparison supports more than three.
+Mirabase keeps the source as well as the memory: one Apache-2.0 engine holds versioned files, a knowledge base, long-term memory and the Context Compiler, so every extracted memory cites the file version and sentence it came from and follows the file when it changes. The [comparison at mirabase.io/compare](https://mirabase.io/compare) checks seven file and memory capabilities against each vendor's public documentation (2026-11-26): path-based file access, version history and rollback, memory provenance, version- and passage-level provenance, source change propagation, forgetting with undo, and scoped permissions. Mirabase supports all seven; no other system in the comparison has more than four documented in full (OpenViking checked on 2026-12-22).
 
-| System | Capabilities supported | Side by side |
+| System | Capabilities documented in full | Side by side |
 | --- | --- | --- |
 | **Mirabase** | **7 of 7** | [Full comparison](https://mirabase.io/compare) |
+| OpenViking | 4 of 7 | [Mirabase vs OpenViking](https://mirabase.io/compare/openviking) |
 | Hindsight | 3 of 7 | [Mirabase vs Hindsight](https://mirabase.io/compare/hindsight) |
 | Zep | 2 of 7 | [Mirabase vs Zep](https://mirabase.io/compare/zep) |
 | Letta | 1 of 7 | [Mirabase vs Letta](https://mirabase.io/compare/letta) |
 | Mem0 | 0 of 7 | [Mirabase vs Mem0](https://mirabase.io/compare/mem0) |
+
+Licenses and what each open-source system stores: [docs/comparison.md](docs/comparison.md).
 
 ### Can I bring my data from Mem0, Zep, Letta, Hindsight or another memory system?
 

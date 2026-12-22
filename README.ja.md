@@ -126,7 +126,7 @@ Mirabase は、Apache-2.0 ライセンスで公開されている AI エージ�
 - **長期メモリ。** ファイルと会話から抽出された各メモリは、ソースのバージョンと文を引用し、ファイルが変わると追従します。置き換えられた事実は履歴に残ります。直接書き込むメモリにもソースを付けられます。
 - **Context Compiler。** 1 回の呼び出しで、タスクに必要な出典付きのパッセージとメモリをトークン予算内で返します。LoCoMo の 1,540 問では、全文コンテキストと比べて入力トークンが 82% 少なく、正解率はその 96% でした（[ベンチマーク](#ベンチマーク)）。
 
-**Mirabase はほかのメモリシステムと比べてどうですか？** [mirabase.io/compare](https://mirabase.io/compare) が各ベンダーの公開ドキュメントに照らして確認しているファイルとメモリの 7 つの機能のうち、Mirabase は 7 つすべてに対応しています。Hindsight は 3 つ、Zep は 2 つ、Letta は 1 つ、Mem0 は 0 です（[よくある質問](#faq)）。
+**Mirabase はほかのメモリシステムと比べてどうですか？** [mirabase.io/compare](https://mirabase.io/compare) が各ベンダーの公開ドキュメントに照らして確認しているファイルとメモリの 7 つの機能のうち、Mirabase は 7 つすべてに対応しています。公開ドキュメントに完全な記載があるのは、OpenViking が 4 つ、Hindsight が 3 つ、Zep が 2 つ、Letta が 1 つで、Mem0 は 0 です（[よくある質問](#faq)）。
 
 <img alt="動画：「Memory and」と「for agents.」の間の青い単語が files、versions、branches、permissions、Spaces、knowledge と順に切り替わり、最後に more で止まります。続いて、4 つの見出しに合わせてアーキテクチャ図の各部分が順に点灯します。Files first（ファイルシステム）、Indexed history（ナレッジベース）、Cited memory（長期メモリ）、Compiled to fit（Context Compiler）の順です。コンパイラから「Your agent or app」に戻る矢印は、タスクごとにトークン予算内のコンテキストパックが 1 つ返され、すべての項目に出典が付くことを示します。最後に「Optimal context for your agents.」と mirabase.io が表示されます。" src="docs/assets/films/00-layers-compiler.gif" width="820">
 
@@ -299,6 +299,8 @@ eval "$(docker exec mirabase /opt/mirabase/all-in-one/start.sh env)"
 | Mirabase Cloud の MCP | `npx @mirabase/mcp install` | Node.js 22 以降。接続するエージェントと、OAuth でサインインするか API キーを使うかを尋ねます（[詳細](docs/mcp.md#all-clients-on-this-machine)） |
 | SDK | `npm install @mirabase/sdk` · `pip install mirabase` | `MIRABASE_API_KEY`。自分のエンジンには `MIRABASE_API_URL` も設定（[コードから使う](#コードから使う)） |
 | CLI | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` · `npm install -g @mirabase/cli` | macOS または Linux、`MIRABASE_API_KEY`。自分のエンジンには `MIRABASE_API_URL` も設定（[CLI](docs/sdks.md#cli)） |
+
+**エージェントごとのページ**（英語）に、手順、確認方法、よくある間違いをまとめています：[Claude Code](docs/integrations/claude-code.md) · [Codex](docs/integrations/codex.md) · [Cursor](docs/integrations/cursor.md) · [VS Code](docs/integrations/vscode.md) · [Windsurf](docs/integrations/windsurf.md) · [Claude Desktop](docs/integrations/claude-desktop.md) · [Gemini CLI](docs/integrations/gemini-cli.md) · [DeepSeek Harness](docs/integrations/deepseek-harness.md)。
 
 ファイル、バージョン、メモリをブラウザで見るには、CLI をインストールし、単一マシン構成のチェックアウトで `./scripts/self-host.sh console`（スターターでは `--starter` を付ける）を実行するか、API のアドレスとキーを読み込んだシェルで `mirabase web --open` を実行します（[コンソール](docs/sdks.md#the-console)）。
 
@@ -770,17 +772,20 @@ EverOS 評価フレームワークの LoCoMo 1,540 問で、すべてのシス�
 <a id="faq"></a>
 ## よくある質問
 
-### Mirabase は Mem0、Zep、Letta、Hindsight と何が違うのか？
+### Mirabase は Mem0、Zep、Letta、Hindsight、OpenViking と何が違うのか？
 
-Mirabase はメモリだけでなくその出典も保持します。1 つの Apache-2.0 エンジンに、バージョン管理されたファイル、ナレッジベース、長期メモリ、Context Compiler が入っているため、抽出された各メモリは根拠となるファイルのバージョンと文を引用し、ファイルが変わると追従します。[mirabase.io/compare の比較](https://mirabase.io/compare)では、ファイルとメモリに関する 7 つの機能を各ベンダーの公開ドキュメントに照らして確認しています（2026-11-26 時点）。パスによるファイルアクセス、バージョン履歴とロールバック、メモリの来歴、バージョンとパッセージ単位の来歴、ソース変更の伝播、取り消し可能な忘却、スコープ付き権限の 7 つです。Mirabase は 7 つすべてに対応しており、比較対象のほかのシステムは最大でも 3 つです。
+Mirabase はメモリだけでなくその出典も保持します。1 つの Apache-2.0 エンジンに、バージョン管理されたファイル、ナレッジベース、長期メモリ、Context Compiler が入っているため、抽出された各メモリは根拠となるファイルのバージョンと文を引用し、ファイルが変わると追従します。[mirabase.io/compare の比較](https://mirabase.io/compare)では、ファイルとメモリに関する 7 つの機能を各ベンダーの公開ドキュメントに照らして確認しています（2026-11-26 時点）。パスによるファイルアクセス、バージョン履歴とロールバック、メモリの来歴、バージョンとパッセージ単位の来歴、ソース変更の伝播、取り消し可能な忘却、スコープ付き権限の 7 つです。Mirabase は 7 つすべてに対応しており、比較対象のほかのシステムで公開ドキュメントに完全な記載があるのは最大でも 4 つです（OpenViking は 2026-12-22 に確認）。
 
-| システム | 対応している機能数 | 個別の比較 |
+| システム | ドキュメントに完全な記載のある機能数 | 個別の比較 |
 | --- | --- | --- |
 | **Mirabase** | **7 / 7** | [比較表の全体](https://mirabase.io/compare) |
+| OpenViking | 4 / 7 | [Mirabase と OpenViking](https://mirabase.io/compare/openviking) |
 | Hindsight | 3 / 7 | [Mirabase と Hindsight](https://mirabase.io/compare/hindsight) |
 | Zep | 2 / 7 | [Mirabase と Zep](https://mirabase.io/compare/zep) |
 | Letta | 1 / 7 | [Mirabase と Letta](https://mirabase.io/compare/letta) |
 | Mem0 | 0 / 7 | [Mirabase と Mem0](https://mirabase.io/compare/mem0) |
+
+各オープンソースシステムのライセンスと保存内容は [docs/comparison.md](docs/comparison.md)（英語）にあります。
 
 ### Mem0、Zep、Letta、Hindsight、そのほかのメモリシステムのデータを持ち込めるか？
 
