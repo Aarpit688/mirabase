@@ -326,10 +326,25 @@ func TestAnswerStreamCloseStopsReading(t *testing.T) {
 	}
 }
 
+// dataLines is data lines of at most 16 KiB each whose joined data is size bytes. Short lines keep the stream tests
+// fast: the parser copies a line that has not ended on every 32 KiB read the stream makes.
+func dataLines(size int) string {
+	var b strings.Builder
+	for first := true; first || size > 0; first = false {
+		if !first {
+			size-- // the \n that joins this line to the one before
+		}
+		n := min(size, 1<<14)
+		b.WriteString("data: " + strings.Repeat("x", n) + "\n")
+		size -= n
+	}
+	return b.String()
+}
+
 func TestSSEParserLimits(t *testing.T) {
 	var p sseParser
-	if _, err := p.feed([]byte("data: " + strings.Repeat("x", sseMaxEvent+1))); err == nil {
-		t.Fatal("unbounded line accepted")
+	if _, err := p.feed([]byte("data: " + strings.Repeat("x", sseMaxEvent+1))); !errors.Is(err, errSSEEventTooLarge) {
+		t.Fatalf("unbounded line accepted: %v", err)
 	}
 	var q sseParser
 	events, err := q.feed([]byte("data: a\ndata: b\n\n"))
@@ -401,4 +416,159 @@ func TestAnswerStreamTrailingCRBeforeEOF(t *testing.T) {
 			t.Fatalf("unterminated CR event: got err=%v, want ErrConnection", err)
 		}
 	})
+}
+
+// Each empty data line adds a \n to the joined data: a stream of them must not grow without bound.
+func TestSSEParserCountsEmptyDataLines(t *testing.T) {
+	var p sseParser
+	if _, err := p.feed([]byte("data: " + strings.Repeat("x", sseMaxEvent-5) + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.feed([]byte(strings.Repeat("data:\n", 6))); !errors.Is(err, errSSEEventTooLarge) {
+		t.Fatalf("event over the limit accepted: %v", err)
+	}
+}
+
+// However the framing of the last line is split, an event whose data fits is delivered.
+func TestSSEParserEventOfExactlyTheLimit(t *testing.T) {
+	big := "data: " + strings.Repeat("x", sseMaxEvent-5) + "\n"
+	for i, pieces := range [][]string{
+		{big, strings.Repeat("data:\n", 5), "\n"},
+		{big, strings.Repeat("data:\n", 5) + "\r", "\n"},
+		{big, strings.Repeat("data:\n", 4) + "da", "ta:\n\n"},
+		{big, strings.Repeat("data:\n", 5) + ": ping\r", "\n\n"},
+		{"data:\n", "data: " + strings.Repeat("x", sseMaxEvent-1) + "\n", "\n"},
+		{dataLines(sseMaxEvent), "\n"},
+		{"data: " + strings.Repeat("x", sseMaxEvent) + "\r", "\n\n"},
+		{"data:" + strings.Repeat("x", sseMaxEvent), "\n\n"},
+	} {
+		var p sseParser
+		var events []sseEvent
+		for _, piece := range pieces {
+			got, err := p.feed([]byte(piece))
+			if err != nil {
+				t.Fatalf("case %d: %v", i, err)
+			}
+			events = append(events, got...)
+		}
+		if len(events) != 1 || events[0].name != "message" || len(events[0].data) != sseMaxEvent {
+			t.Fatalf("case %d: %d events", i, len(events))
+		}
+	}
+}
+
+// feed returns the events completed before an oversized one with the error. AnswerStream reads 32 KiB at a time, so
+// an event that passes the limit never shares a read with an event before it.
+func TestSSEParserReturnsEventsBeforeAnOversizedOne(t *testing.T) {
+	var p sseParser
+	events, err := p.feed([]byte("event: replace\ndata: {}\n\nevent: final\ndata: " + strings.Repeat("x", sseMaxEvent+1) + "\n\n"))
+	if !errors.Is(err, errSSEEventTooLarge) || len(events) != 1 || events[0].name != "replace" {
+		t.Fatalf("%v %+v", err, events)
+	}
+}
+
+func TestSSEParserOversizedEventEndingInTheSameChunk(t *testing.T) {
+	for i, wire := range []string{
+		"data: " + strings.Repeat("x", sseMaxEvent+1) + "\n\n",
+		"data: " + strings.Repeat("x", sseMaxEvent-5) + "\n" + strings.Repeat("data:\n", 6) + "\n",
+		"data:\ndata: " + strings.Repeat("x", sseMaxEvent) + "\n\n",
+		dataLines(sseMaxEvent+1) + "\n",
+	} {
+		var p sseParser
+		if _, err := p.feed([]byte(wire)); !errors.Is(err, errSSEEventTooLarge) {
+			t.Fatalf("case %d: %v", i, err)
+		}
+	}
+}
+
+// A data line counts by the data it will add; any other line by the bytes held, as it is part of the event.
+func TestSSEParserHoldsALineThatHasNotEnded(t *testing.T) {
+	big := "data: " + strings.Repeat("x", sseMaxEvent-5) + "\n" + strings.Repeat("data:\n", 5)
+	for i, pieces := range [][]string{
+		{"data: " + strings.Repeat("x", sseMaxEvent+1)},
+		{"data:" + strings.Repeat("x", sseMaxEvent+1)},
+		{big, "data:"},
+		{big, ": p"},
+	} {
+		var p sseParser
+		var err error
+		for _, piece := range pieces {
+			if _, err = p.feed([]byte(piece)); err != nil {
+				break
+			}
+		}
+		if !errors.Is(err, errSSEEventTooLarge) {
+			t.Fatalf("case %d: %v", i, err)
+		}
+	}
+}
+
+func TestAnswerStreamOversizedEventEndedByALoneCR(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/retrieval/answer", sse(dataLines(sseMaxEvent), "data\r"))
+	c, _ := newTestClient(t, f)
+	stream, err := c.AnswerStream(context.Background(), "q", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = stream.FinalAnswer()
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeStreamEventTooLarge {
+		t.Fatalf("%#v", err)
+	}
+}
+
+// A lone \r ends a line whether or not \n follows, so a data line ended by one counts at once, before the next read.
+func TestSSEParserCountsALineEndedByALoneCR(t *testing.T) {
+	var p sseParser
+	if _, err := p.feed([]byte("data: " + strings.Repeat("x", sseMaxEvent-5) + "\n" + strings.Repeat("data:\n", 5) + "data\r")); !errors.Is(err, errSSEEventTooLarge) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// Two events that together pass the limit, each under it: the count starts again after each event.
+func TestSSEParserLimitIsPerEvent(t *testing.T) {
+	var p sseParser
+	half := "data: " + strings.Repeat("x", sseMaxEvent/2+1) + "\n"
+	for _, step := range []struct {
+		piece  string
+		events int
+	}{{half + "\n", 1}, {half, 0}, {"\n", 1}} {
+		if events, err := p.feed([]byte(step.piece)); err != nil || len(events) != step.events {
+			t.Fatalf("%v %d", err, len(events))
+		}
+	}
+}
+
+func TestSSEParserFailureDropsWhatItHeld(t *testing.T) {
+	// Over the limit within a line, and over it only once the unended line is counted.
+	for _, wire := range []string{
+		"event: final\ndata: " + strings.Repeat("x", sseMaxEvent+1) + "\n\ndata: tail",
+		"event: final\ndata: x\ndata: " + strings.Repeat("x", sseMaxEvent),
+	} {
+		var p sseParser
+		if _, err := p.feed([]byte(wire)); !errors.Is(err, errSSEEventTooLarge) {
+			t.Fatalf("got %v", err)
+		}
+		if p.held != nil || p.name != "" || p.data != nil || p.size != 0 {
+			t.Fatalf("still held: %d bytes, %d data lines", len(p.held), len(p.data))
+		}
+	}
+}
+
+func TestAnswerStreamOversizedEventIsNotRetryable(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/retrieval/answer", sse(dataLines(sseMaxEvent-20)+strings.Repeat("data:\n", 30)+"\n"))
+	c, _ := newTestClient(t, f)
+	stream, err := c.AnswerStream(context.Background(), "q", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = stream.FinalAnswer()
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeStreamEventTooLarge || apiErr.Retryable == nil || *apiErr.Retryable ||
+		apiErr.Operation != "Retrieval_answer" || apiErr.RequestID != "req_stream" || apiErr.Error() != "server-sent event exceeds the size limit" ||
+		!errors.Is(err, ErrConnection) || errors.Is(err, ErrConfig) || IsRetryable(err) || !errors.Is(err, errSSEEventTooLarge) {
+		t.Fatalf("%#v", err)
+	}
 }

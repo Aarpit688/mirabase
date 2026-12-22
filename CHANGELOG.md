@@ -25,6 +25,13 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Breaking changes
 
+- TypeScript and Go SDKs: an answer-stream event over the size limit (16 × 1024 × 1024 UTF-16 code units in
+  TypeScript, bytes in Go) now fails with `stream_event_too_large` and is not retryable. In TypeScript it is a plain
+  `MirabaseError` (before, a retryable `MirabaseConnectionError`), and the events completed before it in the same read
+  are delivered first. In Go it was a retryable `stream_ended`; it still matches `ErrConnection`, but `IsRetryable`
+  now returns false. In both SDKs the limit now counts the line breaks between `data:` lines, so an event of many
+  empty `data:` lines no longer gets past it; it also holds for an event that arrives whole in one read, and a `data:`
+  line split across reads counts only the data it adds.
 - SDKs: an empty or whitespace-only Space id is refused in more places with `invalid_space_id` before a request is
   sent, instead of being replaced by another Space or sent as is. This extends the check on `space()` and the client
   options, listed under Fixed for TypeScript and Python.
@@ -228,8 +235,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 - TypeScript and Python SDKs: malformed `Retry-After` values such as `.5`, `5.`, `+5`, `-1`, `1.5.2` or `1,5`, and non-ASCII digits in Python, are ignored instead of being treated as a retry delay.
 - `models-check-cli.js` now prints usage for `--help` or `-h` and rejects unknown arguments before making any
   billable model calls.
-- Python SDK: the answer stream stops reading a server-sent event at 16 MiB and raises `MirabaseConnectionError`
-  ("server-sent event exceeds the size limit") instead of buffering it without bound.
+- Python SDK: the answer stream stops reading a server-sent event over 16 MiB (counted in bytes, the line breaks
+  between `data:` lines included) and raises `MirabaseError` `stream_event_too_large` ("server-sent event exceeds the
+  size limit", not retryable) instead of buffering it without bound.
 - Python SDK: `AsyncMirabase.remember`, `recall`, `forget` and `whoami` take the same typed parameters and return the
   same types as their `Mirabase` twins, so async callers get the same autocompletion and type checking.
 - The TypeScript and Python SDKs refuse an empty, whitespace-only or non-string Space id in `space()` and the

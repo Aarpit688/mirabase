@@ -1,4 +1,4 @@
-import { MirabaseConfigError, MirabaseConnectionError } from "./errors.js";
+import { MirabaseConfigError, MirabaseConnectionError, MirabaseError } from "./errors.js";
 import type { Answer, AnswerStreamStart } from "./generated/operations.js";
 import { errorFromBody, type OperationDescriptor, type RawResponse } from "./http.js";
 
@@ -43,6 +43,9 @@ export interface AnswerStream extends AsyncIterable<AnswerEvent> {
 /**
  * Server-sent events from text that arrives in any pieces. `feed` returns the events its text completed, each
  * `[name, data]`. Comment lines (`:`) and the `id` and `retry` fields are dropped.
+ *
+ * Once an event passes the size limit, `failure` is set. The events completed before it in the same piece are still
+ * returned and the next call throws `failure`; with none to return, the call throws it at once.
  */
 export class SseParser {
   /**
@@ -55,9 +58,31 @@ export class SseParser {
   private name: string | undefined;
   private data: string[] = [];
   private dataChars = 0;
+  private failed: MirabaseError | undefined;
+
+  /** `operation` and `requestId` go into the error thrown for an event over the size limit. */
+  constructor(
+    private readonly operation?: string,
+    private readonly requestId?: string,
+  ) {}
+
+  /** The error for an event over the size limit, once one passed it. */
+  get failure(): MirabaseError | undefined {
+    return this.failed;
+  }
 
   feed(chunk: string): [string, string][] {
+    if (this.failed !== undefined) throw this.failed;
     const events: [string, string][] = [];
+    try {
+      return this.parse(chunk, events);
+    } catch (error) {
+      if (error !== this.failed || events.length === 0) throw error;
+      return events;
+    }
+  }
+
+  private parse(chunk: string, events: [string, string][]): [string, string][] {
     // A held `\r` may be the first half of `\r\n`, so the next piece is looked at even without a break of its own.
     const heldCr = this.held[this.held.length - 1]?.endsWith("\r") === true;
     if (!heldCr && !chunk.includes("\n") && !chunk.includes("\r")) {
@@ -94,8 +119,11 @@ export class SseParser {
       if (value.startsWith(" ")) value = value.slice(1);
       if (field === "event") this.name = value;
       else if (field === "data") {
+        // Count the size of the joined data, so the `\n` between lines too: empty lines are not free. Checked here, so
+        // an event that ends in the same piece is held to the limit as well.
+        this.dataChars += value.length + (this.data.length > 0 ? 1 : 0);
+        if (this.dataChars > SSE_MAX_EVENT_CHARS) throw this.tooLarge();
         this.data.push(value);
-        this.dataChars += value.length;
       }
     }
     const rest = buffer.slice(start);
@@ -106,6 +134,7 @@ export class SseParser {
 
   /** Call once when the stream ends: a held trailing `\r` is then a line ending, not the first half of `\r\n`. */
   flush(): [string, string][] {
+    if (this.failed !== undefined) throw this.failed;
     const last = this.held[this.held.length - 1];
     if (last === undefined || !last.endsWith("\r")) return [];
     return this.feed("\n");
@@ -119,11 +148,59 @@ export class SseParser {
 
   /** A line or an event that never ends is not an answer: stop before it takes the process's memory. */
   private checkSize(): void {
-    if (this.heldChars + this.dataChars > SSE_MAX_EVENT_CHARS) throw new Error("server-sent event exceeds the size limit");
+    if (this.dataChars + this.heldLineChars() > SSE_MAX_EVENT_CHARS) throw this.tooLarge();
+  }
+
+  /**
+   * What the line that has not been processed adds: for a `data` line the data it will add (not `data: ` or a held
+   * `\r`), for a line a held `\r` ended or what may still become a `data` line nothing more, and for any other line the
+   * text held.
+   */
+  private heldLineChars(): number {
+    const last = this.held[this.held.length - 1];
+    if (last === undefined) return 0;
+    let head = "";
+    for (const piece of this.held) {
+      head += piece.slice(0, 6 - head.length);
+      if (head.length === 6) break;
+    }
+    // A held `\r` ends the line whether or not `\n` follows.
+    const cr = last.endsWith("\r") ? 1 : 0;
+    const separator = this.data.length > 0 ? 1 : 0;
+    if (head.startsWith("data:")) {
+      const value = this.heldChars - "data:".length - (head[5] === " " ? 1 : 0) - cr;
+      return Math.max(0, value) + separator;
+    }
+    // An ended line of another field adds nothing; the field `data` with no colon adds an empty line.
+    if (cr === 1) return head === "data\r" ? separator : 0;
+    if (this.heldChars < "data:".length && "data:".startsWith(head)) return 0;
+    return this.heldChars;
+  }
+
+  /** Not a dropped connection: the service sent far more than any answer needs, so it is not retryable. */
+  private tooLarge(): MirabaseError {
+    // The parser is done: let go of what it held, so a failed stream that is kept around does not keep 16 MiB.
+    this.held = [];
+    this.heldChars = 0;
+    this.name = undefined;
+    this.data = [];
+    this.dataChars = 0;
+    this.failed = new MirabaseError({
+      status: 0,
+      code: "stream_event_too_large",
+      message: "server-sent event exceeds the size limit",
+      retryable: false,
+      operation: this.operation,
+      requestId: this.requestId,
+    });
+    return this.failed;
   }
 }
 
-/** The largest single event the parser holds, in characters. A final answer with its citations is far smaller. */
+/**
+ * The largest single event the parser holds, in characters: its data, and any other line of it not ended yet. A final
+ * answer with its citations is far smaller.
+ */
 export const SSE_MAX_EVENT_CHARS = 16 * 1024 * 1024;
 
 /**
@@ -211,7 +288,7 @@ export function createAnswerStream(
     if (response.body === null) throw ended();
     reader = response.body.getReader();
     const decoder = new TextDecoder();
-    const parser = new SseParser();
+    const parser = new SseParser(operation.id, response.headers.get("x-request-id") ?? undefined);
     for (;;) {
       if (stopped()) return;
       let chunk: ReadableStreamReadResult<Uint8Array>;
@@ -243,6 +320,7 @@ export function createAnswerStream(
       try {
         completed = chunk.done ? parser.flush() : parser.feed(decoder.decode(chunk.value, { stream: true }));
       } catch (error) {
+        if (error instanceof MirabaseError) throw error;
         throw ended(error);
       }
       for (const [name, raw] of completed) {
@@ -268,6 +346,11 @@ export function createAnswerStream(
           const status = typeof envelope?.status === "number" ? envelope.status : 500;
           throw errorFromBody(status, data, operation, response.headers);
         }
+      }
+      // An event over the size limit came after the events just delivered; a close or abort since then comes first.
+      if (parser.failure !== undefined) {
+        if (stopped()) return;
+        throw parser.failure;
       }
       if (chunk.done) throw ended();
     }

@@ -6,28 +6,56 @@ import re
 from collections import deque
 from typing import Any, Callable, Iterator, Mapping
 
-from ._errors import MirabaseConfigError, MirabaseConnectionError
+from ._errors import MirabaseConfigError, MirabaseConnectionError, MirabaseError
 from ._generated import types
 from ._http import RawResponse, error_from_body
 
 _LINE_END = re.compile(rb"[\r\n]")
-# The largest single event the parser holds. A final answer with its citations is far smaller.
-SSE_MAX_EVENT_CHARS = 16 * 1024 * 1024
+# The largest single event the parser holds, in bytes as they arrive: its data, and any other line of it not ended
+# yet. A final answer with its citations is far smaller.
+SSE_MAX_EVENT_BYTES = 16 * 1024 * 1024
 
 
 class SSEParser:
     """Server-sent events from bytes that arrive in any pieces. ``feed`` returns the events its bytes
-    completed, each ``(name, data)``. Comment lines (``:``) and the ``id`` and ``retry`` fields are dropped."""
+    completed, each ``(name, data)``. Comment lines (``:``) and the ``id`` and ``retry`` fields are dropped.
 
-    def __init__(self, operation: str | None = None) -> None:
+    Once an event passes the size limit, ``failure`` is set. The events completed before it in the same chunk are
+    still returned and the next call raises it; with none to return, the call raises it at once."""
+
+    def __init__(self, operation: str | None = None, request_id: str | None = None) -> None:
         self._operation = operation
+        self._request_id = request_id
         self._buffer = bytearray()
         self._name: str | None = None
         self._data: list[str] = []
-        self._data_chars = 0
+        self._data_bytes = 0
+        # A flag, not the error: a stored error would keep its traceback, and with it this parser, alive in a cycle.
+        self._failed = False
+
+    @property
+    def failure(self) -> MirabaseError | None:
+        """The error for an event over the size limit once one passed it, else None."""
+        return self._error() if self._failed else None
+
+    def raise_failure(self) -> None:
+        """Raise ``failure`` if an event passed the size limit. Raised here, not from a caller's local variable,
+        so that the traceback does not keep the caller's frame alive in a cycle."""
+        if self._failed:
+            raise self._error()
 
     def feed(self, chunk: bytes) -> list[tuple[str, str]]:
+        if self._failed:
+            raise self._error()
         events: list[tuple[str, str]] = []
+        try:
+            self._parse(chunk, events)
+        except MirabaseError:
+            if not self._failed or not events:
+                raise
+        return events
+
+    def _parse(self, chunk: bytes, events: list[tuple[str, str]]) -> None:
         buffer = self._buffer
         # The previous chunk has already been scanned except for a possible trailing CR.
         scan = len(buffer) - 1 if buffer.endswith(b"\r") else len(buffer)
@@ -41,29 +69,73 @@ class SSEParser:
                 break
             # Decode only complete lines: the bytes of one character can arrive in two chunks.
             line = buffer[start:end].decode("utf-8", "replace")
+            line_bytes = end - start
             scan = start = end + (2 if buffer.startswith(b"\r\n", end) else 1)
             if line == "":
                 if self._name is not None or self._data:
                     events.append((self._name or "message", "\n".join(self._data)))
                 self._name, self._data = None, []
-                self._data_chars = 0
+                self._data_bytes = 0
                 continue
             if line.startswith(":"):
                 continue
-            field, _, value = line.partition(":")
+            field, colon, value = line.partition(":")
+            spaced = value.startswith(" ")
             value = value.removeprefix(" ")
             if field == "event":
                 self._name = value
             elif field == "data":
+                # Count the size of the joined data, so the "\n" between lines too: empty lines are not free.
+                # Checked here, so an event that ends in the same chunk is held to the limit as well.
+                value_bytes = line_bytes - len("data") - len(colon) - spaced if colon else 0
+                self._data_bytes += value_bytes + (1 if self._data else 0)
+                if self._data_bytes > SSE_MAX_EVENT_BYTES:
+                    raise self._too_large()
                 self._data.append(value)
-                self._data_chars += len(value)
         del buffer[:start]
-        if len(buffer) + self._data_chars > SSE_MAX_EVENT_CHARS:
-            raise MirabaseConnectionError("server-sent event exceeds the size limit", self._operation)
-        return events
+        # A line or an event that never ends is not an answer: stop before it takes the process's memory.
+        if self._data_bytes + self._held_line_bytes() > SSE_MAX_EVENT_BYTES:
+            raise self._too_large()
+
+    def _held_line_bytes(self) -> int:
+        """What the line that has not been processed adds: for a ``data`` line the data it will add (not ``data: ``
+        or a held ``\\r``, which ends the line whether or not ``\\n`` follows), for a line a held ``\\r`` ended or
+        what may still become a ``data`` line nothing more, and for any other line the bytes held."""
+        held = self._buffer
+        cr = 1 if held.endswith(b"\r") else 0
+        separator = 1 if self._data else 0
+        if held.startswith(b"data:"):
+            value = len(held) - len(b"data:") - (1 if held[5:6] == b" " else 0) - cr
+            return max(0, value) + separator
+        if cr:
+            # An ended line of another field adds nothing; the field "data" with no colon adds an empty line.
+            return separator if held == b"data\r" else 0
+        if b"data:".startswith(held):
+            return 0
+        return len(held)
+
+    def _too_large(self) -> MirabaseError:
+        self._failed = True
+        # The parser is done: let go of what it held, so a failed stream that is kept around does not keep 16 MiB.
+        self._buffer.clear()
+        self._name, self._data, self._data_bytes = None, [], 0
+        return self._error()
+
+    def _error(self) -> MirabaseError:
+        # Not a dropped connection: the service sent far more than any answer needs, so it is not retryable.
+        return MirabaseError(
+            status=0,
+            code="stream_event_too_large",
+            message="server-sent event exceeds the size limit",
+            retryable=False,
+            operation=self._operation,
+            request_id=self._request_id,
+        )
 
     def flush(self) -> list[tuple[str, str]]:
         """Call once when the stream ends: a held trailing ``\\r`` is then a line ending, not part of ``\\r\\n``."""
+        if self._failed:
+            raise self._error()
         if not self._buffer.endswith(b"\r"):
             return []
         return self.feed(b"\n")
@@ -152,6 +224,7 @@ class AnswerStream:
             response.close()
             return
         self._response = response
+        self._parser = SSEParser(self._operation["id"], response.headers.get("X-Request-Id"))
         content_type = (response.headers.get("Content-Type") or "").lower()
         self._whole = "text/event-stream" not in content_type and "json" in content_type
 
@@ -217,6 +290,8 @@ class AnswerStream:
                 headers = self._response.headers if self._response is not None else None
                 # An error event without a status counts as a server fault.
                 raise error_from_body(status if isinstance(status, int) else 500, data, self._operation, headers)
+            # An event over the size limit came after the events just delivered.
+            self._parser.raise_failure()
             chunk = self._read()
             if not chunk:
                 flushed = self._parser.flush()

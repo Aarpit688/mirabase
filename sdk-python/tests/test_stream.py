@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import threading
 import time
 import unittest
+import weakref
 
 from fake_server import FakeServer, api_error
 from mirabase import (
@@ -18,7 +20,7 @@ from mirabase import (
     MirabaseRateLimitError,
     MirabaseServerError,
 )
-from mirabase._stream import SSE_MAX_EVENT_CHARS, SSEParser
+from mirabase._stream import SSE_MAX_EVENT_BYTES, SSEParser
 
 ANSWER = "/v2/retrieval/answer"
 FINAL = {"status": "answered", "answer": "We ship on Friday [c1].", "citations": [{"citation_id": "c1"}], "pack_id": "pack_1"}
@@ -82,19 +84,147 @@ class Parser(unittest.TestCase):
         self.assertEqual(events, [("delta", "x" * (2 * 1024 * 1024)), ("message", "next")])
         self.assertLess(elapsed, 2)
 
+    def assert_too_large(self, error: BaseException) -> None:
+        self.assertNotIsInstance(error, MirabaseConnectionError)
+        assert isinstance(error, MirabaseError)
+        self.assertEqual(
+            (error.code, error.retryable, error.message),
+            ("stream_event_too_large", False, "server-sent event exceeds the size limit"),
+        )
+
     def test_an_event_that_never_ends_stops_at_the_size_limit(self) -> None:
         parser = SSEParser()
         piece = b"data: " + b"x" * (1024 * 1024) + b"\n"
-        with self.assertRaisesRegex(MirabaseConnectionError, "size limit"):
-            for _ in range(SSE_MAX_EVENT_CHARS // len(piece) + 2):
+        with self.assertRaises(MirabaseError) as caught:
+            for _ in range(SSE_MAX_EVENT_BYTES // len(piece) + 2):
                 parser.feed(piece)
+        self.assert_too_large(caught.exception)
 
     def test_a_line_that_never_ends_stops_at_the_size_limit(self) -> None:
         parser = SSEParser()
         piece = b"x" * (1024 * 1024)
-        with self.assertRaisesRegex(MirabaseConnectionError, "size limit"):
+        with self.assertRaises(MirabaseError) as caught:
             for _ in range(17):
                 parser.feed(piece)
+        self.assert_too_large(caught.exception)
+
+    def test_empty_data_lines_count_toward_the_size_limit(self) -> None:
+        # Each empty data line adds a "\n" to the joined data: a stream of them must not grow without bound.
+        parser = SSEParser()
+        parser.feed(b"data: " + b"x" * (SSE_MAX_EVENT_BYTES - 5) + b"\n")
+        with self.assertRaises(MirabaseError) as caught:
+            parser.feed(b"data:\n" * 6)
+        self.assert_too_large(caught.exception)
+
+    def test_an_event_of_exactly_the_size_limit_is_delivered(self) -> None:
+        big = b"data: " + b"x" * (SSE_MAX_EVENT_BYTES - 5) + b"\n"
+        # However the framing of the last line is split, as long as the data itself fits.
+        for pieces in (
+            [big, b"data:\n" * 5, b"\n"],
+            [big, b"data:\n" * 5 + b"\r", b"\n"],
+            [big, b"data:\n" * 4 + b"da", b"ta:\n\n"],
+            [big, b"data:\n" * 5 + b": ping\r", b"\n\n"],
+            [b"data:\n", b"data: " + b"x" * (SSE_MAX_EVENT_BYTES - 1) + b"\n", b"\n"],
+            [b"data: " + b"x" * SSE_MAX_EVENT_BYTES + b"\r", b"\n\n"],
+            [b"data:" + b"x" * SSE_MAX_EVENT_BYTES, b"\n\n"],
+        ):
+            parser = SSEParser()
+            events = [found for piece in pieces for found in parser.feed(piece)]
+            self.assertEqual([(name, len(data)) for name, data in events], [("message", SSE_MAX_EVENT_BYTES)])
+
+    def test_the_size_limit_counts_bytes_however_the_line_is_split(self) -> None:
+        line = b"data: " + "é".encode() * (SSE_MAX_EVENT_BYTES // 2)
+        for pieces in ([line + b"\n\n"], [line, b"\n\n"], [line[:-1], line[-1:] + b"\n\n"]):
+            parser = SSEParser()
+            events = [found for piece in pieces for found in parser.feed(piece)]
+            self.assertEqual([(name, len(data)) for name, data in events], [("message", SSE_MAX_EVENT_BYTES // 2)])
+        for pieces in ([line + b"x\n\n"], [line + b"x", b"\n\n"]):
+            parser = SSEParser()
+            with self.assertRaises(MirabaseError) as caught:
+                for piece in pieces:
+                    parser.feed(piece)
+            self.assert_too_large(caught.exception)
+
+    def test_events_before_an_oversized_one_are_returned_first(self) -> None:
+        parser = SSEParser()
+        events = parser.feed(
+            b"event: replace\ndata: {}\n\nevent: final\ndata: " + b"x" * (SSE_MAX_EVENT_BYTES + 1) + b"\n\n"
+        )
+        self.assertEqual(events, [("replace", "{}")])
+        assert parser.failure is not None
+        self.assert_too_large(parser.failure)
+        for later in (lambda: parser.feed(b"data: next\n\n"), parser.flush):
+            with self.assertRaises(MirabaseError) as caught:
+                later()
+            self.assert_too_large(caught.exception)
+
+    def test_an_oversized_event_that_ends_in_the_same_chunk_is_refused(self) -> None:
+        for wire in (
+            b"data: " + b"x" * (SSE_MAX_EVENT_BYTES + 1) + b"\n\n",
+            b"data: " + b"x" * (SSE_MAX_EVENT_BYTES - 5) + b"\n" + b"data:\n" * 6 + b"\n",
+            b"data:\ndata: " + b"x" * SSE_MAX_EVENT_BYTES + b"\n\n",
+        ):
+            with self.assertRaises(MirabaseError) as caught:
+                SSEParser().feed(wire)
+            self.assert_too_large(caught.exception)
+
+    def test_a_line_that_has_not_ended_is_held_to_the_size_limit(self) -> None:
+        big = b"data: " + b"x" * (SSE_MAX_EVENT_BYTES - 5) + b"\n" + b"data:\n" * 5
+        # A data line by the data it will add; any other line by the text held, as it is part of the event.
+        for pieces in (
+            [b"data: " + b"x" * (SSE_MAX_EVENT_BYTES + 1)],
+            [b"data:" + b"x" * (SSE_MAX_EVENT_BYTES + 1)],
+            [big, b"data:"],
+            [big, b": p"],
+        ):
+            parser = SSEParser()
+            with self.assertRaises(MirabaseError) as caught:
+                for piece in pieces:
+                    parser.feed(piece)
+            self.assert_too_large(caught.exception)
+
+    def test_a_data_line_ended_by_a_lone_cr_counts_at_once(self) -> None:
+        # A lone \r ends the line whether or not \n follows: no need to wait for the next read.
+        parser = SSEParser()
+        with self.assertRaises(MirabaseError) as caught:
+            parser.feed(b"data: " + b"x" * (SSE_MAX_EVENT_BYTES - 5) + b"\n" + b"data:\n" * 5 + b"data\r")
+        self.assert_too_large(caught.exception)
+
+    def test_a_failed_parser_is_freed_without_the_cycle_collector(self) -> None:
+        gc.disable()
+        self.addCleanup(gc.enable)
+        for wire in (
+            b"x" * (SSE_MAX_EVENT_BYTES + 1),
+            b"data: {}\n\ndata: " + b"x" * (SSE_MAX_EVENT_BYTES + 1) + b"\n\n",
+        ):
+            parser = SSEParser()
+            ref = weakref.ref(parser)
+            try:
+                parser.feed(wire)
+                parser.flush()
+            except MirabaseError:
+                pass
+            del parser
+            self.assertIsNone(ref())
+
+    def test_the_size_limit_is_per_event(self) -> None:
+        # Two events that together pass the limit, each under it: the count starts again after each event.
+        parser = SSEParser()
+        half = b"data: " + b"x" * (SSE_MAX_EVENT_BYTES // 2 + 1) + b"\n"
+        self.assertEqual(len(parser.feed(half + b"\n")), 1)
+        self.assertEqual(parser.feed(half), [])
+        self.assertEqual(len(parser.feed(b"\n")), 1)
+
+    def test_a_failed_parser_lets_go_of_what_it_held(self) -> None:
+        # Over the limit within a line, and over it only once the unended line is counted.
+        for wire in (
+            b"event: final\ndata: " + b"x" * (SSE_MAX_EVENT_BYTES + 1) + b"\n\ndata: tail",
+            b"event: final\ndata: x\ndata: " + b"x" * SSE_MAX_EVENT_BYTES,
+        ):
+            parser = SSEParser()
+            with self.assertRaises(MirabaseError):
+                parser.feed(wire)
+            self.assertEqual((bytes(parser._buffer), parser._name, parser._data), (b"", None, []))
 
 
 class Base(unittest.TestCase):
@@ -131,6 +261,62 @@ class Streaming(Base):
             with self.assertRaises(MirabaseConnectionError) as caught:
                 list(self.client().answer.stream("q"))
             self.assertEqual(str(caught.exception), "The answer stream ended before its final event.")
+
+    def test_events_before_an_oversized_one_in_the_same_read_are_delivered(self) -> None:
+        # One read can hold a replace and an oversized final: the replace still voids the draft before the error.
+        reads = [
+            event(1, "delta", {"text": "draft"}).encode(),
+            (event(2, "replace", {}) + "event: final\ndata: " + "x" * (SSE_MAX_EVENT_BYTES + 1) + "\n\n").encode(),
+        ]
+
+        class Response:
+            headers = {"Content-Type": "text/event-stream", "X-Request-Id": "req_big"}
+
+            def read1(self) -> bytes:
+                # The error comes right after the events of its read, without waiting on another read.
+                if not reads:
+                    raise AssertionError("read again after the oversized event")
+                return reads.pop(0)
+
+            def close(self) -> None:
+                pass
+
+        stream = AnswerStream(lambda: Response(), {"id": "Retrieval_answer"})  # type: ignore[arg-type, return-value]
+        seen = []
+        with self.assertRaises(MirabaseError) as caught:
+            for found in stream:
+                seen.append((found["type"], stream.text))
+        self.assertEqual(seen, [("delta", "draft"), ("replace", "")])
+        self.assertEqual((caught.exception.code, caught.exception.request_id), ("stream_event_too_large", "req_big"))
+
+        # Once the error is dropped, nothing keeps the stream and its buffers alive in a cycle.
+        del caught
+        gc.disable()
+        self.addCleanup(gc.enable)
+        reads.append(
+            (event(1, "replace", {}) + "event: final\ndata: " + "x" * (SSE_MAX_EVENT_BYTES + 1) + "\n\n").encode()
+        )
+        stream = AnswerStream(lambda: Response(), {"id": "Retrieval_answer"})  # type: ignore[arg-type, return-value]
+        ref = weakref.ref(stream)
+        try:
+            list(stream)
+        except MirabaseError:
+            pass
+        del stream
+        self.assertIsNone(ref())
+
+    def test_an_oversized_event_fails_the_stream_without_a_retry(self) -> None:
+        wire = "data: " + "x" * (SSE_MAX_EVENT_BYTES - 20) + "\n" + "data:\n" * 30 + "\n"
+        self.server.route("POST", ANSWER, {"chunks": [wire], "headers": {"X-Request-Id": "req_big"}})
+        with self.assertRaises(MirabaseError) as caught:
+            list(self.client().answer.stream("q"))
+        error = caught.exception
+        self.assertNotIsInstance(error, MirabaseConnectionError)
+        self.assertEqual(
+            (error.code, error.retryable, error.operation, error.request_id),
+            ("stream_event_too_large", False, "Retrieval_answer", "req_big"),
+        )
+        self.assertEqual(len(self.server.to("POST", ANSWER)), 1)
 
     def test_events_text_and_the_final_answer(self) -> None:
         # Cut into pieces that end mid-line, so the client has to put lines back together.
@@ -372,6 +558,21 @@ class AsyncStreaming(Base):
             with self.assertRaises(MirabaseConfigError) as caught:
                 await mb.answer("q", stream=True)
             self.assertEqual(caught.exception.code, "stream_not_supported")
+
+        asyncio.run(run())
+        self.assertEqual(len(self.server.to("POST", ANSWER)), 1)
+
+    def test_an_oversized_event_fails_the_async_stream_without_a_retry(self) -> None:
+        wire = "data: " + "x" * (SSE_MAX_EVENT_BYTES + 1) + "\n\n"
+        self.server.route("POST", ANSWER, {"chunks": [wire]})
+
+        async def run() -> None:
+            with self.assertRaises(MirabaseError) as caught:
+                async with self.client_async().answer.stream("q") as stream:
+                    async for _ in stream:
+                        pass
+            self.assertNotIsInstance(caught.exception, MirabaseConnectionError)
+            self.assertEqual((caught.exception.code, caught.exception.retryable), ("stream_event_too_large", False))
 
         asyncio.run(run())
         self.assertEqual(len(self.server.to("POST", ANSWER)), 1)

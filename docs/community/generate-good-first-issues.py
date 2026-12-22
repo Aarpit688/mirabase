@@ -152,7 +152,7 @@ ISSUES = [
             "`pnpm test:python` passes.",
         ],
         files=["sdk-python/src/mirabase/_stream.py", "sdk/src/developer/answer-stream.ts", "sdk-go/stream.go"],
-        hint="Raise a `MirabaseConnectionError`, the error that `AnswerStream._ended` in the same file builds for a stream that ends early.",
+        hint="Raise a `MirabaseError` with code `stream_event_too_large` and `retryable=False`, the code the TypeScript and Go SDKs use: a retry would most likely get the same oversized event.",
     ),
     dict(
         title="Go SDK: `output: \"memories\"` for search and `weights` for context and answer",

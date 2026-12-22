@@ -263,7 +263,7 @@ if errors.As(err, &apiErr) {
 | `ErrConflict` | 409, 412 |
 | `ErrRateLimited` | 429 (`Limit`, `RetryAfter`) |
 | `ErrServer` | 5xx |
-| `ErrConnection` | no response: network failure or per-attempt timeout |
+| `ErrConnection` | no response: network failure or per-attempt timeout; or an answer stream cut short (`stream_ended`, or `stream_event_too_large`, which is not retryable) |
 | `ErrConfig` | nothing was sent: missing key, unusable base URL, missing parameter |
 
 `err.Error()` is the service's sentence followed by the code, status, field and request id, so a log line that prints

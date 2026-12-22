@@ -16,8 +16,11 @@ import (
 // while it works; three missed heartbeats mean a half-open connection.
 const answerStreamIdle = 45 * time.Second
 
-// sseMaxEvent is the largest single event the parser holds. A final answer with its citations is far smaller.
+// sseMaxEvent is the largest single event the parser holds, in bytes: its data, and any other line of it not ended
+// yet. A final answer with its citations is far smaller.
 const sseMaxEvent = 16 * 1024 * 1024
+
+var errSSEEventTooLarge = errors.New("server-sent event exceeds the size limit")
 
 // AnswerEventType tells the events of a streamed answer apart.
 type AnswerEventType string
@@ -204,7 +207,7 @@ func (s *AnswerStream) read() bool {
 		s.res.resetIdle()
 		events, perr := s.parser.feed(s.buf[:n])
 		if perr != nil {
-			s.fail(s.ended(perr))
+			s.fail(s.tooLarge(perr))
 			return false
 		}
 		for _, ev := range events {
@@ -310,6 +313,13 @@ func (s *AnswerStream) ended(cause error) *Error {
 	return &Error{Code: CodeStreamEnded, Message: "The answer stream ended before its final event.", Action: "wait_and_retry", Retryable: &t, Operation: opAnswer.id, RequestID: s.meta.RequestID, cause: cause}
 }
 
+// tooLarge is the error for an event over sseMaxEvent. Like a dropped connection it matches ErrConnection, but the
+// service sent far more than any answer needs, so it is not retryable.
+func (s *AnswerStream) tooLarge(cause error) *Error {
+	f := false
+	return &Error{Code: CodeStreamEventTooLarge, Message: cause.Error(), Retryable: &f, Operation: opAnswer.id, RequestID: s.meta.RequestID, cause: cause}
+}
+
 type sseEvent struct {
 	name string
 	data string
@@ -345,16 +355,61 @@ func (p *sseParser) feed(chunk []byte) ([]sseEvent, error) {
 		} else {
 			start = end + 1
 		}
-		p.processLine(line, &events)
+		if err := p.processLine(line, &events); err != nil {
+			p.drop()
+			return events, err
+		}
 	}
 	p.held = append(p.held[:0:0], buf[start:]...)
-	if len(p.held)+p.size > sseMaxEvent {
-		return events, errors.New("server-sent event exceeds the size limit")
+	// A line or an event that never ends is not an answer: stop before it takes the process's memory.
+	if p.size+p.heldLineSize() > sseMaxEvent {
+		p.drop()
+		return events, errSSEEventTooLarge
 	}
 	return events, nil
 }
 
-func (p *sseParser) processLine(line string, events *[]sseEvent) {
+// drop lets go of what the parser held once an event passed the limit, so a failed stream that is kept around does
+// not keep 16 MiB.
+func (p *sseParser) drop() {
+	p.held, p.name, p.hasName, p.data, p.size = nil, "", false, nil, 0
+}
+
+// heldLineSize is what the line that has not been processed adds: for a data line the data it will add (not "data: "
+// or a held \r), for a line a held \r ended or what may still become a data line nothing more, and for any other line
+// the bytes held.
+func (p *sseParser) heldLineSize() int {
+	held := p.held
+	// A held \r ends the line whether or not \n follows.
+	cr := len(held) > 0 && held[len(held)-1] == '\r'
+	separator := 0
+	if len(p.data) > 0 {
+		separator = 1
+	}
+	if bytes.HasPrefix(held, []byte("data:")) {
+		value := len(held) - len("data:")
+		if cr {
+			value--
+		}
+		if len(held) > 5 && held[5] == ' ' {
+			value--
+		}
+		return max(value, 0) + separator
+	}
+	if cr {
+		// An ended line of another field adds nothing; the field "data" with no colon adds an empty line.
+		if string(held) == "data\r" {
+			return separator
+		}
+		return 0
+	}
+	if strings.HasPrefix("data:", string(held)) {
+		return 0
+	}
+	return len(held)
+}
+
+func (p *sseParser) processLine(line string, events *[]sseEvent) error {
 	if line == "" {
 		if p.hasName || len(p.data) > 0 {
 			name := p.name
@@ -364,10 +419,10 @@ func (p *sseParser) processLine(line string, events *[]sseEvent) {
 			*events = append(*events, sseEvent{name: name, data: strings.Join(p.data, "\n")})
 		}
 		p.name, p.hasName, p.data, p.size = "", false, nil, 0
-		return
+		return nil
 	}
 	if line[0] == ':' {
-		return
+		return nil
 	}
 	field, value := line, ""
 	if i := strings.IndexByte(line, ':'); i >= 0 {
@@ -377,9 +432,18 @@ func (p *sseParser) processLine(line string, events *[]sseEvent) {
 	case "event":
 		p.name, p.hasName = value, true
 	case "data":
-		p.data = append(p.data, value)
+		// Count the size of the joined data, so the \n between lines too: empty lines are not free. Checked here, so
+		// an event that ends in the same chunk is held to the limit as well.
+		if len(p.data) > 0 {
+			p.size++
+		}
 		p.size += len(value)
+		if p.size > sseMaxEvent {
+			return errSSEEventTooLarge
+		}
+		p.data = append(p.data, value)
 	}
+	return nil
 }
 
 // flush finalizes a trailing lone \r that feed held back waiting for a possible \n.
@@ -390,6 +454,7 @@ func (p *sseParser) flush() []sseEvent {
 	line := string(p.held[:len(p.held)-1])
 	p.held = p.held[:0]
 	var events []sseEvent
-	p.processLine(line, &events)
+	// feed counted this line already (see heldLineSize), so it cannot pass the limit here.
+	_ = p.processLine(line, &events)
 	return events
 }
