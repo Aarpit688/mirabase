@@ -260,7 +260,7 @@ export function registerDeveloperKnowledgeRoutes(app: Hono<CloudHonoEnv>, engine
     refuseAsOf(engine.env, raw)
     assertOnlyQuery(raw, ["view", "window", "budget_tokens"])
     const view = choice(raw, "view", ["summary", "evidence"] as const, "summary")
-    // A console session gets the quote and its place, never the text around it: source text stays key only.
+    // A console session gets the quote and its place, never the text around it.
     const window = fromConsole(context) ? 0 : integerQuery(raw, "window", { min: 0, max: WINDOW_MAX_CHARS, fallback: WINDOW_DEFAULT_CHARS })
     const budget = integerQuery(raw, "budget_tokens", { min: 1, max: GET_MAX_TOKENS, fallback: GET_DEFAULT_TOKENS })
     const id = parseKnowledgeItemId(parseCloudResourceId(context.req.param("item_id") ?? "", "item_id"))

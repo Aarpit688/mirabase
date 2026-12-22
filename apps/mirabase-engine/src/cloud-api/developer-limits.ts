@@ -455,14 +455,17 @@ function isRetrievalQuery(path: string): boolean {
 /**
  * Console session reads of the knowledge layer and the memory views: the map, the item list, an
  * item, the dossier by id, the profile and the related memories. Each reads across a Space or a source and costs what
- * the same read costs a key, so it is metered like one. The other session GETs (lists, usage,
- * settings) stay on the console bucket alone.
+ * the same read costs a key, so it is metered like one. So are a file's content and the difference between two of its
+ * versions, which read the file's stored bytes or text. The other session GETs (lists, a file's versions among them,
+ * usage, settings) stay on the console bucket alone.
  */
 const SESSION_PLAN_READS: readonly RegExp[] = [
   /^\/v2\/spaces\/[^/]+\/knowledge$/u,
   /^\/v2\/spaces\/[^/]+\/knowledge\/items$/u,
   /^\/v2\/knowledge\/items\/[^/]+$/u,
   /^\/v2\/entries\/[^/]+\/dossier$/u,
+  /^\/v2\/entries\/[^/]+\/content$/u,
+  /^\/v2\/entries\/[^/]+\/diff$/u,
   /^\/v2\/spaces\/[^/]+\/profile$/u,
   /^\/v2\/memories\/[^/]+\/related$/u,
 ]
@@ -585,10 +588,10 @@ export function developerRequestLimit(
     let decision: RateDecision
     if (session !== undefined) {
       decision = await takeConsoleRequestDecision(limiter, { sessionId: session.sessionId, tenant: session.tenant }, rateClass)
-      // Retrieval playground calls (search, context, answer) and the knowledge and memory views also count against the
-      // plan's API read rate. A script can send the session cookie with the console `Origin` (a GET is not checked for
-      // it at all), and the console bucket must not become a way around the plan limit. Other console pages are
-      // unaffected.
+      // Retrieval playground calls (search, context, answer), the knowledge and memory views, a file's content and the
+      // difference between two versions also count against the plan's API read rate. A script can send the session
+      // cookie with the console `Origin`, and the console bucket must not become a way around the plan limit. Other
+      // console pages are unaffected.
       if (decision.retryAfterSeconds === undefined && isSessionPlanRead(context.req.method, context.req.path)) {
         const api = await takeRequestDecision(limiter, auth, "read", await planLimitsOnce())
         if (api.retryAfterSeconds !== undefined) decision = api

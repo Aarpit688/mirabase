@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest"
 
 import { resolveDeveloperLimits } from "../developer-api/config.js"
 import { PrincipalIdSchema, TenantIdSchema, type AuthContext } from "../access/auth/index.js"
-import { createDeveloperLimiter, createTaskRecordLimiter, rateClassOf, takeRequestDecision, TaskRecordLimitError, type RateClass } from "./developer-limits.js"
+import { createDeveloperLimiter, createTaskRecordLimiter, isSessionPlanRead, rateClassOf, takeRequestDecision, TaskRecordLimitError, type RateClass } from "./developer-limits.js"
 import { configureSharedLimits, type SharedLimitStore } from "./shared-limits.js"
 
 // The token bucket and the semaphore are in-memory with an injected clock. The HTTP layer is covered in
@@ -219,6 +219,16 @@ test("POSTs that are reads: the memory graph walk and the knowledge table aggreg
   expect(rateClassOf("POST", "/v2/spaces/spc_1/knowledge/tables/ent_1/aggregate/x")).toBe("write")
   expect(rateClassOf("POST", "/v2/spaces/spc_1/knowledge/tables/ent_1")).toBe("write")
   expect(rateClassOf("POST", "/v2/spaces/spc_1/knowledge")).toBe("write")
+})
+
+test("a console session's heavy reads count against the plan, a file's content and version differences among them; lists do not", () => {
+  for (const path of ["/v2/entries/ent_1/content", "/v2/entries/ent_1/diff", "/v2/entries/ent_1/dossier", "/v2/spaces/default/knowledge"]) {
+    expect(isSessionPlanRead("GET", path), path).toBe(true)
+    expect(isSessionPlanRead("HEAD", path), path).toBe(true)
+  }
+  for (const path of ["/v2/entries", "/v2/entries/ent_1", "/v2/entries/ent_1/versions", "/v2/usage"]) {
+    expect(isSessionPlanRead("GET", path), path).toBe(false)
+  }
 })
 
 describe("tenant total (outer bucket)", () => {
