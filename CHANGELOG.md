@@ -205,6 +205,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   in an empty `(request )`. The CLI trims white space around `MIRABASE_API_KEY` and `MIRABASE_API_URL`, as the Go SDK
   does, so a key or address pasted with a trailing line break works, `drain` included.
 - CLI: `mirabase branch` now reports an unknown subcommand before checking required Space configuration, instead of misleadingly reporting that `--space` is required.
+- Helm chart CI: the guard script (`deploy/helm/mirabase/ci/guards.sh`) now checks that the chart refuses
+  `MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL` in `secret.values`, not only `MIRABASE_MIGRATION_DATABASE_URL`, so
+  dropping either refusal fails CI. The chart itself is unchanged.
 
 ### Security
 
