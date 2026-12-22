@@ -141,12 +141,15 @@ func StripCredentials(raw string) string {
 	return raw
 }
 
+// isSecretFile ignores case: on a case-insensitive file system .ENV is the file a loader opens as .env. The three
+// exceptions are matched exactly.
 func isSecretFile(rel string) bool {
 	base := filepath.Base(rel)
-	if base == ".env" {
+	lower := strings.ToLower(base)
+	if lower == ".env" {
 		return true
 	}
-	return strings.HasPrefix(base, ".env.") && base != ".env.example" && base != ".env.sample" && base != ".env.template"
+	return strings.HasPrefix(lower, ".env.") && base != ".env.example" && base != ".env.sample" && base != ".env.template"
 }
 
 func hasDotGitSegment(rel string) bool {
@@ -198,13 +201,37 @@ func listFiles(ctx context.Context, dir string, includeIgnored bool) ([]string, 
 	return append(splitZ(tracked), untracked...), skipped, nil
 }
 
+// withOverlay adds the paths the overlay saved to files. Save and restore list files from different indexes: after a
+// restore the index is HEAD's. A file the overlay holds counts on both sides even when only one index has it, such as
+// one that .gitignore ignores but that was added with git add -f and not committed.
+func withOverlay(files []string, st *State) []string {
+	out := append([]string(nil), files...)
+	for _, e := range st.Overlay.Entries {
+		if e.Op != "delete" {
+			out = append(out, e.Path)
+		}
+	}
+	return out
+}
+
+// beyondSymlink reports whether a parent folder of rel inside dir is a symlink. Git treats such a path as deleted. The
+// system calls would follow the link and read a file that is somewhere else.
+func beyondSymlink(dir, rel string) bool {
+	for p := filepath.Dir(rel); p != "."; p = filepath.Dir(p) {
+		if fi, err := os.Lstat(filepath.Join(dir, p)); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // worktreeHash is a deterministic digest of the working tree: path, type, executable bit and content.
 func worktreeHash(dir string, files []string) (string, error) {
 	sort.Strings(files)
 	h := sha256.New()
 	seen := map[string]bool{}
 	for _, rel := range files {
-		if seen[rel] {
+		if seen[rel] || beyondSymlink(dir, rel) {
 			continue
 		}
 		seen[rel] = true
@@ -412,7 +439,7 @@ func (c *Client) Save(ctx context.Context, repo string, o SaveOptions) (*api.Che
 	for _, s := range skipped {
 		logx.Printf("not saved: %s looks like a secrets file; pass --include-ignored to include it", s)
 	}
-	if st.WorktreeSHA256, err = worktreeHash(top, files); err != nil {
+	if st.WorktreeSHA256, err = worktreeHash(top, withOverlay(files, st)); err != nil {
 		return nil, nil, err
 	}
 	name := o.Name
@@ -475,6 +502,14 @@ func (c *Client) bundle(ctx context.Context, top, tmp string, st *State, prev *S
 
 // overlay collects the working tree's differences from HEAD. The index is not saved separately.
 func (c *Client) overlay(ctx context.Context, top, tmp string, st *State, includeIgnored bool) error {
+	b, err := git(ctx, top, "ls-files", "-z", "--cached")
+	if err != nil {
+		return err
+	}
+	inIndex := map[string]bool{}
+	for _, p := range splitZ(b) {
+		inIndex[p] = true
+	}
 	set := map[string]bool{}
 	if st.Head != "" {
 		b, err := git(ctx, top, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=all", "HEAD")
@@ -485,19 +520,19 @@ func (c *Client) overlay(ctx context.Context, top, tmp string, st *State, includ
 			set[p] = true
 		}
 	} else {
-		b, err := git(ctx, top, "ls-files", "-z", "--cached")
-		if err != nil {
-			return err
-		}
-		for _, p := range splitZ(b) {
+		for p := range inIndex {
 			set[p] = true
 		}
 	}
-	b, err := git(ctx, top, "ls-files", "-z", "--others", "--exclude-standard")
+	b, err = git(ctx, top, "ls-files", "-z", "--others", "--exclude-standard")
 	if err != nil {
 		return err
 	}
+	// shown holds the untracked files that .gitignore does not ignore. A file outside the index that is not in it is
+	// ignored.
+	shown := map[string]bool{}
 	for _, p := range splitZ(b) {
+		shown[p] = true
 		if includeIgnored || !isSecretFile(p) {
 			set[p] = true
 		}
@@ -530,12 +565,20 @@ func (c *Client) overlay(ctx context.Context, top, tmp string, st *State, includ
 		}
 		abs := filepath.Join(top, rel)
 		fi, err := os.Lstat(abs)
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || beyondSymlink(top, rel) {
 			st.Overlay.Entries = append(st.Overlay.Entries, OverlayEntry{Path: rel, Op: "delete"})
 			continue
 		}
 		if err != nil {
 			return err
+		}
+		if !includeIgnored && !inIndex[rel] && (isSecretFile(rel) || !shown[rel]) && !fi.IsDir() {
+			// A secrets file or an ignored file outside the index, such as one taken out with git rm --cached, is not
+			// saved, like an untracked one. git diff HEAD still lists it because HEAD has it. The delete keeps HEAD's
+			// copy out of the restored tree, so the restore matches the working tree hash, which leaves the file out
+			// too.
+			st.Overlay.Entries = append(st.Overlay.Entries, OverlayEntry{Path: rel, Op: "delete"})
+			continue
 		}
 		switch {
 		case fi.Mode()&os.ModeSymlink != 0:
@@ -766,6 +809,8 @@ func (c *Client) applyOverlay(ctx context.Context, st *State, dir, tmp string) e
 	}
 	defer root.Close()
 
+	// Deletes run before any symlink is created: a symlink can stand where HEAD has a folder, and that folder has to be
+	// emptied and removed first.
 	for _, e := range st.Overlay.Entries {
 		rel, err := overlayRel(e.Path)
 		if err != nil {
@@ -778,6 +823,15 @@ func (c *Client) applyOverlay(ctx context.Context, st *State, dir, tmp string) e
 			if err := root.Remove(rel); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
+			// Remove the folders this leaves empty, as Git does. Remove fails on one that still holds something.
+			for p := filepath.Dir(rel); p != "." && root.Remove(p) == nil; p = filepath.Dir(p) {
+			}
+		}
+	}
+	for _, e := range st.Overlay.Entries {
+		rel, err := overlayRel(e.Path)
+		if err != nil {
+			return err
 		}
 		if e.Op == "symlink" {
 			if err := rejectSymlinkParents(root, rel, e.Path); err != nil {
@@ -879,7 +933,7 @@ func verify(ctx context.Context, st *State, dir string) error {
 	if err != nil {
 		return err
 	}
-	got, err := worktreeHash(dir, files)
+	got, err := worktreeHash(dir, withOverlay(files, st))
 	if err != nil {
 		return err
 	}

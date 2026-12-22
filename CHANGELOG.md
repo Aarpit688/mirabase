@@ -221,6 +221,16 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Security
 
+- CLI: `mirabase git save` no longer puts a `.env` or `.env.*` file, or a file that `.gitignore` ignores, into the
+  working tree changes it saves when the file is outside the index, such as one taken out with `git rm --cached`; such a
+  file was stored in the checkpoint even when the save logged `not saved`, and the restore failed with `working tree
+  hash mismatch`. The `.env` rule now ignores case (`.ENV`). `--include-ignored` still saves these files, and files in
+  the index are saved as before. A file added with `git add -f` despite `.gitignore` and not yet committed now restores
+  and verifies too.
+- CLI: `mirabase git save` no longer follows a symlink that stands where the index has a folder. It read the files of the
+  link's target, such as an ignored `.env` or files outside the repository, and stored them under the folder's old
+  paths. Those paths are now saved as deleted, which is how Git sees them, and `mirabase git restore` puts the symlink
+  in the folder's place instead of failing with `directory not empty`.
 - CLI: `mirabase git restore` now confines overlay writes, deletes, and symlinks inside the working tree via `os.Root`,
   refuses overlay paths whose parent is a symlink, and rejects empty, root (`.`), absolute, and `.git` overlay paths so
   a manifest cannot overwrite `.git` metadata or escape through a symlink parent; `mirabase git save` skips paths with
