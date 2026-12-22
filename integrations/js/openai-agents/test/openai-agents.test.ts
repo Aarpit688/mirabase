@@ -64,6 +64,19 @@ describe("mirabaseTools", () => {
     ]);
     expect(tools.every((tool) => tool.strict)).toBe(true);
   });
+
+  test("a write with a wrong argument name sends nothing", async () => {
+    // The Agents SDK does not check a call against a JSON Schema: `text` instead of `content` left an empty file.
+    const model = new ScriptedModel([
+      [{ type: "function_call", callId: "call_1", name: "mirabase_write_file", status: "completed", arguments: '{"path":"/plan.md","text":"# Plan"}' }],
+      say("Done."),
+    ]);
+    await run(new Agent({ name: "Assistant", model, tools: mirabaseTools({ client }) }), "Save the plan.");
+    const output = JSON.stringify(model.requests[1]!.input);
+    expect(output).toContain("invalid_arguments");
+    expect(output).toContain("unknown argument text, missing argument content");
+    expect(server.requests).toEqual([]);
+  });
 });
 
 /** Stores these messages as the store would, and serves the batch back as entry `id` the way the service stores it. */

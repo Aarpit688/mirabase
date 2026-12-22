@@ -49,7 +49,9 @@ class MirabaseTool(Tool):
                 # Pin retrieval to one Space, even when Dify omits the Space input.
                 space_id = space or mb.space_id(None)
                 specs = tool_specs(mb.space(space_id), read_only=True)
-                result = next(spec for spec in specs if spec.name == f"mirabase_{self.operation}").run(params)
+                spec = next(spec for spec in specs if spec.name == f"mirabase_{self.operation}")
+                # Only the shared tool's own arguments: it refuses names it does not know, such as our ``space``.
+                result = spec.run({name: params[name] for name in spec.input_schema["properties"] if name in params})
         except MirabaseError as exc:
             raise ValueError(explain(exc)) from None
 

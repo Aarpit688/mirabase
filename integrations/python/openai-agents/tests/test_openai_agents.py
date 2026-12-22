@@ -72,6 +72,14 @@ def test_tools_are_strict_and_named_like_everywhere_else(server):
     assert all(tool.strict_json_schema for tool in tools)
 
 
+def test_a_write_with_a_wrong_argument_name_sends_nothing(server):
+    [write] = [tool for tool in mirabase_tools(client_for(server)) if tool.name == "mirabase_write_file"]
+    out = json.loads(asyncio.run(write.on_invoke_tool(None, json.dumps({"path": "/plan.md", "text": "# Plan"}))))
+    assert out["error"] == "invalid_arguments"
+    assert "unknown argument text" in out["message"] and "missing argument content" in out["message"]
+    assert server.requests == []
+
+
 def stored_batch(server, mb, entry_id: str, session_id: str, messages: list[tuple[str, str]]) -> None:
     """Stores these messages as the store would, and serves the batch back as ``entry_id`` the way the service
     stores it (``fakes.service_stores``)."""

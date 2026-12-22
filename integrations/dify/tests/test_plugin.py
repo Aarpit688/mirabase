@@ -165,6 +165,12 @@ def test_invalid_input_does_not_send_requests(server, tool, args):
     assert not server.requests
 
 
+def test_a_field_the_tool_does_not_have_is_left_out(server):
+    server.route("POST", SEARCH, {"json": {"data": []}})
+    result = invoke(server, "search", query="launch", space="spc_default", added_later="x")
+    assert result["hits"] == []
+
+
 @pytest.mark.parametrize(("tool", "args"), [("search", {"query": "launch"}), ("answer", {"question": "When?"})])
 def test_missing_default_space_prompts_for_a_space(server, tool, args):
     server.queue("GET", "/v2/spaces/default", api_error(404, "not_found", message="private fixture value"))

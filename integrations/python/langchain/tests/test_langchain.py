@@ -405,6 +405,26 @@ def test_tools_return_content_and_artifact(server):
     assert tool.args_schema["required"] == ["question"]
 
 
+def test_a_call_with_wrong_argument_names_sends_nothing(server):
+    """LangChain does not check a call against the schema: a write with ``text`` instead of ``content`` left an empty
+    file, and a search with ``folder`` instead of ``path`` read the whole Space."""
+    mb = client_for(server)
+    tools = {tool.name: tool for tool in create_mirabase_tools(mb)}
+    out = json.loads(tools["mirabase_write_file"].invoke({"path": "/plan.md", "text": "# Plan"}))
+    assert out["error"] == "invalid_arguments"
+    assert "unknown argument text" in out["message"] and "missing argument content" in out["message"]
+    out = json.loads(tools["mirabase_search"].invoke({"query": "launch", "folder": "/private"}))
+    assert out["error"] == "invalid_arguments" and "unknown argument folder" in out["message"]
+    assert server.requests == []
+
+
+def test_an_argument_that_may_be_null_may_be_left_out(server):
+    mb = client_for(server)
+    server.route("PUT", "/v2/spaces/spc_default/files", {"json": {"version_id": "ver_1", "entry_id": "ent_1"}})
+    [write] = create_mirabase_tools(mb, include=["mirabase_write_file"])
+    assert json.loads(write.invoke({"path": "/a.md", "content": ""})) == {"path": "/a.md", "version_id": "ver_1"}
+
+
 def test_shared_module_is_in_sync():
     script = Path(__file__).resolve().parents[3] / "scripts" / "sync-shared.mjs"
     subprocess.run(["node", str(script), "--check"], check=True)

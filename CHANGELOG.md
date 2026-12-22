@@ -206,6 +206,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Engine: `GET /v2/versions/{id}/status` for a version blocked on a missing recognition step now names the step ("Text recognition for images is not set up on this deployment." or "Speech recognition is not set up on this deployment."), as the job already did, instead of the generic `not_configured` message (#336).
 - CrewAI: `MirabaseMemory.recall` now uses a 3-second timeout by default, skips retries and pauses searches for
   30 seconds after three consecutive failures (#192).
+- Agent tools for LangChain and Google ADK in Python, the Vercel AI SDK, and the OpenAI Agents SDK in both languages:
+  a call with an argument the tool does not have, or without one it needs, no longer runs. The model gets
+  `invalid_arguments` with the names to correct. Before, a `mirabase_write_file` call with `text` instead of `content`
+  replaced the file with an empty one, and a search with `folder` instead of `path` covered the whole Space.
 - CLI: `MIRABASE_API_URL` refuses query strings, fragments, link-local and unspecified addresses, and treats numeric
   IPv4 forms (`134744072`, `127.1`) as the addresses they are.
 - CLI: `Retry-After` parsing trims whitespace, accepts fractional seconds (`1.5`) and HTTP-date values, ignores

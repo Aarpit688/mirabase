@@ -65,6 +65,30 @@ const object = (properties: Record<string, unknown>): JsonObjectSchema => ({
   additionalProperties: false,
 });
 
+/**
+ * What is wrong with the names of a call's arguments, for the model to read, or `undefined`. Not every framework checks
+ * a call against the schema: a write with `text` instead of `content` would leave an empty file.
+ */
+export function argumentProblem(schema: JsonObjectSchema, input: Record<string, unknown>): string | undefined {
+  const names = Object.keys(schema.properties);
+  const unknown = Object.keys(input).filter((name) => input[name] !== undefined && !names.includes(name));
+  const missing = names.filter((name) => {
+    const { type } = schema.properties[name] as { type: string | readonly string[] };
+    return !type.includes("null") && (input[name] === undefined || input[name] === null);
+  });
+  if (unknown.length === 0 && missing.length === 0) return undefined;
+  const problems = [...unknown.map((name) => `unknown argument ${name}`), ...missing.map((name) => `missing argument ${name}`)];
+  return `Not run: ${problems.join(", ")}. This tool takes ${names.join(", ")}.`;
+}
+
+const checked = (spec: ToolSpec): ToolSpec => ({
+  ...spec,
+  async run(input, signal) {
+    const problem = argumentProblem(spec.inputSchema, input);
+    return problem === undefined ? spec.run(input, signal) : { error: "invalid_arguments", message: problem };
+  },
+});
+
 const optionalString = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
@@ -284,7 +308,9 @@ export function mirabaseToolSpecs(options: ToolOptions): ToolSpec[] {
       },
     },
   ];
-  return specs.filter(
-    (spec) => (options.include === undefined || options.include.includes(spec.name)) && !(options.readOnly === true && spec.writes),
-  );
+  return specs
+    .filter(
+      (spec) => (options.include === undefined || options.include.includes(spec.name)) && !(options.readOnly === true && spec.writes),
+    )
+    .map(checked);
 }

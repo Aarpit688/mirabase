@@ -10,7 +10,7 @@ from google.genai import types
 from mirabase import Mirabase
 
 from ._memory import MirabaseMemoryService
-from ._shared import ToolName, ToolSpec, tool_specs
+from ._shared import ToolName, ToolSpec, refused_call, tool_specs
 
 # What a reading tool returns for a user who has nothing stored yet: there is no Space to read, and none is created.
 NOTHING_STORED = {"error": "nothing_stored", "message": "Nothing is stored in Mirabase for this user yet."}
@@ -39,6 +39,10 @@ class MirabaseTool(BaseTool):
         scoped = self._scoped
         if scoped is None:
             return await asyncio.to_thread(self._spec.run, dict(args))
+        # Before the user's Space is looked up: a writing tool creates it when there is none.
+        refused = refused_call(self._spec.input_schema, args)
+        if refused is not None:
+            return refused
         app_name, user_id = tool_context.session.app_name, tool_context.user_id
 
         def run() -> dict[str, Any]:

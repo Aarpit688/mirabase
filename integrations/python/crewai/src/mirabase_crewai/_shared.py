@@ -26,7 +26,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -81,6 +81,26 @@ def _object(properties: dict[str, Any]) -> dict[str, Any]:
         "required": list(properties),
         "additionalProperties": False,
     }
+
+
+def refused_call(schema: dict[str, Any], args: dict[str, Any]) -> dict[str, str] | None:
+    """The result of a call whose argument names are wrong, for the model to read, or ``None``. Not every framework
+    checks a call against the schema: a write with ``text`` instead of ``content`` would leave an empty file."""
+    properties: dict[str, Any] = schema["properties"]
+    unknown = [name for name in args if name not in properties]
+    missing = [name for name, spec in properties.items() if "null" not in spec["type"] and args.get(name) is None]
+    if not unknown and not missing:
+        return None
+    problems = [f"unknown argument {name}" for name in unknown] + [f"missing argument {name}" for name in missing]
+    message = f"Not run: {', '.join(problems)}. This tool takes {', '.join(properties)}."
+    return {"error": "invalid_arguments", "message": message}
+
+
+def _checked(spec: ToolSpec) -> ToolSpec:
+    def run(args: dict[str, Any]) -> dict[str, Any]:
+        return refused_call(spec.input_schema, args) or spec.run(args)
+
+    return replace(spec, run=run)
 
 
 def _text(value: Any) -> str | None:
@@ -289,7 +309,11 @@ def tool_specs(
             list_files,
         ),
     ]
-    return [spec for spec in specs if (include is None or spec.name in include) and not (read_only and spec.writes)]
+    return [
+        _checked(spec)
+        for spec in specs
+        if (include is None or spec.name in include) and not (read_only and spec.writes)
+    ]
 
 
 def unreadable_file(error: MirabaseError) -> dict[str, str] | None:

@@ -188,6 +188,23 @@ describe("mirabase_read_file and mirabase_list_files", () => {
     expect([[...question].length, question.endsWith("When do we ship?")]).toEqual([limits.answerQuestionChars, true]);
   });
 
+  test("a call with wrong argument names sends nothing", async () => {
+    // The AI SDK does not check a call against a JSON Schema: `text` instead of `content` left an empty file, and
+    // `folder` instead of `path` searched the whole Space.
+    const tools = mirabaseTools({ client });
+    const write = await tools.mirabase_write_file?.execute?.({ path: "/plan.md", text: "# Plan" }, options);
+    expect(write).toMatchObject({ error: "invalid_arguments", message: expect.stringMatching(/unknown argument text, missing argument content/) });
+    const search = await tools.mirabase_search?.execute?.({ query: "launch", folder: "/private" }, options);
+    expect(search).toMatchObject({ error: "invalid_arguments", message: expect.stringContaining("unknown argument folder") });
+    expect(server.requests).toEqual([]);
+  });
+
+  test("an argument that may be null may be left out, and empty content is still a write", async () => {
+    server.route("PUT", "/v2/spaces/spc_default/files", { json: { version_id: "ver_1", entry_id: "ent_1" } });
+    const write = mirabaseTools({ client }).mirabase_write_file;
+    await expect(write?.execute?.({ path: "/a.md", content: "" }, options)).resolves.toEqual({ path: "/a.md", version_id: "ver_1" });
+  });
+
   test("search sends a whole limit", async () => {
     server.route("POST", "/v2/retrieval/search", { json: { data: [], trace_id: "t", partial: false } });
     await mirabaseTools({ client }).mirabase_search?.execute?.({ query: "q", limit: 2.5, path: null }, options);
