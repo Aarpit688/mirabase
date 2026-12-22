@@ -258,6 +258,11 @@ Template for each release. Keep the headings in this order and leave out the emp
   in an empty `(request )`. The CLI trims white space around `MIRABASE_API_KEY` and `MIRABASE_API_URL`, as the Go SDK
   does, so a key or address pasted with a trailing line break works, `drain` included.
 - CLI: `mirabase branch` now reports an unknown subcommand before checking required Space configuration, instead of misleadingly reporting that `--space` is required.
+- Context Compiler now separates Chinese sentences that follow one another without a space when it selects a pointer and
+  marks an older value with `newer_source`. An unrelated number in the preceding sentence could hide a change. When the
+  selected sentence states no value, the sentences after it up to the first value are included, or else those before it
+  back to the nearest value, within the pointer's 160 characters. Dates such as `2026年11月21日` and `11月21日` no longer
+  count as values.
 - Helm chart CI: the guard script (`deploy/helm/mirabase/ci/guards.sh`) now checks that the chart refuses
   `MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL` in `secret.values`, not only `MIRABASE_MIGRATION_DATABASE_URL`, so
   dropping either refusal fails CI. The chart itself is unchanged.

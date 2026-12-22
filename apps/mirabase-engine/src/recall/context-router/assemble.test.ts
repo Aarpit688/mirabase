@@ -214,6 +214,27 @@ describe("source partition", () => {
     expect(result.items.map((item) => [item.version_id, item.freshness])).toEqual([["ver-new", "pending_index"]])
   })
 
+  test("the final Chinese TTL pointer cites the current full passage after renumbering", () => {
+    const task = "当前缓存过期时间是多少？"
+    const modified_at = "2026-11-30T00:00:00Z"
+    const result = assemble({
+      task, plan: plan({ task, metering: "compact", budgetTokens: 500 }),
+      hits: [hit("old", "副本数为3。缓存过期时间为300秒。"), hit("current", "副本数为3。缓存过期时间为120秒。")],
+      times: new Map([
+        ["ver-old", { occurred_at: "2026-11-07T00:00:00Z", modified_at }],
+        ["ver-current", { occurred_at: "2026-11-21T00:00:00Z", modified_at }],
+      ]),
+    })
+    const current = result.items.find((item) => item.version_id === "ver-current")
+    const old = result.items.find((item) => item.version_id === "ver-old")
+    expect(current?.detail).toBe("full")
+    expect(old).toMatchObject({ detail: "pointer", text: "缓存过期时间为300秒。", newer_source: current?.citation_id })
+    const text = renderCompactContext(result)
+    expect(text).toContain(`older than [${String(current?.citation_id)}]`)
+    expect(text).toContain("缓存过期时间为120秒。")
+    expect(countContextTokens(text)).toBeLessThanOrEqual(500)
+  })
+
   test("a pointer added after deduplication cannot replace the newer source of an old value", () => {
     const task = "What is the current cache TTL?"
     const fresh = (id: string, ttl: number): FreshTextHit => ({

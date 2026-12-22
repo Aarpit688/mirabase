@@ -75,9 +75,9 @@ function onTopic(text: string, terms: readonly string[]): ReadonlySet<string> {
   return new Set(terms.filter((term) => lowered.includes(term)))
 }
 
-/** Dates, times (09:00) and version strings (1.4.0) are not values of the thing asked about. */
+/** Dates (2026-11-21, 2026年11月21日, 11月21日), times (09:00) and version strings (1.4.0) are not values of the thing asked about. */
 // A version string starts where a digit run starts (`(?<!\d)`), so a long run of digits is not rescanned from each digit.
-const NOT_A_VALUE = /\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|(?<!\d)\d+(?:\.\d+){2,}/gu
+const NOT_A_VALUE = /\d{4}-\d{2}-\d{2}|(?<!\d)\d{4} ?年(?: ?\d{1,2} ?月(?: ?\d{1,2} ?[日号])?)?|(?<!\d)\d{1,2} ?月 ?\d{1,2} ?[日号]|\d{1,2}:\d{2}|(?<!\d)\d+(?:\.\d+){2,}/gu
 const VALUE = /(?<![\w.])\d+(?:\.\d+)?(?![\w.]*\d)/gu
 
 /** The numbers a sentence states, without dates, clock times and version strings. */
@@ -133,15 +133,38 @@ function sentencesOf(text: string): readonly string[] {
     .filter((part) => part !== "" && !/^[|\-\s:]+$/u.test(part))
 }
 
-/** The pointer sentence: the sentence that matches the task best, else the first that is not a heading. */
+/**
+ * Chinese sentences often touch: a boundary without whitespace after `。！？`, with their closing quotes and brackets.
+ * `；` is not one: "缓存过期时间：测试环境60秒；生产环境120秒。" names its topic once for both values. ASCII punctuation still
+ * needs a space, which keeps decimals and versions whole.
+ */
+const TOUCHING_SENTENCE = /(?![。！？”’」』）》】)\]])(?<=[。！？][”’」』）》】)\]]*)/u
+
+/**
+ * The pointer sentence: the sentence that matches the task best, else the first that is not a heading. When it states
+ * no value, the touching sentences after it are added up to the first that does ("缓存过期时间已调整。现在是120秒。"), or, when
+ * none after it does, those before it back to the nearest that does. The result must fit in a pointer. Sentences on
+ * other lines or after a space are not added: they are often about something else.
+ */
 export function pointerSentence(text: string, task: string): string {
-  const sentences = sentencesOf(text)
-  if (sentences.length === 0) return text.trim().slice(0, POINTER_CHARS)
+  const parts = sentencesOf(text).flatMap((run, runIndex) => run.split(TOUCHING_SENTENCE).map((sentence) => ({ sentence, runIndex })))
+  if (parts.length === 0) return text.trim().slice(0, POINTER_CHARS)
+  const sentences = parts.map((part) => part.sentence)
   const scores = focusScores(focusTerms(task), sentences)
   let best = sentences.findIndex((sentence) => !sentence.startsWith("#"))
   if (best < 0) best = 0
   scores.forEach((score, index) => { if (score > (scores[best] ?? 0)) best = index })
-  const sentence = (sentences[best] ?? "").replace(/^#+\s*/u, "").replace(/^[-*]\s+/u, "")
+  const plain = (value: string) => value.replace(/^#+\s*/u, "").replace(/^[-*]\s+/u, "")
+  const sentence = plain(sentences[best] ?? "")
+  if (statedValues(sentence).size === 0) {
+    const states = (part: (typeof parts)[number]) => part.runIndex === parts[best]?.runIndex && statedValues(part.sentence).size > 0
+    const after = parts.findIndex((part, index) => index > best && states(part))
+    const value = after >= 0 ? after : parts.findLastIndex((part, index) => index < best && states(part))
+    if (value >= 0) {
+      const joined = plain(sentences.slice(Math.min(best, value), Math.max(best, value) + 1).join(""))
+      if (joined.length <= POINTER_CHARS) return joined
+    }
+  }
   if (sentence.length <= POINTER_CHARS) return sentence
   const cut = sentence.slice(0, POINTER_CHARS)
   const space = cut.lastIndexOf(" ")

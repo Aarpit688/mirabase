@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import type { RoutedItem } from "./assemble.js"
 import { CARD_NOTE, compactItemBlock, POINTER_NOTE, renderCompactContext } from "./compact-render.js"
+import { needTerms } from "./coverage.js"
 import { cardText, CARD_SUMMARY_CHARS, focusedExcerpt, gradeDetail, markSuperseded, MAX_POINTERS, pointerSentence, pointerSlots, POINTERS_WITH_EXCERPTS, statedValues, WHOLE_TEXT, withoutRepeats, withoutWholeTextWhereMasked, type EntryCard } from "./graded-detail.js"
 import { timeModeOf } from "./plan.js"
 
@@ -40,6 +41,36 @@ describe("markSuperseded (current-state tasks)", () => {
     expect(marked.map((value) => value.newer_source)).toEqual(["c3", undefined, undefined, "c3", undefined])
   })
 
+  test("a shared replica count in the preceding Chinese sentence does not hide a TTL change", () => {
+    const question = "当前缓存过期时间是多少？"
+    const previous = item("1", "副本数为3。缓存过期时间为300秒。", { stated_date: "2026-11-07" })
+    const current = item("2", "副本数为3。缓存过期时间为120秒。", { stated_date: "2026-11-21" })
+    const marked = markSuperseded([previous, current], question, needTerms(question))
+    expect(marked.map((value) => value.newer_source)).toEqual(["c2", undefined])
+    expect(pointerSentence(current.text, question)).toBe("缓存过期时间为120秒。")
+  })
+
+  test("a Chinese value in the sentence after its topic is compared, in the newest file and in older ones", () => {
+    const question = "当前缓存过期时间是多少？"
+    const terms = needTerms(question)
+    const marks = (items: readonly RoutedItem[], task = question) => markSuperseded(items, task, needTerms(task)).map((value) => value.newer_source)
+    const newest = item("1", "缓存过期时间已调整。现在是120秒。", { stated_date: "2026-11-21" })
+    const old = item("2", "缓存过期时间为300秒。", { stated_date: "2026-11-07" })
+    const undated = item("3", "缓存过期时间为120秒。")
+    expect(marks([newest, old, undated])).toEqual([undefined, "c1", undefined])
+    // A date in the topic sentence is not its value, and the value may also come before the topic.
+    expect(marks([{ ...newest, text: "缓存过期时间于11月21日调整。现在是120秒。" }, old, undated])).toEqual([undefined, "c1", undefined])
+    expect(marks([{ ...newest, text: "现在是120秒。缓存过期时间已调整。" }, old, undated])).toEqual([undefined, "c1", undefined])
+    const graded = gradeDetail({ fullItems: 6, purpose: "task", time: "current" }, question, markSuperseded([newest, old, undated], question, terms))
+    expect(graded.map((value) => [value.citation_id, value.detail])).toEqual([["c1", "full"], ["c3", "full"], ["c2", "pointer"]])
+
+    const current = item("1", "缓存过期时间为120秒。", { stated_date: "2026-11-21" })
+    expect(marks([current, item("2", "缓存过期时间有规定。现在是300秒。", { stated_date: "2026-11-07" })])).toEqual([undefined, "c1"])
+    expect(marks([
+      item("1", "副本数为3个。", { stated_date: "2026-11-21" }), item("2", "副本数是多少？5个。", { stated_date: "2026-11-07" }),
+    ], "当前副本数是多少？")).toEqual([undefined, "c1"])
+  })
+
   test("without a dated reference that states a value nothing is marked", () => {
     const items = [item("1", "Instant capture disabled.", { stated_date: "2026-11-21" }), item("2", "Instant capture stays disabled.")]
     expect(markSuperseded(items, "Is instant capture enabled right now?", ["instant", "capture", "enabled", "right", "now"])).toEqual(items)
@@ -47,6 +78,7 @@ describe("markSuperseded (current-state tasks)", () => {
 
   test("dates, clock times and version strings are not values", () => {
     expect([...statedValues("On 2026-11-18 at 09:00 in 1.4.0 the TTL became 120 s")]).toEqual(["120"])
+    expect([...statedValues("2026年起、2026年11月、2026 年 11 月 21 日、11月21日和12月1号之后保留 7 日，3个月内共 120 次")]).toEqual(["7", "3", "120"])
   })
 })
 
@@ -106,7 +138,26 @@ describe("gradeDetail", () => {
 test("pointer sentence: the sentence matching the task, without heading marks, at most 160 characters", () => {
   expect(pointerSentence("# Runbook\n\n1. Check the status page.\n2. Clock skew over 60 seconds rejects tokens.", "clock skew")).toBe("Clock skew over 60 seconds rejects tokens.")
   expect(pointerSentence("# Title only", "x")).toBe("Title only")
+  expect(pointerSentence("Cache TTL is 1.5 s in 1.4.0. Ready.", "cache TTL")).toBe("Cache TTL is 1.5 s in 1.4.0.")
   expect(pointerSentence(`${"word ".repeat(60)}`, "x").length).toBeLessThanOrEqual(161)
+})
+
+test("pointer sentence: touching Chinese sentences", () => {
+  const task = "当前缓存过期时间是多少？"
+  // The value may come one or more sentences after the topic; without one the sentence stays alone.
+  expect(pointerSentence("副本数为3。缓存过期时间已调整。现在是120秒。端口为8080。", task)).toBe("缓存过期时间已调整。现在是120秒。")
+  expect(pointerSentence("缓存过期时间已调整。经过压测。现在是120秒。", task)).toBe("缓存过期时间已调整。经过压测。现在是120秒。")
+  expect(pointerSentence("缓存过期时间已调整。请看公告。", task)).toBe("缓存过期时间已调整。")
+  // Without a value after the topic, the nearest one before it.
+  expect(pointerSentence("副本数为3。现在是120秒。缓存过期时间已调整。", task)).toBe("现在是120秒。缓存过期时间已调整。")
+  expect(pointerSentence("缓存过期时间已调整。\n副本数为3。", task)).toBe("缓存过期时间已调整。")
+  // The joined text is at most 160 characters; a value that does not fit is left out, not cut.
+  const filler = (length: number) => `缓存过期时间已调整。${"另".repeat(length)}120秒。`
+  expect(pointerSentence(filler(145), task)).toHaveLength(160)
+  expect(pointerSentence(filler(146), task)).toBe("缓存过期时间已调整。")
+  // A full-width semicolon keeps both values with the topic; a closing quote stays with its sentence.
+  expect(pointerSentence("缓存过期时间：测试环境60秒；生产环境120秒。", "生产环境的缓存过期时间是多少？")).toBe("缓存过期时间：测试环境60秒；生产环境120秒。")
+  expect(pointerSentence("他说：“缓存过期时间为300秒。”副本数为3。", task)).toBe("他说：“缓存过期时间为300秒。”")
 })
 
 test("compact text: a pointer is one fetchable line and the pack ends with one note", () => {
