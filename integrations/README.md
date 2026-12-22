@@ -25,12 +25,13 @@ build it from this checkout (see "Develop").
 | [Mastra](js/mastra/) | `@mirabase/mastra` | Tools; memory processor (input: context, output: store the turn) | `@mastra/core` 1.83.0 |
 | [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.54 |
 | [Google ADK](python/google-adk/) | `mirabase-google-adk` | Memory service (`BaseMemoryService`: sessions stored as conversations, memories searched by meaning, one Space per app and user); tools | `google-adk` 2.17.1 |
+| [Hermes Agent](python/hermes/) (in development) | `mirabase-hermes` | Memory provider: recalls memories with their source before a turn, saves the turn after it through an outbox on disk; one Space per profile | `hermes-agent` 0.19.0 |
 | [MCP install](mcp/) | `@mirabase/mcp` | Interactive installer that adds Mirabase to the hosts found on a machine, signing in with OAuth or using an API key; copy-paste configs and install links for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5) (`/mcp/lean` by default) | formats checked 2026-11-26 |
 | [Import from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee, ChatGPT and Claude exports](migrate/) | `@mirabase/migrate` | One command: detects the export on disk (JSON, JSON Lines, a folder or a ZIP archive) and writes memories, conversations, documents and files to Mirabase with their source ids and times; dry run by default, re-runs add only what is new | shapes read 2026-11-26; Hindsight 2026-12-18; other sources 2026-12-19 |
 
-**Held back from releases:** `mirabase-google-adk`. CI tests it with the others, but its `pyproject.toml` has
-`[tool.mirabase] release = false`, so the release workflow does not build, check or upload it. Delete that table to
-release it with the next version.
+**Held back from releases:** `mirabase-google-adk` and `mirabase-hermes`. CI tests them with the others, but their
+`pyproject.toml` has `[tool.mirabase] release = false`, so the release workflow does not build, check or upload them.
+Delete that table to release one with the next version.
 
 Not built, and why:
 

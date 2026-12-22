@@ -1,0 +1,6 @@
+# Lets this folder be installed as a Hermes plugin: $HERMES_HOME/plugins/mirabase.
+name: mirabase
+version: 0.11.8
+description: Long-term memory from Mirabase, shared with your other agents and with a source for each fact.
+python_dependencies:
+  - mirabase>=0.11.8,<0.12

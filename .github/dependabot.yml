@@ -94,6 +94,7 @@ updates:
       - /integrations/dify
       - /integrations/python/crewai
       - /integrations/python/google-adk
+      - /integrations/python/hermes
       - /integrations/python/langchain
       - /integrations/python/langgraph
       - /integrations/python/llamaindex
