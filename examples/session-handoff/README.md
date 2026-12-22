@@ -67,3 +67,19 @@ This example exits with code 1. A passing run exits with 0. Input errors such as
 - `passed` requires acceptance, verified citation and the correct edit.
 
 [recorded-reads.json](recorded-reads.json) contains reduced receiver traces from synthetic Mirabase runs. IDs are local aliases. The original runs used different prompts from the instructions emitted by `--task`. The original four cases used free-text decisions, which we normalized to the structured fields above. The original empty no-change instruction is represented by null. The scorer trusts the supplied trace and looks for a matching read of the governing document. It does not validate unrelated reads against the fixture. It cannot authenticate a submitted log or measure retrieval ranking.
+
+## When a receiver tries to open a citation
+
+If a receiver tries to read `launch.txt@v2` as a file, try adding this reminder to its prompt.
+
+> A revision identifier is a citation label. Never use it as a file path.
+
+In a [separate experiment with 20 pairs of sessions](https://github.com/mirabase/mirabase/issues/361#issuecomment-7948728635), each pair used the same documents, replayed search results and five-read limit. Only the reminder changed.
+
+| Outcome | Original prompt | With reminder |
+| --- | ---: | ---: |
+| Sessions that tried to open a revision label | 4/20 | 0/20 |
+| Total read attempts | 69 | 68 |
+| Sessions that passed all checks | 17/20 | 16/20 |
+
+Only four pairs differed on the revision-label error (two-sided exact McNemar test, p = 0.125). The sample is too small to draw a firm conclusion about that error, and we saw no gain in overall task success.
