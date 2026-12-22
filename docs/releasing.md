@@ -165,8 +165,9 @@ A release published while the repository has immutable releases on also carries 
 2. Tag only after CI is green on that commit of `main`. `verify` waits up to 45 minutes for a CI run that is still
    going, but refuses a commit whose CI runs have all ended without passing. Every push
    to `main` gets its own CI run, which a later push does not cancel; if that run was cancelled or failed for a reason
-   outside the commit (a runner, the network), open it and use "Re-run all jobs"; if the tag is already pushed and
-   `verify` failed on it, re-run the release's failed jobs once CI is green.
+   outside the commit (a runner, the network), open it and use "Re-run all jobs" (a job that got no runner starts again
+   by itself, at most twice: `retry-lost-jobs.yml`); if the tag is already pushed and `verify` failed on it, re-run the
+   release's failed jobs once CI is green.
    Tag the commit that carries the version and the dated changelog, and push the tag, after the preflight passes:
    ```sh
    scripts/publish/preflight.sh vX.Y.Z

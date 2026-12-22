@@ -4,13 +4,20 @@
 #   is added;
 # - a pull request labeled needs-info: the author comments or pushes, needs-info and stale are removed.
 # Nothing is checked out or run from the repository, also for pull requests from forks: the jobs only change labels.
+#
+# A push is noticed through the run of "Repository agent PR events", which has no permissions. It also starts when the
+# author reopens the pull request or marks it ready for review, which counts as a reply too. For an outside contributor
+# it waits until a maintainer approves it, and while the pull request conflicts with its base branch GitHub does not
+# start it: then the author has to comment. `pull_request_target` has neither limit, but GitHub does not start it on a
+# public repository unless a policy allows it.
 name: Back to triage on the author's reply
 
 on:
   issue_comment:
     types: [created]
-  pull_request_target:
-    types: [synchronize]
+  workflow_run:
+    workflows: [Repository agent PR events]
+    types: [completed]
 
 permissions: {}
 
@@ -42,21 +49,17 @@ jobs:
             }
             await github.rest.issues.addLabels({ owner, repo, issue_number, labels: ['triage'] })
 
-  pull-request:
+  pull-request-comment:
     if: >-
       github.repository == 'mirabase/mirabase' &&
-      ((github.event_name == 'issue_comment' &&
-        github.event.issue.pull_request != null &&
-        github.event.issue.state == 'open' &&
-        github.event.comment.user.login == github.event.issue.user.login &&
-        contains(github.event.issue.labels.*.name, 'needs-info')) ||
-       (github.event_name == 'pull_request_target' &&
-        github.event.sender.login == github.event.pull_request.user.login &&
-        contains(github.event.pull_request.labels.*.name, 'needs-info')))
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request != null &&
+      github.event.issue.state == 'open' &&
+      github.event.comment.user.login == github.event.issue.user.login &&
+      contains(github.event.issue.labels.*.name, 'needs-info')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      issues: write
       pull-requests: write
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -69,5 +72,42 @@ jobs:
                 await github.rest.issues.removeLabel({ owner, repo, issue_number, name })
               } catch (error) {
                 if (error.status !== 404) throw error
+              }
+            }
+
+  pull-request-push:
+    if: >-
+      github.repository == 'mirabase/mirabase' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            // The pull request can change the workflow whose run started this one, its title included. So only what
+            // GitHub records about that run is used: who pushed which commit to which branch, and when.
+            const { owner, repo } = context.repo
+            const run = context.payload.workflow_run
+            if (!run.head_repository) return // the fork is gone
+            const head = `${run.head_repository.owner.login}:${run.head_branch}`
+            const { data: pulls } = await github.rest.pulls.list({ owner, repo, state: 'open', head })
+            for (const pull of pulls) {
+              if (pull.head.sha !== run.head_sha || pull.user.login !== run.actor.login) continue
+              if (!pull.labels.some((label) => label.name === 'needs-info')) continue
+              // The run may have waited for approval or a runner: a label put on after the push asks for more.
+              const issue_number = pull.number
+              const events = await github.paginate(github.rest.issues.listEvents, { owner, repo, issue_number, per_page: 100 })
+              const asked = events.findLast((event) => event.event === 'labeled' && event.label.name === 'needs-info')
+              if (asked === undefined || Date.parse(asked.created_at) > Date.parse(run.created_at)) continue
+              for (const name of ['needs-info', 'stale']) {
+                try {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number, name })
+                } catch (error) {
+                  if (error.status !== 404) throw error
+                }
               }
             }

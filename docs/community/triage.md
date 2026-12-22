@@ -66,14 +66,16 @@ the maintainers stays open however old it is.
 
 ## The life of a pull request
 
-1. **Opened.** The `DCO` check looks for a sign-off on every commit, and CI runs. For a first-time contributor, CI may
-   wait until a maintainer has looked at the change and approved the run.
+1. **Opened.** The `DCO` check looks for a sign-off on every commit, and CI runs. For an outside contributor, both wait
+   until a maintainer has looked at the change and approved the runs.
 2. **Review.** A maintainer reviews it ([MAINTAINERS.md](../../MAINTAINERS.md)). A pull request for anything
    larger than a small fix needs an `accepted` issue first; without one, the review starts with the approach.
-3. **Changes requested.** The pull request gets `needs-info` and waits on its author. When the author pushes or
-   comments, `needs-info` comes off by itself and the pull request waits on the maintainers again. With no reply it is
-   marked `stale` after 30 days and closed 14 days later; comment on it and a maintainer reopens it. A pull request
-   that waits on the maintainers is never closed for its age.
+3. **Changes requested.** The pull request gets `needs-info` and waits on its author. When the author comments in the
+   conversation, `needs-info` comes off by itself and the pull request waits on the maintainers again. A push does the
+   same, but not while the pull request conflicts with `main`, and for an outside contributor only once a maintainer has
+   approved the runs: so comment there when you have pushed. With no reply it is marked `stale` after 30 days and closed
+   14 days later; comment on it and a maintainer reopens it. A pull request that waits on the maintainers is never
+   closed for its age.
 4. **Approved.** For now, the change is applied in the maintainers' repository and reaches `main` in the next export
    commit, with a `Co-authored-by` line for you
    ([How approved pull requests reach main](../../CONTRIBUTING.md#how-approved-pull-requests-reach-main-for-now)). The
@@ -111,9 +113,10 @@ A maintainer may use an AI tool to find duplicates, try a reproduction or draft 
 |---|---|
 | The repository agent suggests issue labels, reviews PR updates when enabled and answers `/tally` commands from maintainers | [Setup, triggers and counting rules](../review-bot.md) |
 | The issue forms add `triage` and a `type/*` label; a blank issue gets no labels | [.github/ISSUE_TEMPLATE/](../../.github/ISSUE_TEMPLATE) |
-| An issue that waits on its author goes back to `triage` when the author replies; a pull request loses `needs-info` when its author pushes or comments | [back-to-triage.yml](../../.github/workflows/back-to-triage.yml) |
+| An issue that waits on its author goes back to `triage` when the author replies; a pull request loses `needs-info` when its author comments, pushes, reopens it or marks it ready for review ("Changes requested" above has the limits) | [back-to-triage.yml](../../.github/workflows/back-to-triage.yml) |
 | What waits on its author with no reply is marked `stale`, then closed (14 + 7 days for issues, 30 + 14 for pull requests; never `priority/p0` or `type/security` issues) | [stale.yml](../../.github/workflows/stale.yml) |
 | Every commit of a pull request is signed off | [dco.yml](../../.github/workflows/dco.yml) |
+| A CI job that GitHub never gave a runner starts again, at most twice; a job that ran and failed does not, unless several jobs got no runner: then everything that failed starts again | [retry-lost-jobs.yml](../../.github/workflows/retry-lost-jobs.yml) |
 | The release notes credit everyone named in a `Co-authored-by` line since the previous version | [release-notes.yml](../../.github/workflows/release-notes.yml) |
 | The labels on GitHub match [labels.yml](../../.github/labels.yml), here and in mirabase/skills | [sync-labels.sh](../../.github/sync-labels.sh), run by a maintainer (`--repo mirabase/skills` for the other repository); it never deletes, and `--prune` lists the labels that are not in the file, which the maintainer then deletes by hand |
 | Alerts for vulnerable dependencies (Security → Dependabot), and pull requests that fix them once security updates are on; until then a maintainer triages the alerts before each release | [dependabot.yml](../../.github/dependabot.yml), [releasing.md](../releasing.md#every-release) |

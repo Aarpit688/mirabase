@@ -91,13 +91,20 @@ jobs:
           cache: pnpm
       # Media and image tests in the unit tier run the real ffmpeg and ffprobe; the runner image does not ship them.
       - name: Media tools used by some engine tests
+        timeout-minutes: 15
         run: &install-media |
           # Both packages come from Ubuntu. Isolate this install from unrelated vendor feeds on hosted runners.
           sources=/etc/apt/sources.list.d/ubuntu.sources
           if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
           [[ -s "$sources" ]] || { echo "::error::Missing Ubuntu package sources"; exit 1; }
           apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
-          sudo apt-get "${apt_options[@]}" update --error-on=any
+          # This takes half a minute, but a mirror can stop answering without an error (it once held the step until the
+          # job's 30-minute limit). So the download has its own time limits, and three tries.
+          download() {
+            sudo timeout 90 apt-get "${apt_options[@]}" update --error-on=any &&
+              sudo timeout 180 apt-get "${apt_options[@]}" install -y --no-install-recommends --download-only ffmpeg poppler-utils
+          }
+          download || download || download
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends ffmpeg poppler-utils
       - run: pnpm install --frozen-lockfile
       - name: Domain packages
@@ -429,6 +436,7 @@ jobs:
           docker compose -f docker-compose.object-store-test.yml up -d --wait objects
           docker compose -f docker-compose.object-store-test.yml run --rm bucket
       - name: Media tools used by some engine tests
+        timeout-minutes: 15
         run: *install-media
       - run: pnpm install --frozen-lockfile
       - name: Engine tests on real services (shard ${{ matrix.shard }} of 4)

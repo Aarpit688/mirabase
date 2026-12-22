@@ -1,5 +1,6 @@
 # This workflow runs for PRs, including forks. It has no credentials and never checks out code.
 # The default-branch worker verifies these GitHub resource IDs through the API before acting.
+# back-to-triage.yml starts from these runs too: it learns from them that the author pushed.
 name: Repository agent PR events
 run-name: >-
   ${{ github.event_name == 'pull_request' && format('Review PR {0}', github.event.pull_request.number) ||
