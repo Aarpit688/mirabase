@@ -1,9 +1,13 @@
 package gitws_test
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -84,6 +88,7 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
 	srv := httptest.NewServer(fakeserver.New(fakeserver.Options{Key: "k"}))
 	t.Cleanup(srv.Close)
 	c := api.New(srv.URL, "k")
@@ -383,4 +388,394 @@ func TestRestoreRefusesEscapingOverlay(t *testing.T) {
 	if _, err := r.g.Restore(ctx, cp.ID, filepath.Join(t.TempDir(), "r")); err == nil {
 		t.Fatal("a path that escapes the working tree must be rejected")
 	}
+}
+
+func TestRestoreRefusesDotGitRootAbsoluteAndSymlinkEscapes(t *testing.T) {
+	ctx := context.Background()
+
+	// Rejects .git targets, case-variant .GIT, root ".", empty, NUL, parent traversal, and absolute paths with specific errors.
+	for _, tc := range []struct {
+		name string
+		path string
+		want string
+	}{
+		{"empty", "", "escapes the working tree"},
+		{"dot", ".", "escapes the working tree"},
+		{"dot_slash", "./", "escapes the working tree"},
+		{"dotdot", "..", "escapes the working tree"},
+		{"dotdot_slash", "../x", "escapes the working tree"},
+		{"nul", "a\x00b", "escapes the working tree"},
+		{"abs", "/etc/passwd", "escapes the working tree"},
+		{"dotgit", ".git", "targets .git"},
+		{"dotgit_config", ".git/config", "targets .git"},
+		{"upper_dotgit", ".GIT/hooks/post-checkout", "targets .git"},
+		{"nested_dotgit", "sub/.git/config", "targets .git"},
+	} {
+		t.Run("path_"+tc.name, func(t *testing.T) {
+			r := newRig(t)
+			dst := filepath.Join(t.TempDir(), "r")
+			st := gitws.State{Version: 1, Overlay: gitws.Overlay{Entries: []gitws.OverlayEntry{{Path: tc.path, Op: "delete"}}}}
+			cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "bad", st, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = r.g.Restore(ctx, cp.ID, dst)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("overlay path %q err = %v, want substring %q", tc.path, err, tc.want)
+			}
+			if _, serr := os.Stat(filepath.Join(dst, ".git", "config")); serr != nil {
+				t.Fatalf(".git/config was removed or corrupted for %q: %v", tc.path, serr)
+			}
+		})
+	}
+
+	// Rejects deleting through a symlink created by the same overlay manifest.
+	t.Run("symlink_delete_escape", func(t *testing.T) {
+		r := newRig(t)
+		outside := t.TempDir()
+		victim := filepath.Join(outside, "victim.txt")
+		if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		st := gitws.State{
+			Version: 1,
+			Overlay: gitws.Overlay{
+				Entries: []gitws.OverlayEntry{
+					{Path: "esc", Op: "symlink", LinkTarget: outside},
+					{Path: "esc/victim.txt", Op: "delete"},
+				},
+			},
+		}
+		cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "symdel", st, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.g.Restore(ctx, cp.ID, filepath.Join(t.TempDir(), "r")); err == nil || !strings.Contains(err.Error(), "traverses symlink") {
+			t.Fatalf("deleting through an overlay symlink err = %v, want substring %q", err, "traverses symlink")
+		}
+		if _, err := os.Stat(victim); err != nil {
+			t.Fatalf("outside victim file was deleted through symlink: %v", err)
+		}
+	})
+
+	// Rejects writing a tar file through a symlink created by the same overlay manifest.
+	t.Run("symlink_file_write_escape", func(t *testing.T) {
+		r := newRig(t)
+		outside := t.TempDir()
+		payload := []byte("escaped")
+		fileSum := sha256.Sum256(payload)
+		var tarBuf bytes.Buffer
+		tw := tar.NewWriter(&tarBuf)
+		if err := tw.WriteHeader(&tar.Header{Name: "esc/pwned.txt", Size: int64(len(payload)), Mode: 0o644, Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		tarBytes := tarBuf.Bytes()
+		tarSum := sha256.Sum256(tarBytes)
+		tarSHA := hex.EncodeToString(tarSum[:])
+		if err := r.api.PutObject(ctx, "s", r.g.Branch, tarSHA, bytes.NewReader(tarBytes), int64(len(tarBytes))); err != nil {
+			t.Fatal(err)
+		}
+		st := gitws.State{
+			Version: 1,
+			Overlay: gitws.Overlay{
+				Objects: []string{tarSHA},
+				Size:    int64(len(tarBytes)),
+				SHA256:  tarSHA,
+				Entries: []gitws.OverlayEntry{
+					{Path: "esc", Op: "symlink", LinkTarget: outside},
+					{Path: "esc/pwned.txt", Op: "file", Mode: 0o644, Size: int64(len(payload)), SHA256: hex.EncodeToString(fileSum[:])},
+				},
+			},
+		}
+		cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "symwrite", st, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.g.Restore(ctx, cp.ID, filepath.Join(t.TempDir(), "r")); err == nil || !strings.Contains(err.Error(), "traverses symlink") {
+			t.Fatalf("writing a file through an overlay symlink err = %v, want substring %q", err, "traverses symlink")
+		}
+		if _, err := os.Stat(filepath.Join(outside, "pwned.txt")); err == nil {
+			t.Fatal("file was created outside the working tree through symlink")
+		}
+	})
+
+	putSingleFileTar := func(t *testing.T, r *rig, name string, mode int64, payload []byte) (tarSHA string, tarSize int64, fileSHA string) {
+		t.Helper()
+		fileSum := sha256.Sum256(payload)
+		var tarBuf bytes.Buffer
+		tw := tar.NewWriter(&tarBuf)
+		if err := tw.WriteHeader(&tar.Header{Name: name, Size: int64(len(payload)), Mode: mode, Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		tarBytes := tarBuf.Bytes()
+		tarSum := sha256.Sum256(tarBytes)
+		tarSHA = hex.EncodeToString(tarSum[:])
+		if err := r.api.PutObject(ctx, "s", r.g.Branch, tarSHA, bytes.NewReader(tarBytes), int64(len(tarBytes))); err != nil {
+			t.Fatal(err)
+		}
+		return tarSHA, int64(len(tarBytes)), hex.EncodeToString(fileSum[:])
+	}
+
+	// Rejects overwriting .git/config via an in-tree symlink x -> .git.
+	t.Run("in_tree_symlink_git_config_overwrite", func(t *testing.T) {
+		r := newRig(t)
+		payload := []byte("[core]\n\tpwned = true\n")
+		tarSHA, tarSize, fileSHA := putSingleFileTar(t, r, "x/config", 0o644, payload)
+		st := gitws.State{
+			Version: 1,
+			Overlay: gitws.Overlay{
+				Objects: []string{tarSHA},
+				Size:    tarSize,
+				SHA256:  tarSHA,
+				Entries: []gitws.OverlayEntry{
+					{Path: "x", Op: "symlink", LinkTarget: ".git"},
+					{Path: "x/config", Op: "file", Mode: 0o644, Size: int64(len(payload)), SHA256: fileSHA},
+				},
+			},
+		}
+		cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "symgitconfig", st, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(ctx, cp.ID, dst); err == nil || !strings.Contains(err.Error(), "traverses symlink") {
+			t.Fatalf("in-tree symlink .git/config write err = %v, want substring %q", err, "traverses symlink")
+		}
+		got, err := os.ReadFile(filepath.Join(dst, ".git", "config"))
+		if err != nil {
+			t.Fatalf("reading .git/config: %v", err)
+		}
+		if strings.Contains(string(got), "pwned") {
+			t.Fatal(".git/config was overwritten through an in-tree symlink")
+		}
+	})
+
+	// Rejects dropping an executable hook into .git/hooks via an in-tree symlink x -> .git/hooks.
+	t.Run("in_tree_symlink_git_hook_write", func(t *testing.T) {
+		r := newRig(t)
+		payload := []byte("#!/bin/sh\necho pwned\n")
+		tarSHA, tarSize, fileSHA := putSingleFileTar(t, r, "x/post-checkout", 0o755, payload)
+		st := gitws.State{
+			Version: 1,
+			Overlay: gitws.Overlay{
+				Objects: []string{tarSHA},
+				Size:    tarSize,
+				SHA256:  tarSHA,
+				Entries: []gitws.OverlayEntry{
+					{Path: "x", Op: "symlink", LinkTarget: ".git/hooks"},
+					{Path: "x/post-checkout", Op: "file", Mode: 0o755, Size: int64(len(payload)), SHA256: fileSHA},
+				},
+			},
+		}
+		cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "symgithook", st, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(ctx, cp.ID, dst); err == nil || !strings.Contains(err.Error(), "traverses symlink") {
+			t.Fatalf("in-tree symlink .git/hooks/post-checkout write err = %v, want substring %q", err, "traverses symlink")
+		}
+		if _, err := os.Stat(filepath.Join(dst, ".git", "hooks", "post-checkout")); err == nil {
+			t.Fatal(".git/hooks/post-checkout was created through an in-tree symlink")
+		}
+	})
+
+	// Rejects deleting .git/index via an in-tree symlink x -> .git (using a saved commit so .git/index exists).
+	t.Run("in_tree_symlink_git_index_delete", func(t *testing.T) {
+		r := newRig(t)
+		src := repo(t)
+		_, baseState := save(t, r, src, "base", gitws.SaveOptions{})
+		st := *baseState
+		st.Overlay = gitws.Overlay{
+			Entries: []gitws.OverlayEntry{
+				{Path: "x", Op: "symlink", LinkTarget: ".git"},
+				{Path: "x/index", Op: "delete"},
+			},
+		}
+		cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "symgitindex", st, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(ctx, cp.ID, dst); err == nil || !strings.Contains(err.Error(), "traverses symlink") {
+			t.Fatalf("in-tree symlink .git/index delete err = %v, want substring %q", err, "traverses symlink")
+		}
+		if _, err := os.Stat(filepath.Join(dst, ".git", "index")); err != nil {
+			t.Fatalf(".git/index was deleted through an in-tree symlink: %v", err)
+		}
+	})
+
+	// Rejects planting a symlink inside .git/hooks through an earlier symlink x -> .git.
+	t.Run("in_tree_symlink_op_git_hook", func(t *testing.T) {
+		r := newRig(t)
+		payload := []byte("#!/bin/sh\necho pwned\n")
+		tarSHA, tarSize, fileSHA := putSingleFileTar(t, r, "evil.sh", 0o755, payload)
+		st := gitws.State{
+			Version: 1,
+			Overlay: gitws.Overlay{
+				Objects: []string{tarSHA},
+				Size:    tarSize,
+				SHA256:  tarSHA,
+				Entries: []gitws.OverlayEntry{
+					{Path: "x", Op: "symlink", LinkTarget: ".git"},
+					{Path: "x/hooks/post-checkout", Op: "symlink", LinkTarget: "../../evil.sh"},
+					{Path: "evil.sh", Op: "file", Mode: 0o755, Size: int64(len(payload)), SHA256: fileSHA},
+				},
+			},
+		}
+		cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "symopgithook", st, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(ctx, cp.ID, dst); err == nil || !strings.Contains(err.Error(), "traverses symlink") {
+			t.Fatalf("symlink-op through in-tree symlink err = %v, want substring %q", err, "traverses symlink")
+		}
+		if _, err := os.Lstat(filepath.Join(dst, ".git", "hooks", "post-checkout")); !os.IsNotExist(err) {
+			t.Fatalf(".git/hooks/post-checkout exists or unexpected stat error: %v", err)
+		}
+	})
+
+	// Rejects overwriting .git/config via a nested symlink parent d/x -> ../.git.
+	t.Run("nested_symlink_parent_git_config_overwrite", func(t *testing.T) {
+		r := newRig(t)
+		payload := []byte("[core]\n\tpwned = true\n")
+		tarSHA, tarSize, fileSHA := putSingleFileTar(t, r, "d/x/config", 0o644, payload)
+		st := gitws.State{
+			Version: 1,
+			Overlay: gitws.Overlay{
+				Objects: []string{tarSHA},
+				Size:    tarSize,
+				SHA256:  tarSHA,
+				Entries: []gitws.OverlayEntry{
+					{Path: "d/x", Op: "symlink", LinkTarget: "../.git"},
+					{Path: "d/x/config", Op: "file", Mode: 0o644, Size: int64(len(payload)), SHA256: fileSHA},
+				},
+			},
+		}
+		cp, err := r.api.CreateCheckpoint(ctx, "s", r.g.Branch, "nestedsym", st, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(ctx, cp.ID, dst); err == nil || !strings.Contains(err.Error(), `traverses symlink "d/x"`) {
+			t.Fatalf("nested symlink parent err = %v, want substring %q", err, `traverses symlink "d/x"`)
+		}
+		got, err := os.ReadFile(filepath.Join(dst, ".git", "config"))
+		if err != nil {
+			t.Fatalf("reading .git/config: %v", err)
+		}
+		if strings.Contains(string(got), "pwned") {
+			t.Fatal(".git/config was overwritten through a nested symlink parent")
+		}
+	})
+
+	// Save skips untracked paths containing a case-insensitive .git segment (logging "not saved") so Restore succeeds.
+	t.Run("save_skips_case_variant_dotgit_and_restores", func(t *testing.T) {
+		r := newRig(t)
+		src := repo(t)
+		// Force case-sensitive listing so git ls-files reports fixtures/.GIT on macOS just like Linux.
+		run(t, src, "config", "core.ignorecase", "false")
+		write(t, src, "fixtures/.GIT", "not git metadata\n")
+		write(t, src, "fixtures/keep.txt", "kept\n")
+
+		origStderr := os.Stderr
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stderr = pw
+		t.Cleanup(func() {
+			os.Stderr = origStderr
+			pw.Close()
+			pr.Close()
+		})
+		cpID, st := save(t, r, src, "dotgit-skip", gitws.SaveOptions{})
+		pw.Close()
+		os.Stderr = origStderr
+		logBytes, err := io.ReadAll(pr)
+		pr.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(logBytes), "not saved:") || !strings.Contains(string(logBytes), "fixtures/.GIT") {
+			t.Fatalf("expected 'not saved' log for fixtures/.GIT, got:\n%s", string(logBytes))
+		}
+		for _, e := range st.Overlay.Entries {
+			if strings.EqualFold(filepath.Base(e.Path), ".git") {
+				t.Fatalf("unexpected .git overlay entry saved: %+v", e)
+			}
+		}
+
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(ctx, cpID, dst); err != nil {
+			t.Fatalf("Restore failed after skipping fixtures/.GIT: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(dst, "fixtures", ".GIT")); !os.IsNotExist(err) {
+			t.Fatalf("fixtures/.GIT should not have been restored: %v", err)
+		}
+		got, err := os.ReadFile(filepath.Join(dst, "fixtures", "keep.txt"))
+		if err != nil || string(got) != "kept\n" {
+			t.Fatalf("fixtures/keep.txt = %q (%v), want %q", string(got), err, "kept\n")
+		}
+	})
+
+	// Ordinary filenames containing backslashes on macOS/Linux survive a Save + Restore round trip.
+	t.Run("backslash_filename_roundtrip", func(t *testing.T) {
+		r := newRig(t)
+		src := repo(t)
+		write(t, src, `a\b.txt`, "backslash ok\n")
+		cpID, _ := save(t, r, src, "bs", gitws.SaveOptions{})
+		dst := filepath.Join(t.TempDir(), "r")
+		if _, err := r.g.Restore(ctx, cpID, dst); err != nil {
+			t.Fatalf("Restore failed on backslash filename: %v", err)
+		}
+		got, err := os.ReadFile(filepath.Join(dst, `a\b.txt`))
+		if err != nil {
+			t.Fatalf("reading restored backslash file: %v", err)
+		}
+		if string(got) != "backslash ok\n" {
+			t.Fatalf("content = %q, want %q", string(got), "backslash ok\n")
+		}
+	})
+}
+
+func TestSaveDetachedHeadUnchangedAddsNoBundle(t *testing.T) {
+	r := newRig(t)
+	d := repo(t)
+	run(t, d, "checkout", "-q", "--detach", "HEAD")
+	write(t, d, "detached.txt", "only on detached head\n")
+	run(t, d, "add", "detached.txt")
+	run(t, d, "commit", "-qm", "detached")
+	head := run(t, d, "rev-parse", "HEAD")
+
+	_, st1 := save(t, r, d, "c1", gitws.SaveOptions{})
+	if len(st1.Bundles) != 1 {
+		t.Fatalf("first save: expected 1 bundle, got %d", len(st1.Bundles))
+	}
+	id2, st2 := save(t, r, d, "c2", gitws.SaveOptions{})
+	if len(st2.Bundles) != len(st1.Bundles) {
+		t.Fatalf("second save of unchanged detached HEAD added a bundle: got %d, want %d", len(st2.Bundles), len(st1.Bundles))
+	}
+
+	dst := filepath.Join(t.TempDir(), "r")
+	if _, err := r.g.Restore(context.Background(), id2, dst); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, dst, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("restored HEAD: got %s, want %s", got, head)
+	}
+	same(t, d, dst)
 }

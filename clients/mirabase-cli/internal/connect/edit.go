@@ -158,7 +158,14 @@ func (s *tomlState) scan(line string) {
 				i++
 				continue
 			}
-			i += 3
+			// TOML allows one or two quote characters immediately before the closing triple quote
+			// (e.g. """hello"""" or '''hello'''''). Advance past up to two trailing matching quotes
+			// so they are not re-parsed as the start of a new string.
+			end := i + 3
+			for extra := 0; extra < 2 && end < len(line) && line[end] == s.str[0]; extra++ {
+				end++
+			}
+			i = end
 			s.str = ""
 			continue
 		}
@@ -196,13 +203,23 @@ var (
 	simpleTOMLLine  = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*'|[A-Za-z0-9_+.:-]+)\s*(?:#.*)?$`)
 )
 
+type tomlEditStatus int
+
+const (
+	tomlEdited tomlEditStatus = iota
+	tomlNotSimple
+	tomlUnclosed
+)
+
 // editTOML returns config.toml with url and bearer_token_env_var of [mcp_servers.mirabase] set as in table. It is
 // edited as text, and only in the two cases that text editing gets right: the file does not define a mirabase server at
 // all (the table is added at the end), or it has exactly one plain [mcp_servers.mirabase] header whose lines are single
 // key = value lines (the two keys are set where they stand, every other line stays). Anything else (a comment on the
 // header, a quoted or dotted key, an inline table, a value over several lines, a sub-table, a stdio server with a
-// command) gives ok false: appending would define the server twice and cutting would lose lines.
-func editTOML(text, table string) (next string, ok bool) {
+// command) returns tomlNotSimple: appending would define the server twice and cutting would lose lines. A file that
+// ends inside an unclosed multiline string, array, or inline table returns tomlUnclosed so the caller can explain that
+// the file is incomplete rather than claiming a mirabase server already exists.
+func editTOML(text, table string) (next string, status tomlEditStatus) {
 	lines := strings.Split(text, "\n")
 	const section = "mcp_servers"
 	var st tomlState
@@ -224,7 +241,7 @@ func editTOML(text, table string) (next string, ok bool) {
 			m := plainTOMLHeader.FindStringSubmatch(t)
 			if m == nil {
 				if strings.Contains(t, serverName) || strings.Contains(t, `\`) {
-					return "", false
+					return "", tomlNotSimple
 				}
 				current = nil
 				continue
@@ -232,7 +249,7 @@ func editTOML(text, table string) (next string, ok bool) {
 			current = strings.Split(m[1], ".")
 			if len(current) >= 2 && current[0] == section && current[1] == serverName {
 				if len(current) > 2 {
-					return "", false
+					return "", tomlNotSimple
 				}
 				count++
 				start = i
@@ -242,10 +259,10 @@ func editTOML(text, table string) (next string, ok bool) {
 		if inOwn() {
 			m := simpleTOMLLine.FindStringSubmatch(t)
 			if m == nil || st.open() || m[1] == "command" {
-				return "", false
+				return "", tomlNotSimple
 			}
 			if _, dup := seen[m[1]]; dup {
-				return "", false
+				return "", tomlNotSimple
 			}
 			seen[m[1]] = i
 			continue
@@ -255,21 +272,24 @@ func editTOML(text, table string) (next string, ok bool) {
 		atRoot := current != nil && len(current) == 0
 		inSection := len(current) == 1 && current[0] == section
 		if (atRoot || inSection || current == nil) && (strings.Contains(key, serverName) || strings.Contains(key, `\`)) {
-			return "", false
+			return "", tomlNotSimple
 		}
 		if (atRoot || current == nil) && strings.Trim(strings.TrimSpace(key), `"'`) == section {
-			return "", false
+			return "", tomlNotSimple
 		}
 	}
+	if st.open() {
+		return "", tomlUnclosed
+	}
 	if count > 1 {
-		return "", false
+		return "", tomlNotSimple
 	}
 	if count == 0 {
 		body := strings.TrimRight(text, "\n")
 		if body == "" {
-			return table, true
+			return table, tomlEdited
 		}
-		return body + "\n\n" + table, true
+		return body + "\n\n" + table, tomlEdited
 	}
 	if end < 0 {
 		end = len(lines)
@@ -295,7 +315,7 @@ func editTOML(text, table string) (next string, ok bool) {
 	if !strings.HasSuffix(next, "\n") {
 		next += "\n"
 	}
-	return next, true
+	return next, tomlEdited
 }
 
 // The comment lines around the block connect owns in a dsh patch file. integrations/mcp writes the same two lines.

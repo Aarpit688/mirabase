@@ -43,6 +43,7 @@ to a file first.
 | ChatGPT | Settings, Data controls, Export data: the `.zip`, its folder, or `conversations.json`; a pasted list of saved memories as a `.txt` file | Every conversation on the branch you last saw, with its dates; custom instructions as preferences |
 | Claude | Settings, Privacy, Export data: the `.zip`, its folder, or its JSON files | Every conversation on its newest branch, attachments' text, project documents and instructions, memory |
 | Markdown folder or Obsidian vault | Pass the folder directly: `npx @mirabase/migrate markdown ~/Notes/MyVault` (`obsidian` also works, or omit the source for auto-detection). If a folder holds both `.obsidian/` and another product's export (such as a Letta memory folder opened in Obsidian), name that source explicitly (`letta`, `chatgpt`, `claude`). | Every `.md` and `.txt` note as a versioned file under `/imports/<folder>/`, with front matter preserved; hidden folders (`.obsidian/`, `.trash/`) are skipped |
+| Claude Code | The project folder (`./my-project`, with its `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules/`) and its auto-memory folder, `~/.claude/projects/<project>/memory` ([below](#migrate-from-claude-code-to-mirabase)) | Each of those Markdown files as a file, unchanged, under `/imports/claude-code/<project>/`; settings, credentials and session transcripts are never read |
 | Anything else | JSON Lines in the [generic format](#any-other-system) | Memories, conversations and documents |
 
 ChatGPT and Claude exports are read by their structure: a record of a shape the reader does not know is counted under
@@ -59,6 +60,8 @@ never opened.
 - **Items without a user** go to the default Space; the plan counts them. `--owner <id>` files them under one user.
 - **Letta agents** are named after the agent, not after the renumbered `agent-0` in the file. Two agents with the
   same name in one command stop it; pass each file separately with `--name <id>`.
+- **Claude Code files** go under `/imports/claude-code/<project>/`. The project is the project folder's name, or
+  `--name <project>`; a memory folder named alone needs `--name`.
 - `--include-history` (Zep, Graphiti, Cognee) imports facts the source marked as no longer true, each as a dated
   text titled `Earlier fact (ended <date>)`, so they never become current memories. `--facts` (Hindsight) imports
   Hindsight's extracted facts instead of the original documents. `--owner-from-tag user:` (Hindsight) files each
@@ -72,7 +75,7 @@ Entry's `occurred_at`.
 
 | Key | Value |
 | --- | --- |
-| `imported_from` | The source: `mem0`, `zep`, `graphiti`, `letta`, `hindsight`, `chatgpt`, `claude`, `langgraph`, `memos`, `supermemory`, `cognee`, `markdown`, `generic` |
+| `imported_from` | The source: `mem0`, `zep`, `graphiti`, `letta`, `hindsight`, `chatgpt`, `claude`, `claude-code`, `langgraph`, `memos`, `supermemory`, `cognee`, `markdown`, `generic` |
 | `source_id` | The item's id in the source |
 | `source_owner` | The user, agent, bank or group it was filed under |
 | `source_agent`, `source_app`, `source_session` | The agent, app and session or run it belonged to |
@@ -174,12 +177,13 @@ With `--json` the plan or the report is printed as JSON, and an error as `{"erro
 mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
     [--space <id> | --space-per-user] [--space-prefix <p>] [--owner <id>] [--name <id>]
     [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
-    [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [--version]
+    [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [-v | --version]
 mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]
 mirabase-migrate undo --state <file> [--apply]
 ```
 
-`--flag=value` works as well as `--flag value`. `--show <n>` prints the first n items of the plan. `--dry-run`
+`--flag=value` works as well as `--flag value`. `--name <id>` names the Letta agent or the Claude Code project.
+`--show <n>` prints the first n items of the plan. `--dry-run`
 never writes and never asks, whatever else is given; `--yes` imports without asking.
 
 ### PowerShell
@@ -340,6 +344,50 @@ of each memory is imported; Cognee's graph is counted, and Mirabase derives its 
 ```sh
 npx @mirabase/migrate cognee ./cognee-export
 ```
+
+### Migrate from Claude Code to Mirabase
+
+What you already wrote down for Claude Code, in `CLAUDE.md` files and in auto memory, becomes files in a Space that
+every agent you use can read. Name the project folder and its auto-memory folder:
+
+```sh
+npx @mirabase/migrate claude-code ./my-project ~/.claude/projects/<project>/memory
+```
+
+Without `--apply` this prints how many instruction files, rules and memory files it found, and sends nothing.
+
+| In the project folder | Written as |
+| --- | --- |
+| `CLAUDE.md` or `.claude/CLAUDE.md` | `/imports/claude-code/<project>/CLAUDE.md` |
+| `AGENTS.md`, only when there is no `CLAUDE.md` (Claude Code reads it then) | `/imports/claude-code/<project>/AGENTS.md` |
+| `CLAUDE.local.md` | `/imports/claude-code/<project>/CLAUDE.local.md` |
+| `.claude/rules/**/*.md` | `/imports/claude-code/<project>/rules/<path>.md` |
+| In the memory folder: `MEMORY.md` and one file per memory | `/imports/claude-code/<project>/memory/<name>.md` |
+
+- **Files are written unchanged**, front matter such as a rule's `paths:` included.
+- **Only these paths are opened.** The project folder is not walked, so a large repository costs nothing (name the
+  source, as the example does: auto-detection lists the whole folder first). `settings.json`, credentials and session
+  transcripts (`*.jsonl`) are counted under "Settings, not data (never opened)" and never read. The rest of `.claude`
+  (commands, agents, skills) and files that are not Markdown are counted as left out.
+- **Symbolic links are followed only inside the folder you name,** and only to a Markdown file: a shared rule that
+  links to `docs/shared.md`, or a `CLAUDE.md` that links to `AGENTS.md`, is read. A link that leaves the folder, goes
+  nowhere, loops or points at something else is listed under "Left out" and never read. So is a link to the project
+  folder, or to a folder above the rules, because it would read everything below it.
+- **`@path` imports are not followed.** Claude Code expands them when it loads a file; here each file's imports are
+  listed in a note, so that you can add those files on purpose.
+- **Two files for one path stop the run before anything is sent.** `CLAUDE.md` and `.claude/CLAUDE.md` both become
+  `CLAUDE.md`; the message names both, and you move one.
+- **The project** is the project folder's name, or `--name <project>`. The memory folder is named `memory`; its parent
+  carries the project as an encoded path (`-home-me-my-project`) that cannot be decoded reliably, so a memory folder
+  named alone needs `--name`.
+- **A folder is the project when it has a `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `.claude` at its root,** even if
+  it also has a `MEMORY.md`. It is the memory folder when it has a `MEMORY.md` (or is named `memory`) and none of those.
+- **Naming the source matters for a memory folder.** A project folder is detected on its own when it has a `CLAUDE.md`,
+  a `CLAUDE.local.md`, a `.claude/CLAUDE.md` or a rule in `.claude/rules/` at its root (a `.claude` that holds only
+  settings, or an `AGENTS.md` alone, is not enough: name `claude-code`). A memory folder looks like a Letta memory
+  folder, so write `claude-code`. A folder of notes with a `CLAUDE.md` at its root is detected as a project too, and
+  only its `CLAUDE.md`, rules and memory are read: name `markdown` to import every Markdown file in it.
+- User-level files (`~/.claude/CLAUDE.md`, `~/.claude/rules/`) are not imported yet.
 
 ## Any other system
 

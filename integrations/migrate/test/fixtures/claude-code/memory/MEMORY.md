@@ -1,0 +1,2 @@
+- [User role](user_role.md): a backend developer who is new to the frontend
+- [Testing feedback](feedback_testing.md): prefers real databases over mocks

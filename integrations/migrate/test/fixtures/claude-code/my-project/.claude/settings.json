@@ -1,0 +1,1 @@
+{ "env": { "SHOP_TOKEN": "CANARY-settings-must-never-be-read" }, "permissions": { "allow": ["Bash(npm test)"] } }

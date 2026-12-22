@@ -13,6 +13,7 @@ export type Source =
   | "hindsight"
   | "chatgpt"
   | "claude"
+  | "claude-code"
   | "langgraph"
   | "memos"
   | "supermemory"

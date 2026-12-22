@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 
 from fake_server import FakeServer
@@ -122,3 +123,53 @@ class HttpEdgeCasesTest(unittest.TestCase):
         paginator: Paginator[dict[str, str]] = Paginator(fetch)
         self.assertEqual(paginator.to_list(-1), [])
         self.assertEqual(calls, 0)
+
+    def test_paginator_to_list_and_take_guard_nan_and_fractional_limits(self) -> None:
+        pages: list[dict[str, object]] = [
+            {"data": ["a", "b"], "next_cursor": "1"},
+            {"data": ["c", "d"], "next_cursor": None},
+        ]
+
+        def make() -> tuple[Paginator[str], list[int]]:
+            calls = [0]
+
+            def fetch(cursor: str | None) -> dict[str, object]:
+                idx = 0 if cursor is None else int(cursor)
+                calls[0] += 1
+                return pages[idx]
+
+            return Paginator(fetch), calls
+
+        for limit in (0.5, -math.inf, math.nan):
+            p, calls = make()
+            self.assertEqual(p.to_list(limit), [])  # type: ignore[arg-type]
+            self.assertEqual(calls[0], 0, f"to_list({limit!r}) fetched pages")
+
+            p2, calls2 = make()
+            self.assertEqual(p2.take(limit), [])  # type: ignore[arg-type]
+            self.assertEqual(calls2[0], 0, f"take({limit!r}) fetched pages")
+
+        p3, calls3 = make()
+        self.assertEqual(p3.to_list(2.7), ["a", "b"])  # type: ignore[arg-type]
+        self.assertEqual(calls3[0], 1)
+
+        p4, calls4 = make()
+        self.assertEqual(p4.take(1.9), ["a"])  # type: ignore[arg-type]
+        self.assertEqual(calls4[0], 1)
+
+        p5, calls5 = make()
+        self.assertEqual(p5.to_list(math.inf), ["a", "b", "c", "d"])  # type: ignore[arg-type]
+        self.assertEqual(calls5[0], 2)
+
+        p6, calls6 = make()
+        with self.assertRaises(TypeError):
+            p6.take(None)  # type: ignore[arg-type]
+        self.assertEqual(calls6[0], 0)
+
+        p7, calls7 = make()
+        self.assertEqual(p7.to_list(10**400), ["a", "b", "c", "d"])
+        self.assertEqual(calls7[0], 2)
+
+        p8, calls8 = make()
+        self.assertEqual(p8.take(10**400), ["a", "b", "c", "d"])
+        self.assertEqual(calls8[0], 2)

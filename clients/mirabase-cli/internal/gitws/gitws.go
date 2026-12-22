@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -148,6 +149,15 @@ func isSecretFile(rel string) bool {
 	return strings.HasPrefix(base, ".env.") && base != ".env.example" && base != ".env.sample" && base != ".env.template"
 }
 
+func hasDotGitSegment(rel string) bool {
+	for _, seg := range strings.Split(path.Clean(rel), "/") {
+		if strings.EqualFold(seg, ".git") {
+			return true
+		}
+	}
+	return false
+}
+
 // listFiles returns the working tree paths to save: tracked files and untracked files that are not ignored.
 func listFiles(ctx context.Context, dir string, includeIgnored bool) ([]string, []string, error) {
 	tracked, err := git(ctx, dir, "ls-files", "-z", "--cached")
@@ -165,6 +175,9 @@ func listFiles(ctx context.Context, dir string, includeIgnored bool) ([]string, 
 			// repository.
 			continue
 		}
+		if hasDotGitSegment(p) {
+			continue
+		}
 		if !includeIgnored && isSecretFile(p) {
 			skipped = append(skipped, p)
 			continue
@@ -177,7 +190,7 @@ func listFiles(ctx context.Context, dir string, includeIgnored bool) ([]string, 
 			return nil, nil, err
 		}
 		for _, p := range splitZ(ig) {
-			if !strings.HasSuffix(p, "/") {
+			if !strings.HasSuffix(p, "/") && !hasDotGitSegment(p) {
 				untracked = append(untracked, p)
 			}
 		}
@@ -431,9 +444,9 @@ func (c *Client) bundle(ctx context.Context, top, tmp string, st *State, prev *S
 	var base []string
 	if prev != nil {
 		seen := map[string]bool{}
-		for _, sha := range prev.Refs {
-			if seen[sha] {
-				continue
+		addBoundary := func(sha string) {
+			if sha == "" || seen[sha] {
+				return
 			}
 			seen[sha] = true
 			// After a history rewrite an old commit may have been garbage-collected; one that cannot be read cannot be
@@ -442,6 +455,11 @@ func (c *Client) bundle(ctx context.Context, top, tmp string, st *State, prev *S
 				base = append(base, "^"+sha)
 			}
 		}
+		for _, sha := range prev.Refs {
+			addBoundary(sha)
+		}
+		// Commits saved on a detached HEAD are in no ref, so exclude prev.Head too.
+		addBoundary(prev.Head)
 	}
 	// Do not count commits first: with no new commits there may still be a new annotated tag, and the tag object exists
 	// only in the bundle.
@@ -506,6 +524,10 @@ func (c *Client) overlay(ctx context.Context, top, tmp string, st *State, includ
 	defer f.Close()
 	tw := tar.NewWriter(f)
 	for _, rel := range paths {
+		if hasDotGitSegment(rel) {
+			logx.Printf("not saved: %s contains a .git path segment", rel)
+			continue
+		}
 		abs := filepath.Join(top, rel)
 		fi, err := os.Lstat(abs)
 		if errors.Is(err, os.ErrNotExist) {
@@ -700,31 +722,76 @@ func (c *Client) restoreState(ctx context.Context, st *State, dir string) error 
 	return verify(ctx, st, dir)
 }
 
-// inside returns the absolute path of rel within dir. The manifest comes from the server and must not write outside
-// dir.
-func inside(dir, rel string) (string, error) {
-	abs := filepath.Join(dir, filepath.FromSlash(rel))
-	if r, err := filepath.Rel(dir, abs); err != nil || r == ".." || strings.HasPrefix(r, "../") {
+// overlayRel validates a manifest/tar path and returns a clean relative OS path inside the working tree.
+// The manifest comes from the server and must not target the working-tree root, escape dir, or touch .git metadata.
+func overlayRel(rel string) (string, error) {
+	if rel == "" || strings.ContainsRune(rel, '\x00') || strings.HasPrefix(rel, "/") || filepath.IsAbs(rel) {
 		return "", fmt.Errorf("overlay path %q escapes the working tree", rel)
 	}
-	return abs, nil
+	clean := path.Clean(rel)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("overlay path %q escapes the working tree", rel)
+	}
+	if hasDotGitSegment(clean) {
+		return "", fmt.Errorf("overlay path %q targets .git directory", rel)
+	}
+	return filepath.FromSlash(clean), nil
+}
+
+// rejectSymlinkParents refuses any overlay path whose parent inside root is a symlink.
+// os.Root blocks escapes outside dir, but still follows symlinks whose targets remain inside dir (such as
+// .git or .git/hooks). Git never records paths beyond a symlink, so real overlays never traverse one.
+func rejectSymlinkParents(root *os.Root, rel, raw string) error {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i := 1; i < len(parts); i++ {
+		parent := filepath.FromSlash(strings.Join(parts[:i], "/"))
+		info, err := root.Lstat(parent)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("overlay path %q traverses symlink %q", raw, parent)
+		}
+	}
+	return nil
 }
 
 func (c *Client) applyOverlay(ctx context.Context, st *State, dir, tmp string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
 	for _, e := range st.Overlay.Entries {
-		abs, err := inside(dir, e.Path)
+		rel, err := overlayRel(e.Path)
 		if err != nil {
 			return err
 		}
 		if e.Op == "delete" {
-			if err := os.Remove(abs); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := rejectSymlinkParents(root, rel, e.Path); err != nil {
+				return err
+			}
+			if err := root.Remove(rel); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
 		}
 		if e.Op == "symlink" {
-			os.MkdirAll(filepath.Dir(abs), 0o755)
-			os.Remove(abs)
-			if err := os.Symlink(e.LinkTarget, abs); err != nil {
+			if err := rejectSymlinkParents(root, rel, e.Path); err != nil {
+				return err
+			}
+			if parent := filepath.Dir(rel); parent != "." {
+				if err := root.MkdirAll(parent, 0o755); err != nil {
+					return err
+				}
+			}
+			if err := root.Remove(rel); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if err := root.Symlink(e.LinkTarget, rel); err != nil {
 				return err
 			}
 		}
@@ -760,29 +827,38 @@ func (c *Client) applyOverlay(ctx context.Context, st *State, dir, tmp string) e
 		if !ok {
 			return fmt.Errorf("overlay contains %q, which is not in the manifest", hdr.Name)
 		}
-		abs, err := inside(dir, hdr.Name)
+		rel, err := overlayRel(hdr.Name)
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		if err := rejectSymlinkParents(root, rel, hdr.Name); err != nil {
 			return err
 		}
-		os.Remove(abs)
-		out, err := os.OpenFile(abs, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(e.Mode))
+		if parent := filepath.Dir(rel); parent != "." {
+			if err := root.MkdirAll(parent, 0o755); err != nil {
+				return err
+			}
+		}
+		if err := root.Remove(rel); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		out, err := root.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(e.Mode))
 		if err != nil {
 			return err
 		}
 		h := sha256.New()
 		_, err = io.Copy(io.MultiWriter(out, h), tr)
-		out.Close()
+		if err == nil {
+			err = out.Chmod(os.FileMode(e.Mode))
+		}
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
 		if err != nil {
 			return err
 		}
 		if hex.EncodeToString(h.Sum(nil)) != e.SHA256 {
 			return fmt.Errorf("overlay file %s failed verification", hdr.Name)
-		}
-		if err := os.Chmod(abs, os.FileMode(e.Mode)); err != nil {
-			return err
 		}
 	}
 }

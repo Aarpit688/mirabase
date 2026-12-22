@@ -13,13 +13,14 @@ export interface VerifyWebhookOptions {
   readonly header: string | null | undefined;
   /** The raw request body, exactly as received. */
   readonly body: string | Uint8Array;
-  /** Reject a signature older or newer than this many seconds. Default 300. */
+  /** Reject a signature older or newer than this many seconds. Default 300; a negative or non-finite value rejects everything. */
   readonly toleranceSeconds?: number;
   /** Unix seconds to compare against. Defaults to now. */
   readonly nowSeconds?: number;
 }
 
 const encoder = new TextEncoder();
+const DIGEST = /^[0-9a-f]{64}$/u;
 
 function toHex(bytes: ArrayBuffer): string {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -39,11 +40,19 @@ function sameText(left: string, right: string): boolean {
 export async function verifyWebhookSignature(options: VerifyWebhookOptions): Promise<boolean> {
   // An unset secret must not become an empty HMAC key that anyone can sign with (Web Crypto would throw on it).
   if (options.header == null || !options.secret) return false;
-  const parts = options.header.split(",").map((part) => part.trim().split("="));
-  const timestamp = parts.find(([name]) => name === "t")?.[1];
-  if (timestamp === undefined || !/^\d{1,12}$/u.test(timestamp)) return false;
+  const tolerance = options.toleranceSeconds ?? 300;
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  if (Math.abs(now - Number(timestamp)) > (options.toleranceSeconds ?? 300)) return false;
+  if (!Number.isFinite(tolerance) || tolerance < 0 || !Number.isFinite(now)) return false;
+  const parts = options.header.split(",").map((part) => {
+    const trimmed = part.trim();
+    const sep = trimmed.indexOf("=");
+    return sep < 0 ? ([trimmed, undefined] as const) : ([trimmed.slice(0, sep), trimmed.slice(sep + 1)] as const);
+  });
+  const stamps = parts.filter(([name]) => name === "t");
+  // Exactly one timestamp: with two, which one the MAC covered would depend on the parser.
+  const timestamp = stamps.length === 1 ? stamps[0]?.[1] : undefined;
+  if (timestamp === undefined || !/^\d{1,12}$/u.test(timestamp)) return false;
+  if (Math.abs(now - Number(timestamp)) > tolerance) return false;
   const body = typeof options.body === "string" ? encoder.encode(options.body) : options.body;
   const signed = new Uint8Array(timestamp.length + 1 + body.length);
   signed.set(encoder.encode(`${timestamp}.`));
@@ -52,7 +61,11 @@ export async function verifyWebhookSignature(options: VerifyWebhookOptions): Pro
     "sign",
   ]);
   const expected = toHex(await crypto.subtle.sign("HMAC", key, signed));
-  return parts.some(([name, value]) => name === "v1" && value !== undefined && sameText(value, expected));
+  let matched = false;
+  for (const [name, value] of parts) {
+    if (name === "v1" && value !== undefined && DIGEST.test(value) && sameText(value, expected)) matched = true;
+  }
+  return matched;
 }
 
 /** Verifies, then parses the body. Throws when the signature does not hold. */
@@ -73,6 +86,7 @@ export interface VerifyStandardWebhookOptions {
   /** The request headers (a `Headers` object or a plain record, any case). */
   readonly headers: Headers | Readonly<Record<string, string | undefined>>;
   readonly body: string | Uint8Array;
+  /** Reject a signature older or newer than this many seconds. Default 300; a negative or non-finite value rejects everything. */
   readonly toleranceSeconds?: number;
   readonly nowSeconds?: number;
 }
@@ -101,9 +115,11 @@ export async function verifyStandardWebhook(options: VerifyStandardWebhookOption
   const id = headerOf(options.headers, "webhook-id");
   const timestamp = headerOf(options.headers, "webhook-timestamp");
   const signatures = headerOf(options.headers, "webhook-signature");
-  if (id === undefined || timestamp === undefined || signatures === undefined || !/^\d{1,12}$/u.test(timestamp)) return false;
+  if (!id || timestamp === undefined || signatures === undefined || !/^\d{1,12}$/u.test(timestamp)) return false;
+  const tolerance = options.toleranceSeconds ?? 300;
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  if (Math.abs(now - Number(timestamp)) > (options.toleranceSeconds ?? 300)) return false;
+  if (!Number.isFinite(tolerance) || tolerance < 0 || !Number.isFinite(now)) return false;
+  if (Math.abs(now - Number(timestamp)) > tolerance) return false;
   let keyBytes: Uint8Array<ArrayBuffer>;
   try {
     keyBytes = base64Bytes(options.secret.startsWith("whsec_") ? options.secret.slice("whsec_".length) : options.secret);
@@ -119,10 +135,15 @@ export async function verifyStandardWebhook(options: VerifyStandardWebhookOption
   signed.set(body, prefix.length);
   const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const expected = toBase64(await crypto.subtle.sign("HMAC", key, signed));
-  return signatures.split(" ").some((entry) => {
-    const [version, value] = entry.split(",");
-    return version === "v1" && value !== undefined && sameText(value, expected);
-  });
+  let matched = false;
+  for (const entry of signatures.split(" ")) {
+    const comma = entry.indexOf(",");
+    if (comma < 0) continue;
+    const version = entry.slice(0, comma);
+    const value = entry.slice(comma + 1);
+    if (version === "v1" && sameText(value, expected)) matched = true;
+  }
+  return matched;
 }
 
 /** A billing alert delivery, verified and parsed. Throws when the signature does not hold. */

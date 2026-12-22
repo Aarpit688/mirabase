@@ -49,6 +49,7 @@
     "claude",
     "markdown",
     "obsidian",
+    "claude-code",
     "export"
   ],
   "scripts": {

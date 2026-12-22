@@ -20,12 +20,27 @@ func (c *Client) ListBranches(ctx context.Context, space string) ([]Branch, erro
 	return listAll[Branch](ctx, c, spacePath(space)+"/branches", nil)
 }
 
+// CodeCursorRepeated is the code the SDKs' paginators use when a server returns a next_cursor it already returned.
+const CodeCursorRepeated = "pagination_cursor_repeated"
+
+// cursorsSeen remembers the next_cursor values of one listing, so that a server repeating one ends the loop.
+type cursorsSeen map[string]bool
+
+func (s cursorsSeen) check(list, cursor string) error {
+	if s[cursor] {
+		return &Error{Code: CodeCursorRepeated, Message: "The " + list + " returned a next_cursor it had already returned."}
+	}
+	s[cursor] = true
+	return nil
+}
+
 // listAll follows a paginated list to the end.
 func listAll[T any](ctx context.Context, c *Client, p string, q url.Values) ([]T, error) {
 	if q == nil {
 		q = url.Values{}
 	}
 	var all []T
+	seen := cursorsSeen{}
 	for {
 		var out struct {
 			Data       []T    `json:"data"`
@@ -37,6 +52,9 @@ func listAll[T any](ctx context.Context, c *Client, p string, q url.Values) ([]T
 		all = append(all, out.Data...)
 		if out.NextCursor == "" {
 			return all, nil
+		}
+		if err := seen.check("list", out.NextCursor); err != nil {
+			return nil, err
 		}
 		q.Set("cursor", out.NextCursor)
 	}

@@ -29,6 +29,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - MCP: a Gemini CLI host guide and copy-paste `settings.json` under `integrations/mcp/hosts/gemini-cli/`.
 - `@mirabase/migrate`: `markdown` source (also accepted as `obsidian`) for Markdown folders and Obsidian vaults (`npx @mirabase/migrate markdown <folder>`), with automatic detection of `.obsidian/` vaults and Markdown folders with attachments.
 - `@mirabase/migrate`: the `mirabase-migrate` command accepts `langmem` as another name for `langgraph`.
+- `@mirabase/migrate`: `mirabase-migrate -v` prints the version, like `--version`.
 - MCP: `mirabase-mcp --version` prints the package version, `mirabase-mcp help` prints the usage, and the usage describes every flag.
 - CLI: `mirabase completion bash|zsh|fish` completes the agent host after `mirabase connect` (`claude-code`, `codex`, `cursor`, ...), from the same list `connect` accepts.
 - The starter's `node dist/starter/main.js help` (also `-h` and `--help`) lists its four commands, `serve`, `env`, `demo` and `redistill`, and exits 0; before, it was refused as an unknown command with exit code 2.
@@ -36,12 +37,22 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Go SDK: `Spaces.Update` renames a Space or changes its description, external id, extraction settings or `RequireIfMatchForAgents` (`PATCH /v2/spaces/{space_id}`), as the TypeScript and Python SDKs already do.
 - Go SDK: `SearchParams.Output` (`"memories"` returns the memory statements the hits stand for, in `SearchResult.Memories`) and `Weights` on `ContextParams` and `AnswerParams`, as the TypeScript and Python SDKs have them.
 - Go SDK: `Files.Versions(path, params)` lists a file's versions by path (`GET /v2/spaces/{space_id}/files/versions`), newest first, as the TypeScript SDK's `files.versions` does.
+- `@mirabase/migrate`: a `claude-code` source. `npx @mirabase/migrate claude-code ./my-project ~/.claude/projects/<project>/memory`
+  imports a project's `CLAUDE.md` (or `AGENTS.md`), `CLAUDE.local.md` and `.claude/rules/`, and its auto-memory folder,
+  as files under `/imports/claude-code/<project>/`. Only those paths are opened: `settings.json`, credentials and
+  session transcripts are never read, and `@` imports are listed, not followed. Symbolic links are followed only to
+  a Markdown file inside the folder that was named; the others, and links to the project folder, are listed as left out. `--name` names the project. A
+  project that has both `CLAUDE.md` and `.claude/CLAUDE.md` stops the run before anything is sent.
+- `@mirabase/migrate` recognises a Claude Code project folder (one with a `CLAUDE.md`, `CLAUDE.local.md`,
+  `.claude/CLAUDE.md` or a rule in `.claude/rules/` at its root) without being told the source.
 
 ### Changed
 
+- `@mirabase/migrate`: `mirabase-migrate --version` prints `mirabase-migrate <version>` instead of the bare version.
 - Migrate: folder imports (`markdown` and `generic`) now skip hidden dot-folders such as `.obsidian/` and `.trash/` and count them as left out (`hidden_folder`).
 - Python SDK: `Mirabase.space_id()` can be called without an argument, like `mb.spaceId()` in TypeScript, and
   `AsyncMirabase.space_id()` is now a coroutine: `await mb.space_id()`. Before, it returned the id without `await`.
+- `@mirabase/migrate`: the error for two files that would be written to one path now names both source files.
 - Console: the agent prompts run the installer of 0.11.8, `npx -y @mirabase/mcp@0.11.8 install` (it was 0.11.7).
 - The Compose files and the all-in-one image's default engine name the published 0.11.8 engine image by digest, and
   the clone lines of the README files and `docs/` name `v0.11.8`. The Docker Hub lines name 0.11.6, the newest
@@ -49,6 +60,26 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- CLI: `mirabase connect` TOML editing now recognizes `""""` and `''''` multiline string closers instead of
+  mis-tracking bracket depth and appending a duplicate `[mcp_servers.mirabase]` table, and no longer appends the table
+  inside a file that ends in an unclosed multiline string, array, or inline table, leaving such a file unchanged.
+- CLI: `.mirabaseignore` bracket classes such as `[!x]`, `[a/b]`, `[.-0]`, and POSIX classes (`[[:punct:]]`,
+  `[![:digit:]]`) no longer match `/` or split on inner `]`, unknown `[:name:]` classes drop the rule as in git, a
+  leading `]` or escaped `\]` in a class is a literal `]` instead of dropping or breaking the rule, and trailing-slash
+  directory paths are normalized consistently.
+- CrewAI: `MirabaseMemory.recall` now uses a 3-second timeout by default, skips retries and pauses searches for
+  30 seconds after three consecutive failures (#192).
+- CLI: `MIRABASE_API_URL` refuses query strings, fragments, link-local and unspecified addresses, and treats numeric
+  IPv4 forms (`134744072`, `127.1`) as the addresses they are.
+- CLI: `Retry-After` parsing trims whitespace, accepts fractional seconds (`1.5`) and HTTP-date values, ignores
+  negative or malformed values, and saturates overflowing durations.
+- CLI: tree, directory and branch listings (sync, mount, `ls`, `pull`, `branch`, `git`) stop with
+  `pagination_cursor_repeated` when the server repeats a `next_cursor`, instead of looping forever.
+- CLI: `mirabase git save` on an unchanged detached `HEAD` whose commit is not on any ref no longer uploads the history again; only new commits are bundled (#322).
+- Python SDK: `tree.snapshot()` and `usage()` stop with `pagination_cursor_repeated` when the server repeats a
+  `next_cursor`, instead of following it forever.
+- Python SDK: `Paginator.to_list()` and `take()` return `[]` without fetching for a `NaN` or below-1 limit and round
+  a fractional limit down, instead of reading extra items or every page.
 - Go SDK: `Pager.From(cursor)` now seeds the starting cursor in its visited-cursor set so a server repeating or
   cycling back to the starting cursor stops with `pagination_cursor_repeated` instead of fetching that page twice.
 - Go SDK: the list of date-time request fields now matches the specification and the TypeScript and Python SDKs (no
@@ -59,10 +90,17 @@ Template for each release. Keep the headings in this order and leave out the emp
 - `@mirabase/migrate`: importing `.`, `./` or `..` now uses the folder's real name (not `unnamed`) and writes the default state file beside the folder, so `.` and the full path share one log; a log an earlier run wrote inside the folder is still found. The first run after upgrading imports such a folder once more under its real name, and for sources that name a session or owner after the folder (such as `letta`) that includes its conversations; run `mirabase-migrate undo` on the old log first to avoid a second copy.
 - TypeScript SDK: multipart uploads now validate `part_size` and `part_number` bounds before slicing or looping and
   send the refreshed `required_headers` when re-signing an expired part URL after HTTP 403.
+- TypeScript SDK: `verifyWebhookSignature` now rejects more than one `t=`, trailing data after a timestamp or
+  signature, and a `NaN` or infinite `toleranceSeconds` or a `NaN` `nowSeconds` (which skipped the freshness check),
+  matching Go and the engine; `verifyStandardWebhook` applies the same trailing-token and freshness guards and rejects
+  an empty `webhook-id`, matching the Standard Webhooks reference libraries.
 - Python SDK: the generated low-level methods now type `format: date-time` parameters as `str | datetime | None`, so
   `mypy src/mirabase` no longer reports `expected "str | None"` at the hand-written wrappers (#291).
 - Python SDK: `as_of`, `reference_time`, `since` and `until` accept an aware `datetime` in their type hints, as they
   already did at run time, so type checkers no longer reject the documented use.
+- Python SDK: `verify_webhook_signature` now rejects duplicate `t=` timestamps, `verify_standard_webhook` rejects an
+  empty `webhook-id`, and both reject boolean or non-finite `tolerance_seconds` and boolean or `NaN` values for
+  `now_seconds`.
 - Python SDK: `files.write()` and `files.edit()` with `wait_seconds` now preserve `RequestOptions.on_response`,
   `FileStat` treats non-numeric `Content-Length` headers as `None` instead of raising `ValueError`, `occurred_at`
   rejects datetimes whose `utcoffset()` is `None`, and multipart uploads validate `part_size` and part numbers and
@@ -92,6 +130,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 - TypeScript and Python SDKs: the answer stream delivers a final event whose stream ends in a lone `\r` line ending
   (`...\r\r`), instead of failing with "The answer stream ended before its final event."
 - TypeScript SDK: `Paginator.toArray(limit)` with a zero or negative limit returns `[]` without fetching a page, instead of treating a negative limit as an unlimited list.
+- TypeScript SDK: `Paginator.toArray()` and `take()` return `[]` without fetching for a `NaN` or below-1 limit, round
+  a fractional limit down, and reject non-number limits (`take(undefined)`, strings, bigints) with `TypeError` instead
+  of reading every page.
 - TypeScript and Python SDKs: malformed `Retry-After` values such as `.5`, `5.`, `+5`, `-1`, `1.5.2` or `1,5`, and non-ASCII digits in Python, are ignored instead of being treated as a retry delay.
 - `models-check-cli.js` now prints usage for `--help` or `-h` and rejects unknown arguments before making any
   billable model calls.
@@ -109,6 +150,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Security
 
+- CLI: `mirabase git restore` now confines overlay writes, deletes, and symlinks inside the working tree via `os.Root`,
+  refuses overlay paths whose parent is a symlink, and rejects empty, root (`.`), absolute, and `.git` overlay paths so
+  a manifest cannot overwrite `.git` metadata or escape through a symlink parent; `mirabase git save` skips paths with
+  a case-insensitive `.git` segment to match.
 - Webhook verification in the TypeScript and Python SDKs and the engine's reference verifier rejects an empty secret,
   so a receiver whose secret is unset no longer accepts payloads signed with an empty key. In TypeScript the verifiers
   return `false` instead of throwing; Standard Webhooks secrets that decode to no bytes, such as a bare `whsec_`, are

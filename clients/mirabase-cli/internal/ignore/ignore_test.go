@@ -1,6 +1,9 @@
 package ignore
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDefaults(t *testing.T) {
 	m := New("")
@@ -120,6 +123,161 @@ func TestSecretsOptIn(t *testing.T) {
 	} {
 		if got := m.Match(p, false, true); got != want {
 			t.Errorf("%s: got %v, want %v", p, got, want)
+		}
+	}
+}
+
+func TestCharacterClassesAndTrailingSlash(t *testing.T) {
+	m := New(strings.Join([]string{
+		"foo[!0]bar",
+		"bar[a/b]baz",
+		"range[.-0]end",
+		"[]a].txt",
+		"x[!]a]y",
+		"slash[/]only",
+		"esc[a\\-z]",
+		"[\\]]x",
+		"star[\\*]",
+		"q[\\!]r",
+		"q[+-/]r",
+		"span[/-/]only",
+		"[![:digit:]]x",
+		"neg[!a\\-z]x",
+		"punct[[:punct:]]end",
+		"graph[[:graph:]]end",
+		"print[[:print:]]end",
+		"mix[[:digit:]-z]end",
+		"lead[]a[:digit:]]end",
+		"hat[^0]bar",
+		"negr[!a-c]x",
+		"mid[a\\]b]x",
+		"unclosed[ab",
+	}, "\n") + "\n")
+	for p, want := range map[string]bool{
+		"/foo1bar":     true,
+		"/foo0bar":     false,
+		"/foo/bar":     false, // negated character class must not cross '/'
+		"/barabaz":     true,
+		"/bar/baz":     false, // positive character class must not match '/'
+		"/range.end":   true,
+		"/range0end":   true,
+		"/range/end":   false, // range spanning '.'..'0' must not match '/'
+		"/].txt":       true,  // leading ']' in character class
+		"/a.txt":       true,
+		"/b.txt":       false,
+		"/xby":         true, // leading ']' after '!' in negated class
+		"/x]y":         false,
+		"/xay":         false,
+		"/x/y":         false,
+		"/slash/only":  false,
+		"/esca":        true, // [a\-z] is {a, -, z}, not range \..z
+		"/esc-":        true,
+		"/escz":        true,
+		"/escb":        false,
+		"/escm":        false,
+		"/esc\\":       false,
+		"/]x":          true, // [\]]x matches literal ]x
+		"/\\]x":        false,
+		"/star*":       true, // [\*] matches literal * only
+		"/star\\":      false,
+		"/q!r":         true, // [\!] is literal !, not negated
+		"/q\\r":        false,
+		"/qxr":         false,
+		"/q+r":         true, // [+-/] spans +, ,, -, . without /
+		"/q,r":         true,
+		"/q-r":         true,
+		"/q.r":         true,
+		"/q/r":         false,
+		"/span/only":   false, // [/-/] matches nothing
+		"/spanaonly":   false,
+		"/ax":          true, // [![:digit:]]x matches non-digit + x, never a]x / ?]x / ]]x
+		"/1x":          false,
+		"/a]x":         false,
+		"/?]x":         false,
+		"/]]x":         false,
+		"/negbx":       true, // [!a\-z]x excludes a, -, z (not range)
+		"/neg-x":       false,
+		"/negax":       false,
+		"/negzx":       false,
+		"/punct.end":   true, // [:punct:] matches '.' and '-' but never '/'
+		"/punct-end":   true,
+		"/punct/end":   false,
+		"/graph.end":   true, // [:graph:] excludes '/' and space
+		"/graph/end":   false,
+		"/graph end":   false,
+		"/print end":   true, // [:print:] includes space, excludes '/'
+		"/print/end":   false,
+		"/mix5end":     true, // [[:digit:]-z] treats '-' as literal, not range
+		"/mix-end":     true,
+		"/mixzend":     true,
+		"/mixbend":     false,
+		"/lead]end":    true, // leading ']' plus POSIX class
+		"/leadaend":    true,
+		"/lead7end":    true,
+		"/leadbend":    false,
+		"/hat1bar":     true, // '^' negates class and still excludes '/'
+		"/hat0bar":     false,
+		"/hat/bar":     false,
+		"/negrdx":      true, // negated range [!a-c] excludes a..c and '/'
+		"/negrax":      false,
+		"/negrbx":      false,
+		"/negrcx":      false,
+		"/negr/x":      false,
+		"/mid]x":       true, // escaped ']' in the middle of a class
+		"/midax":       true,
+		"/midbx":       true,
+		"/mid\\x":      false,
+		"/unclosed[ab": true, // unclosed '[' matches literally
+		"/uncloseda":   false,
+	} {
+		if got := m.Match(p, false, true); got != want {
+			t.Errorf("%s: got %v, want %v", p, got, want)
+		}
+	}
+
+	// Trailing slashes on directory paths mark the path as a directory and honor both dir-only and negation rules.
+	dirRule := New("foo/\n")
+	if !dirRule.Match("/foo/", false, true) {
+		t.Error("/foo/: expected trailing-slash path to match directory-only rule foo/")
+	}
+	negDir := New("*\n!foo/\n!foo/keep/\n")
+	if negDir.Match("/foo/keep/", true, true) {
+		t.Error("/foo/keep/: expected negated directory with trailing slash not to be ignored")
+	}
+	if !negDir.Match("/foo/drop/", true, true) {
+		t.Error("/foo/drop/: expected non-negated directory with trailing slash to be ignored")
+	}
+
+	// Unknown POSIX class names (including empty [::]) drop the rule so it matches nothing, as git does.
+	for _, tc := range []struct {
+		rule  string
+		paths []string
+	}{
+		{"[![:word:]]x", []string{"/a]x", "/ ]x", "/1]x", "/ax"}},
+		{"[[:ascii:]]x", []string{"/ax", "/]x", "/a]x"}},
+		{"[[:foo:]]x", []string{"/fx", "/ox", "/]x", "/f]x"}},
+		{"[[::]]x", []string{"/:x", "/]x", "/:]x"}},
+	} {
+		um := New(tc.rule + "\n")
+		for _, p := range tc.paths {
+			if um.Match(p, false, true) {
+				t.Errorf("rule %q unexpectedly matched %s", tc.rule, p)
+			}
+		}
+	}
+
+	// Escaped '[' or ':' inside a class must not turn into a POSIX class or fail to compile.
+	for _, rule := range []string{`[\[:digit:]]x`, `[[\:digit:]]x`} {
+		em := New(rule + "\n")
+		for p, want := range map[string]bool{
+			"/[]x": true,
+			"/d]x": true,
+			"/1x":  false,
+			"/[x":  false,
+		} {
+			if got := em.Match(p, false, true); got != want {
+				t.Errorf("rule %q on %s: got %v, want %v", rule, p, got, want)
+			}
 		}
 	}
 }

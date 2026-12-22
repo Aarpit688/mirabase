@@ -17,6 +17,7 @@ func (c *Client) ListTree(ctx context.Context, space, branch string) ([]TreeNode
 	q.Set("limit", strconv.Itoa(TreePageMax))
 	var all []TreeNode
 	var first string
+	seen := cursorsSeen{}
 	for {
 		var pg TreePage
 		if err := c.json(ctx, http.MethodGet, spacePath(space)+"/tree", q, "", nil, &pg); err != nil {
@@ -28,6 +29,9 @@ func (c *Client) ListTree(ctx context.Context, space, branch string) ([]TreeNode
 		all = append(all, pg.Data...)
 		if pg.NextCursor == "" {
 			return all, first, nil
+		}
+		if err := seen.check("tree listing", pg.NextCursor); err != nil {
+			return nil, "", err
 		}
 		q.Set("cursor", pg.NextCursor)
 	}
@@ -50,6 +54,7 @@ func (c *Client) ListDir(ctx context.Context, space, path string, recursive bool
 	}
 	q.Set("limit", strconv.Itoa(TreePageMax))
 	var all []TreeNode
+	seen := cursorsSeen{}
 	for {
 		var pg TreePage
 		if err := c.json(ctx, http.MethodGet, spacePath(space)+"/tree", q, "", nil, &pg); err != nil {
@@ -58,6 +63,9 @@ func (c *Client) ListDir(ctx context.Context, space, path string, recursive bool
 		all = append(all, pg.Data...)
 		if pg.NextCursor == "" {
 			return all, nil
+		}
+		if err := seen.check("tree listing", pg.NextCursor); err != nil {
+			return nil, err
 		}
 		q.Set("cursor", pg.NextCursor)
 	}

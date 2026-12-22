@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // Defaults are the paths ignored by default: version-control and dependency directories, the state that note-taking
@@ -96,7 +97,11 @@ func (m *Matcher) add(line string) {
 	if !anchored {
 		expr += "(?:.*/)?"
 	}
-	expr += translate(line) + "$"
+	body, ok := translate(line)
+	if !ok {
+		return
+	}
+	expr += body + "$"
 	re, err := regexp.Compile(expr)
 	if err != nil {
 		return
@@ -105,7 +110,7 @@ func (m *Matcher) add(line string) {
 	m.rules = append(m.rules, r)
 }
 
-func translate(p string) string {
+func translate(p string) (string, bool) {
 	var b strings.Builder
 	for i := 0; i < len(p); i++ {
 		c := p[i]
@@ -125,22 +130,201 @@ func translate(p string) string {
 		case '?':
 			b.WriteString("[^/]")
 		case '[':
-			j := strings.IndexByte(p[i:], ']')
-			if j < 0 {
-				b.WriteString(`\[`)
-				continue
+			expr, next, ok := translateCharClass(p, i)
+			if !ok {
+				return "", false
 			}
-			set := p[i+1 : i+j]
-			if strings.HasPrefix(set, "!") {
-				set = "^" + set[1:]
-			}
-			b.WriteString("[" + set + "]")
-			i += j
+			b.WriteString(expr)
+			i = next
 		default:
 			b.WriteString(regexp.QuoteMeta(string(c)))
 		}
 	}
-	return b.String()
+	return b.String(), true
+}
+
+func escapeClassRune(r rune) string {
+	switch r {
+	case '\\', ']', '-', '^', '[':
+		return `\` + string(r)
+	default:
+		return string(r)
+	}
+}
+
+type classAtom struct {
+	r       rune
+	escaped bool
+	posix   string
+}
+
+var posixClasses = map[string]bool{
+	"alnum": true, "alpha": true, "blank": true, "cntrl": true,
+	"digit": true, "graph": true, "lower": true, "print": true,
+	"punct": true, "space": true, "upper": true, "xdigit": true,
+}
+
+func posixClassPositive(name string) string {
+	switch name {
+	case "punct":
+		// ASCII [:punct:] without '/' (0x2F).
+		return `\x21-\x2e\x3a-\x40\x5b-\x60\x7b-\x7e`
+	case "graph":
+		// ASCII [:graph:] without '/' (0x2F).
+		return `\x21-\x2e\x30-\x7e`
+	case "print":
+		// ASCII [:print:] without '/' (0x2F).
+		return `\x20-\x2e\x30-\x7e`
+	default:
+		return "[:" + name + ":]"
+	}
+}
+
+// translateCharClass turns a glob [...] class at p[start] into a regexp expression that never matches '/'.
+// A leading ']' (immediately after '[' or '[!' / '[^') is treated as a literal member of the class, a backslash
+// escapes the next character (including ']', '-', and '\') both when locating the closing ']' and when parsing ranges,
+// and git's POSIX character classes ([:digit:], [:punct:], ...) are kept intact rather than split on their inner ']'.
+// An unknown [:name:] class (including empty [::]) returns ok=false so the caller drops the rule, matching git.
+func translateCharClass(p string, start int) (string, int, bool) {
+	k := start + 1
+	neg := false
+	if k < len(p) && (p[k] == '!' || p[k] == '^') {
+		neg = true
+		k++
+	}
+	var atoms []classAtom
+	closeIdx := -1
+	for idx := k; idx < len(p); {
+		if p[idx] == ']' && len(atoms) > 0 {
+			closeIdx = idx
+			break
+		}
+		if p[idx] == '[' && idx+1 < len(p) && p[idx+1] == ':' {
+			if end := strings.IndexByte(p[idx+2:], ']'); end > 0 && p[idx+2+end-1] == ':' {
+				name := p[idx+2 : idx+2+end-1]
+				if !posixClasses[name] {
+					return "", 0, false
+				}
+				atoms = append(atoms, classAtom{posix: name})
+				idx += 2 + end + 1
+				continue
+			}
+		}
+		if p[idx] == '\\' {
+			if idx+1 >= len(p) {
+				break
+			}
+			r, size := utf8.DecodeRuneInString(p[idx+1:])
+			atoms = append(atoms, classAtom{r: r, escaped: true})
+			idx += 1 + size
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(p[idx:])
+		atoms = append(atoms, classAtom{r: r, escaped: false})
+		idx += size
+	}
+	if closeIdx < 0 {
+		return `\[`, start, true
+	}
+
+	isRangeAt := func(idx int) bool {
+		return idx+2 < len(atoms) &&
+			atoms[idx].posix == "" &&
+			atoms[idx+1].posix == "" && atoms[idx+1].r == '-' && !atoms[idx+1].escaped &&
+			atoms[idx+2].posix == ""
+	}
+
+	var b strings.Builder
+	if neg {
+		b.WriteString("[^")
+		for idx := 0; idx < len(atoms); idx++ {
+			if isRangeAt(idx) {
+				b.WriteString(escapeClassRune(atoms[idx].r))
+				b.WriteByte('-')
+				b.WriteString(escapeClassRune(atoms[idx+2].r))
+				idx += 2
+				continue
+			}
+			if atoms[idx].posix != "" {
+				b.WriteString("[:")
+				b.WriteString(atoms[idx].posix)
+				b.WriteString(":]")
+				continue
+			}
+			b.WriteString(escapeClassRune(atoms[idx].r))
+		}
+		b.WriteString("/]")
+		return b.String(), closeIdx, true
+	}
+
+	wrote := false
+	b.WriteByte('[')
+	writeRange := func(lo, hi rune) {
+		if lo > hi {
+			b.WriteString(escapeClassRune(lo))
+			b.WriteByte('-')
+			b.WriteString(escapeClassRune(hi))
+			wrote = true
+			return
+		}
+		if lo == hi {
+			if lo != '/' {
+				b.WriteString(escapeClassRune(lo))
+				wrote = true
+			}
+			return
+		}
+		if lo <= '/' && '/' <= hi {
+			if lo < '/' {
+				if lo == '/'-1 {
+					b.WriteString(escapeClassRune(lo))
+				} else {
+					b.WriteString(escapeClassRune(lo))
+					b.WriteByte('-')
+					b.WriteString(escapeClassRune('/' - 1))
+				}
+				wrote = true
+			}
+			if hi > '/' {
+				if hi == '/'+1 {
+					b.WriteString(escapeClassRune(hi))
+				} else {
+					b.WriteString(escapeClassRune('/' + 1))
+					b.WriteByte('-')
+					b.WriteString(escapeClassRune(hi))
+				}
+				wrote = true
+			}
+			return
+		}
+		b.WriteString(escapeClassRune(lo))
+		b.WriteByte('-')
+		b.WriteString(escapeClassRune(hi))
+		wrote = true
+	}
+	for idx := 0; idx < len(atoms); idx++ {
+		if isRangeAt(idx) {
+			writeRange(atoms[idx].r, atoms[idx+2].r)
+			idx += 2
+			continue
+		}
+		if atoms[idx].posix != "" {
+			b.WriteString(posixClassPositive(atoms[idx].posix))
+			wrote = true
+			continue
+		}
+		if atoms[idx].r == '/' {
+			continue
+		}
+		b.WriteString(escapeClassRune(atoms[idx].r))
+		wrote = true
+	}
+	if !wrote {
+		// Class matched only '/', which cannot match inside a path segment.
+		return "[^\x00-\U0010ffff]", closeIdx, true
+	}
+	b.WriteByte(']')
+	return b.String(), closeIdx, true
 }
 
 func (m *Matcher) one(rel string, isDir bool) (ignored, hit bool) {
@@ -159,7 +343,11 @@ func (m *Matcher) one(rel string, isDir bool) (ignored, hit bool) {
 // directory is ignored. Pass known=false when it is unknown whether the last element is a directory: .git can be a
 // directory or a worktree pointer file, and both match.
 func (m *Matcher) Match(p string, isDir, known bool) bool {
-	rel := strings.TrimPrefix(p, "/")
+	if len(p) > 1 && strings.HasSuffix(p, "/") {
+		isDir = true
+		known = true
+	}
+	rel := strings.TrimRight(strings.TrimPrefix(p, "/"), "/")
 	if rel == "" {
 		return false
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -53,6 +54,64 @@ func TestParseErrorRetryAfter(t *testing.T) {
 	}
 	if e.Code != "http_error" || e.Status != http.StatusTooManyRequests {
 		t.Fatalf("got %d %q", e.Status, e.Code)
+	}
+}
+
+func TestParseErrorRetryAfterEdgeCases(t *testing.T) {
+	// Padded integers and fractional decimal seconds should be accepted.
+	for _, tc := range []struct {
+		raw  string
+		want time.Duration
+	}{
+		{" 12 ", 12 * time.Second},
+		{"1.5", 1500 * time.Millisecond},
+		{"0.25", 250 * time.Millisecond},
+	} {
+		h := http.Header{}
+		h.Set("Retry-After", tc.raw)
+		if got := RetryAfterOf(parseError(response(http.StatusTooManyRequests, "slow", h))); got != tc.want {
+			t.Fatalf("Retry-After %q = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+
+	// Negative, signed, and malformed values return 0.
+	for _, raw := range []string{
+		"-5", "+3", ".5", "5.", "1_000", "Inf", "NaN", "0x1p10", "1e5", "abc",
+	} {
+		h := http.Header{}
+		h.Set("Retry-After", raw)
+		if got := RetryAfterOf(parseError(response(http.StatusTooManyRequests, "slow", h))); got != 0 {
+			t.Fatalf("Retry-After %q = %v, want 0", raw, got)
+		}
+	}
+
+	// In-range boundary is preserved; overflowing seconds and far-future dates saturate at math.MaxInt64.
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	if got := parseRetryAfter("9223372036", now); got != 9223372036*time.Second {
+		t.Fatalf("Retry-After 9223372036 = %v, want %v", got, 9223372036*time.Second)
+	}
+	for _, raw := range []string{
+		"9223372037", "10000000000", "9223372036854775807", "99999999999999999999999999",
+		"1" + strings.Repeat("0", 400),
+		"Fri, 31 Dec 9999 23:59:59 GMT",
+	} {
+		if got := parseRetryAfter(raw, now); got != time.Duration(math.MaxInt64) {
+			t.Fatalf("Retry-After %q = %v, want %v", raw, got, time.Duration(math.MaxInt64))
+		}
+	}
+
+	// Future HTTP-date is parsed into a positive duration; past HTTP-date returns 0.
+	if got := parseRetryAfter(now.Add(45*time.Second).Format(http.TimeFormat), now); got != 45*time.Second {
+		t.Fatalf("future HTTP-date = %v, want 45s", got)
+	}
+	if got := parseRetryAfter(now.Add(-45*time.Second).Format(http.TimeFormat), now); got != 0 {
+		t.Fatalf("past HTTP-date = %v, want 0", got)
+	}
+	// One wall-clock check covers the parseError -> time.Now() wiring.
+	hFuture := http.Header{}
+	hFuture.Set("Retry-After", time.Now().UTC().Add(2*time.Minute).Format(http.TimeFormat))
+	if got := RetryAfterOf(parseError(response(http.StatusTooManyRequests, "slow", hFuture))); got <= 30*time.Second || got > 2*time.Minute+5*time.Second {
+		t.Fatalf("future HTTP-date Retry-After = %v, want ~2m", got)
 	}
 }
 

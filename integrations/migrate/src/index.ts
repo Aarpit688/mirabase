@@ -10,6 +10,7 @@
 import type { Plan, Source } from "./plan.js";
 import { planChatgpt, planChatgptBundle, planChatgptMemoryList } from "./sources/chatgpt.js";
 import { planClaude, planClaudeBundle } from "./sources/claude.js";
+import { isMemoryFolder, planClaudeCodeInputs } from "./sources/claude-code.js";
 import { planCognee, planCogneeFolder } from "./sources/cognee.js";
 import { planGeneric, planGenericFolder, planMarkdownFolder } from "./sources/generic.js";
 import { type HindsightOptions, planHindsight } from "./sources/hindsight.js";
@@ -25,6 +26,7 @@ export { contentKey, digestOf, identityKey, keyOf, MEMORY_MAX_CHARACTERS, MESSAG
 export {
   type ApplyOptions,
   applyPlan,
+  type BlockPathOptions,
   checkBlockPaths,
   estimateRequests,
   type Failure,
@@ -55,6 +57,7 @@ export { isJsonLines, parseJsonBytes, readExport, readJson, readJsonLines, split
 export { type Bundle, expandInputs, fileBundle, type Input, looksLikeZip, openArchive, openFolder } from "./inputs.js";
 export { classify, type Detection, detectAll, detectSource } from "./detect.js";
 export { type LoadOptions, planInputs } from "./load.js";
+export { isMemoryFolder, planClaudeCodeInputs };
 export { looksLikeCredential } from "./secrets.js";
 export { plural, SOURCE_LABELS, skipLabel } from "./labels.js";
 export { HINDSIGHT_SCHEMA_VERSION, type HindsightArchive, type HindsightOptions, readHindsightArchive } from "./sources/hindsight.js";
@@ -86,7 +89,7 @@ export {
   zepOwnerMap,
 };
 
-export const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
+export const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "claude-code", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
 
 /**
  * Reads one parsed export file. `name` (the file's name) stands in for a thread or agent id the file does not carry.
@@ -112,6 +115,8 @@ export function planExport(
       return planChatgpt(root);
     case "claude":
       return planClaude(root);
+    case "claude-code":
+      throw new Error("claude-code reads folders, not a parsed file: use planInputs, or planClaudeCodeInputs.");
     case "langgraph":
       return planLanggraph(root, options);
     case "memos":

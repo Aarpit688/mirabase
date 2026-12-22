@@ -15,6 +15,7 @@ import { plural, SETTINGS_REASONS, SOURCE_LABELS, skipLabel } from "./labels.js"
 import { planInputs } from "./load.js";
 import type { Plan, PlanItem, Source } from "./plan.js";
 import { pullMem0 } from "./pull/mem0.js";
+import { isMemoryFolder, MEMORY_FOLDER_NEEDS_NAME } from "./sources/claude-code.js";
 import {
   applyPlan,
   estimateRequests,
@@ -33,7 +34,7 @@ import {
 } from "./run.js";
 import { DestinationMismatchError, defaultStateFile, isStateFile, normaliseApi, StateLog } from "./state.js";
 
-const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
+const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "claude-code", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
 /** Names readers answer to besides their source name. */
 const SOURCE_ALIASES: Readonly<Record<string, Source>> = { langmem: "langgraph", obsidian: "markdown" };
 const SOURCE_LIST = SOURCES.map((source) =>
@@ -55,7 +56,7 @@ const USAGE = `Usage:
   mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
       [--space <id> | --space-per-user] [--space-prefix <p>] [--owner <id>] [--name <id>]
       [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
-      [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [--version]
+      [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [-v | --version]
   ${PULL_USAGE}
   ${UNDO_USAGE}
 
@@ -86,6 +87,7 @@ const SWITCHES = new Set([
   "--help",
   "-h",
   "--version",
+  "-v",
 ]);
 
 class UsageError extends Error {}
@@ -364,7 +366,7 @@ function plan(source: Source, inputs: readonly Input[], options: Parameters<type
   try {
     return planInputs(source, inputs, options);
   } catch (error) {
-    if (!named || !(error instanceof Error)) throw error;
+    if (!named || source === "claude-code" || !(error instanceof Error)) throw error;
     for (const input of inputs) {
       let other: ReturnType<typeof detectSource>;
       try {
@@ -383,9 +385,9 @@ function plan(source: Source, inputs: readonly Input[], options: Parameters<type
 }
 
 async function main(args: readonly string[]): Promise<number> {
-  // A --version right after a value flag is that flag's missing value, not a request for the version.
-  if (args.some((arg, index) => arg === "--version" && !VALUE_FLAGS.has(args[index - 1] ?? ""))) {
-    console.log(version());
+  // A --version or -v right after a value flag is that flag's missing value, not a request for the version.
+  if (args.some((arg, index) => (arg === "--version" || arg === "-v") && !VALUE_FLAGS.has(args[index - 1] ?? ""))) {
+    console.log(`mirabase-migrate ${version()}`);
     return 0;
   }
   if (args[0] === "pull") return pullCommand(args.slice(1));
@@ -439,7 +441,8 @@ async function main(args: readonly string[]): Promise<number> {
     detected = found.detection.what;
   }
   if (source !== "hindsight" && (switches.has("--facts") || values.has("--bank") || values.has("--owner-from-tag"))) throw new UsageError("--facts, --bank and --owner-from-tag apply to hindsight only.");
-  if (source !== "letta" && values.has("--name")) throw new UsageError("--name applies to letta only.");
+  if (source !== "letta" && source !== "claude-code" && values.has("--name")) throw new UsageError("--name applies to letta and claude-code only.");
+  if (source === "claude-code" && !values.has("--name") && inputs.every((input) => input.kind === "dir" && isMemoryFolder(input.path))) throw new UsageError(MEMORY_FOLDER_NEEDS_NAME);
   if (!["zep", "graphiti", "cognee"].includes(source) && switches.has("--include-history")) throw new UsageError("--include-history applies to zep, graphiti and cognee only.");
   if (switches.has("--apply") && switches.has("--dry-run")) throw new UsageError("Choose --apply or --dry-run, not both.");
   const show = values.has("--show") ? Number(values.get("--show")) : 0;
