@@ -102,6 +102,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Changed
 
+- Queue: a worker claims only jobs of the stages it knows. During a rolling upgrade, and after a rollback, the jobs of a
+  stage that a newer release added wait for a newer worker. If a worker dies with such a job and no newer one takes it
+  back within five minutes, it returns to the queue. Before, an older worker claimed such a job, could not read it, and
+  failed on it again at every claim, which filled the log and slowed down the rest of its queue.
 - The npm and PyPI pages of every package open with what Mirabase is, what the package adds, where to get an API key or
   run your own engine, and links to the website, the documentation, the console and use cases, and
   most of them to an example. The

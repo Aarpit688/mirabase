@@ -137,9 +137,10 @@ export type QueueMetricName = keyof typeof QUEUE_METRICS
 
 /**
  * Stages left out of the autoscaling signal. Distill has its own global concurrency limit (`ingest/stage-distill.ts`),
- * so more workers do not speed it up.
+ * so more workers do not speed it up. `other` is every stage this release does not know (`knownStage`): its workers
+ * leave those jobs in the queue, so more of them would not help either.
  */
-const NOT_SCALABLE_STAGES: ReadonlySet<string> = new Set(["distill"])
+const NOT_SCALABLE_STAGES: ReadonlySet<string> = new Set(["distill", "other"])
 
 export type MetricPoint = {
   readonly name: QueueMetricName

@@ -46,7 +46,8 @@
  *    sees it.
  *
  * Data written by new code must also stay readable by old code during a rollout (new enum values, new JSON fields);
- * that is release discipline and outside this check.
+ * that is release discipline and outside this check. A new job stage is safe for old workers: they claim and reclaim
+ * only the stages they know (`KNOWN_STAGES_SQL` in `jobs/types.ts`), so its jobs wait for the new ones.
  */
 
 import type { Queryable } from "../db/db-contract.js"

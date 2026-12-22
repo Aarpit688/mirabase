@@ -15,6 +15,7 @@ import { assertActiveLease, finishLeaseRun } from "./lease-guard.js"
 import { lockActiveJobTenants } from "./tenant-fences.js"
 import {
   JobStageSchema,
+  KNOWN_STAGES_SQL,
   type JobLease,
   LeaseTokenSchema,
   type WorkerId,
@@ -227,7 +228,7 @@ async function claimNextJobScoped(db: Db, workerId: WorkerId, options: ClaimOpti
  * in backoff have smaller ranks and must not pull it back.
  *
  * Only jobs claimable now count. Jobs of tenants paused by the operator (migration 0123), jobs whose `run_after` is in
- * the future and parked jobs (`jobs.parked`, not in this index) are left out. Counting them would hold the frontier at
+ * the future, jobs of a stage this release does not know and parked jobs (`jobs.parked`, not in this index) are left out. Counting them would hold the frontier at
  * their old rank, and new streams would start there, ahead of the backlog being served.
  *
  * Uses `ORDER BY ... LIMIT 1` along `jobs_fair_claim_ix`, not `min()`: with the anti-join on paused tenants `min()`
@@ -239,6 +240,7 @@ async function advanceFrontier(tx: Transaction, fairClass: number): Promise<void
         SET fair_rank = queued.min_rank
        FROM (SELECT fair_rank AS min_rank FROM jobs
               WHERE status = 'queued' AND NOT parked AND fair_class = $1 AND run_after <= now()
+                AND stage IN (${KNOWN_STAGES_SQL})
                 AND NOT EXISTS (SELECT 1 FROM job_queue_pauses pause WHERE pause.tenant = jobs.tenant)
               ORDER BY fair_class, fair_rank LIMIT 1) AS queued
       WHERE frontier.fair_class = $1 AND frontier.fair_rank < queued.min_rank`,
@@ -321,6 +323,7 @@ type Candidate = { readonly id: string; readonly tenant: string }
  */
 export const CLAIM_DISCOVERY_SQL = `(SELECT id, tenant, fair_rank::text, created_at::text, NULL::text AS due_at FROM jobs
          WHERE $8::boolean AND status = 'queued' AND NOT parked AND fair_class = $6 AND run_after <= now() AND attempts < $1
+           AND stage IN (${KNOWN_STAGES_SQL})
            AND (stage <> 'distill' OR $2::int IS NULL
              OR (SELECT count(*) FROM jobs running
                    WHERE running.stage = 'distill' AND running.status = 'running') < $2::int)
@@ -334,6 +337,7 @@ export const CLAIM_DISCOVERY_SQL = `(SELECT id, tenant, fair_rank::text, created
        UNION ALL
        (SELECT id, tenant, fair_rank::text, created_at::text, run_after::text AS due_at FROM jobs
          WHERE $9::boolean AND status = 'queued' AND parked AND fair_class = $6 AND run_after <= now() AND attempts < $1
+           AND stage IN (${KNOWN_STAGES_SQL})
            AND (stage <> 'distill' OR $2::int IS NULL
              OR (SELECT count(*) FROM jobs running
                    WHERE running.stage = 'distill' AND running.status = 'running') < $2::int)
@@ -364,7 +368,7 @@ export const UNCAPPED_CANDIDATES_SQL = `WITH RECURSIVE tenants(tenant) AS (
           LEFT JOIN LATERAL (
             SELECT id, fair_rank, created_at FROM jobs
              WHERE status = 'queued' AND tenant = uncapped.tenant AND fair_class = $2 AND parked = FALSE
-               AND run_after <= now() AND attempts < $3
+               AND run_after <= now() AND attempts < $3 AND stage IN (${KNOWN_STAGES_SQL})
                AND (stage <> 'distill' OR $4::int IS NULL
                  OR (SELECT count(*) FROM jobs running
                        WHERE running.stage = 'distill' AND running.status = 'running') < $4::int)
@@ -374,7 +378,7 @@ export const UNCAPPED_CANDIDATES_SQL = `WITH RECURSIVE tenants(tenant) AS (
        -- Parked jobs that are now due: across tenants, one page along the due time (the due range is contiguous in the index), with tenants at their limit and paused tenants filtered out.
        (SELECT parked.tenant, parked.id, parked.fair_rank, parked.created_at FROM jobs AS parked
          WHERE parked.status = 'queued' AND parked.parked AND parked.fair_class = $2 AND parked.run_after <= now()
-           AND parked.attempts < $3
+           AND parked.attempts < $3 AND parked.stage IN (${KNOWN_STAGES_SQL})
            AND (parked.stage <> 'distill' OR $4::int IS NULL
              OR (SELECT count(*) FROM jobs running
                    WHERE running.stage = 'distill' AND running.status = 'running') < $4::int)

@@ -1,5 +1,7 @@
 import type { Transaction } from "@mirabase/database"
 
+import { KNOWN_STAGES_SQL } from "./types.js"
+
 type CandidateRow = Record<string, unknown> & {
   readonly id: string
   readonly expired_at: string
@@ -10,7 +12,8 @@ type CandidateRow = Record<string, unknown> & {
 /**
  * Excludes busy resources with SKIP LOCKED first, then locks the job. The scan window advances by an exact database
  * timestamp cursor, so busy resources do not use up the 100 reclaim slots. Each window scans at most the remaining
- * slots, which avoids locking the whole expired queue early.
+ * slots, which avoids locking the whole expired queue early. A job of a stage this release does not know is not among
+ * them: newer workers reclaim it, and `releaseUnknownStageLeases` in `transitions.ts` when there are none.
  */
 export async function lockExpiredReclaimCandidates(tx: Transaction, tenants: readonly string[]) {
   const jobs: Record<string, unknown>[] = []
@@ -23,7 +26,7 @@ export async function lockExpiredReclaimCandidates(tx: Transaction, tenants: rea
          SELECT id, entry_id, version_id, tenant, stage, attempts, lease_token, lease_expires_at,
                 cancel_requested_at IS NOT NULL AS cancel_requested
            FROM jobs
-          WHERE status = 'running' AND tenant = ANY($1::text[])
+          WHERE status = 'running' AND tenant = ANY($1::text[]) AND stage IN (${KNOWN_STAGES_SQL})
             AND lease_token IS NOT NULL AND lease_expires_at <= now()
             AND ($2::timestamptz IS NULL OR (lease_expires_at, id) > ($2::timestamptz, $3::text))
           ORDER BY lease_expires_at, id LIMIT $4
