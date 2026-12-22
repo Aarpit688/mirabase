@@ -179,6 +179,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 - The link to the API page in the README of `@mirabase/sdk` and of `mirabase` on PyPI was relative to this repository and
   led nowhere from the registry pages.
 - The README of `@mirabase/cli` describes the console that `mirabase web` opens, and says that `sync` pushes to a branch.
+- Starter: step 5 of the demo waits for the context pack to have the edited file, as step 4 does for search. It asked
+  once, so on a slow machine it could end with "The edited version is not in the pack yet".
 - Console: Connected agents lists a person's own API key once an agent has used it (the request log holds a request made
   with it over MCP), whatever the key is called; before, such a key was hidden unless its name started with "Agent · ".
   The person's other working keys are behind "Show other API keys", each with its last client, because requests from an

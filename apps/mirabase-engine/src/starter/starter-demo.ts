@@ -25,7 +25,7 @@ export type DemoOptions = {
    */
   readonly standIn?: boolean
   readonly memoryTimeoutMs?: number
-  /** How long step 4 waits for the edited file to be searchable (default 30 s). */
+  /** How long steps 4 and 5 each wait for the edited file to be in the results (default 30 s). */
   readonly searchTimeoutMs?: number
   readonly fetch?: typeof fetch
 }
@@ -136,16 +136,13 @@ export async function runStarterDemo(options: DemoOptions): Promise<void> {
   // A context pack works with the default starter, even before the user connects a chat model.
   if (!options.modelConfigured) {
     out("5. Context for your agent (POST /v2/retrieval/context)")
-    const { body } = await call("POST", "/v2/retrieval/context", json({
-      task: QUESTION, space_ids: [spaceId], tier: "fast", render: "compact", budget_tokens: 2000,
-    }))
-    const source = (body["items"] as Json[]).find((item) => item["version_id"] === v2 && item["path"] === PATH)
-    const rendered = String((body["rendered"] as Json | undefined)?.["text"] ?? "")
-    if (source === undefined || !rendered.includes(`[${String(source["citation_id"])}]`) || !rendered.includes(NEW_TEXT)) {
+    const pack = await waitForPack(call, json, spaceId, v2, options.searchTimeoutMs ?? 30_000)
+    if (pack === undefined) {
       out("   The edited version is not in the pack yet. Run the demo again in a few seconds.")
     } else {
+      const { body, citationId, rendered } = pack
       out(rendered)
-      out(`   [${String(source["citation_id"])}] ${PATH} @ ${v2}`)
+      out(`   [${citationId}] ${PATH} @ ${v2}`)
       out(`   ${String(body["tokens_used"])} of ${String(body["budget_tokens"])} tokens used. Pass rendered.text to your agent.`)
     }
     // The Compose steps use self-host.sh, which cannot reach the all-in-one container.
@@ -217,6 +214,32 @@ async function waitForHit(
       const passage = String(hit["text"] ?? "").replace(/…$/u, "").trim()
       const line = passage.split(/\n+|\s{2,}/u).map((part) => part.trim()).find((part) => part.includes("Quokka")) ?? passage
       return { path: PATH, versionId, text: line.length > 160 ? `${line.slice(0, 157)}...` : line }
+    }
+    if (Date.now() >= deadline) return undefined
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+}
+
+type DemoPack = { readonly body: Json; readonly citationId: string; readonly rendered: string }
+
+/** The first pack that cites the edited version. A pack asked for while the edit is being indexed can miss it. */
+async function waitForPack(
+  call: (method: string, path: string, init?: { body?: string; headers?: Record<string, string> }) => Promise<{ body: Json }>,
+  json: (value: unknown) => { body: string; headers: Record<string, string> },
+  spaceId: string,
+  versionId: string,
+  timeoutMs: number,
+): Promise<DemoPack | undefined> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const { body } = await call("POST", "/v2/retrieval/context", json({
+      task: QUESTION, space_ids: [spaceId], tier: "fast", render: "compact", budget_tokens: 2000,
+    }))
+    const source = (body["items"] as Json[]).find((item) => item["version_id"] === versionId && item["path"] === PATH)
+    const rendered = String((body["rendered"] as Json | undefined)?.["text"] ?? "")
+    if (source !== undefined) {
+      const citationId = String(source["citation_id"])
+      if (rendered.includes(`[${citationId}]`) && rendered.includes(NEW_TEXT)) return { body, citationId, rendered }
     }
     if (Date.now() >= deadline) return undefined
     await new Promise((resolve) => setTimeout(resolve, 1000))

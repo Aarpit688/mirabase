@@ -146,3 +146,41 @@ test("with the stand-in model the demo says so before the first step and on the 
   // The note before the first step names the command; the note under a stand-in answer is in starter-demo-stand-in.test.ts.
   expect(lines.slice(note, firstStep).join("\n")).toContain("./scripts/setup-models.sh")
 })
+
+// A pack asked for while the edit is still being indexed can leave the file out. The demo asked once, so a slow machine
+// ended the quickstart with "not in the pack yet".
+const demoWithPacks = async (missing: number, searchTimeoutMs: number) => {
+  const app = fixture.appWithEnv(FILE_ENV)
+  const lines: string[] = []
+  let packs = 0
+  const viaApp = (async (url: string | URL | Request, init?: RequestInit) => {
+    const target = new URL(String(url))
+    const response = await app.request(`${target.pathname}${target.search}`, init)
+    if (target.pathname !== "/v2/retrieval/context" || ++packs > missing) return response
+    const body = await response.json() as Record<string, unknown>
+    return Response.json({ ...body, items: [], rendered: { text: "" } })
+  }) as typeof fetch
+  await runStarterDemo({
+    credentials: { api_url: "http://engine.test", api_key: token, tenant_id: "tenant-acme", space_id: "col_x", key_id: "key_x" },
+    localUrl: "http://engine.test",
+    modelConfigured: false,
+    searchTimeoutMs,
+    write: (line) => lines.push(line),
+    fetch: viaApp,
+  })
+  return { packs, text: lines.join("\n") }
+}
+
+test("a pack without the edited version is asked for again until it has it", async () => {
+  const { packs, text } = await demoWithPacks(2, 10_000)
+  expect(packs).toBe(3)
+  expect(text).toMatch(/\d+ of 2000 tokens used/u)
+  expect(text).not.toContain("not in the pack yet")
+})
+
+test("a pack that never has the edited version ends the wait and says so", async () => {
+  const { packs, text } = await demoWithPacks(Number.POSITIVE_INFINITY, 3_000)
+  expect(packs).toBeGreaterThanOrEqual(2)
+  expect(text).toContain("The edited version is not in the pack yet. Run the demo again in a few seconds.")
+  expect(text).toContain("Done. The file and its versions stay in the Space")
+})

@@ -34,6 +34,8 @@ async function demoLines(model: "stand-in" | "real" | "off", http = canned): Pro
     localUrl: "http://engine.test",
     modelConfigured: model !== "off",
     standIn: model === "stand-in",
+    // The last test always serves the previous version, which the demo would wait 30 s for.
+    searchTimeoutMs: 1,
     write: (line) => lines.push(line),
     fetch: http,
   })
