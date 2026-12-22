@@ -279,11 +279,34 @@ jobs:
         working-directory: sdk-go
         run: go test -run='^$' -fuzz='^FuzzEncodeComponent$' -fuzztime=2000x -parallel=1 .
 
+  # Whether the change can affect the macOS job below: macOS runners are few, so a pull request asks for one only when it
+  # changes a file that job reads (the script lists them). A push to main and any doubt run it.
+  cli-release-changed:
+    name: Does the change need the macOS build of the CLI?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2 # the merge of the pull request and its two parents
+          persist-credentials: false
+      - id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/quality/cli-release-needed.mjs >>"$GITHUB_OUTPUT"
+
   # GoReleaser with the release's configuration, without uploading anything, on macOS: the before hooks run the CLI's
   # tests there (release.yml runs them in its job cli-build instead), and the darwin binary in the archive runs, which
   # no other job does. The cask it writes is checked with brew style.
+  # Skipped only when the job above says so: without its answer (it failed, or was cancelled for want of a runner) this
+  # one runs. cancelled() is about the whole run, not about one job it needs.
   cli-release:
     name: CLI release build (GoReleaser snapshot, macOS)
+    needs: cli-release-changed
+    if: ${{ !cancelled() && needs.cli-release-changed.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
