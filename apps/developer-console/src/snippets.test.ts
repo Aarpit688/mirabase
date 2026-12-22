@@ -72,9 +72,11 @@ test("the OAuth variants carry the address alone: no key, no header, no variable
     assert.equal((key?.code ?? "").split(INPUT.token).length - 1, 1, `${client}: the key once`)
   }
   assert.equal(agentSetup("claude", { url: "https://api.mirabase.io/mcp" }), undefined, "set up in Claude's own settings")
-  assert.deepEqual(JSON.parse(agentSetup("windsurf", { url: "https://x.test/mcp" })?.code ?? ""), { mcpServers: { mirabase: { serverUrl: "https://x.test/mcp" } } })
-  assert.deepEqual(JSON.parse(agentSetup("vscode", { url: "https://x.test/mcp", token: "t" })?.code ?? ""), { servers: { mirabase: { type: "http", url: "https://x.test/mcp", headers: { Authorization: "Bearer t" } } } })
-  assert.match(agentSetup("codex", { url: "https://x.test/mcp" })?.code ?? "", /codex mcp login mirabase/u)
+  assert.deepEqual(JSON.parse(agentSetup("windsurf", { url: "https://x.test/mcp" })?.code ?? ""), { mcpServers: { mirabase: { url: "https://x.test/mcp" } } })
+  assert.deepEqual(JSON.parse(agentSetup("vscode", { url: "https://x.test/mcp", token: "t" })?.code ?? ""), { mcpServers: { mirabase: { type: "http", url: "https://x.test/mcp", headers: { Authorization: "Bearer t" } } } })
+  // `codex mcp add` opens the sign-in page itself: a second command would ask the person to sign in twice.
+  assert.equal(agentSetup("codex", { url: "https://x.test/mcp" })?.code, "codex mcp add mirabase --url https://x.test/mcp")
+  assert.equal(agent.codex, "codex mcp add mirabase --url https://api.mirabase.io/mcp")
 })
 
 test("a Codex key lives in a variable named after its agent, so a second agent does not replace the first one's export", async () => {

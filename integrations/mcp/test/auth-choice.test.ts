@@ -16,10 +16,13 @@ import {
   codexAddCommand,
   codexConfigToml,
   cursorInstallLink,
+  connectorSteps,
   cursorServer,
   deepseekHarnessInsert,
+  devinServer,
   installAssets,
   oauthInstallAssets,
+  vscodeConfig,
   vscodeServer,
   vscodeWorkspaceConfig,
   windsurfServer,
@@ -48,12 +51,6 @@ function seed(path: string, text: string): void {
   writeFileSync(path, text);
 }
 const VSCODE = ["Library", "Application Support", "Code", "User", "mcp.json"];
-// The command below runs on this machine's platform with neither XDG_CONFIG_HOME nor APPDATA set, so VS Code's user file
-// is where that platform keeps it, not the macOS path the in-process tests pin with `platform: "darwin"`.
-const VSCODE_HERE =
-  process.platform === "darwin" ? VSCODE
-  : process.platform === "win32" ? ["AppData", "Roaming", "Code", "User", "mcp.json"]
-  : [".config", "Code", "User", "mcp.json"];
 const DESKTOP = ["Library", "Application Support", "Claude", "claude_desktop_config.json"];
 
 function tomlJson(path: string): unknown {
@@ -69,8 +66,10 @@ describe("snippets with sign-in", () => {
 
   test("every entry is the address alone: no Authorization header anywhere", () => {
     expect(cursorServer(oauth)).toEqual({ url: "https://api.mirabase.io/mcp/lean" });
+    expect(devinServer(oauth)).toEqual({ url: "https://api.mirabase.io/mcp/lean" });
     expect(windsurfServer(oauth)).toEqual({ serverUrl: "https://api.mirabase.io/mcp/lean" });
     expect(vscodeServer(oauth)).toEqual({ type: "http", url: "https://api.mirabase.io/mcp/lean" });
+    expect(vscodeConfig(oauth)).toEqual({ mcpServers: { mirabase: { type: "http", url: "https://api.mirabase.io/mcp/lean" } } });
     expect(vscodeWorkspaceConfig(oauth)).toEqual({ inputs: [], servers: { mirabase: { type: "http", url: "https://api.mirabase.io/mcp/lean" } } });
     expect(claudeCodeProjectConfig(oauth)).toEqual({ mcpServers: { mirabase: { type: "http", url: "https://api.mirabase.io/mcp/lean" } } });
     expect(claudeCodeCommand({ ...oauth, scope: "user" })).toBe("claude mcp add --transport http --scope user mirabase https://api.mirabase.io/mcp/lean");
@@ -80,8 +79,19 @@ describe("snippets with sign-in", () => {
     expect(JSON.parse(Buffer.from(link.searchParams.get("config") ?? "", "base64").toString("utf8"))).toEqual({ url: "https://api.mirabase.io/mcp/lean" });
   });
 
-  test("Codex gets oauth_resource, so its sign-in names the resource", () => {
-    expect(codexConfigToml(oauth)).toBe('[mcp_servers.mirabase]\nurl = "https://api.mirabase.io/mcp/lean"\noauth_resource = "https://api.mirabase.io/mcp/lean"\n');
+  // Codex sends the resource by itself. With oauth_resource it sent it twice, and the server refused the sign-in.
+  test("Codex gets the address alone, without oauth_resource", () => {
+    expect(codexConfigToml(oauth)).toBe('[mcp_servers.mirabase]\nurl = "https://api.mirabase.io/mcp/lean"\n');
+  });
+
+  test("the connector steps name the pages Claude and ChatGPT have today", () => {
+    const { url, claude, chatgpt } = connectorSteps();
+    expect(claude[0]).toContain("https://claude.ai/customize/connectors");
+    expect(claude[1]).toContain(url);
+    expect(claude[1]).toContain("Continue");
+    expect(chatgpt[0]).toContain("https://chatgpt.com/plugins");
+    expect(chatgpt[1]).toContain(url);
+    expect(chatgpt.join(" ")).not.toContain("Developer mode");
   });
 
   test("the full tool set is /mcp/full with sign-in and /mcp with a key", () => {
@@ -119,16 +129,14 @@ describe("install with sign-in", () => {
     ]);
     expect(json(file(".cursor", "mcp.json")).mcpServers.mirabase).toEqual({ url: "https://api.mirabase.io/mcp/lean" });
     expect(json(file(".codeium", "windsurf", "mcp_config.json")).mcpServers.mirabase).toEqual({ serverUrl: "https://api.mirabase.io/mcp/lean" });
-    const vscode = json(file(...VSCODE));
-    expect(vscode.servers.mirabase).toEqual({ type: "http", url: "https://api.mirabase.io/mcp/lean" });
-    expect(vscode.inputs).toBeUndefined();
+    expect(json(file(".copilot", "mcp-config.json")).mcpServers.mirabase).toEqual({ type: "http", url: "https://api.mirabase.io/mcp/lean" });
     const codex = steps[0];
     expect(codex?.login).toEqual(["codex", "mcp", "login", "mirabase"]);
     expect(codex?.next).toContain("codex mcp login mirabase");
     expect(steps.every((step) => step.next !== undefined)).toBe(true);
     const parsed = tomlJson(file(".codex", "config.toml"));
     if (parsed !== undefined) {
-      expect(parsed).toEqual({ mcp_servers: { mirabase: { url: "https://api.mirabase.io/mcp/lean", oauth_resource: "https://api.mirabase.io/mcp/lean" } } });
+      expect(parsed).toEqual({ mcp_servers: { mirabase: { url: "https://api.mirabase.io/mcp/lean" } } });
     }
     expect(install(environment, { auth: "oauth" }).map((step) => step.status)).toEqual(["unchanged", "unchanged", "unchanged", "unchanged"]);
   });
@@ -144,9 +152,36 @@ describe("install with sign-in", () => {
     install(environment, { auth: "oauth", hosts: ["cursor", "codex"] });
     expect(json(file(".cursor", "mcp.json")).mcpServers).toEqual({ other: { url: "https://x" }, mirabase: { url: "https://api.mirabase.io/mcp/lean" } });
     const toml = readFileSync(file(".codex", "config.toml"), "utf8");
-    expect(toml).toContain('model = "m"');
-    expect(toml).toContain("oauth_resource");
-    expect(toml).not.toContain("bearer_token_env_var");
+    expect(toml).toBe(`model = "m"\n\n${codexConfigToml({ auth: "oauth" })}`);
+  });
+
+  test("Codex: a sign-in entry from an earlier version loses its oauth_resource, and nothing else in the file changes", () => {
+    const path = file(".codex", "config.toml");
+    const line = 'oauth_resource = "https://api.mirabase.io/mcp/lean"\n';
+    const before = `[mcp_servers.mirabase]\nurl = "https://api.mirabase.io/mcp/lean"\n${line}# slow network\ntool_timeout_sec = 120\n\n[mcp_servers.mirabase.tools.mira_search]\napproval_mode = "approve"\n\n# work\n[mcp_servers.zed]\ncommand = "z"\n`;
+    seed(path, before);
+    const [keep] = install(environment, { auth: "oauth", existing: "keep" });
+    expect(keep).toMatchObject({ status: "skipped", existing: true });
+    expect(keep?.note).toContain("Its oauth_resource line makes the sign-in fail.");
+    const [step] = install(environment, { auth: "oauth" });
+    expect(step).toMatchObject({ host: "codex", status: "written", existing: true });
+    expect(step?.change).toContain("removes its oauth_resource line");
+    expect(readFileSync(path, "utf8")).toBe(before.replace(line, ""));
+    expect(install(environment, { auth: "oauth" })[0]?.status).toBe("unchanged");
+    // An entry with a key, or for another address, needs more than that: the table is replaced.
+    const url = 'url = "https://api.mirabase.io/mcp/lean"\n';
+    for (const entry of [`${url}bearer_token_env_var = "MIRABASE_API_KEY"\n`, `${url}\n[mcp_servers.mirabase.http_headers]\nAuthorization = "Bearer x"\n`, `url = "https://old.example/mcp"\n${line}`]) {
+      seed(path, `[mcp_servers.mirabase]\n${entry}`);
+      install(environment, { auth: "oauth" });
+      expect(readFileSync(path, "utf8")).toBe(codexConfigToml({ auth: "oauth" }));
+    }
+  });
+
+  test("the sign-in hints name the pages these applications have today", () => {
+    const next = Object.fromEntries(install(environment, { auth: "oauth", hosts: ["cursor", "windsurf", "vscode"], dryRun: true }).map((step) => [step.host, step.next ?? ""]));
+    expect(next.cursor).toContain("Customize in the sidebar, select MCPs, then Sign In next to mirabase");
+    expect(next.windsurf).toContain("In Devin Desktop, open Customize in the Agents window, select MCPs, then This computer, and select Authenticate");
+    expect(next.vscode).toContain("Chat: Open Customizations, select MCP Servers, open the menu next to mirabase and select Authenticate");
   });
 
   test("existing: keep leaves an entry that is there as it is", () => {
@@ -192,7 +227,8 @@ describe("install with sign-in", () => {
     install(environment, { auth: "oauth", project: true, hosts: ["claude-code", "codex", "cursor", "vscode"] });
     expect(json(join(cwd, ".mcp.json")).mcpServers.mirabase).toEqual({ type: "http", url: "https://api.mirabase.io/mcp/lean" });
     expect(json(join(cwd, ".cursor", "mcp.json")).mcpServers.mirabase).toEqual({ url: "https://api.mirabase.io/mcp/lean" });
-    expect(readFileSync(join(cwd, ".codex", "config.toml"), "utf8")).toContain("oauth_resource");
+    expect(readFileSync(join(cwd, ".codex", "config.toml"), "utf8")).toBe('[mcp_servers.mirabase]\nurl = "https://api.mirabase.io/mcp/lean"\n');
+    expect(existsSync(join(cwd, ".vscode"))).toBe(false);
   });
 });
 
@@ -210,8 +246,10 @@ describe("install with the key written into the files", () => {
     expect(json(file(".codeium", "windsurf", "mcp_config.json")).mcpServers.mirabase.headers.Authorization).toBe(`Bearer ${KEY}`);
     expect(json(file(...DESKTOP)).mcpServers.mirabase.env.AUTH_HEADER).toBe(`Bearer ${KEY}`);
     expect(readFileSync(file(".dsh", "cordis.patch.yml"), "utf8")).toContain(`Authorization: "Bearer ${KEY}"`);
-    // VS Code still asks and keeps the key as a secret.
-    expect(json(file(...VSCODE)).servers.mirabase.headers.Authorization).toBe("Bearer ${input:mirabase-api-key}");
+    // VS Code: in the file its default agent reads, for the owner only.
+    expect(json(file(".copilot", "mcp-config.json")).mcpServers.mirabase).toEqual({ type: "http", url: "https://api.mirabase.io/mcp/lean", headers: { Authorization: `Bearer ${KEY}` } });
+    if (process.platform !== "win32") expect(statSync(file(".copilot", "mcp-config.json")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file(...VSCODE), "utf8")).toBe("{}");
     const parsed = tomlJson(file(".codex", "config.toml"));
     if (parsed !== undefined) {
       expect(parsed).toEqual({ mcp_servers: { mirabase: { url: "https://api.mirabase.io/mcp/lean", http_headers: { Authorization: `Bearer ${KEY}` } } } });
@@ -244,9 +282,11 @@ describe("install with the key written into the files", () => {
 
   test("never into project files, never with sign-in, and only something that looks like a key", () => {
     expect(() => install(environment, { key: KEY, project: true, hosts: ["cursor"] })).toThrow(/project files/u);
+    expect(() => install(environment, { key: KEY, project: true, hosts: ["vscode"] })).toThrow(/project files/u);
     expect(() => install(environment, { key: KEY, auth: "oauth", hosts: ["cursor"] })).toThrow(/not used with sign-in/u);
     expect(() => install(environment, { key: "has space in it", hosts: ["cursor"] })).toThrow(/API key/u);
     expect(existsSync(join(cwd, ".cursor"))).toBe(false);
+    expect(existsSync(join(cwd, ".mcp.json"))).toBe(false);
   });
 });
 
@@ -342,11 +382,11 @@ describe("the conversation", () => {
     expect(text).toContain("[x] Codex");
     expect(text).toContain("[ ] Claude Code");
     expect(text).toContain("Sign in with OAuth (browser)");
-    expect(text).toContain("Cursor: In Cursor, open Settings");
+    expect(text).toContain("Cursor: In Cursor, open Customize");
     // Codex signed in here, so it is not in the list of what is left.
     expect(text).not.toContain("Codex: Run codex mcp login");
     expect(text).toContain("choose the Spaces and permissions");
-    expect(text).toContain("custom connector with https://api.mirabase.io/mcp/lean");
+    expect(text).toContain("Claude (web, desktop and mobile) and ChatGPT connect with the address https://api.mirabase.io/mcp/lean:");
   });
 
   test("API key: typed hidden, checked, never shown; the variable is named, not the key", async () => {
@@ -403,8 +443,78 @@ describe("the conversation", () => {
     const terminal = scripted(["", "", "", "n", "", "n"]);
     await interactiveInstall({ environment, options: {}, prompter: terminal.prompter, runner: fakeRunner(["codex"]).runner });
     expect(readFileSync(file(".cursor", "mcp.json"), "utf8")).toBe(cursorBefore);
-    expect(readFileSync(file(".codex", "config.toml"), "utf8")).toContain("oauth_resource");
+    expect(readFileSync(file(".codex", "config.toml"), "utf8")).toBe('[mcp_servers.mirabase]\nurl = "https://api.mirabase.io/mcp/lean"\n');
     expect(terminal.text()).toContain("Cursor: kept the current entry");
+  });
+
+  test("VS Code's entry from an earlier version: one question, then one entry in the new file", async () => {
+    seed(file(...VSCODE), JSON.stringify({ servers: { mirabase: { type: "http", url: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer ${input:mirabase-api-key}" } } }, inputs: [{ type: "promptString", id: "mirabase-api-key", password: true }] }));
+    // vscode, key. Enter: from the variable. Enter: replace. Enter: write.
+    const terminal = scripted(["vscode", "2", "", "", ""], [KEY]);
+    expect(await interactiveInstall({ environment, options: {}, prompter: terminal.prompter, runner: fakeRunner().runner, fetcher: accepts })).toBe(0);
+    expect(terminal.questions.filter((question) => question.includes("VS Code already has an entry named mirabase. Update it?"))).toHaveLength(1);
+    expect(terminal.text()).toContain(`will update (removes the mirabase entry)  ${file(...VSCODE)}`);
+    expect(json(file(...VSCODE))).toEqual({ servers: {} });
+    expect(json(file(".copilot", "mcp-config.json")).mcpServers.mirabase.headers.Authorization).toBe("Bearer ${MIRABASE_API_KEY}");
+  });
+
+  test("a repository file two applications share is asked about once", async () => {
+    const before = JSON.stringify({ mcpServers: { mirabase: { type: "http", url: "https://old.example/mcp" } } });
+    seed(join(cwd, ".mcp.json"), before);
+    // Replace: n. Both keep the entry, and nothing is left to write.
+    const terminal = scripted(["n"], [KEY]);
+    await interactiveInstall({ environment, options: { project: true, auth: "key", hosts: ["claude-code", "vscode"] }, prompter: terminal.prompter, runner: fakeRunner().runner, fetcher: accepts });
+    expect(terminal.questions.filter((question) => question.includes("Replace it?"))).toHaveLength(1);
+    expect(readFileSync(join(cwd, ".mcp.json"), "utf8")).toBe(before);
+  });
+
+  // The question's default is sign-in, which DeepSeek Harness cannot do: nothing was written, with exit code 0.
+  test("DeepSeek Harness alone: the key without asking for a sign-in method, and --auth oauth stops", async () => {
+    // Enter: from the variable. Enter: write.
+    const terminal = scripted(["", ""], [KEY]);
+    expect(await interactiveInstall({ environment, options: { hosts: ["deepseek-harness"] }, prompter: terminal.prompter, runner: fakeRunner().runner, fetcher: accepts })).toBe(0);
+    expect(terminal.text()).toContain("This installer sets up DeepSeek Harness with an API key only.");
+    expect(terminal.text()).not.toContain("Sign-in method:");
+    expect(readFileSync(file(".dsh", "cordis.patch.yml"), "utf8")).toContain("process.env.MIRABASE_API_KEY");
+
+    const other = mkdtempSync(join(tmpdir(), "mirabase-auth-home-"));
+    const refused = scripted([]);
+    expect(await interactiveInstall({ environment: { ...environment, home: other }, options: { hosts: ["deepseek-harness"], auth: "oauth" }, prompter: refused.prompter, runner: fakeRunner().runner, fetcher: accepts })).toBe(2);
+    expect(refused.text()).toContain("--auth key");
+    expect(existsSync(join(other, ".dsh"))).toBe(false);
+  });
+
+  test("a named key variable makes the key the default answer", async () => {
+    // Enter: the default method. Enter: from the variable. Enter: write.
+    const terminal = scripted(["", "", ""], [KEY]);
+    await interactiveInstall({ environment, options: { hosts: ["cursor"], keyEnv: "CURSOR_KEY" }, prompter: terminal.prompter, runner: fakeRunner().runner, fetcher: accepts });
+    expect(terminal.text()).toContain("Sign-in method:");
+    expect(json(file(".cursor", "mcp.json")).mcpServers.mirabase.headers.Authorization).toBe("Bearer ${env:CURSOR_KEY}");
+  });
+
+  test("Claude Desktop alone: asked only whether to write the key, and never told to set a variable it does not read", async () => {
+    seed(file(...DESKTOP), "{}");
+    // y: write the key into the file. Enter: write.
+    const terminal = scripted(["y", ""], [KEY]);
+    await interactiveInstall({ environment, options: { hosts: ["claude-desktop"], auth: "key" }, prompter: terminal.prompter, runner: fakeRunner().runner, fetcher: accepts });
+    expect(json(file(...DESKTOP)).mcpServers.mirabase.env.AUTH_HEADER).toBe(`Bearer ${KEY}`);
+    expect(terminal.text()).not.toContain(KEY);
+
+    const declined = scripted(["n"], [KEY]);
+    await interactiveInstall({ environment, options: { hosts: ["claude-desktop"], auth: "key" }, prompter: declined.prompter, runner: fakeRunner().runner, fetcher: accepts });
+    expect(declined.text()).not.toContain("Where the applications read the key");
+    expect(declined.text()).not.toContain("is not set in this shell");
+    expect(declined.text()).not.toContain("The configuration names");
+  });
+
+  test("Devin Desktop with a key the person put in: kept, and no line asks for the variable", async () => {
+    seed(file(".config", "devin", "mcp_config.json"), `${JSON.stringify({ mcpServers: { mirabase: { url: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer mine" } } } }, null, 2)}\n`);
+    // Enter: from the variable.
+    const terminal = scripted([""], [KEY]);
+    expect(await interactiveInstall({ environment, options: { auth: "key", hosts: ["windsurf"] }, prompter: terminal.prompter, runner: fakeRunner().runner, fetcher: accepts })).toBe(0);
+    expect(terminal.text()).toContain("already set");
+    expect(terminal.text()).toContain("The key in this file is kept.");
+    expect(terminal.text()).not.toContain("is not set in this shell");
   });
 
   test("Claude Code: the command runs after asking, with the key filled in only in what is run", async () => {
@@ -415,6 +525,19 @@ describe("the conversation", () => {
     expect(ran).toEqual([["claude", "mcp", "add", "--transport", "http", "--scope", "user", "mirabase", "https://api.mirabase.io/mcp/lean", "--header", `Authorization: Bearer ${KEY}`]]);
     expect(terminal.text()).toContain("The key is passed on its command line, and Claude Code keeps it in ~/.claude.json");
     expect(terminal.text()).not.toContain(KEY);
+  });
+
+  test("Claude Code: once it has a typed key, no line asks for the variable; on Windows the command is left to the person", async () => {
+    seed(file(".claude.json"), "{}");
+    const added = scripted(["", ""], [KEY]);
+    await interactiveInstall({ environment, options: { hosts: ["claude-code"], auth: "key" }, prompter: added.prompter, runner: fakeRunner(["claude"]).runner, fetcher: accepts });
+    expect(added.text()).toContain("Claude Code: added.");
+    expect(added.text()).not.toContain("is not set in this shell");
+
+    const windows = scripted([], [KEY]);
+    await interactiveInstall({ environment: { ...environment, platform: "win32" }, options: { hosts: ["claude-code"], auth: "key" }, prompter: windows.prompter, runner: fakeRunner().runner, fetcher: accepts });
+    expect(windows.text()).toContain("does not start claude on Windows");
+    expect(windows.text()).toContain("MIRABASE_API_KEY is not set in this shell");
   });
 
   test("a self-hosted server: no sign-in offered; --auth oauth is refused", async () => {
@@ -508,8 +631,15 @@ describe("the command without a terminal", () => {
     const { code, out } = await run(["install", "--auth", "oauth", "--hosts", "cursor,vscode", "--yes"]);
     expect(code).toBe(0);
     expect(json(file(".cursor", "mcp.json")).mcpServers.mirabase).toEqual({ url: "https://api.mirabase.io/mcp/lean" });
-    expect(json(file(...VSCODE_HERE)).servers.mirabase).toEqual({ type: "http", url: "https://api.mirabase.io/mcp/lean" });
+    expect(json(file(".copilot", "mcp-config.json")).mcpServers.mirabase).toEqual({ type: "http", url: "https://api.mirabase.io/mcp/lean" });
     expect(out).toContain("Sign in:");
+  });
+
+  test("a step that is only a sign-in is not called something shown above", async () => {
+    const desktop = await run(["install", "--auth", "oauth", "--hosts", "claude-desktop", "--yes"]);
+    expect(desktop.out).toContain("Claude Desktop: Open https://claude.ai/customize/connectors");
+    expect(desktop.out).not.toContain("Still to do by hand");
+    expect((await run(["install", "--auth", "oauth", "--hosts", "claude-code,claude-desktop", "--yes"])).out).toContain("Still to do by hand, as shown above: Claude Code.");
   });
 
   test("--auth key checks the key first: a refused key writes nothing, an accepted one is named, never shown", async () => {
@@ -554,6 +684,31 @@ describe("the command without a terminal", () => {
     const selfHosted = await run(["install", "--auth", "oauth", "--api-url", apiUrl, "--yes"]);
     expect(selfHosted.code).toBe(2);
     expect(selfHosted.out).toContain("does not offer sign-in");
+  });
+
+  test("a host that takes a key only: --auth oauth stops with a message, and --auth key writes it", async () => {
+    const refused = await run(["install", "--host", "deepseek-harness", "--auth", "oauth", "--yes"]);
+    expect(refused.code).toBe(2);
+    expect(refused.out).toContain("This installer sets up DeepSeek Harness with an API key only. Use --auth key.");
+    expect(existsSync(file(".dsh"))).toBe(false);
+    const written = await run(["install", "--host", "deepseek-harness", "--auth", "key", "--key-env", "AGENT_KEY", "--api-url", apiUrl, "--yes"], { AGENT_KEY: KEY });
+    expect(written.code).toBe(0);
+    expect(readFileSync(file(".dsh", "cordis.patch.yml"), "utf8")).toContain("process.env.AGENT_KEY");
+  });
+
+  test("--host devin-desktop is windsurf, and a step left to the person is named at the end", async () => {
+    const { code, out } = await run(["install", "--host", "devin-desktop", "--hosts", "claude-code", "--yes"]);
+    expect(code).toBe(0);
+    expect(out).toContain("Devin Desktop (formerly Windsurf): updated");
+    expect(out).toContain("Still to do by hand, as shown above: Claude Code.");
+    expect(out).toContain("claude mcp add");
+  });
+
+  test("links with a key says which VS Code entry to use, beside the JSON", async () => {
+    const { out } = await run(["links"]);
+    expect(out).toContain("use vscode.config");
+    const signIn = await run(["links", "--auth", "oauth"]);
+    expect(signIn.out).not.toContain("use vscode.config");
   });
 
   test("links --auth oauth prints the sign-in snippets", async () => {

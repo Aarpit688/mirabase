@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/api"
@@ -21,10 +22,12 @@ const connectHelp = `
 Add this server's MCP endpoint (MIRABASE_API_URL, default ` + api.DefaultBaseURL + `) to an agent host, so the agent can
 search, read and save in Mirabase. It edits the host's own config file, and only the mirabase entry in it; a file that
 changes is first copied to <file>.mirabase-backup. No key is written by this command: the entry names the environment
-variable, VS Code asks for the key once, and Claude Desktop gets a placeholder to replace by hand. For DeepSeek Harness
-it adds an item to $DSH_HOME/cordis.patch.yml (default ~/.dsh), which every dsh profile reads. For Claude Code it
-prints Claude Code's own command, claude mcp add, for you to run (that command keeps the key in ~/.claude.json, so
-it is never run from here); with --project it writes .mcp.json, which holds no key.
+variable, and Claude Desktop gets a placeholder to replace by hand. For VS Code it writes ~/.copilot/mcp-config.json
+($COPILOT_HOME), which VS Code 1.142 or newer reads, and removes the entry an earlier version wrote into the editor's
+own mcp.json. The host windsurf (devin-desktop works too) is Devin Desktop, formerly Windsurf. For DeepSeek Harness it
+adds an item to $DSH_HOME/cordis.patch.yml (default ~/.dsh), which every dsh profile reads. For Claude Code it prints
+Claude Code's own command, claude mcp add, for you to run (that command keeps the key in ~/.claude.json, so it is never
+run from here); with --project it writes .mcp.json, which holds no key.
 
 It shows the plan and asks before changing anything. Without a terminal nothing changes unless --yes is given.
 Running it again changes nothing. Examples:
@@ -117,12 +120,16 @@ func runConnect(e connect.Env, o connect.Options, yes bool, tio connectIO) (int,
 		return code, err
 	}
 	name, keyEnv := connect.HostName(o.Host), connect.KeyEnv(o)
+	readsVariable := slices.ContainsFunc(done, func(s connect.Step) bool { return !s.KeyInFile })
 	switch {
-	case o.Host == "vscode" || o.Host == "claude-desktop":
-		// Neither reads the key from the environment; the note above says where it goes.
+	case o.Host == "claude-desktop" || !readsVariable:
+		// It does not read the key from the environment; the note above says where it goes.
 		fmt.Fprintf(tio.out, "\nRestart %s so it reads the new configuration.\n", name)
 	case e.Getenv(keyEnv) == "":
 		fmt.Fprintf(tio.out, "\n%s is not set in this shell. Set %s in the environment %s starts in, then restart %s.\n", keyEnv, keyEnv, name, name)
+	case o.Host == "vscode":
+		// It takes the variable from the login shell, as the note above says, not from the shell it is opened from.
+		fmt.Fprintf(tio.out, "\nQuit %s and open it again, so it reads the new configuration.\n", name)
 	default:
 		fmt.Fprintf(tio.out, "\nRestart %s, from a shell where %s is set, so it reads the new configuration.\n", name, keyEnv)
 	}
@@ -132,7 +139,7 @@ func runConnect(e connect.Env, o connect.Options, yes bool, tio connectIO) (int,
 func cmdConnect(args []string) (int, error) {
 	fs := flag.NewFlagSet("connect", flag.ExitOnError)
 	o := connect.Options{}
-	fs.BoolVar(&o.Project, "project", false, "write the project file in this directory (.mcp.json, .codex/config.toml, .cursor/mcp.json, .vscode/mcp.json) instead of the user-level one")
+	fs.BoolVar(&o.Project, "project", false, "write the project file in this directory (.mcp.json, .codex/config.toml, .cursor/mcp.json, .devin/mcp_config.json) instead of the user-level one")
 	fs.StringVar(&o.Tools, "tools", "lean", "lean: /mcp/lean, a short tool list for memory and files; full: /mcp, every tool")
 	fs.StringVar(&o.KeyEnv, "key-env", connect.DefaultKeyEnv, "name of the environment variable that holds the agent's key")
 	fs.BoolVar(&o.DryRun, "dry-run", false, "show the plan and change nothing")
@@ -142,7 +149,7 @@ func cmdConnect(args []string) (int, error) {
 	if len(pos) != 1 {
 		return 2, errors.New(connectUsage)
 	}
-	o.Host = pos[0]
+	o.Host = connect.HostID(pos[0])
 	o.APIURL = os.Getenv("MIRABASE_API_URL")
 	if o.APIURL == "" {
 		o.APIURL = api.DefaultBaseURL

@@ -8,7 +8,19 @@
  */
 import { checkKey, describeKey, type Fetch, isCloud, offersSignIn } from "./auth.js";
 import { apiBase, type Auth, connectorSteps, HOSTS, type Host, type McpLinkOptions } from "./index.js";
-import { CONSENT_NOTE, detectHosts, hostName, type InstallEnvironment, type InstallOptions, type InstallStep, install, OAUTH_HOSTS } from "./install.js";
+import {
+  CONSENT_NOTE,
+  detectHosts,
+  findHost,
+  hostName,
+  type InstallEnvironment,
+  type InstallOptions,
+  type InstallStep,
+  install,
+  keyOnlyNote,
+  OAUTH_HOSTS,
+  OTHER_HOSTS_NOTE,
+} from "./install.js";
 
 export interface Prompter {
   /** Asks a question and returns the answer as typed. */
@@ -38,8 +50,9 @@ const LABEL: Record<InstallStep["status"], string> = {
  * snippet and note of a manual step, for a report that follows the plan that showed them.
  */
 export function describeStep(step: InstallStep, brief = false): string {
-  const replace = step.existing === true && (step.status === "would-write" || step.status === "manual") ? " (replaces the current entry)" : "";
-  const lines = [`  ${hostName(step.host)}: ${LABEL[step.status]}${replace}${step.file === undefined ? "" : `  ${step.file}`}`];
+  const change = step.change ?? (step.existing === true ? "replaces the current entry" : undefined);
+  const what = change !== undefined && (step.status === "would-write" || step.status === "manual") ? ` (${change})` : "";
+  const lines = [`  ${hostName(step.host)}: ${LABEL[step.status]}${what}${step.file === undefined ? "" : `  ${step.file}`}`];
   if (brief && step.status === "manual") return `${lines[0] ?? ""} (shown in the plan)`;
   if (step.note !== undefined) lines.push(`    ${step.note}`);
   if (step.snippet !== undefined) lines.push(...step.snippet.trimEnd().split("\n").map((line) => `      ${line}`));
@@ -53,6 +66,8 @@ export interface Closing {
   readonly keyInEnvironment: boolean;
   /** Hosts whose sign-in already ran here. */
   readonly signedIn?: ReadonlySet<Host> | undefined;
+  /** Hosts whose own command already took the key here, so they read no variable. */
+  readonly stored?: ReadonlySet<Host> | undefined;
 }
 
 export function closingLines(steps: readonly InstallStep[], closing: Closing): string[] {
@@ -69,7 +84,7 @@ export function closingLines(steps: readonly InstallStep[], closing: Closing): s
     lines.push("", CONSENT_NOTE);
     if (isCloud(options) && options.project !== true) {
       const connector = connectorSteps(options);
-      lines.push("", `Claude (web, desktop and mobile) and ChatGPT connect through a custom connector with ${connector.url}:`);
+      lines.push("", `Claude (web, desktop and mobile) and ChatGPT connect with the address ${connector.url}:`);
       lines.push("  Claude:", ...connector.claude.map((step, index) => `    ${String(index + 1)}. ${step}`));
       lines.push("  ChatGPT:", ...connector.chatgpt.map((step, index) => `    ${String(index + 1)}. ${step}`));
     }
@@ -77,14 +92,16 @@ export function closingLines(steps: readonly InstallStep[], closing: Closing): s
     return lines;
   }
   const keyEnv = options.keyEnv ?? "MIRABASE_API_KEY";
-  if (options.key === undefined && !closing.keyInEnvironment) {
-    lines.push("", `${keyEnv} is not set in this shell. Set ${keyEnv} in the environment each application starts in, then restart the application.`);
-  } else if (options.key === undefined) {
-    lines.push("", `Start each application from an environment where ${keyEnv} is set (an application opened from the Dock or the Start menu does not see your shell's variables), then restart it.`);
-  } else {
+  // Claude Desktop reads no variable: its own step says what to do with the key.
+  const readsVariable = steps.some((step) => step.status !== "skipped" && step.host !== "claude-desktop" && step.holdsKey !== true && closing.stored?.has(step.host) !== true);
+  if (options.key !== undefined) {
     lines.push("", "Restart each application so it reads the new configuration.");
+  } else if (readsVariable && !closing.keyInEnvironment) {
+    lines.push("", `${keyEnv} is not set in this shell. Set ${keyEnv} in the environment each application starts in, then restart the application.`);
+  } else if (readsVariable) {
+    lines.push("", `Start each application from an environment where ${keyEnv} is set (an application opened from the Dock or the Start menu does not see a variable that is set only in this shell), then restart it.`);
   }
-  lines.push("", "Give each agent its own key: run the installer once per application, each with its own variable (for example --hosts cursor --key-env CURSOR_MIRABASE_KEY).");
+  lines.push("", "Give each agent its own key: run the installer once per application, each with its own variable (for example --hosts cursor --auth key --key-env CURSOR_MIRABASE_KEY).");
   return lines;
 }
 
@@ -122,7 +139,7 @@ export async function chooseHosts(prompter: Prompter, found: readonly Host[]): P
     const answer = (await prompter.ask(`Select the applications to connect (numbers separated by commas, or all) [${found.length > 0 ? "the ones marked x" : "none"}]: `)).trim().toLowerCase();
     if (answer === "") {
       if (found.length > 0) return [...found];
-      prompter.print("No application was found on this computer. Enter the numbers of the ones to connect.");
+      prompter.print(`No application was found on this computer. Enter the numbers of the ones to connect. ${OTHER_HOSTS_NOTE}`);
       continue;
     }
     if (answer === "all") return [...HOSTS];
@@ -130,7 +147,7 @@ export async function chooseHosts(prompter: Prompter, found: readonly Host[]): P
     let valid = true;
     for (const part of answer.split(/[\s,]+/u).filter((item) => item !== "")) {
       const index = Number(part) - 1;
-      const host = Number.isInteger(index) ? HOSTS[index] : HOSTS.find((item) => item === part);
+      const host = Number.isInteger(index) ? HOSTS[index] : findHost(part);
       if (host === undefined) valid = false;
       else if (!picked.includes(host)) picked.push(host);
     }
@@ -188,7 +205,7 @@ export function secretKeys(state: SecretInput, chunk: string): "more" | "enter" 
 }
 
 /** Hosts that read the key from a file this installer writes, and so could get the key itself. */
-const FILE_KEY_HOSTS: readonly Host[] = ["codex", "cursor", "windsurf", "claude-desktop", "deepseek-harness"];
+const FILE_KEY_HOSTS: readonly Host[] = ["codex", "cursor", "windsurf", "vscode", "claude-desktop", "deepseek-harness"];
 
 interface KeyChoice {
   readonly value: string;
@@ -230,12 +247,15 @@ async function obtainKey(session: Session, options: McpLinkOptions, hosts: reado
   const fileHosts = hosts.filter((host) => FILE_KEY_HOSTS.includes(host));
   let inline = false;
   if (!project && fileHosts.length > 0) {
-    const where = await choose(
-      prompter,
-      "Where the applications read the key:",
-      [`From the environment variable ${keyEnv} (no file holds the key)`, "From each application's configuration file (the key is stored there in plain text)"],
-      0,
-    );
+    // Claude Desktop reads no variable, so for it alone the only question is whether to write the key.
+    const where = fileHosts.every((host) => host === "claude-desktop")
+      ? 1
+      : await choose(
+          prompter,
+          "Where the applications read the key:",
+          [`From the environment variable ${keyEnv} (no file holds the key)`, "From each application's configuration file (the key is stored there in plain text)"],
+          0,
+        );
     if (where === 1) {
       prompter.print(
         `The key will be stored in plain text in the configuration of ${fileHosts.map(hostName).join(", ")}. Anyone who can read those files can use it; revoke the key in the console if a file is copied.`,
@@ -243,7 +263,7 @@ async function obtainKey(session: Session, options: McpLinkOptions, hosts: reado
       inline = await confirm(prompter, "Write the key into these files?", false);
     }
   }
-  if (!inline && !fromEnvironment) {
+  if (!inline && !fromEnvironment && hosts.some((host) => host !== "claude-desktop")) {
     prompter.print(`The configuration names ${keyEnv}. Set it to this key in the environment each application starts in, for example in your shell profile.`);
   }
   return { value, inline };
@@ -260,6 +280,15 @@ export async function interactiveInstall(session: Session): Promise<number> {
   prompter.print("");
 
   let auth: Auth | undefined = given.auth;
+  // Nothing to choose when every application here takes a key only: sign-in would write nothing.
+  if (auth !== "key" && hosts.every((host) => !OAUTH_HOSTS.includes(host))) {
+    if (auth === "oauth") {
+      prompter.print(`${keyOnlyNote(hosts)} Run again with --auth key.`);
+      return 2;
+    }
+    prompter.print(keyOnlyNote(hosts));
+    auth = "key";
+  }
   if (auth !== "key") {
     const offered = await offersSignIn(given, session.fetcher);
     if (!offered) {
@@ -276,7 +305,8 @@ export async function interactiveInstall(session: Session): Promise<number> {
       prompter,
       "Sign-in method:",
       ["Sign in with OAuth (browser): each application signs in, and you choose its Spaces and permissions", "Use an API key"],
-      0,
+      // A person who names the key's variable has a key.
+      given.keyEnv === undefined ? 0 : 1,
     );
     auth = index === 0 ? "oauth" : "key";
     prompter.print("");
@@ -301,11 +331,16 @@ export async function interactiveInstall(session: Session): Promise<number> {
     return 0;
   }
 
-  // An entry that is already there and differs: the person decides, per application.
+  // An entry that is already there and differs: the person decides, per application. A file two of them share (a
+  // repository's `.mcp.json`) is asked about once.
   const kept = new Set<Host>();
+  const answered = new Map<string | undefined, boolean>();
   for (const step of plan) {
     if (step.existing !== true || kept.has(step.host) || !(step.status === "would-write" || step.status === "manual")) continue;
-    if (!(await confirm(prompter, `${hostName(step.host)} already has an entry named ${given.name ?? "mirabase"}. Replace it?`, true))) kept.add(step.host);
+    const verb = step.change === undefined ? "Replace" : "Update";
+    const replace = answered.get(step.file) ?? (await confirm(prompter, `${hostName(step.host)} already has an entry named ${given.name ?? "mirabase"}. ${verb} it?`, true));
+    answered.set(step.file, replace);
+    if (!replace) kept.add(step.host);
   }
   const chosen = hosts.filter((host) => !kept.has(host));
   const pending = plan.some((step) => !kept.has(step.host) && step.status === "would-write");
@@ -322,11 +357,13 @@ export async function interactiveInstall(session: Session): Promise<number> {
 
   // Commands a host's own CLI needs (Claude Code). With a key, `$VAR` in an argument stands for the key.
   const keyEnv = given.keyEnv ?? "MIRABASE_API_KEY";
+  const stored = new Set<Host>();
   for (const step of steps) {
     if (step.commands === undefined) continue;
     const program = step.commands[0]?.[0] ?? "";
     if (!runner.has(program)) {
-      prompter.print(`\n${hostName(step.host)}: ${program} was not found on the PATH. Run the command above once it is installed.`);
+      const why = environment.platform === "win32" ? `this installer does not start ${program} on Windows. Run the command above yourself.` : `${program} was not found on the PATH. Run the command above once it is installed.`;
+      prompter.print(`\n${hostName(step.host)}: ${why}`);
       continue;
     }
     // The key goes on the command line, as it does in the command shown: `claude mcp add` takes the header only as an
@@ -343,7 +380,9 @@ export async function interactiveInstall(session: Session): Promise<number> {
         break;
       }
     }
-    if (!failed) prompter.print(`${hostName(step.host)}: added.`);
+    if (failed) continue;
+    prompter.print(`${hostName(step.host)}: added.`);
+    if (auth === "key") stored.add(step.host);
   }
 
   // Sign-in a host can start from here (Codex).
@@ -359,6 +398,6 @@ export async function interactiveInstall(session: Session): Promise<number> {
   }
 
   const keyInEnvironment = environment.env[keyEnv] !== undefined && environment.env[keyEnv] !== "";
-  for (const line of closingLines(steps, { options: base, keyInEnvironment, signedIn })) prompter.print(line);
+  for (const line of closingLines(steps, { options: base, keyInEnvironment, signedIn, stored })) prompter.print(line);
   return 0;
 }

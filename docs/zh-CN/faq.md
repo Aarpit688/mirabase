@@ -79,7 +79,7 @@ Git 和带 Compose 的 Docker，6 GiB 内存和 12 GB 可用磁盘空间。不�
 <a id="does-mirabase-have-an-mcp-server"></a>
 ### Mirabase 有 MCP 服务器吗？
 
-有。引擎在 `/mcp` 提供 MCP 服务器，可用工具集减少列出的工具，`/mcp/lean` 则提供只有六个工具的精简集合。已为 Claude Code、Codex、Cursor、Windsurf、VS Code、Claude Desktop 和 DeepSeek Harness（自 0.11.5 起）提供配置和安装程序。见 [MCP](../mcp.md)。
+有。引擎在 `/mcp` 提供 MCP 服务器，可用工具集减少列出的工具，`/mcp/lean` 则提供只有六个工具的精简集合。已为 Claude Code、Codex、Cursor、Devin Desktop（原 Windsurf）、VS Code、Claude Desktop 和 DeepSeek Harness（自 0.11.5 起）提供配置和安装程序。见 [MCP](../mcp.md)。
 
 <a id="how-do-i-give-claude-code-or-codex-memory-across-sessions"></a>
 ### 如何让 Claude Code 或 Codex 拥有跨会话的记忆？

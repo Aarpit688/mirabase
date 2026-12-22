@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -41,6 +43,8 @@ type Step struct {
 	Note string
 	// Snippet is, for Manual, the command to run or the entry to add.
 	Snippet string
+	// KeyInFile: the entry holds a key the person put in, so the host reads no variable.
+	KeyInFile bool
 }
 
 // Pending reports whether any step would change something once confirmed.
@@ -81,15 +85,19 @@ func (e Env) userFiles(host string) []string {
 	case "cursor":
 		return []string{filepath.Join(e.Home, ".cursor", "mcp.json")}
 	case "windsurf":
-		// Windsurf reads a build-specific file under ~/.codeium and, in current builds, a shared one under the config
-		// home.
-		shared := filepath.Join(e.xdgConfig(), "devin")
+		// Devin Desktop has its own file under the config home, and imports the one Windsurf kept under ~/.codeium.
+		devin := filepath.Join(e.xdgConfig(), "devin")
 		if e.GOOS == "windows" {
-			shared = filepath.Join(config, "devin")
+			devin = filepath.Join(config, "devin")
 		}
-		return []string{filepath.Join(e.Home, ".codeium", "windsurf", "mcp_config.json"), filepath.Join(shared, "mcp_config.json")}
+		return []string{filepath.Join(devin, "mcp_config.json"), filepath.Join(e.Home, ".codeium", "windsurf", "mcp_config.json")}
 	case "vscode":
-		return []string{filepath.Join(config, "Code", "User", "mcp.json")}
+		// The file VS Code's default agent reads itself, which GitHub Copilot CLI reads too, and the editor's own.
+		copilot := e.Getenv("COPILOT_HOME")
+		if copilot == "" {
+			copilot = filepath.Join(e.Home, ".copilot")
+		}
+		return []string{filepath.Join(copilot, "mcp-config.json"), filepath.Join(config, "Code", "User", "mcp.json")}
 	case "claude-desktop":
 		return []string{filepath.Join(config, "Claude", "claude_desktop_config.json")}
 	case "deepseek-harness":
@@ -101,6 +109,24 @@ func (e Env) userFiles(host string) []string {
 		return []string{filepath.Join(home, "cordis.patch.yml")}
 	}
 	return nil
+}
+
+// devinData is Devin Desktop's data folder, which is there once the app has run. The folder of Windsurf under ~/.codeium
+// stays in use after the update, so it does not say which of the two is here.
+func (e Env) devinData() string { return filepath.Join(e.configHome(), "Devin") }
+
+// claudeDataMoved reports whether Claude Desktop keeps its data in %LOCALAPPDATA%\Claude-Data, as it does on Windows
+// since version 5.1231.0 (November 2026). It no longer reads its file under %APPDATA% then, and the folder inside has no
+// fixed name.
+func (e Env) claudeDataMoved() bool {
+	if e.GOOS != "windows" {
+		return false
+	}
+	local := e.Getenv("LOCALAPPDATA")
+	if local == "" {
+		local = filepath.Join(e.Home, "AppData", "Local")
+	}
+	return exists(filepath.Join(local, "Claude-Data"))
 }
 
 func exists(p string) bool {
@@ -280,9 +306,8 @@ func indented(v json.RawMessage) string {
 	return out.String()
 }
 
-// jsonStep sets section.mirabase in a JSON config file. more makes further changes to the file and reports whether it
-// changed anything; its ok is false when the file holds something it cannot change safely.
-func jsonStep(host, file, section string, entry json.RawMessage, o Options, note string, more func(root *object) (changed, ok bool)) (Step, error) {
+// jsonStep sets section.mirabase in a JSON config file.
+func jsonStep(host, file, section string, entry json.RawMessage, o Options, note string) (Step, error) {
 	text, existed, err := read(file)
 	if err != nil {
 		return Step{}, fmt.Errorf("%s: %w", file, err)
@@ -292,15 +317,6 @@ func jsonStep(host, file, section string, entry json.RawMessage, o Options, note
 		c, valid := setEntry(root, section, entry)
 		if !valid {
 			sectionOK = false
-			return false
-		}
-		if more != nil {
-			m, valid := more(root)
-			if !valid {
-				sectionOK = false
-				return false
-			}
-			c = c || m
 		}
 		return c
 	})
@@ -308,29 +324,89 @@ func jsonStep(host, file, section string, entry json.RawMessage, o Options, note
 	return apply(host, file, next, changed, ok && sectionOK, existed, snippet, note, o)
 }
 
-func vscodeStep(file string, r resolved, o Options) (Step, error) {
-	return jsonStep("vscode", file, "servers", vscodeServer(r), o, "VS Code asks for the key the first time the server starts.", func(root *object) (bool, bool) {
-		var inputs []json.RawMessage
-		if raw, has := root.get("inputs"); has && json.Unmarshal(raw, &inputs) != nil {
-			// Not a list: replacing it would lose what is there.
-			return false, false
+// vscodeSteps writes the entry into file, which VS Code's default agent reads itself, filling in ${NAME}. From the
+// editor's own file (editor) that agent gets no entry that asks for its key, and from the user's one none that names a
+// variable. An entry an earlier version wrote into editor is taken out: the older agent reads both files and would list
+// the server twice. readers says who reads file.
+func vscodeSteps(file, editor string, r resolved, o Options, readers string) ([]Step, error) {
+	step, err := jsonStep("vscode", file, "mcpServers", claudeCodeProjectServer(r), o, fmt.Sprintf(
+		"VS Code 1.142 or newer reads this file, and so does %s. It takes %s from your login shell when it starts (on Windows, from your user variables): set it there, then quit VS Code and open it again.", readers, r.keyEnv))
+	if err != nil {
+		return nil, err
+	}
+	steps := []Step{step}
+	text, existed, err := read(editor)
+	switch {
+	case err != nil:
+		return append(steps, Step{Host: "vscode", Status: Failed, File: editor, Note: fmt.Sprintf("%s: %v", editor, err)}), nil
+	case !existed || step.Status == Manual:
+		// Without the new entry in place, the old one stays.
+		return steps, nil
+	}
+	byHand := func(why string) []Step {
+		return append(steps, Step{Host: "vscode", Status: Manual, File: editor, Target: linkTarget(editor),
+			Note: fmt.Sprintf("%s, so it was left as it is. If it has a %s entry, delete it: VS Code uses the one in %s.", why, serverName, file)})
+	}
+	next, changed, ok := editJSON(text, true, func(root *object) bool {
+		if !dropEntry(root, "servers") {
+			return false
 		}
-		for _, in := range inputs {
-			var item struct {
-				ID string `json:"id"`
-			}
-			if json.Unmarshal(in, &item) == nil && item.ID == vscodeInputID {
-				return false, true
-			}
-		}
-		root.set("inputs", encode(append(inputs, vscodeInput())))
-		return true, true
+		dropKeyInput(root)
+		return true
 	})
+	if !ok {
+		// A file with comments cannot be edited here; if it names the server, the person takes that entry out.
+		if strings.Contains(text, `"`+serverName+`"`) {
+			return byHand("This file is not plain JSON (comments or a syntax error)"), nil
+		}
+		return steps, nil
+	}
+	if !changed {
+		return steps, nil
+	}
+	old, err := apply("vscode", editor, next, true, true, true, "", fmt.Sprintf("The %s entry here is removed: VS Code uses the one in %s.", serverName, file), o)
+	switch {
+	case err != nil:
+		return append(steps, Step{Host: "vscode", Status: Failed, File: editor, Note: err.Error()}), nil
+	case old.Status == Manual:
+		return byHand("This path leads outside this directory"), nil
+	}
+	return append(steps, old), nil
 }
 
-const desktopNote = "Claude Desktop does not read your shell's environment, so this is the one host where the key sits in a file: open the file, replace the placeholder in AUTH_HEADER with \"Bearer <your key>\", keep the file readable only by you, then restart Claude Desktop."
+// dropKeyInput takes out the prompt for the key that earlier versions declared in VS Code's file, unless a server still
+// uses it.
+func dropKeyInput(root *object) {
+	servers, _ := root.get("servers")
+	raw, _ := root.get("inputs")
+	var inputs []json.RawMessage
+	if json.Unmarshal(raw, &inputs) != nil || bytes.Contains(servers, []byte("${input:"+vscodeInputID+"}")) {
+		return
+	}
+	left := slices.DeleteFunc(slices.Clone(inputs), func(in json.RawMessage) bool {
+		var item struct {
+			ID string `json:"id"`
+		}
+		return json.Unmarshal(in, &item) == nil && item.ID == vscodeInputID
+	})
+	switch {
+	case len(left) == len(inputs):
+	case len(left) == 0:
+		root.del("inputs")
+	default:
+		root.set("inputs", encode(left))
+	}
+}
 
-func desktopStep(file string, r resolved, o Options) (Step, error) {
+const desktopNote = "Claude Desktop does not read your shell's environment, so this is the one host that always needs the key in a file: open the file, replace the placeholder in AUTH_HEADER with \"Bearer <your key>\", keep the file readable only by you, then restart Claude Desktop."
+
+const desktopMovedNote = "On Windows, Claude Desktop now keeps its file in a folder this command cannot name. In Claude Desktop, choose Edit config in Settings, Developer (newer versions: Settings, Desktop app, Extensions) to find it. Quit Claude Desktop, add this entry, replace the placeholder in AUTH_HEADER with \"Bearer <your key>\", and open it again."
+
+func desktopStep(file string, r resolved, o Options, moved bool) (Step, error) {
+	if moved {
+		entry := object{{"mcpServers", object{{serverName, claudeDesktopServer(r, desktopKeyHolder)}}.raw()}}
+		return Step{Host: "claude-desktop", Status: Manual, Note: desktopMovedNote, Snippet: indented(entry.raw())}, nil
+	}
 	// A key the person already put in is theirs: it is kept, and the rest of the entry is brought up to date.
 	kept := ""
 	if text, _, err := read(file); err == nil {
@@ -348,9 +424,9 @@ func desktopStep(file string, r resolved, o Options) (Step, error) {
 		}
 	}
 	if kept != "" {
-		return jsonStep("claude-desktop", file, "mcpServers", claudeDesktopServer(r, kept), o, "", nil)
+		return jsonStep("claude-desktop", file, "mcpServers", claudeDesktopServer(r, kept), o, "")
 	}
-	return jsonStep("claude-desktop", file, "mcpServers", claudeDesktopServer(r, desktopKeyHolder), o, desktopNote, nil)
+	return jsonStep("claude-desktop", file, "mcpServers", claudeDesktopServer(r, desktopKeyHolder), o, desktopNote)
 }
 
 func codexStep(file string, r resolved, o Options, note string) (Step, error) {
@@ -390,6 +466,39 @@ func claudeCodeUserStep(r resolved) Step {
 	}
 }
 
+// devinNote says what to do if Devin Desktop does not fill in the variable: its documentation does not say.
+func devinNote(r resolved, instead string) string {
+	return fmt.Sprintf("If the server answers 401, start Devin Desktop from a shell where %s is set. If that does not help, %s.", r.keyEnv, instead)
+}
+
+var writtenKey = regexp.MustCompile(`(?i)^Bearer\s+[^\s$]+$`)
+
+// devinKey is the Authorization value of the entry in file when that entry is for this server and holds the key itself:
+// the person put it there, as devinNote says, so it is kept. Otherwise it is "".
+func devinKey(file string, r resolved) string {
+	var cfg struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	var entry struct {
+		URL       string  `json:"url"`
+		ServerURL string  `json:"serverUrl"`
+		Headers   headers `json:"headers"`
+	}
+	text, _, err := read(file)
+	if err != nil || json.Unmarshal([]byte(text), &cfg) != nil || json.Unmarshal(cfg.MCPServers[serverName], &entry) != nil {
+		return ""
+	}
+	u, err := url.Parse(r.url)
+	if err != nil {
+		return ""
+	}
+	server := u.Scheme + "://" + u.Host + "/"
+	if !strings.HasPrefix(entry.URL, server) && !strings.HasPrefix(entry.ServerURL, server) || !writtenKey.MatchString(entry.Headers.Authorization) {
+		return ""
+	}
+	return entry.Headers.Authorization
+}
+
 func (e Env) userSteps(r resolved, o Options) ([]Step, error) {
 	files := e.userFiles(o.Host)
 	one := func(s Step, err error) ([]Step, error) { return []Step{s}, err }
@@ -399,12 +508,14 @@ func (e Env) userSteps(r resolved, o Options) ([]Step, error) {
 	case "codex":
 		return one(codexStep(files[0], r, o, ""))
 	case "cursor":
-		return one(jsonStep(o.Host, files[0], "mcpServers", cursorServer(r), o, "", nil))
+		return one(jsonStep(o.Host, files[0], "mcpServers", cursorServer(r), o, ""))
 	case "windsurf":
-		// Every location that exists is written; with none, the first.
+		// Every location that is there is written; with none, the first. An older Windsurf alone gets no folder of Devin
+		// Desktop's: on Windows that is the app's data folder, and with one there the app does not offer to copy the
+		// person's settings from Windsurf.
 		var present []string
 		for _, f := range files {
-			if exists(f) || exists(filepath.Dir(f)) {
+			if exists(f) || exists(filepath.Dir(f)) || f == files[0] && exists(e.devinData()) {
 				present = append(present, f)
 			}
 		}
@@ -413,20 +524,29 @@ func (e Env) userSteps(r resolved, o Options) ([]Step, error) {
 		}
 		var steps []Step
 		for _, f := range present {
-			s, err := jsonStep(o.Host, f, "mcpServers", windsurfServer(r), o, "", nil)
+			note := devinNote(r, "write the key itself in place of ${env:"+r.keyEnv+"} and keep this file readable only by you")
+			if r.held = devinKey(f, r); r.held != "" {
+				note = "The key in this file is kept."
+			}
+			entry := cursorServer(r)
+			if f != files[0] {
+				entry = windsurfServer(r)
+			}
+			s, err := jsonStep(o.Host, f, "mcpServers", entry, o, note)
 			if err != nil {
 				// The other location is still written and reported.
 				s = Step{Host: o.Host, Status: Failed, File: f, Note: err.Error()}
 			}
+			s.KeyInFile = r.held != ""
 			steps = append(steps, s)
 		}
 		return steps, nil
 	case "vscode":
-		return one(vscodeStep(files[0], r, o))
+		return vscodeSteps(files[0], files[1], r, o, "GitHub Copilot CLI")
 	case "deepseek-harness":
 		return one(dshStep(files[0], r, o))
 	default:
-		return one(desktopStep(files[0], r, o))
+		return one(desktopStep(files[0], r, o, e.claudeDataMoved()))
 	}
 }
 
@@ -434,14 +554,19 @@ func (e Env) projectSteps(r resolved, o Options) ([]Step, error) {
 	one := func(s Step, err error) ([]Step, error) { return []Step{s}, err }
 	switch o.Host {
 	case "claude-code":
-		return one(jsonStep(o.Host, filepath.Join(e.Cwd, ".mcp.json"), "mcpServers", claudeCodeProjectServer(r), o, "", nil))
+		return one(jsonStep(o.Host, filepath.Join(e.Cwd, ".mcp.json"), "mcpServers", claudeCodeProjectServer(r), o,
+			"Claude Code uses a repository's server only after you start claude in this folder, trust it and approve the server."))
 	case "codex":
 		return one(codexStep(filepath.Join(e.Cwd, ".codex", "config.toml"), r, o,
 			"Codex reads a project's .codex/config.toml only in a project you have marked as trusted."))
 	case "cursor":
-		return one(jsonStep(o.Host, filepath.Join(e.Cwd, ".cursor", "mcp.json"), "mcpServers", cursorServer(r), o, "", nil))
+		return one(jsonStep(o.Host, filepath.Join(e.Cwd, ".cursor", "mcp.json"), "mcpServers", cursorServer(r), o,
+			"Cursor keeps a repository's server off until you select Enable."))
+	case "windsurf":
+		return one(jsonStep(o.Host, filepath.Join(e.Cwd, ".devin", "mcp_config.json"), "mcpServers", cursorServer(r), o,
+			devinNote(r, "add the server to your own configuration instead (without --project)")))
 	case "vscode":
-		return one(vscodeStep(filepath.Join(e.Cwd, ".vscode", "mcp.json"), r, o))
+		return vscodeSteps(filepath.Join(e.Cwd, ".mcp.json"), filepath.Join(e.Cwd, ".vscode", "mcp.json"), r, o, "Claude Code")
 	}
 	return []Step{{Host: o.Host, Status: Skipped, Note: HostName(o.Host) + " has no project-level MCP file. Run connect without --project."}}, nil
 }

@@ -100,7 +100,44 @@ func TestConnectShowsLinkTargetsAndFailures(t *testing.T) {
 	os.MkdirAll(filepath.Join(e.Home, ".config", "devin", "mcp_config.json"), 0o755)
 	out.Reset()
 	code, err := runConnect(e, connect.Options{Host: "windsurf", APIURL: "https://api.mirabase.io"}, true, connectIO{out: &out})
-	if code != 1 || err == nil || !strings.Contains(out.String(), "Windsurf: updated") || !strings.Contains(out.String(), "Windsurf: failed") {
+	if code != 1 || err == nil || !strings.Contains(out.String(), "Devin Desktop (formerly Windsurf): updated") || !strings.Contains(out.String(), "Devin Desktop (formerly Windsurf): failed") {
 		t.Fatalf("code %d, %v\n%s", code, err, out.String())
+	}
+}
+
+// VS Code reads the key from the environment, so the last line says when the variable is missing.
+func TestConnectVSCodeNamesTheMissingVariable(t *testing.T) {
+	e := connectEnv(t)
+	var out bytes.Buffer
+	if code, err := runConnect(e, connect.Options{Host: "vscode", APIURL: "http://127.0.0.1:4010", KeyEnv: "AGENT_KEY"}, true, connectIO{out: &out}); code != 0 || err != nil {
+		t.Fatalf("code %d: %v", code, err)
+	}
+	if !strings.Contains(out.String(), "VS Code: updated  "+filepath.Join(e.Home, ".copilot", "mcp-config.json")) || !strings.Contains(out.String(), "AGENT_KEY is not set in this shell") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+	// With it set, the last line does not name this shell: VS Code asks the login shell, as the note says.
+	e = connectEnv(t)
+	e.Getenv = func(name string) string { return map[string]string{"AGENT_KEY": "test-key"}[name] }
+	out.Reset()
+	if code, err := runConnect(e, connect.Options{Host: "vscode", APIURL: "http://127.0.0.1:4010", KeyEnv: "AGENT_KEY"}, true, connectIO{out: &out}); code != 0 || err != nil {
+		t.Fatalf("code %d: %v", code, err)
+	}
+	if !strings.Contains(out.String(), "Quit VS Code and open it again") || strings.Contains(out.String(), "from a shell where") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+}
+
+// A host whose file holds a key the person put in reads no variable, so no line asks for it.
+func TestConnectDevinDesktopWithAKeyInItsFile(t *testing.T) {
+	e := connectEnv(t)
+	file := filepath.Join(e.Home, ".config", "devin", "mcp_config.json")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	os.WriteFile(file, []byte(`{"mcpServers": {"mirabase": {"url": "https://api.mirabase.io/mcp/lean", "headers": {"Authorization": "Bearer test-key"}}}}`), 0o600)
+	var out bytes.Buffer
+	if code, err := runConnect(e, connect.Options{Host: "windsurf", APIURL: "https://api.mirabase.io", Tools: "full"}, true, connectIO{out: &out}); code != 0 || err != nil {
+		t.Fatalf("code %d: %v", code, err)
+	}
+	if got := out.String(); !strings.Contains(got, "updated  "+file) || !strings.Contains(got, "The key in this file is kept.") || strings.Contains(got, "is not set in this shell") || strings.Contains(got, "test-key") {
+		t.Fatalf("output:\n%s", got)
 	}
 }

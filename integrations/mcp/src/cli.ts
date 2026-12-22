@@ -10,7 +10,7 @@
  *
  * In a terminal, `install` asks: which applications, sign in with OAuth or use an API key, the key (hidden, checked
  * with the server), and what to do with entries already there. With --yes, or without a terminal, it takes the flags;
- * without --auth it does what it always did: an entry that names the key's variable, and no network request.
+ * without --auth it writes entries that name the key's variable and makes no network request.
  */
 import { spawn } from "node:child_process";
 import { accessSync, constants, readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import { createInterface } from "node:readline/promises";
 
 import { checkKey, describeKey, offersSignIn } from "./auth.js";
 import { apiBase, type Auth, AUTHS, HOSTS, type Host, installAssets, type McpLinkOptions, oauthInstallAssets, writeConfigs } from "./index.js";
-import { detectHosts, type InstallEnvironment, type InstallOptions, install } from "./install.js";
+import { detectHosts, findHost, hostName, type InstallEnvironment, type InstallOptions, install, keyOnlyNote, OAUTH_HOSTS, OTHER_HOSTS_NOTE } from "./install.js";
 import { closingLines, describeStep, interactiveInstall, type Prompter, type Runner, type SecretInput, secretKeys } from "./interactive.js";
 
 const USAGE = `Usage:
@@ -47,12 +47,13 @@ it uses the flags:
   --api-url <url>   The server's API base URL (default https://api.mirabase.io).
   --url <url>       The MCP URL to use instead of the one built from --api-url and --tools.
   --name <name>     The MCP server name in the configurations (default mirabase).
-  --key-env <VAR>   The environment variable that holds the key (default MIRABASE_API_KEY).
+  --key-env <VAR>   The environment variable that holds the key (default MIRABASE_API_KEY). In a terminal, it also makes
+                    an API key the default answer to how the applications sign in.
   --write-configs <dir>  The earlier form of write-configs <dir>.
   --version         Print the version.
 Without --auth, the entries name the key's variable and nothing is sent over the network.
 
-Hosts: ${HOSTS.join(", ")}`;
+Hosts: ${HOSTS.join(", ")} (windsurf is also devin-desktop)`;
 
 function version(): string {
   try {
@@ -112,10 +113,12 @@ function parseHosts(parsed: Parsed): Host[] | undefined {
     .map((host) => host.trim())
     .filter((host) => host !== "");
   if (named.length === 0) return undefined;
-  for (const host of named) {
-    if (!HOSTS.includes(host as Host)) throw new Error(`Unknown host: ${host}. Known: ${HOSTS.join(", ")}.`);
-  }
-  return HOSTS.filter((host) => named.includes(host));
+  const chosen = named.map((name) => {
+    const host = findHost(name);
+    if (host === undefined) throw new Error(`Unknown host: ${name}. Known: ${HOSTS.join(", ")}.`);
+    return host;
+  });
+  return HOSTS.filter((host) => chosen.includes(host));
 }
 
 /** A question read from the terminal. Ctrl-C stops the installer without a trace. */
@@ -216,6 +219,10 @@ async function runInstall(parsed: Parsed): Promise<number> {
   if (link.auth === undefined) {
     console.log(`Sign-in method: the entries name ${keyEnv}. Choose with --auth oauth (sign in through the browser) or --auth key.\n`);
   }
+  const found = options.hosts ?? detectHosts(environment);
+  if (link.auth === "oauth" && found.length > 0 && found.every((host) => !OAUTH_HOSTS.includes(host))) {
+    throw new Error(`${keyOnlyNote(found)} Use --auth key.`);
+  }
   if (link.auth === "oauth" && !(await offersSignIn(options))) {
     throw new Error(`${apiBase(options)} does not offer sign-in: a self-hosted server accepts API keys only. Use --auth key.`);
   }
@@ -241,9 +248,8 @@ async function runInstall(parsed: Parsed): Promise<number> {
   }
   const chosen: InstallOptions = { ...options, ...(parsed.switches.has("--write-key") && keyValue !== undefined ? { key: keyValue } : {}) };
 
-  const found = options.hosts ?? detectHosts(environment);
   if (found.length === 0) {
-    console.log(`No supported agent host was found on this machine (${HOSTS.join(", ")}).\nName one with --hosts <name> to write its config anyway.`);
+    console.log(`No supported agent host was found on this machine (${HOSTS.join(", ")}).\nName one with --hosts <name> to write its config anyway. ${OTHER_HOSTS_NOTE}`);
     return 0;
   }
   const plan = install(environment, { ...chosen, dryRun: true });
@@ -260,6 +266,9 @@ async function runInstall(parsed: Parsed): Promise<number> {
     console.log("\nDone:");
     for (const step of steps) console.log(describeStep(step, true));
   }
+  // A step that is only a sign-in stands under "Sign in" below, not above.
+  const manual = new Set(steps.filter((step) => step.status === "manual" && (step.next === undefined || step.snippet !== undefined)).map((step) => hostName(step.host)));
+  if (manual.size > 0) console.log(`\nStill to do by hand, as shown above: ${[...manual].join(", ")}.`);
   for (const line of closingLines(steps, { options: chosen, keyInEnvironment: keyValue !== undefined })) console.log(line);
   return 0;
 }
@@ -290,6 +299,9 @@ async function main(args: readonly string[]): Promise<number> {
   if (command === undefined || command === "links") {
     const options = linkOptions(parsed);
     console.log(JSON.stringify(options.auth === "oauth" ? oauthInstallAssets(options) : installAssets(options), null, 2));
+    if (options.auth !== "oauth") {
+      console.error("VS Code with a key: use vscode.config, in .mcp.json or ~/.copilot/mcp-config.json. Its default agent does not load the entry that vscode.link and vscode.command add to the user's mcp.json.");
+    }
     return 0;
   }
   if (command === "install") return runInstall(parsed);

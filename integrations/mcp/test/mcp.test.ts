@@ -16,10 +16,12 @@ import {
   deepseekHarnessInsert,
   deepseekHarnessName,
   deepseekHarnessPatch,
+  devinServer,
   HOSTS,
   hostFiles,
   installAssets,
   vscodeAddCommand,
+  vscodeConfig,
   vscodeInstallLink,
   vscodeWorkspaceConfig,
   windsurfServer,
@@ -55,10 +57,16 @@ describe("VS Code", () => {
     );
   });
 
-  test("the workspace file asks for the key once, as a password", () => {
-    const config = vscodeWorkspaceConfig();
-    expect(config.inputs[0]).toMatchObject({ type: "promptString", password: true });
-    expect(config.servers.mirabase?.headers?.Authorization).toBe("Bearer ${input:mirabase-api-key}");
+  // VS Code's default agent drops an entry with ${input:…} without a word, so no file may ask for the key.
+  test("no file asks for the key: .mcp.json names the variable, and so does the older .vscode/mcp.json", () => {
+    expect(vscodeConfig()).toEqual({
+      mcpServers: { mirabase: { type: "http", url: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer ${MIRABASE_API_KEY}" } } },
+    });
+    expect(vscodeWorkspaceConfig()).toEqual({
+      inputs: [],
+      servers: { mirabase: { type: "http", url: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer ${env:MIRABASE_API_KEY}" } } },
+    });
+    expect(JSON.stringify([installAssets(), hostFiles()])).not.toContain("${input:");
   });
 });
 
@@ -114,8 +122,11 @@ describe("Codex and Windsurf", () => {
     expect(codexAddCommand()).toBe("codex mcp add mirabase --url https://api.mirabase.io/mcp/lean --bearer-token-env-var MIRABASE_API_KEY");
   });
 
-  test("Windsurf: serverUrl with the key from the environment", () => {
-    expect(windsurfServer()).toEqual({ serverUrl: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer ${env:MIRABASE_API_KEY}" } });
+  test("Devin Desktop: url with the key from the environment; serverUrl in the file older Windsurf versions read", () => {
+    const headers = { Authorization: "Bearer ${env:MIRABASE_API_KEY}" };
+    expect(devinServer()).toEqual({ url: "https://api.mirabase.io/mcp/lean", headers });
+    expect(windsurfServer()).toEqual({ serverUrl: "https://api.mirabase.io/mcp/lean", headers });
+    expect(installAssets().windsurf.config.mcpServers.mirabase).toEqual(devinServer());
   });
 });
 

@@ -1,6 +1,6 @@
 # Mirabase for DeepSeek Harness (dsh): one MCP server entry, as a Cordis patch.
 # Use it with `dsh <profile> --patch <this file>`, or keep it for every profile in $DSH_HOME/cordis.patch.yml
-# (`npx @mirabase/mcp install --host deepseek-harness` or `mirabase connect deepseek-harness` merges it there).
+# (`npx @mirabase/mcp install --host deepseek-harness --auth key` or `mirabase connect deepseek-harness` merges it there).
 # No key is written here: dsh reads AGENT_KEY from the environment it starts in, or from $DSH_HOME/.env.
 - insert:
     - id: mirabase

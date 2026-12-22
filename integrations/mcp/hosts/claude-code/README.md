@@ -5,7 +5,7 @@ What you need: Claude Code, and a key for the agent in `AGENT_KEY` in your shell
 - Copy [`.mcp.json`](.mcp.json) to a repository's root to share the server with everyone who works there. It names `${AGENT_KEY}`, which Claude Code reads from the environment when it starts, so no key is written to a file.
 - Or run [`add.sh`](add.sh) once. It adds the server for the current project on your machine (edit it to add `--scope user` for every project). The shell expands `$AGENT_KEY` before Claude Code sees it, so the key itself is stored in Claude Code's own config, `~/.claude.json`, which stays on your machine.
 
-`claude mcp list` should then show `mirabase` as connected.
+`claude mcp list` should then show `mirabase` as connected. If you copied `.mcp.json`, start `claude` in the repository first, trust the folder and approve the server; until then the list says that approval is pending.
 
 For skills and automatic recall and saving on top of the tools, install the plugin from [mirabase/skills](https://github.com/mirabase/skills) instead (`/plugin marketplace add mirabase/skills`, then `/plugin install mirabase@mirabase`); it brings its own MCP entry, so use the plugin or one of the two ways above, not both.
 

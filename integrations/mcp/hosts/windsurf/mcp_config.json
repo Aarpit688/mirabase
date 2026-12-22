@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "mirabase": {
-      "serverUrl": "https://api.mirabase.io/mcp/lean",
+      "url": "https://api.mirabase.io/mcp/lean",
       "headers": {
         "Authorization": "Bearer ${env:AGENT_KEY}"
       }

@@ -178,7 +178,8 @@ export function firstRunSnippets({ apiUrl, spaceId, token, tools = "full", auth 
     agent: auth === "oauth" ? {
       claude: `claude mcp add --transport http --scope user mirabase ${shellWord(mcp)}`,
       cursor: JSON.stringify({ mcpServers: { mirabase: { url: mcp } } }, null, 2),
-      codex: `codex mcp add mirabase --url ${shellWord(mcp)}\ncodex mcp login mirabase`,
+      // `codex mcp add` opens the sign-in page itself.
+      codex: `codex mcp add mirabase --url ${shellWord(mcp)}`,
       generic: JSON.stringify({ mcpServers: { mirabase: { type: "http", url: mcp } } }, null, 2),
     } : {
       // `--scope user`: without it the server is added to the current project only and is missing everywhere else.
@@ -226,15 +227,13 @@ export function agentSetup(
       return {
         kind: "command",
         code: token === undefined
-          ? `codex mcp add mirabase --url ${shellWord(url)}\ncodex mcp login mirabase`
+          ? `codex mcp add mirabase --url ${shellWord(url)}`
           : `export ${agentKeyVariable(name)}=${quoted(token)}\ncodex mcp add mirabase --url ${shellWord(url)} \\\n  --bearer-token-env-var ${agentKeyVariable(name)}\n# Add the export line to ~/.zshrc (or ~/.bashrc) so new terminals have the key.`,
       }
     case "cursor":
+    case "windsurf":
       return { kind: "config", code: entry({ mcpServers: { mirabase: { url, ...(header === undefined ? {} : { headers: header }) } } }) }
     case "vscode":
-      return { kind: "config", code: entry({ servers: { mirabase: { type: "http", url, ...(header === undefined ? {} : { headers: header }) } } }) }
-    case "windsurf":
-      return { kind: "config", code: entry({ mcpServers: { mirabase: { serverUrl: url, ...(header === undefined ? {} : { headers: header }) } } }) }
     case "other":
       return { kind: "config", code: entry({ mcpServers: { mirabase: { type: "http", url, ...(header === undefined ? {} : { headers: header }) } } }) }
     default:

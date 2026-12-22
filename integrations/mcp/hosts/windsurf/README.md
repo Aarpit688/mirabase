@@ -1,6 +1,10 @@
-# Mirabase in Windsurf
+# Mirabase in Devin Desktop (formerly Windsurf)
 
-In Cascade, choose "Open MCP config file" and merge [`mcp_config.json`](mcp_config.json) into the file it opens (`~/.codeium/windsurf/mcp_config.json`, or `~/.config/devin/mcp_config.json` in current builds). Get a key for the agent (Mirabase Cloud: in the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)) and export it as `AGENT_KEY` in the shell that starts Windsurf; the config names the variable, so no key is written to a file. Refresh the server list in Cascade afterwards.
+Merge [`mcp_config.json`](mcp_config.json) into `~/.config/devin/mcp_config.json` (Windows: `%APPDATA%\devin\mcp_config.json`), or into `.devin/mcp_config.json` in a repository. Then open Customize in the Agents window, select MCPs, then This computer, and refresh the list. Get a key for the agent (Mirabase Cloud: in the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)) and export it as `AGENT_KEY` in the shell that starts Devin Desktop; the config names the variable, so no key is written to a file.
+
+If the server answers `401`, check that you started the app from a shell where `AGENT_KEY` is set. If you did, the app does not fill in the variable: its documentation names `${env:NAME}` in `headers` only for its JetBrains plugin. Then write the key itself into a file that stays on your computer: the one in your home folder, or `.devin/mcp_config.local.json` in a repository, which must not be committed. Make that file readable only by you (`chmod 600`). On Mirabase Cloud you can leave out `headers` and select Authenticate next to `mirabase` instead ([docs/mcp.md](../../../../docs/mcp.md#sign-in-on-mirabase-cloud)).
+
+Older Windsurf versions read `~/.codeium/windsurf/mcp_config.json`, with `serverUrl` in place of `url`.
 
 The config uses `/mcp/lean`, a short tool list for memory and files that costs the agent the fewest tokens per turn: `mira_search`, `mira_read`, `mira_save`, `mira_forget`, `mira_list_spaces` and `mira_history`. For every tool (branches, proposals, cited answers), change `/mcp/lean` to `/mcp`; its tools are named `mira.*`, the names the documentation, the plugin's skills and the Codex section use.
 
@@ -8,4 +12,4 @@ The config uses `/mcp/lean`, a short tool list for memory and files that costs t
 
 Never commit a config with the key itself in it, only with the variable name, as these files do. If a key was committed or shared anyway, revoke it ([A key leaked](../../../../docs/troubleshooting.md#a-key-leaked)).
 
-Format: `mcpServers.<name>` with `serverUrl` and `headers`; `${env:NAME}` is expanded in both (Windsurf Cascade MCP documentation, read 2026-11-26).
+Format: `mcpServers.<name>` with `url` and `headers` (docs.devin.ai, Devin Local customizations and MCP configuration, read 2026-12-22).

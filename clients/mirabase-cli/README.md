@@ -33,7 +33,7 @@ exec -T engine node dist/starter/main.js env)"` in a checkout sets both) and cre
 | `mirabase ls [path] --space <id>` | Lists a folder of main; `-R` for everything below it. A key that can only read is enough |
 | `mirabase cat <path> --space <id>` | Prints a file of main; `--text` prints the parsed text, `--offset` and `--max-chars` a part of it |
 | `mirabase pull <dir> --space <id>` | Downloads main, or one folder of it (`--path`), and on later runs only what changed. Keeps files you edited unless `--force`; deletes nothing |
-| `mirabase connect <host>` | Adds the MCP endpoint to Claude Code, Codex, Cursor, VS Code, Windsurf, Claude Desktop or DeepSeek Harness (since 0.11.5). Needs and writes no key |
+| `mirabase connect <host>` | Adds the MCP endpoint to Claude Code, Codex, Cursor, VS Code, Devin Desktop (formerly Windsurf), Claude Desktop or DeepSeek Harness (since 0.11.5). Needs and writes no key |
 | `mirabase web [--addr 127.0.0.1:4011] [--open] [--classic]` | Starts the Mirabase console in the browser, for the server at `MIRABASE_API_URL`. Listens on a loopback address only, with no sign-in; the API key stays in the CLI process and is never sent to the browser. `--open` opens it in the default browser, `--classic` the small dashboard of earlier versions |
 | `mirabase sync <dir> --space <id>` | Pulls, watches and pushes a directory, without FUSE; `--once` for one round |
 | `mirabase mount <dir> --space <id>` | Mounts the Space as a folder with FUSE; `--read-only`; `mirabase unmount <dir>` ends it |

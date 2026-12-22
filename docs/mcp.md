@@ -17,13 +17,13 @@ npx @mirabase/mcp install
 | Tool | Mirabase Cloud | Self-hosted engine | What it needs |
 |------|----------------|--------------------|---------------|
 | Claude (web and desktop) | Add a custom connector with `https://api.mirabase.io/mcp`; no key | The engine's public `https` address plus `/mcp/lean`, with the agent key | The free plan allows one custom connector; on Team or Enterprise an Owner adds it |
-| ChatGPT | Developer mode, a connector with `https://api.mirabase.io/mcp` and OAuth | Not supported (it cannot send a key) | Developer mode is not on every plan |
+| ChatGPT | A custom MCP server at [chatgpt.com/plugins](https://chatgpt.com/plugins) with `https://api.mirabase.io/mcp` and OAuth ([steps](#hosted-chat-apps)) | Not supported (it cannot send a key) | On Business, Enterprise and Edu an admin decides who may add one |
 | Claude Code | `claude mcp add --transport http --scope user mirabase https://api.mirabase.io/mcp`, then `/mcp` and Authenticate | The same command with `--header "Authorization: Bearer $AGENT_KEY"`, after exporting the agent key as `AGENT_KEY` (see [Give the agent its own key](#give-the-agent-its-own-key)) | `--scope user`, or it exists only in the current project |
-| Cursor, VS Code | One-click: [Cursor](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), [VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=mirabase&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapi.mirabase.io%2Fmcp%22%7D) | An `mcpServers` entry with an `Authorization` header | Keep your other servers when you edit the file by hand |
+| Cursor (now Grok Build), VS Code | One-click: [Cursor](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), [VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=mirabase&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapi.mirabase.io%2Fmcp%22%7D) | An entry that names the key's variable: [Cursor](#cursor), [VS Code](#vs-code) | Keep your other servers when you edit the file by hand |
 | Codex | `codex mcp add mirabase --url https://api.mirabase.io/mcp`; Codex opens the sign-in page. With an agent key, add `--bearer-token-env-var AGENT_KEY` | `codex mcp add` with the agent key (not the root key) exported as `AGENT_KEY` | With a key, start Codex from a shell where `AGENT_KEY` is exported |
 | Anything else | The address `https://api.mirabase.io/mcp` | The address and the header | A client that speaks MCP over HTTP |
 
-The menus of each tool change; the sections below have the details and the current wording. A shorter page for each client on your computer has the steps, a check and the common mistakes: [Claude Code](integrations/claude-code.md), [Codex](integrations/codex.md), [Cursor](integrations/cursor.md), [VS Code](integrations/vscode.md), [Windsurf](integrations/windsurf.md), [Claude Desktop](integrations/claude-desktop.md), [Gemini CLI](integrations/gemini-cli.md) and [DeepSeek Harness](integrations/deepseek-harness.md).
+The menus of each tool change; the sections below have the details and the current wording. A shorter page for each client on your computer has the steps, a check and the common mistakes: [Claude Code](integrations/claude-code.md), [Codex](integrations/codex.md), [Cursor](integrations/cursor.md), [VS Code](integrations/vscode.md), [Devin Desktop, formerly Windsurf](integrations/windsurf.md), [Claude Desktop](integrations/claude-desktop.md), [Gemini CLI](integrations/gemini-cli.md) and [DeepSeek Harness](integrations/deepseek-harness.md).
 
 ## Pick up the starter demo
 
@@ -257,15 +257,15 @@ With an API key, each client needs two things: the server's address and the agen
 
 - **Keys, or sign-in on Mirabase Cloud.** A self-hosted engine accepts API keys only: a client that can send an `Authorization` header connects, and a connector that offers only OAuth sign-in (it takes a URL and no request header), such as ChatGPT's, cannot. Mirabase Cloud also supports OAuth sign-in: such a connector signs in, and you approve it in the Mirabase console ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud), [Hosted chat apps](#hosted-chat-apps)).
 - **Tool names.** The commands here use `/mcp` with an API key, whose tools are named `mira.*`: the names this page, the plugin's skills and its Codex section use. A client that [signs in](#sign-in-on-mirabase-cloud) at `/mcp` gets the lean set instead; it needs `/mcp/full` for the `mira.*` tools. `/mcp/lean` is a separate set of six tools with other names (`mira_search`, `mira_save`, …; see [Toolsets](#toolsets)); use it only with instructions written for those names.
-- **More clients.** [integrations/mcp](../integrations/mcp/) has a config file for each of Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5), and an [installer](#all-clients-on-this-machine) that writes them; and copy-paste configs for Gemini CLI and goose. Orca and Multica take the address and a header in their own settings ([Orca](#orca), [Multica](#multica)).
+- **More clients.** [integrations/mcp](../integrations/mcp/) has a config file for each of Claude Code, Codex, Cursor, Devin Desktop (formerly Windsurf), VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5), and an [installer](#all-clients-on-this-machine) that writes them; and copy-paste configs for Gemini CLI and goose. Orca and Multica take the address and a header in their own settings ([Orca](#orca), [Multica](#multica)).
 
 ### Claude Code
 
-What you need: Claude Code. For the plugin also a Claude Code version with the `/plugin` command (its plugin reference names v2.0.15 as the oldest) and Node.js 18 or newer on `PATH`, which runs the plugin's hooks.
+What you need: Claude Code. For the plugin also a Claude Code version with the `/plugin` command and Node.js 18 or newer on `PATH`, which runs the plugin's hooks.
 
 Choose **one** of the two. Both give the agent the tools; with both installed, tools can be listed twice. If you added the tools-only entry earlier, remove it before you install the plugin (`claude mcp remove mirabase`).
 
-**The plugin** from [mirabase/skills](https://github.com/mirabase/skills) is the default: the tools, eleven skills that tell the agent what to store and when, and hooks that save each conversation so that memories can be distilled from it. Issue the key with the `memory:confirm` recipe [above](#give-the-agent-its-own-key).
+**The plugin** from [mirabase/skills](https://github.com/mirabase/skills) is the default: the tools, skills that tell the agent what to store and when, and hooks that save each conversation so that memories can be distilled from it. Issue the key with the `memory:confirm` recipe [above](#give-the-agent-its-own-key).
 
 ```bash
 claude plugin marketplace add mirabase/skills        # a reviewed version: mirabase/skills#<tag>
@@ -304,7 +304,7 @@ Without `--scope user`, the server is available only in the directory where you 
 
 ### Codex
 
-What you need: the Codex CLI with `codex mcp add --url` (checked on codex-cli 0.166.0).
+What you need: the Codex CLI with `codex mcp add --url` (checked on codex-cli 0.166.0). To sign in on Mirabase Cloud at `/mcp/lean`, the address the installer writes, or at `/mcp/full`, use Codex 0.136 or newer.
 
 ```bash
 codex mcp add mirabase --url "$MIRABASE_API_URL/mcp" --bearer-token-env-var AGENT_KEY
@@ -332,18 +332,18 @@ If your Codex version does not load skills, or you want the rules in the reposit
 
 DeepSeek Harness is supported from 0.11.5: the installer and CLI of 0.11.4 and earlier do not list it.
 
-What you need: DeepSeek Harness, the `dsh` command (checked on 0.3.0-rc.2), and Node.js 22 or newer for `npx`, or the [CLI](sdks.md#cli).
+What you need: DeepSeek Harness, the `dsh` command (checked on 0.3.0-rc.2), and Node.js 22 or newer for `npx`, or the [CLI](sdks.md#cli). dsh itself needs a newer Node.js: for 0.3.0-rc.4, 24.22.3 or a later 24, or 26.13.1 or later.
 
 dsh connects an MCP server through a Cordis patch: a YAML file with one `@deepseek-ai/dsh-mcp-client` entry. The installer adds that entry to `~/.dsh/cordis.patch.yml` (`$DSH_HOME/cordis.patch.yml`), the file every profile reads, between two marker comments, and replaces only that block when run again:
 
 ```bash
-npx @mirabase/mcp install --host deepseek-harness --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full
+npx @mirabase/mcp install --host deepseek-harness --auth key --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full --yes
 ```
 
 or, without Node.js, `mirabase connect deepseek-harness --key-env AGENT_KEY --tools full`. If that file holds something the installer cannot edit safely (a `mirabase` entry you added by hand, or a file that is not a patch list), it leaves the file alone and prints the entry for you to merge. To try it for one run without touching your settings, write the file and pass it with `--patch`:
 
 ```bash
-node integrations/mcp/dist/cli.js write-configs /tmp/mirabase-dsh --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full
+npx @mirabase/mcp write-configs /tmp/mirabase-dsh --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full
 dsh web --patch /tmp/mirabase-dsh/deepseek-harness/mirabase.cordis.yml
 ```
 
@@ -357,7 +357,7 @@ Then install the skills. dsh reads Agent Skills from `~/.agents/skills/` (the fo
 
 ### Cursor
 
-What you need: Cursor with MCP servers enabled, started from a shell where `AGENT_KEY` is exported (`cursor .`): Cursor reads the variable from its own environment, which an app opened from the Dock or the Start menu does not share with your shell.
+What you need: Cursor (now Grok Build), and `AGENT_KEY` where it can read it. On macOS and Linux, Cursor reads the variables that your shell profile exports, also when you open it from the Dock or a menu; a variable set in one terminal only is there when you start Cursor from that terminal (`cursor <your project>`). To load the key from the [file you keep it in](#keep-revoke-and-replace-the-key), add the line `. ~/.config/mirabase/agent.env` to your shell profile. On Windows, set a user variable. Restart Cursor after a change.
 
 Put this in `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one repository). Cursor's syntax for a variable is `${env:NAME}`, and the entry has no `type`:
 
@@ -372,7 +372,41 @@ Put this in `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one repo
 }
 ```
 
-Windsurf takes the same entry with `serverUrl` in place of `url`; see [integrations/mcp/hosts](../integrations/mcp/hosts/) for it and for VS Code.
+To check the connection, open Customize in the sidebar and select MCPs. A server from a repository's `.cursor/mcp.json` is off until you select Enable.
+
+### VS Code
+
+What you need: VS Code 1.142 or newer, and `AGENT_KEY` in your shell profile or your Windows user variables, as for [Cursor](#cursor). VS Code reads it once, when it starts.
+
+Put this in `.mcp.json` in the root of a repository, or in `~/.copilot/mcp-config.json` for every project:
+
+```json
+{
+  "mcpServers": {
+    "mirabase": {
+      "type": "http",
+      "url": "http://127.0.0.1:4010/mcp",
+      "headers": { "Authorization": "Bearer ${AGENT_KEY}" }
+    }
+  }
+}
+```
+
+Claude Code reads the same `.mcp.json`, so one file serves both; GitHub Copilot CLI reads the same `~/.copilot/mcp-config.json`. To check the connection, run "Chat: Open Customizations" and select MCP Servers.
+
+- **In a remote window** (SSH, WSL, a dev container) the agent runs on the remote machine: put `~/.copilot/mcp-config.json` and `AGENT_KEY` there.
+- **Do not ask for the key with `${input:…}`.** VS Code's default agent does not load a server that does. Earlier versions of the installer wrote such an entry; the current one moves it to the file above.
+- **VS Code 1.141 or older** does not fill in the variable in these files. Use `.vscode/mcp.json` in the repository, with `servers` in place of `mcpServers` and `${env:AGENT_KEY}` in place of `${AGENT_KEY}`.
+
+### Devin Desktop
+
+Windsurf has been called Devin Desktop since June 2026. What you need: the app, started from a shell where `AGENT_KEY` is exported.
+
+Put the entry of the [Cursor section](#cursor) in `~/.config/devin/mcp_config.json` (Windows: `%APPDATA%\devin\mcp_config.json`) for every project, or in `.devin/mcp_config.json` in a repository. Then open Customize in the Agents window, select MCPs, then This computer, and refresh the list.
+
+If the server answers `401`, check that you started the app from a shell where `AGENT_KEY` is set. If you did, the app does not fill in the variable: its documentation names `${env:NAME}` in `headers` only for its JetBrains plugin. Then write the key itself into a file that stays on your computer: the one in your home folder, or `.devin/mcp_config.local.json` in a repository, which must not be committed. Make that file readable only by you (`chmod 600`). The installer and the CLI keep a key that you wrote into the file in your home folder.
+
+An older Windsurf reads `~/.codeium/windsurf/mcp_config.json`, with `serverUrl` in place of `url`.
 
 ### Gemini CLI
 
@@ -396,6 +430,13 @@ file names the variable and never holds the key. Restart Gemini CLI and run `/mc
 connection: it lists the Mirabase tools when the server is connected. Gemini CLI connects MCP servers, from either file, only in a trusted folder (it asks the first time you start it in a folder), and reads the project `.gemini/settings.json` only there. On Mirabase Cloud, Gemini CLI can also sign in with OAuth: use the address `https://api.mirabase.io/mcp` with `"oauth": { "enabled": true }` and no header, or run `/mcp auth mirabase` inside Gemini CLI and approve in the Mirabase console. A client that signs in at `/mcp` gets the lean tool set; the `mira.*` tools need `https://api.mirabase.io/mcp/full`. See
 [Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud) and the
 [Gemini CLI guide](../integrations/mcp/hosts/gemini-cli/).
+
+Free, Google AI Pro and Google AI Ultra accounts moved from Gemini CLI to Antigravity CLI in June 2026
+([Google's note](https://github.com/google-gemini/gemini-cli#readme)). Antigravity CLI reads
+`~/.gemini/config/mcp_config.json`, with the address in `serverUrl` ([its documentation](https://antigravity.google/docs/mcp);
+we have not tried it yet). For Mirabase Cloud, merge
+`{ "mcpServers": { "mirabase": { "serverUrl": "https://api.mirabase.io/mcp" } } }` into that file, run `/mcp`, select
+`mirabase` and choose Authenticate.
 
 ### goose
 
@@ -427,7 +468,7 @@ the key. On `/mcp` goose shows a dotted tool name with underscores and a short h
 
 What you need: Claude Desktop, and Node.js 18 or newer with `npx` on the `PATH` the app sees. Claude Desktop's config file starts local programs only, so the entry runs [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), which `npx` downloads from npm on first start and which forwards the header to the server.
 
-Merge this into `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`, Linux `~/.config/Claude/`), replace the placeholder with the agent's key, and restart the app. Claude Desktop does not read your shell's environment, so this is the one client where the key sits in a file, in plain text: keep that file on your machine, out of backups and synchronized folders that others can read, and readable only by you (`chmod 600 "$HOME/Library/Application Support/Claude/claude_desktop_config.json"` on macOS). Put the agent's key there, never the root key; if the file may have been copied, [revoke the key](#keep-revoke-and-replace-the-key). `--allow-http` is needed because the address is not `https`; leave it out for an `https` address.
+Merge this into `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Linux `~/.config/Claude/`; on Windows the folder changed in November 2026, so open the file from the app with Edit config, in Settings, Developer, or in newer versions Settings, Desktop app, Extensions), replace the placeholder with the agent's key, and restart the app. Claude Desktop does not read your shell's environment, so this is the one client that always needs the key in a file, in plain text: keep that file on your machine, out of backups and synchronized folders that others can read, and readable only by you (`chmod 600 "$HOME/Library/Application Support/Claude/claude_desktop_config.json"` on macOS). Put the agent's key there, never the root key; if the file may have been copied, [revoke the key](#keep-revoke-and-replace-the-key). `mcp-remote` needs `--allow-http` for an `http` address other than `localhost` and `127.0.0.1`; here it does no harm. Leave it out for an `https` address.
 
 ```json
 {
@@ -451,9 +492,9 @@ Mirabase Cloud supports OAuth sign-in for MCP clients, so a client that implemen
 
 `npx @mirabase/mcp install --auth oauth` (or choosing *Sign in with OAuth* when it asks) writes the address into each client on your computer and says where each one starts the sign-in ([All clients on this machine](#all-clients-on-this-machine)).
 
-1. **Add the address.** `https://api.mirabase.io/mcp` (or `/mcp/lean`) gives the six simpler tools of the [lean set](#toolsets); `https://api.mirabase.io/mcp/full` gives every tool, named `mira.*`. A sign-in is valid only at the address it was made for: a client that signs in for `/mcp/lean` or `/mcp/full` must send that address as the OAuth `resource` parameter (`npx @mirabase/mcp install --auth oauth` writes it into the clients that need it, such as Codex's `oauth_resource`); a sign-in without `resource` is made for `/mcp`.
+1. **Add the address.** `https://api.mirabase.io/mcp` (or `/mcp/lean`) gives the six simpler tools of the [lean set](#toolsets); `https://api.mirabase.io/mcp/full` gives every tool, named `mira.*`. A sign-in is valid only at the address it was made for: a client that signs in for `/mcp/lean` or `/mcp/full` must send that address as the OAuth `resource` parameter; a sign-in without `resource` is made for `/mcp`. Codex sends it on its own since version 0.136 (with an older one, use `/mcp`): do not set `oauth_resource` there, or the address is sent twice and the sign-in is refused. The installer of 0.11.5 to 0.11.8 wrote that line: delete it, or run the current installer again.
 2. **The client starts the sign-in.** Without a key the server answers `401` with a `WWW-Authenticate` header that points at its OAuth metadata; the client reads it and opens the sign-in page in your browser.
-3. **Sign in to the [console](https://console.mirabase.io) and approve.** The page shows the app's name (apps that Mirabase has not verified are marked as such), the address the app returns to, the tool set and your account. Choose the Spaces the app may use: selected Spaces (none is ticked until you pick one), or all Spaces, which also covers Spaces you create later. Then choose what it may do. Reading and searching is always granted; saving, and the two permissions below, are offered only when the app asks for them, and you can untick any of them or limit the connection to read-only. An unverified app has only reading ticked by default.
+3. **Sign in to the [console](https://console.mirabase.io) and approve.** The page shows the app's name (apps that Mirabase has not verified are marked as such), the address the app returns to, the tool set and your account. Choose the Spaces the app may use: selected Spaces (none is ticked until you pick one), or all Spaces, which also covers Spaces you create later. Then choose what it may do, from the four permissions below. Reading and searching is always granted. Saving is ticked when the app asks for it; the last two are ticked only for a verified app that asks for them. You can change the ticks, or limit the connection to read-only.
 
 | Permission (OAuth scope) | What the connection may do |
 |---|---|
@@ -474,18 +515,18 @@ A connection acts as the person who approved it and can never do more than that 
 
 Hosted chat apps connect from their provider's servers, not from your machine. They reach Mirabase Cloud, or a self-hosted engine served over `https` on port 443 at a public address; they never reach one on `127.0.0.1`. With Mirabase Cloud they [sign in](#sign-in-on-mirabase-cloud), so no key is needed; with a self-hosted engine, which has no sign-in, the app must send the agent's API key in a request header.
 
-**Claude (claude.ai).** Open Customize, Connectors ([claude.ai/customize/connectors](https://claude.ai/customize/connectors)), then "+ Add", "Add custom connector".
+**Claude (claude.ai).** Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors), select Add, then "Add custom connector".
 
-- **Mirabase Cloud.** Enter the URL `https://api.mirabase.io/mcp` and leave authentication to OAuth sign-in, with no key or header. When you connect, approve the connection in the Mirabase console. This address gives the six simpler tools, named with underscores (`mira_search`, `mira_save`, …; see [Toolsets](#toolsets)); `https://api.mirabase.io/mcp/full` gives every tool.
+- **Mirabase Cloud.** Enter the URL `https://api.mirabase.io/mcp` and select Continue. Keep the sign-in choice marked "Detected", with no key or header, and select Add, then Connect. Approve the connection in the Mirabase console. This address gives the six simpler tools, named with underscores (`mira_search`, `mira_save`, …; see [Toolsets](#toolsets)); `https://api.mirabase.io/mcp/full` gives every tool.
 - **A self-hosted engine** (or Mirabase Cloud with a key). Enter your engine's `https` address followed by `/mcp/lean` (`https://api.mirabase.io/mcp/lean` for Mirabase Cloud): the same six tools. Choose the sign-in method "API key", sent as `Authorization: Bearer`, and paste the agent's key. If the dialog does not offer it, add the header yourself under "Other options", "Add extra header": `authorization`, with the value `Bearer <the agent's key>`, the word `Bearer ` included.
 
 Anthropic's [guide to custom connectors](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp) has the current dialog.
 
 - On a Team or Enterprise plan, an Owner adds the connector (Organization settings, Connectors). With the API-key method, everyone who uses it reaches Mirabase with that one key: issue a read-only key limited to one Space for it ([Give the agent its own key](#give-the-agent-its-own-key)). With sign-in, each connection acts as the Mirabase account that approved it, with the Spaces chosen at approval.
 - The Free plan allows one custom connector.
-- For a self-hosted engine behind a firewall, let in [Anthropic's outbound IP addresses](https://platform.claude.com/docs/en/api/ip-addresses). On an Enterprise plan, an MCP tunnel (a research preview, on request) reaches an engine on a private network ([Anthropic's documentation](https://claude.com/docs/connectors/mcp-tunnels/overview)).
+- For a self-hosted engine behind a firewall, let in [Anthropic's outbound IP addresses](https://platform.claude.com/docs/en/api/ip-addresses). On an Enterprise plan, an MCP tunnel reaches an engine on a private network; ask your Anthropic account team for access ([Anthropic's documentation](https://platform.claude.com/docs/en/agents-and-tools/mcp-tunnels/overview)).
 
-**ChatGPT.** Its developer mode connects with OAuth sign-in or with no authentication, and cannot send an API key. To use Mirabase Cloud, add `https://api.mirabase.io/mcp` (or `https://api.mirabase.io/mcp/full` for every tool) as a connector with OAuth sign-in, then approve the connection in the Mirabase console. It cannot connect to a self-hosted engine, which accepts API keys only; there, use the REST API, an SDK, or a client that sends request headers.
+**ChatGPT.** It connects with OAuth sign-in or with no authentication, and cannot send an API key. To use Mirabase Cloud, open [chatgpt.com/plugins](https://chatgpt.com/plugins), select the plus button, then "Add custom MCP server". Enter the name `Mirabase`, enter `https://api.mirabase.io/mcp` (or `https://api.mirabase.io/mcp/full` for every tool) under Connection and choose OAuth. Select "I understand and want to continue", then "Create as a plugin", and approve the connection in the Mirabase console. Then install the plugin, start a new conversation, type `@` and choose Mirabase. On Business, Enterprise and Edu an admin decides who may add a server. ChatGPT cannot connect to a self-hosted engine, which accepts API keys only; there, use the REST API, an SDK, or a client that sends request headers.
 
 ### All clients on this machine
 
@@ -498,10 +539,10 @@ npx @mirabase/mcp install
 In a terminal it asks:
 
 1. **Which clients to connect.** The ones it found are selected.
-2. **How they sign in.** *Sign in with OAuth (browser)* writes the address alone; each client signs in on its own, and the Mirabase console asks you to choose the Spaces and permissions for it ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud)). The installer prints where each client starts the sign-in (Claude Code: `/mcp`, then Authenticate; Codex: `codex mcp login mirabase`, which it offers to run; Cursor and Windsurf: Connect or Authenticate next to the server; VS Code: when the server starts) and the connector steps for Claude and ChatGPT. *Use an API key* takes the key from `MIRABASE_API_KEY` (`--key-env` names another variable) or asks for it with the input hidden, and checks it with the server before writing anything. The entries name the variable; writing the key itself into each client's file is a separate choice, made after a warning. A self-hosted engine has no sign-in, so there the installer asks for a key only.
+2. **How they sign in.** *Sign in with OAuth (browser)* writes the address alone; each client signs in on its own, and the Mirabase console asks you to choose the Spaces and permissions for it ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud)). The installer prints where each client starts the sign-in (Claude Code: `/mcp`, then Authenticate; Codex: `codex mcp login mirabase`, which it offers to run; Cursor: Customize, MCPs, Sign In; Devin Desktop: Customize, MCPs, This computer, Authenticate; VS Code: Chat: Open Customizations, MCP Servers, Authenticate) and the steps for Claude and ChatGPT. *Use an API key* takes the key from `MIRABASE_API_KEY` (`--key-env` names another variable, and makes this the default answer) or asks for it with the input hidden, and checks it with the server before writing anything. The entries name the variable; writing the key itself into each client's file is a separate choice, made after a warning. A self-hosted engine has no sign-in, so there the installer asks for a key only.
 3. **What to do with an entry that is already there:** replace it or keep it, per client.
 
-It shows the plan and asks once before writing; for Claude Code it offers to run `claude mcp add`. DeepSeek Harness connects with a key only, and Claude Desktop signs in through a custom connector rather than its config file.
+It shows the plan and asks once before writing; for Claude Code it offers to run `claude mcp add`. It sets up DeepSeek Harness with a key only, and Claude Desktop signs in through a custom connector rather than its config file.
 
 **Without a terminal** (an agent running the command, a script) it asks nothing and takes flags; without `--yes` it only shows the plan:
 
@@ -510,13 +551,13 @@ npx @mirabase/mcp install --auth oauth --hosts claude-code,codex,cursor --yes
 npx @mirabase/mcp install --auth key --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY --tools full --dry-run
 ```
 
-`--auth oauth` refuses a server that does not offer sign-in. `--auth key` checks the key in the variable first and writes nothing if the server refuses it, or if the variable is empty (`--no-verify` skips the check and writes the entries for a key you set later); `--write-key` writes the key itself into the files. `--keep-existing` keeps an entry that is already there. Without `--auth` it behaves as earlier versions did: the entries name `MIRABASE_API_KEY`, and nothing is sent over the network. Without `--api-url` the entries point at Mirabase Cloud; `--tools full` gives every tool (`mira.*`), at `/mcp` with a key and `/mcp/full` with sign-in, instead of `/mcp/lean`. The flags are listed in [integrations/mcp](../integrations/mcp/README.md#install-into-the-hosts-on-this-machine).
+For Claude Code it prints the `claude mcp add` command, also with `--yes`; run that command yourself. `--auth oauth` refuses a server that does not offer sign-in, and a run for DeepSeek Harness alone. `--auth key` checks the key in the variable first and writes nothing if the server refuses it, or if the variable is empty (`--no-verify` skips the check and writes the entries for a key you set later); `--write-key` writes the key itself into the files. `--keep-existing` keeps an entry that is already there. Without `--auth`, the entries name the key's variable and nothing is sent over the network. Without `--api-url` the entries point at Mirabase Cloud; `--tools full` gives every tool (`mira.*`), at `/mcp` with a key and `/mcp/full` with sign-in, instead of `/mcp/lean`. The flags are listed in [integrations/mcp](../integrations/mcp/README.md#install-into-the-hosts-on-this-machine).
 
 **Several agents.** Give each agent its own access, so you can see and revoke each one separately. With sign-in, each client signs in on its own and the console lists each connection under "Connected agents" with its Spaces and permissions. With keys, create one key per agent and run the installer once per client, each with its own variable:
 
 ```bash
-npx @mirabase/mcp install --hosts claude-code --key-env CLAUDE_MIRABASE_KEY
-npx @mirabase/mcp install --hosts cursor --key-env CURSOR_MIRABASE_KEY
+npx @mirabase/mcp install --hosts claude-code --auth key --key-env CLAUDE_MIRABASE_KEY
+npx @mirabase/mcp install --hosts cursor --auth key --key-env CURSOR_MIRABASE_KEY
 ```
 
 Without Node.js, the [CLI](sdks.md#cli) (macOS and Linux) writes the key-based entry for one client at a time. It has no `--api-url`: it reads the address from `MIRABASE_API_URL` in its environment and points at Mirabase Cloud when that is not set, so export it first:
@@ -526,7 +567,7 @@ export MIRABASE_API_URL
 mirabase connect cursor --key-env AGENT_KEY --tools full --dry-run
 ```
 
-The clients it knows are `claude-code`, `codex`, `cursor`, `windsurf`, `vscode`, `claude-desktop` and `deepseek-harness`. For `claude-code` it prints the `claude mcp add` command for you to run.
+The clients it knows are `claude-code`, `codex`, `cursor`, `windsurf` (Devin Desktop; `devin-desktop` works too), `vscode`, `claude-desktop` and `deepseek-harness`. For `claude-code` it prints the `claude mcp add` command for you to run.
 
 **From this checkout**, with Node.js 24 and pnpm: `integrations/` is a pnpm workspace of its own, so build the installer from inside it:
 

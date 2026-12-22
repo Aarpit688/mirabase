@@ -1,8 +1,8 @@
 # Mirabase in Cursor
 
-Open the link in [`install-link.txt`](install-link.txt) to add the server in one click, or copy [`mcp.json`](mcp.json) to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one repository). Get a key for the agent (Mirabase Cloud: in the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)) and export it as `AGENT_KEY` in the shell that starts Cursor; the config names the variable, so no key is written to a file.
+Open the link in [`install-link.txt`](install-link.txt) to add the server in one click, or copy [`mcp.json`](mcp.json) to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one repository). Get a key for the agent (Mirabase Cloud: in the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)) and set it as `AGENT_KEY`; the config names the variable, so no key is written to a file.
 
-What you need: Cursor with MCP servers enabled. Cursor reads the variable from its own environment, so start it from a shell where the variable is exported (`cursor .`); a Cursor opened from the Dock or the Start menu does not see what your shell exports.
+What you need: Cursor (now Grok Build). On macOS and Linux it reads the variables your shell profile exports, also when you open it from the Dock; a variable set in one terminal only is there when you start Cursor from that terminal (`cursor .`). On Windows, set a user variable. Restart Cursor after a change. To check the connection, open Customize in the sidebar and select MCPs. A server from a repository's `.cursor/mcp.json` is off until you select Enable.
 
 The config uses `/mcp/lean`, a short tool list for memory and files that costs the agent the fewest tokens per turn: `mira_search`, `mira_read`, `mira_save`, `mira_forget`, `mira_list_spaces` and `mira_history`. For every tool (branches, proposals, cited answers), change `/mcp/lean` to `/mcp`; its tools are named `mira.*`, the names the documentation, the plugin's skills and the Codex section use.
 
@@ -10,4 +10,4 @@ The config uses `/mcp/lean`, a short tool list for memory and files that costs t
 
 Never commit a config with the key itself in it, only with the variable name, as these files do. If a key was committed or shared anyway, revoke it ([A key leaked](../../../../docs/troubleshooting.md#a-key-leaked)).
 
-Format: `mcpServers.<name>` with `url` and `headers`; `${env:NAME}` is expanded in both (cursor.com/docs/context/mcp, read 2026-11-26).
+Format: `mcpServers.<name>` with `url` and `headers`; `${env:NAME}` is expanded in both (cursor.com/docs/mcp, which now leads to docs.grok.com, read 2026-12-22).

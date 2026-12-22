@@ -1,10 +1,10 @@
-// Package connect adds this server's MCP endpoint to an agent host (Claude Code, Codex, Cursor, VS Code, Windsurf,
+// Package connect adds this server's MCP endpoint to an agent host (Claude Code, Codex, Cursor, VS Code, Devin Desktop,
 // Claude Desktop, DeepSeek Harness) by editing the host's own config file. It starts no other program and makes no network request.
 //
 // It is the Go counterpart of integrations/mcp (src/index.ts and src/install.ts) and follows the same rules: no key
-// is written to any file (an entry names the environment variable; VS Code asks for the key; Claude Desktop gets a
-// placeholder), only the mirabase entry is touched, a file is copied to <file>.mirabase-backup before it changes, a
-// file that is not plain JSON is left alone and the snippet is printed instead, and a second run changes nothing.
+// is written to any file (an entry names the environment variable; Claude Desktop gets a placeholder), only the
+// mirabase entry is touched, a file is copied to <file>.mirabase-backup before it changes, a file that is not plain
+// JSON is left alone and the snippet is printed instead, and a second run changes nothing.
 // Claude Code at user scope is the one case with no file to edit: the claude mcp add command is printed for the
 // person to run. The config shapes are the ones in integrations/mcp/hosts/; connect_test.go compares against those
 // files so the two cannot drift apart.
@@ -26,17 +26,26 @@ import (
 var Hosts = []string{"claude-code", "codex", "cursor", "windsurf", "vscode", "claude-desktop", "deepseek-harness"}
 
 var hostNames = map[string]string{
-	"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "windsurf": "Windsurf", "vscode": "VS Code",
-	"claude-desktop": "Claude Desktop", "deepseek-harness": "DeepSeek Harness",
+	"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "windsurf": "Devin Desktop (formerly Windsurf)",
+	"vscode": "VS Code", "claude-desktop": "Claude Desktop", "deepseek-harness": "DeepSeek Harness",
 }
 
 // HostName is the host's name as people write it.
 func HostName(host string) string { return hostNames[host] }
 
+// HostID is the host a person typed: an id of Hosts, or devin-desktop, Windsurf's name since June 2026.
+func HostID(name string) string {
+	if name == "devin-desktop" {
+		return "windsurf"
+	}
+	return name
+}
+
 const (
 	serverName       = "mirabase"
 	DefaultKeyEnv    = "MIRABASE_API_KEY"
 	mcpRemoteVersion = "0.16.6" // pinned, as in integrations/mcp
+	// vscodeInputID is the prompt for the key that earlier versions declared in VS Code's file.
 	vscodeInputID    = "mirabase-api-key"
 	desktopKeyHolder = "Bearer <your Mirabase API key>"
 )
@@ -57,6 +66,8 @@ type Options struct {
 
 type resolved struct {
 	url, keyEnv string
+	// held is the Authorization value one file keeps, because the person put the key itself there; see devinKey.
+	held string
 }
 
 var keyEnvPattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
@@ -114,20 +125,29 @@ func encode(v any) json.RawMessage {
 	return bytes.TrimSpace(b.Bytes())
 }
 
-// cursorServer is Cursor's mcp.json entry: ${env:NAME} is expanded in url and headers.
+// envHeaders names the key's variable as ${env:NAME}, or keeps the value the person put in its place.
+func (r resolved) envHeaders() headers {
+	if r.held != "" {
+		return headers{r.held}
+	}
+	return headers{"Bearer ${env:" + r.keyEnv + "}"}
+}
+
+// cursorServer is Cursor's mcp.json entry: ${env:NAME} is expanded in url and headers. Devin Desktop's mcp_config.json
+// takes the same one.
 func cursorServer(r resolved) json.RawMessage {
 	return encode(struct {
 		URL     string  `json:"url"`
 		Headers headers `json:"headers"`
-	}{r.url, headers{"Bearer ${env:" + r.keyEnv + "}"}})
+	}{r.url, r.envHeaders()})
 }
 
-// windsurfServer is Windsurf's mcp_config.json entry.
+// windsurfServer is the entry for the file Windsurf kept under ~/.codeium, which Devin Desktop imports.
 func windsurfServer(r resolved) json.RawMessage {
 	return encode(struct {
 		ServerURL string  `json:"serverUrl"`
 		Headers   headers `json:"headers"`
-	}{r.url, headers{"Bearer ${env:" + r.keyEnv + "}"}})
+	}{r.url, r.envHeaders()})
 }
 
 type httpServer struct {
@@ -136,23 +156,10 @@ type httpServer struct {
 	Headers headers `json:"headers"`
 }
 
-// claudeCodeProjectServer is the .mcp.json entry: Claude Code expands ${NAME} from each person's environment.
+// claudeCodeProjectServer is the .mcp.json entry: Claude Code expands ${NAME} from each person's environment. VS Code
+// takes the same entry, in .mcp.json and in GitHub Copilot's mcp-config.json.
 func claudeCodeProjectServer(r resolved) json.RawMessage {
 	return encode(httpServer{"http", r.url, headers{"Bearer ${" + r.keyEnv + "}"}})
-}
-
-// vscodeServer is the mcp.json entry: VS Code asks for the key once and keeps it as a secret.
-func vscodeServer(r resolved) json.RawMessage {
-	return encode(httpServer{"http", r.url, headers{"Bearer ${input:" + vscodeInputID + "}"}})
-}
-
-func vscodeInput() json.RawMessage {
-	return encode(struct {
-		Type        string `json:"type"`
-		ID          string `json:"id"`
-		Description string `json:"description"`
-		Password    bool   `json:"password"`
-	}{"promptString", vscodeInputID, "Mirabase API key", true})
 }
 
 // claudeDesktopServer starts mcp-remote, which connects with the header. authHeader is the placeholder, or the value

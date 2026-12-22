@@ -86,7 +86,7 @@ function cloudProps(issuedLog: Issued[], extra: Props = {}): Props {
 test("before a client is chosen: every agent client, the installer prompt to copy, and one filled button", async () => {
   const host = await mount(cloudProps([]))
   const names = [...host.querySelectorAll(".connect-flow > li:first-child .connect-tile-name")].map((item) => item.textContent)
-  assert.deepEqual(names, ["Claude", "ChatGPT", "Claude Code", "Cursor", "VS Code", "Codex", "Windsurf", "Other MCP clients"])
+  assert.deepEqual(names, ["Claude", "ChatGPT", "Claude Code", "Cursor", "VS Code", "Codex", "Devin Desktop (formerly Windsurf)", "Other MCP clients"])
   assert.equal(filled(host).length, 1)
   assert.match(filled(host)[0]?.textContent ?? "", /Copy agent prompt/u)
   assert.equal(host.querySelector(".connect-methods"), null, "the method follows the client")
@@ -180,10 +180,10 @@ test("a Codex key: the setup names a variable after the agent", async () => {
 
 test("Connect another agent starts over at the client, with nothing chosen", async () => {
   const host = await mount(cloudProps([]))
-  await click(tile(host, /^Windsurf/u))
+  await click(tile(host, /^Devin Desktop/u))
   await click(byText(host, /^API key/u))
   await act(async () => { (host.querySelector("form.agent-connect-key") as unknown as HTMLFormElement).requestSubmit() })
-  assert.match(host.textContent ?? "", /"serverUrl": "https:\/\/api\.mirabase\.io\/mcp"/u)
+  assert.match(host.textContent ?? "", /"url": "https:\/\/api\.mirabase\.io\/mcp"/u)
   await click(byText(host, /^Connect another agent$/u))
   assert.equal(host.querySelector('.connect-tile[aria-pressed="true"]'), null)
   assert.equal(host.querySelector(".connect-methods"), null)

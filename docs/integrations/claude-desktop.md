@@ -1,6 +1,6 @@
 # Give Claude Desktop long-term memory
 
-Claude Desktop can read and save files, notes and memories in Mirabase, so a conversation can build on earlier ones and on the work of your coding agents. For Mirabase Cloud there is nothing to install: open Customize, Connectors, select "+ Add", then "Add custom connector", enter `https://api.mirabase.io/mcp`, and approve the sign-in in the Mirabase console, with a Space selected and Write ticked: without Write, Claude can search but not save.
+Claude Desktop can read and save files, notes and memories in Mirabase, so a conversation can build on earlier ones and on the work of your coding agents. For Mirabase Cloud there is nothing to install: open [claude.ai/customize/connectors](https://claude.ai/customize/connectors), select Add, then "Add custom connector", enter `https://api.mirabase.io/mcp` and select Continue. Keep the sign-in choice marked "Detected", select Add, then Connect, and approve the sign-in in the Mirabase console, with a Space selected and Write ticked: without Write, Claude can search but not save.
 
 The same connector works in Claude on the web, because the dialog connects from Anthropic's servers and not from your computer.
 
@@ -17,7 +17,7 @@ The connector dialog cannot reach `http://127.0.0.1`. Use the configuration file
 | System | File |
 |---|---|
 | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+| Windows | Open it from the app with Edit config, in Settings, Developer (in newer versions Settings, Desktop app, Extensions). Its folder changed in November 2026 |
 | Linux | `~/.config/Claude/claude_desktop_config.json` |
 
 ```json

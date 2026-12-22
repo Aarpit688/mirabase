@@ -18,6 +18,7 @@ Without the `oauth` line, start the sign-in inside Gemini CLI with `/mcp auth mi
 ## What you need
 
 - Gemini CLI, in a folder you have trusted. It connects MCP servers only in a trusted folder, and asks the first time you start it in one.
+- An account that Gemini CLI still serves. Free, Google AI Pro and Google AI Ultra accounts moved to Antigravity CLI in June 2026 ([MCP, Gemini CLI](../mcp.md#gemini-cli)).
 - A Mirabase Cloud account, or your own engine ([Quickstart](../quickstart.md)).
 
 ## Which file to edit

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -67,6 +68,13 @@ func (o *object) set(key string, val json.RawMessage) {
 		}
 	}
 	*o = append(*o, member{key, val})
+}
+
+// del removes key and reports whether it was there.
+func (o *object) del(key string) bool {
+	n := len(*o)
+	*o = slices.DeleteFunc(*o, func(m member) bool { return m.key == key })
+	return len(*o) < n
 }
 
 func (o object) raw() json.RawMessage {
@@ -132,6 +140,17 @@ func setEntry(root *object, section string, entry json.RawMessage) (changed, ok 
 	servers.set(serverName, entry)
 	root.set(section, servers.raw())
 	return true, true
+}
+
+// dropEntry removes section.mirabase and reports whether it was there.
+func dropEntry(root *object, section string) bool {
+	raw, _ := root.get(section)
+	servers, err := parseObject(raw)
+	if err != nil || !servers.del(serverName) {
+		return false
+	}
+	root.set(section, servers.raw())
+	return true
 }
 
 // tomlState is what a line of TOML leaves open for the next one: a multi-line string, or an array or inline table.

@@ -69,15 +69,13 @@ const readers: Record<Host, (files: Record<string, string>) => Target> = {
   },
   windsurf: (files) => {
     const entry = JSON.parse(files["mcp_config.json"] as string).mcpServers.mirabase;
-    return { url: entry.serverUrl, authorization: expand(entry.headers.Authorization, /\$\{env:(\w+)\}/gu) };
+    return { url: entry.url, authorization: expand(entry.headers.Authorization, /\$\{env:(\w+)\}/gu) };
   },
   vscode: (files) => {
-    const config = JSON.parse(files["mcp.json"] as string);
-    const entry = config.servers.mirabase;
+    // VS Code's default agent reads `mcpServers` and fills in `${NAME}`; an entry with `${input:…}` it does not load.
+    const entry = JSON.parse(files[".mcp.json"] as string).mcpServers.mirabase;
     expect(entry.type).toBe("http");
-    // VS Code asks once for each declared input and substitutes it.
-    const answers = Object.fromEntries(config.inputs.map((input: { id: string; password: boolean }) => [input.id, input.password ? KEY : ""]));
-    return { url: entry.url, authorization: entry.headers.Authorization.replace(/\$\{input:([\w-]+)\}/gu, (_: string, id: string) => answers[id] ?? "") };
+    return { url: entry.url, authorization: expand(entry.headers.Authorization, /\$\{(\w+)\}/gu) };
   },
   "claude-desktop": (files) => {
     const entry = JSON.parse(files["claude_desktop_config.json"] as string).mcpServers.mirabase;

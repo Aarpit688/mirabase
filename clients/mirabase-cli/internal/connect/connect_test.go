@@ -97,13 +97,12 @@ func TestShapesMatchTheTypeScriptInstaller(t *testing.T) {
 	wrap := func(section string, entry json.RawMessage) string {
 		return string(object{{section, object{{serverName, entry}}.raw()}}.raw())
 	}
-	vscode := object{{"inputs", encode([]json.RawMessage{vscodeInput()})}, {"servers", object{{serverName, vscodeServer(r)}}.raw()}}
 	for file, got := range map[string]string{
 		"claude-code/.mcp.json":                     wrap("mcpServers", claudeCodeProjectServer(r)),
 		"cursor/mcp.json":                           wrap("mcpServers", cursorServer(r)),
-		"windsurf/mcp_config.json":                  wrap("mcpServers", windsurfServer(r)),
+		"windsurf/mcp_config.json":                  wrap("mcpServers", cursorServer(r)),
 		"claude-desktop/claude_desktop_config.json": wrap("mcpServers", claudeDesktopServer(r, desktopKeyHolder)),
-		"vscode/mcp.json":                           string(vscode.raw()),
+		"vscode/.mcp.json":                          wrap("mcpServers", claudeCodeProjectServer(r)),
 	} {
 		if want := readFile(t, filepath.Join(hosts, file)); !reflect.DeepEqual(parsed(t, got), parsed(t, want)) {
 			t.Errorf("%s differs:\n%s\nwant\n%s", file, got, want)
@@ -172,7 +171,7 @@ func TestCursorKeepsEverythingElseAndIsIdempotent(t *testing.T) {
 
 func TestNewFilesAndProjectFiles(t *testing.T) {
 	r := setup(t)
-	for host, rel := range map[string]string{"claude-code": ".mcp.json", "cursor": ".cursor/mcp.json", "vscode": ".vscode/mcp.json", "codex": ".codex/config.toml"} {
+	for host, rel := range map[string]string{"claude-code": ".mcp.json", "cursor": ".cursor/mcp.json", "windsurf": ".devin/mcp_config.json", "codex": ".codex/config.toml"} {
 		s := r.one(Options{Host: host, Project: true})
 		if s.Status != Written || s.File != filepath.Join(r.env.Cwd, rel) {
 			t.Fatalf("%s: %+v", host, s)
@@ -187,7 +186,14 @@ func TestNewFilesAndProjectFiles(t *testing.T) {
 	if got := readFile(t, filepath.Join(r.env.Cwd, ".mcp.json")); !strings.Contains(got, `"Bearer ${MIRABASE_API_KEY}"`) || !strings.Contains(got, `"type": "http"`) {
 		t.Fatal(got)
 	}
-	for _, host := range []string{"windsurf", "claude-desktop"} {
+	// VS Code reads the file that was just written for Claude Code.
+	if s := r.one(Options{Host: "vscode", Project: true}); s.Status != Unchanged || s.File != filepath.Join(r.env.Cwd, ".mcp.json") {
+		t.Fatalf("vscode: %+v", s)
+	}
+	if _, err := os.Stat(filepath.Join(r.env.Cwd, ".vscode")); err == nil {
+		t.Fatal("a .vscode folder was written")
+	}
+	for _, host := range []string{"claude-desktop", "deepseek-harness"} {
 		if s := r.one(Options{Host: host, Project: true}); s.Status != Skipped || s.Note == "" {
 			t.Fatalf("%s: %+v", host, s)
 		}
@@ -353,52 +359,136 @@ func TestProjectRefusesALinkOutOfTheDirectory(t *testing.T) {
 	}
 }
 
-func TestVSCodeInputsThatAreNotAListAreLeftAlone(t *testing.T) {
+// One of Devin Desktop's two locations failing does not hide that the other was written.
+func TestDevinDesktopReportsEachLocation(t *testing.T) {
 	r := setup(t)
-	file := filepath.Join(r.env.Home, ".config", "Code", "User", "mcp.json")
-	os.MkdirAll(filepath.Dir(file), 0o755)
-	const text = "{\n  \"inputs\": {\"mine\": 1},\n  \"servers\": {}\n}\n"
-	os.WriteFile(file, []byte(text), 0o644)
-	s := r.one(Options{Host: "vscode"})
-	if s.Status != Manual || !strings.Contains(s.Snippet, `"servers"`) || readFile(t, file) != text {
-		t.Fatalf("%+v\n%s", s, readFile(t, file))
-	}
-}
-
-// One Windsurf location failing does not hide that the other was written.
-func TestWindsurfReportsEachLocation(t *testing.T) {
-	r := setup(t)
-	a := filepath.Join(r.env.Home, ".codeium", "windsurf", "mcp_config.json")
-	b := filepath.Join(r.env.Home, ".config", "devin", "mcp_config.json")
-	os.MkdirAll(filepath.Dir(a), 0o755)
-	os.MkdirAll(b, 0o755) // a directory where the file should be: it cannot be read or written
+	devin := filepath.Join(r.env.Home, ".config", "devin", "mcp_config.json")
+	old := filepath.Join(r.env.Home, ".codeium", "windsurf", "mcp_config.json")
+	os.MkdirAll(filepath.Dir(old), 0o755)
+	os.MkdirAll(devin, 0o755) // a directory where the file should be: it cannot be read or written
 	steps := r.connect(Options{Host: "windsurf"})
-	if len(steps) != 2 || steps[0].Status != Written || steps[0].File != a || steps[1].Status != Failed || steps[1].File != b || steps[1].Note == "" {
+	if len(steps) != 2 || steps[0].Status != Failed || steps[0].File != devin || steps[0].Note == "" || steps[1].Status != Written || steps[1].File != old {
 		t.Fatalf("%+v", steps)
 	}
 }
 
-func TestVSCodeAddsItsInputOnce(t *testing.T) {
+// What version 0.11.8 wrote into the editor's mcp.json, next to a prompt and a server that are not ours.
+const vscodeOldEntry = `{
+  "inputs": [
+    {"id": "theirs", "type": "promptString"},
+    {"type": "promptString", "id": "mirabase-api-key", "description": "Mirabase API key", "password": true}
+  ],
+  "servers": {
+    "other": {"type": "http", "url": "https://other.example/mcp"},
+    "mirabase": {"type": "http", "url": "https://api.mirabase.io/mcp/lean", "headers": {"Authorization": "Bearer ${input:mirabase-api-key}"}}
+  }
+}
+`
+
+// VS Code's default agent loads no entry from the editor's file that asks for its key, so the entry goes into the file
+// that agent reads itself, and the one an earlier version wrote is taken out.
+func TestVSCodeMovesTheEntryToTheFileItsAgentReads(t *testing.T) {
 	r := setup(t)
-	file := filepath.Join(r.env.Home, ".config", "Code", "User", "mcp.json")
-	os.MkdirAll(filepath.Dir(file), 0o755)
-	os.WriteFile(file, []byte("{\n  \"inputs\": [{\"id\": \"theirs\", \"type\": \"promptString\"}],\n  \"servers\": {}\n}\n"), 0o644)
-	if s := r.one(Options{Host: "vscode"}); s.Status != Written || s.Note == "" {
+	file := filepath.Join(r.env.Home, ".copilot", "mcp-config.json")
+	editor := filepath.Join(r.env.Home, ".config", "Code", "User", "mcp.json")
+	os.MkdirAll(filepath.Dir(editor), 0o755)
+	os.WriteFile(editor, []byte(vscodeOldEntry), 0o644)
+	steps := r.connect(Options{Host: "vscode", DryRun: true})
+	if len(steps) != 2 || steps[0].Status != WouldWrite || steps[0].File != file || steps[1].Status != WouldWrite || steps[1].File != editor || readFile(t, editor) != vscodeOldEntry {
+		t.Fatalf("dry run: %+v", steps)
+	}
+	steps = r.connect(Options{Host: "vscode"})
+	if len(steps) != 2 || steps[0].Status != Written || !strings.Contains(steps[0].Note, "MIRABASE_API_KEY from your login shell") || steps[1].Status != Written || !strings.Contains(steps[1].Note, file) {
+		t.Fatalf("%+v", steps)
+	}
+	const want = `{"mcpServers":{"mirabase":{"type":"http","url":"https://api.mirabase.io/mcp/lean","headers":{"Authorization":"Bearer ${MIRABASE_API_KEY}"}}}}`
+	if got := readFile(t, file); !reflect.DeepEqual(parsed(t, got), parsed(t, want)) {
+		t.Fatalf("file:\n%s", got)
+	}
+	const left = `{"inputs":[{"id":"theirs","type":"promptString"}],"servers":{"other":{"type":"http","url":"https://other.example/mcp"}}}`
+	if got := readFile(t, editor); !reflect.DeepEqual(parsed(t, got), parsed(t, left)) {
+		t.Fatalf("the editor's file:\n%s", got)
+	}
+	if readFile(t, editor+".mirabase-backup") != vscodeOldEntry {
+		t.Fatal("the backup is not the file as it was")
+	}
+	if s := r.one(Options{Host: "vscode"}); s.Status != Unchanged || s.File != file {
+		t.Fatalf("second run: %+v", s)
+	}
+	r.assertNoKeyOnDisk()
+}
+
+func TestVSCodeNewFileAndCopilotHome(t *testing.T) {
+	r := setup(t)
+	getenv, home := r.env.Getenv, filepath.Join(r.env.Home, "elsewhere")
+	r.env.Getenv = func(k string) string {
+		if k == "COPILOT_HOME" {
+			return home
+		}
+		return getenv(k)
+	}
+	if s := r.one(Options{Host: "vscode"}); s.Status != Written || s.File != filepath.Join(home, "mcp-config.json") {
 		t.Fatalf("%+v", s)
 	}
-	var cfg struct {
-		Inputs  []map[string]any          `json:"inputs"`
-		Servers map[string]map[string]any `json:"servers"`
+	if ents, _ := os.ReadDir(r.env.Home); len(ents) != 1 {
+		t.Fatalf("something else was written: %v", ents)
 	}
-	json.Unmarshal([]byte(readFile(t, file)), &cfg)
-	if len(cfg.Inputs) != 2 || cfg.Inputs[0]["id"] != "theirs" || cfg.Inputs[1]["id"] != "mirabase-api-key" || cfg.Inputs[1]["password"] != true {
-		t.Fatalf("inputs: %v", cfg.Inputs)
+}
+
+// With --project the new entry is in .mcp.json, and the old one leaves .vscode/mcp.json. A key prompt that another
+// server still uses stays.
+func TestVSCodeProjectMovesTheEntry(t *testing.T) {
+	r := setup(t)
+	editor := filepath.Join(r.env.Cwd, ".vscode", "mcp.json")
+	os.MkdirAll(filepath.Dir(editor), 0o755)
+	os.WriteFile(editor, []byte(strings.Replace(vscodeOldEntry, `"https://other.example/mcp"`, `"https://other.example/mcp", "headers": {"X-Key": "${input:mirabase-api-key}"}`, 1)), 0o644)
+	steps := r.connect(Options{Host: "vscode", Project: true})
+	if len(steps) != 2 || steps[0].File != filepath.Join(r.env.Cwd, ".mcp.json") || steps[0].Status != Written || steps[1].Status != Written || steps[1].File != editor {
+		t.Fatalf("%+v", steps)
 	}
-	if cfg.Servers["mirabase"]["type"] != "http" {
-		t.Fatalf("servers: %v", cfg.Servers)
+	if got := readFile(t, editor); strings.Contains(got, `"mirabase"`) || !strings.Contains(got, `"id": "mirabase-api-key"`) || !strings.Contains(got, "other.example") {
+		t.Fatal(got)
 	}
+}
+
+// The old entry stays until the new one is in place, and a file that cannot be edited is left to the person.
+func TestVSCodeFilesItCannotEdit(t *testing.T) {
+	r := setup(t)
+	file := filepath.Join(r.env.Home, ".copilot", "mcp-config.json")
+	editor := filepath.Join(r.env.Home, ".config", "Code", "User", "mcp.json")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	os.MkdirAll(filepath.Dir(editor), 0o755)
+	os.WriteFile(editor, []byte(vscodeOldEntry), 0o644)
+	os.WriteFile(file, []byte("{\n  // mine\n}\n"), 0o644)
+	if s := r.one(Options{Host: "vscode"}); s.Status != Manual || !strings.Contains(s.Snippet, `"mcpServers"`) || readFile(t, editor) != vscodeOldEntry {
+		t.Fatalf("%+v", s)
+	}
+	os.Remove(file)
+	withComment := "// mine\n" + vscodeOldEntry
+	os.WriteFile(editor, []byte(withComment), 0o644)
+	steps := r.connect(Options{Host: "vscode"})
+	if len(steps) != 2 || steps[0].Status != Written || steps[1].Status != Manual || steps[1].File != editor || !strings.Contains(steps[1].Note, "delete it") || readFile(t, editor) != withComment {
+		t.Fatalf("%+v", steps)
+	}
+	// One that does not name the server needs nothing.
+	os.WriteFile(editor, []byte("{\n  // mine\n  \"servers\": {}\n}\n"), 0o644)
 	if s := r.one(Options{Host: "vscode"}); s.Status != Unchanged {
-		t.Fatalf("second run: %+v", s)
+		t.Fatalf("%+v", s)
+	}
+}
+
+// --project takes nothing out of a file that is outside the directory.
+func TestVSCodeProjectLeavesALinkedEditorFileAlone(t *testing.T) {
+	r := setup(t)
+	outside := filepath.Join(r.env.Home, "elsewhere.json")
+	os.WriteFile(outside, []byte(vscodeOldEntry), 0o644)
+	os.MkdirAll(filepath.Join(r.env.Cwd, ".vscode"), 0o755)
+	if err := os.Symlink(outside, filepath.Join(r.env.Cwd, ".vscode", "mcp.json")); err != nil {
+		t.Skip(err)
+	}
+	steps := r.connect(Options{Host: "vscode", Project: true})
+	if len(steps) != 2 || steps[0].Status != Written || steps[1].Status != Manual || !strings.Contains(steps[1].Note, "delete it") || readFile(t, outside) != vscodeOldEntry {
+		t.Fatalf("%+v", steps)
 	}
 }
 
@@ -424,20 +514,93 @@ func TestClaudeDesktopKeepsAKeyThePersonPutIn(t *testing.T) {
 	}
 }
 
-func TestWindsurfWritesEveryLocationThatExists(t *testing.T) {
+// Since November 2026 Claude Desktop keeps its data on Windows in a folder whose inside has no fixed name: the entry is
+// shown, and the file the app no longer reads is not written.
+func TestClaudeDesktopOnWindows(t *testing.T) {
 	r := setup(t)
-	a := filepath.Join(r.env.Home, ".codeium", "windsurf", "mcp_config.json")
-	b := filepath.Join(r.env.Home, ".config", "devin", "mcp_config.json")
-	if steps := r.connect(Options{Host: "windsurf"}); len(steps) != 1 || steps[0].File != a {
+	r.env.GOOS = "windows"
+	old := filepath.Join(r.env.Home, "AppData", "Roaming", "Claude", "claude_desktop_config.json")
+	if s := r.one(Options{Host: "claude-desktop", DryRun: true}); s.Status != WouldWrite || s.File != old {
+		t.Fatalf("an older version: %+v", s)
+	}
+	os.MkdirAll(filepath.Join(r.env.Home, "AppData", "Local", "Claude-Data"), 0o755)
+	if s := r.one(Options{Host: "claude-desktop"}); s.Status != Manual || s.File != "" || !strings.Contains(s.Note, "Edit config") || !strings.Contains(s.Snippet, "mcp-remote") {
+		t.Fatalf("%+v", s)
+	}
+	if exists(old) {
+		t.Fatal("the file Claude Desktop no longer reads was written")
+	}
+}
+
+func TestDevinDesktopWritesEveryLocationThatExists(t *testing.T) {
+	r := setup(t)
+	devin := filepath.Join(r.env.Home, ".config", "devin", "mcp_config.json")
+	old := filepath.Join(r.env.Home, ".codeium", "windsurf", "mcp_config.json")
+	// With neither folder, the file Devin Desktop reads.
+	if steps := r.connect(Options{Host: "windsurf"}); len(steps) != 1 || steps[0].File != devin || !strings.Contains(steps[0].Note, "401") {
 		t.Fatalf("%+v", steps)
 	}
-	os.MkdirAll(filepath.Dir(b), 0o755)
+	os.MkdirAll(filepath.Dir(old), 0o755)
 	steps := r.connect(Options{Host: "windsurf"})
-	if len(steps) != 2 || steps[0].Status != Unchanged || steps[1].Status != Written || steps[1].File != b {
+	if len(steps) != 2 || steps[0].Status != Unchanged || steps[1].Status != Written || steps[1].File != old {
 		t.Fatalf("%+v", steps)
 	}
-	if !strings.Contains(readFile(t, b), `"serverUrl"`) {
-		t.Fatal(readFile(t, b))
+	if got := readFile(t, devin); !strings.Contains(got, `"url"`) || strings.Contains(got, "serverUrl") {
+		t.Fatal(got)
+	}
+	if got := readFile(t, old); !strings.Contains(got, `"serverUrl"`) {
+		t.Fatal(got)
+	}
+	// An older Windsurf alone keeps its own file, and no folder for Devin Desktop is made.
+	os.RemoveAll(filepath.Dir(devin))
+	if steps = r.connect(Options{Host: "windsurf"}); len(steps) != 1 || steps[0].Status != Unchanged || steps[0].File != old || exists(devin) {
+		t.Fatalf("%+v", steps)
+	}
+	// Once Devin Desktop has run, its own file is written too: Windsurf's folder stays in use after the update.
+	r.env.GOOS = "darwin"
+	os.MkdirAll(filepath.Join(r.env.Home, "Library", "Application Support", "Devin"), 0o755)
+	if steps = r.connect(Options{Host: "windsurf"}); len(steps) != 2 || steps[0].Status != Written || steps[0].File != devin || steps[1].File != old {
+		t.Fatalf("%+v", steps)
+	}
+	if HostID("devin-desktop") != "windsurf" || HostID("cursor") != "cursor" {
+		t.Fatal("devin-desktop is another name for windsurf")
+	}
+}
+
+// The note says to write the key itself into the file when the app does not fill in the variable: a later run for the
+// same server keeps it, in both files.
+func TestDevinDesktopKeepsAKeyThePersonPutIn(t *testing.T) {
+	r := setup(t)
+	devin := filepath.Join(r.env.Home, ".config", "devin", "mcp_config.json")
+	old := filepath.Join(r.env.Home, ".codeium", "windsurf", "mcp_config.json")
+	os.MkdirAll(filepath.Dir(devin), 0o755)
+	os.MkdirAll(filepath.Dir(old), 0o755)
+	for _, s := range r.connect(Options{Host: "windsurf"}) {
+		if s.Status != Written || s.KeyInFile || !strings.Contains(s.Note, "write the key itself in place of ${env:MIRABASE_API_KEY}") {
+			t.Fatalf("%+v", s)
+		}
+	}
+	for _, f := range []string{devin, old} {
+		os.WriteFile(f, []byte(strings.Replace(readFile(t, f), "${env:MIRABASE_API_KEY}", "theirs", 1)), 0o600)
+	}
+	for _, s := range r.connect(Options{Host: "windsurf"}) {
+		if s.Status != Unchanged || !s.KeyInFile || !strings.Contains(s.Note, "is kept") {
+			t.Fatalf("%+v", s)
+		}
+	}
+	// The rest of the entry is brought up to date.
+	r.connect(Options{Host: "windsurf", Tools: "full"})
+	for _, f := range []string{devin, old} {
+		if got := readFile(t, f); !strings.Contains(got, `"Bearer theirs"`) || !strings.Contains(got, `"https://api.mirabase.io/mcp"`) {
+			t.Fatal(got)
+		}
+	}
+	// Another server does not get this key.
+	r.connect(Options{Host: "windsurf", APIURL: "http://127.0.0.1:4010"})
+	for _, f := range []string{devin, old} {
+		if got := readFile(t, f); strings.Contains(got, "theirs") || !strings.Contains(got, `"Bearer ${env:MIRABASE_API_KEY}"`) {
+			t.Fatal(got)
+		}
 	}
 }
 

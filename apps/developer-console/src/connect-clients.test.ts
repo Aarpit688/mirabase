@@ -6,7 +6,7 @@ import {
   AGENT_CLIENT_IDS, clientOfName, CONNECT_CLIENT_IDS, CONNECT_CLIENTS, connectClient, connectGuide, connectModeOf, cursorInstallLink, localText, mcpAddress, parseConnectClient,
   vscodeInstallLink, type LocalText,
 } from "./connect-clients.ts"
-import { LANGUAGES } from "./i18n.ts"
+import { LANGUAGES, translator } from "./i18n.ts"
 
 const API = "https://api.mirabase.io"
 
@@ -107,15 +107,54 @@ test("the addresses: one per host and mode, a trailing slash is not doubled", ()
   assert.equal(connectGuide(connectClient("claude"), { apiUrl: API, mode: "self-hosted" }).url, "https://api.mirabase.io/mcp/lean")
 })
 
-test("auth is said per host: ChatGPT signs in on Cloud and cannot reach a self-hosted engine; Codex signs in with codex mcp login", () => {
+test("auth is said per host: ChatGPT signs in on Cloud and cannot reach a self-hosted engine; for Codex one command adds the server and signs in", () => {
   assert.equal(connectClient("chatgpt").auth.cloud, "oauth")
   assert.equal(connectClient("chatgpt").auth["self-hosted"], "unsupported")
   assert.equal(connectClient("codex").auth.cloud, "oauth")
-  assert.deepEqual(connectGuide(connectClient("codex"), { apiUrl: API, mode: "cloud" }).command?.split("\n"), [
-    "codex mcp add mirabase --url https://api.mirabase.io/mcp",
-    "codex mcp login mirabase",
-  ])
-  assert.ok(connectClient("chatgpt").requirements.some((item) => /not on every/u.test(item.en)))
+  const codex = connectGuide(connectClient("codex"), { apiUrl: API, mode: "cloud" })
+  assert.equal(codex.command, "codex mcp add mirabase --url https://api.mirabase.io/mcp")
+  // Only a sign-in that did not finish needs the second command.
+  assert.match(codex.steps.at(-1)?.en ?? "", /If the sign-in does not finish, run codex mcp login mirabase/u)
+})
+
+test("ChatGPT adds a custom MCP server: no step or hint asks for developer mode or a connector", () => {
+  const chatgpt = connectClient("chatgpt")
+  const texts = [chatgpt.hint, ...chatgpt.requirements, ...connectGuide(chatgpt, { apiUrl: API, mode: "cloud" }).steps]
+  for (const text of texts) {
+    assert.doesNotMatch(text.en, /developer mode|connector/iu)
+    assert.doesNotMatch(text.zh, /开发者模式|连接器/u)
+    assert.doesNotMatch(text.es, /modo de desarrollador|conector/iu)
+  }
+  assert.ok(texts.some((text) => text.en.includes("Add custom MCP server")))
+  assert.ok(chatgpt.requirements.some((item) => /an admin decides who may add/u.test(item.en)))
+})
+
+test("every client that signs in names the box of the approval page that lets it save, as that page calls it, right after the approval", () => {
+  for (const client of CONNECT_CLIENTS.filter((item) => item.auth.cloud === "oauth")) {
+    const steps = connectGuide(client, { apiUrl: API, mode: "cloud" }).steps
+    const approval = steps.findIndex((step) => /approve (?:on the Mirabase page|in the browser) that opens/iu.test(step.en))
+    assert.ok(approval >= 0, client.id)
+    for (const language of LANGUAGES) {
+      const box = translator(language)("consent.scope.write.title")
+      assert.ok(steps[approval + 1]?.[language].includes(box), `${client.id} ${language}: ${box}`)
+    }
+  }
+})
+
+test("Cursor signs in, and shows its servers, under Customize and MCPs", () => {
+  const cursor = connectClient("cursor")
+  assert.ok(connectGuide(cursor, { apiUrl: API, mode: "cloud" }).steps.some((step) => /Customize in the sidebar, select MCPs, then Sign In next to mirabase/u.test(step.en)))
+  assert.match(cursor.keySteps?.(`${API}/mcp`).at(-1)?.en ?? "", /Customize in the sidebar, select MCPs/u)
+})
+
+test("VS Code gets the file its default agent reads, under mcpServers, in both modes and with a key", () => {
+  const vscode = connectClient("vscode")
+  const lists = [
+    connectGuide(vscode, { apiUrl: API, mode: "cloud" }).steps, connectGuide(vscode, { apiUrl: API, mode: "self-hosted" }).steps, vscode.keySteps?.(`${API}/mcp`) ?? [],
+  ]
+  for (const steps of lists) {
+    for (const language of LANGUAGES) assert.ok(steps.some((step) => /mcpServers/u.test(step[language]) && step[language].includes("~/.copilot/mcp-config.json")), language)
+  }
 })
 
 test("a ?connect value names a tile, or none", () => {
@@ -202,10 +241,13 @@ test("every agent client but ChatGPT has the steps for a key the console made; t
   }
 })
 
-test("Windsurf names the address serverUrl and signs in on Cloud", () => {
+test("Windsurf is Devin Desktop: its own file, the address under url, and sign-in on Cloud", () => {
   const windsurf = connectClient("windsurf")
+  assert.equal(localText(windsurf.name, "en"), "Devin Desktop (formerly Windsurf)")
   assert.equal(windsurf.auth.cloud, "oauth")
-  assert.ok(windsurf.steps("https://api.mirabase.io/mcp", "cloud").some((step) => step.en.includes('"serverUrl": "https://api.mirabase.io/mcp"')))
+  const lists = [windsurf.steps(`${API}/mcp`, "cloud"), windsurf.steps(`${API}/mcp`, "self-hosted"), windsurf.keySteps?.(`${API}/mcp`) ?? []]
+  for (const steps of lists) assert.ok(steps.some((step) => step.en.includes("~/.config/devin/mcp_config.json")))
+  assert.ok(lists[0]?.some((step) => step.en.includes('"url": "https://api.mirabase.io/mcp"')))
 })
 
 test("a client is known by the name its product gives itself in MCP; a name more than one product uses is not", () => {

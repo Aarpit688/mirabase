@@ -33,7 +33,7 @@ bearer_token_env_var = "AGENT_KEY"
 
 ## Tell Codex when to read and save
 
-Mirabase's MCP server already tells Codex when to search and when to save; the skills add what to call for each task, in which order, and what to ask you first. Codex reads Agent Skills from `~/.agents/skills/` (every project) and `.agents/skills/` (one repository): copy the skill folders of [mirabase/skills](https://github.com/mirabase/skills) there, or paste its [Codex section](https://github.com/mirabase/skills/blob/main/codex/AGENTS.md) into your project's `AGENTS.md`. Both name the full tool list, `mira.*`: with a key that is `/mcp`, after a sign-in it is `/mcp/full` (use `https://api.mirabase.io/mcp/full` in the command at the top).
+Mirabase's MCP server already tells Codex when to search and when to save; the skills add what to call for each task, in which order, and what to ask you first. Codex reads Agent Skills from `~/.agents/skills/` (every project) and `.agents/skills/` (one repository): copy the skill folders of [mirabase/skills](https://github.com/mirabase/skills) there, or paste its [Codex section](https://github.com/mirabase/skills/blob/main/codex/AGENTS.md) into your project's `AGENTS.md`. Both name the full tool list, `mira.*`: with a key that is `/mcp`, after a sign-in it is `/mcp/full` (use `https://api.mirabase.io/mcp/full` in the command at the top; it needs Codex 0.136 or newer).
 
 The hooks of the Claude Code plugin do not run in Codex on their own, so the skill tells Codex to save the conversation itself. In a checkout set up with `mirabase-team` from the same repository, `assign --codex` adds the hooks: conversations are saved and one session hands over to the next.
 
@@ -51,7 +51,7 @@ Give [Claude Code](claude-code.md) its own key for the same Space (`./scripts/se
 ## Common mistakes
 
 - **Starting Codex from another shell.** With a key, Codex reads `AGENT_KEY` from its environment. Load `agent-codex.env` in the shell that starts Codex.
-- **An `oauth_resource` line in `~/.codex/config.toml`.** The Mirabase installer up to 0.11.8 wrote it. Codex sends the server's address on its own, so the address is sent twice and the sign-in is refused. Delete the line, then run `codex mcp login mirabase`.
+- **An `oauth_resource` line in `~/.codex/config.toml`.** The Mirabase installer of 0.11.5 to 0.11.8 wrote it. Codex sends the server's address on its own, so the address is sent twice and the sign-in is refused. Delete the line, then run `codex mcp login mirabase`.
 - **Skills on the short tool list.** `/mcp/lean` has six tools with other names (`mira_search`, `mira_save`), so instructions written for `mira.*` do not match them.
 - **A read-only key.** Reading works, saving does not.
 

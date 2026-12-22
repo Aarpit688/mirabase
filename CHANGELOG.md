@@ -55,6 +55,11 @@ Template for each release. Keep the headings in this order and leave out the emp
     from an unset environment variable; that gives the unpinned client `WithSpace("")` used to give. Call
     `Client.Space` only with an id. Python: omit `space` instead of passing `""`. TypeScript wrappers: omit `space`
     instead of passing `""`.
+- `@mirabase/mcp`: `write-configs` writes `vscode/.mcp.json` in place of `vscode/mcp.json`, `vscode/add.sh` and
+  `vscode/install-link.txt`. `installAssets().windsurf.config` has the address in `url`, not `serverUrl`, and
+  `installAssets().vscode.workspaceConfig` names the key's variable and has no prompt in `inputs`. The installer writes
+  VS Code's entry into `~/.copilot/mcp-config.json`, or `.mcp.json` with `--project`, and with `--write-key` it writes
+  the key there too. To migrate a script, read those files.
 - API document: the plan ids on the billing price sheet (`plans[].id` in `GET /v2/billing/prices` and
   `GET /v2/billing/balance`, Mirabase Cloud only) are now `pro`, `growth` and `business` instead of `starter`, `builder`
   and `scale`. Code that compares these ids needs the new values; the field is still a string. Paid plans had not opened
@@ -166,6 +171,8 @@ Template for each release. Keep the headings in this order and leave out the emp
   its token count. The setup guide shows how a new client can check that version with read-only access to the demo
   Space, from the Compose starter and from the all-in-one image.
 - Console: the agent prompts run the installer of 0.11.8, `npx -y @mirabase/mcp@0.11.8 install` (it was 0.11.7).
+- MCP installer: in a terminal, `--key-env` makes an API key the default answer to how the applications sign in. The
+  backup of a file it changes is readable by the file's owner only.
 - The one-machine Compose stack runs Qdrant 1.20.4 (was 1.20.3) and SeaweedFS 4.58 (was 4.57), and a newer build of the
   PostgreSQL 17 image. The Compose files and the Helm chart download the embedding model with curl 8.24.0, and the chart
   uses the same llama.cpp image as `compose.quickstart.yml` again.
@@ -227,6 +234,17 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Docs: verifying a release image on ghcr.io with cosign 3 needs `--new-bundle-format=false`; the self-hosting guide and the release notes now say so.
 - TypeScript SDK: `tree.snapshot()` and `usage()` now stop with `pagination_cursor_repeated` if the server repeats a page cursor.
 - Webhooks: added shared test vectors under `sdk/test-vectors/webhooks/` across the TypeScript, Python and Go SDKs and the engine. TypeScript now rejects `U+FEFF` padding, headers over 1024 characters, leading-zero timestamps, and unpadded or whitespace-containing Standard Webhooks secrets; Python and Go now reject bare `t` tokens, `U+0085` padding, headers over 1024 characters, and leading-zero timestamps; the engine now rejects `U+FEFF` padding and whitespace around `=`.
+- MCP installer, CLI (`mirabase connect`), docs and console: the setup matches the current clients. VS Code's default
+  agent does not load a server that asks for its key, so its entry goes into `.mcp.json` or
+  `~/.copilot/mcp-config.json` (VS Code 1.142 or newer), and an earlier one is moved there. Windsurf is now Devin
+  Desktop, with its own file; `--host windsurf` still works, and a key that you wrote into that file by hand is kept.
+  Codex's sign-in entry no longer sets `oauth_resource`, which made Mirabase Cloud refuse the sign-in; the installer
+  removes that line from an earlier entry and keeps your other settings in it. `install --host deepseek-harness` takes
+  a key instead of skipping the client. The steps for Cursor, Claude and ChatGPT name their current pages, and the
+  console's steps for every client that signs in say to tick Write, without which an agent can search but not save.
+- MCP installer: the comments above the next table in Codex's `config.toml` stay, and a `mirabase` table whose header
+  has quotes or a comment is recognized. Before, those comments were deleted, and with such a header a second table of
+  the same name was added, which is not valid TOML.
 - CLI: `mirabase connect` TOML editing now recognizes `""""` and `''''` multiline string closers instead of
   mis-tracking bracket depth and appending a duplicate `[mcp_servers.mirabase]` table, and no longer appends the table
   inside a file that ends in an unclosed multiline string, array, or inline table, leaving such a file unchanged.

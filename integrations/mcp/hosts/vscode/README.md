@@ -1,8 +1,12 @@
 # Mirabase in VS Code
 
-Open the link in [`install-link.txt`](install-link.txt), run [`add.sh`](add.sh), or copy [`mcp.json`](mcp.json) to `.vscode/mcp.json` in a repository. The link and the command read the key from `AGENT_KEY`; the workspace file asks for it once and keeps it as a secret, so it can be committed. The key is the agent's own (Mirabase Cloud: from the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)).
+Copy [`.mcp.json`](.mcp.json) to a repository's root, or merge it into `~/.copilot/mcp-config.json` for every project (`$COPILOT_HOME/mcp-config.json` if you set that variable). Claude Code reads the same `.mcp.json`, so one file in the repository serves both; GitHub Copilot CLI reads the same `~/.copilot/mcp-config.json`. Get a key for the agent (Mirabase Cloud: in the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)) and set it as `AGENT_KEY`; the config names the variable, so no key is written to a file.
 
-What you need: a VS Code version with MCP servers in agent mode; `add.sh` also needs the `code` command on `PATH`.
+What you need: VS Code 1.142 or newer. On macOS and Linux it takes the variable from your login shell when it starts, so set it in your shell profile; on Windows, set a user variable. Then quit VS Code and open it again. In a remote window (SSH, WSL, a dev container) the agent runs on the remote machine: put `~/.copilot/mcp-config.json` and `AGENT_KEY` there. To check the connection, run "Chat: Open Customizations" and select MCP Servers.
+
+**Sign in on Mirabase Cloud.** Leave out the `headers` block, and no key is needed. Run "Chat: Open Customizations", select MCP Servers, open the menu next to `mirabase` and select Authenticate ([docs/mcp.md](../../../../docs/mcp.md#sign-in-on-mirabase-cloud)).
+
+**VS Code 1.141 or older** does not fill in `${AGENT_KEY}` in these files. Use `.vscode/mcp.json` in the repository, with `servers` in place of `mcpServers` and `${env:AGENT_KEY}` in place of `${AGENT_KEY}`.
 
 The config uses `/mcp/lean`, a short tool list for memory and files that costs the agent the fewest tokens per turn: `mira_search`, `mira_read`, `mira_save`, `mira_forget`, `mira_list_spaces` and `mira_history`. For every tool (branches, proposals, cited answers), change `/mcp/lean` to `/mcp`; its tools are named `mira.*`, the names the documentation, the plugin's skills and the Codex section use.
 
@@ -10,4 +14,4 @@ The config uses `/mcp/lean`, a short tool list for memory and files that costs t
 
 Never commit a config with the key itself in it, only with the variable name, as these files do. If a key was committed or shared anyway, revoke it ([A key leaked](../../../../docs/troubleshooting.md#a-key-leaked)).
 
-Format: `servers.<name>` with `"type": "http"`, `url`, `headers`, and a `promptString` input (code.visualstudio.com, MCP configuration reference, read 2026-11-26). Whether `${env:NAME}` is expanded inside `headers` of a server added by link is not stated there; the workspace file is the documented way.
+Format: `mcpServers.<name>` with `"type": "http"`, `url` and `headers`; `${NAME}` is expanded in header values (code.visualstudio.com, MCP configuration reference, read 2026-12-22). Do not ask for the key with `${input:…}` in `.vscode/mcp.json` or in your user `mcp.json`: VS Code's default agent does not load a server that does.

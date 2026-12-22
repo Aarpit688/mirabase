@@ -1,7 +1,6 @@
 /**
  * Install links and config snippets for the Mirabase MCP server, one per client. None of them contains a key: each
- * reads it from an environment variable (or, in VS Code, asks for it once and stores it as a secret), so the links
- * can be published on a web page as they are.
+ * reads it from an environment variable, so the links can be published on a web page as they are.
  *
  * Formats, as documented on 2026-11-17:
  * - Cursor: `cursor://anysphere.cursor-deeplink/mcp/install?name=<name>&config=<base64 of the server's JSON>`, the
@@ -33,10 +32,20 @@
  * Added 2026-12-18: `auth: "oauth"`, for a server that offers MCP sign-in (Mirabase Cloud). The entry is the address
  * alone, with no `Authorization` header: the host signs in through the browser, and the person chooses the Spaces and
  * permissions when approving. A sign-in at `/mcp` gets the lean set, so the full set is `/mcp/full` there. Hosts and
- * their sign-in, as documented that day: Claude Code (`/mcp`, Authenticate), Codex (`codex mcp login <name>`; the
- * `oauth_resource` key sends the RFC 8707 resource), Cursor and Windsurf (an entry with the address only), VS Code
- * (asks to sign in when the server starts). Claude Desktop connects through a custom connector instead of its config
- * file, and DeepSeek Harness takes a key only.
+ * their sign-in, as documented that day: Claude Code (`/mcp`, Authenticate), Codex (`codex mcp login <name>`), Cursor,
+ * Windsurf and VS Code (an entry with the address only). Claude Desktop connects through a custom connector instead of
+ * its config file, and the entry for DeepSeek Harness takes a key only.
+ *
+ * Changed 2026-12-22, as documented that day:
+ * - VS Code: its default agent reads `.mcp.json` in a repository and `~/.copilot/mcp-config.json` itself (`mcpServers`,
+ *   `${NAME}` in header values), and its documentation names these two for a new server. From the editor's own files
+ *   (`.vscode/mcp.json`, the user's `mcp.json`) it gets no entry that asks for the key with `${input:id}`, and from the
+ *   user's file none that names a variable at all; the agent those files belong to is removed in February 2027
+ *   (code.visualstudio.com/docs/agents/reference/mcp-configuration; microsoft/vscode, agentHostMcpServerSupport.ts).
+ * - Windsurf is Devin Desktop since June 2026: `~/.config/devin/mcp_config.json`, with the address in `url`
+ *   (docs.devin.ai/cli/extensibility/mcp/configuration).
+ * - Codex sends the RFC 8707 resource by itself when it signs in (checked in the source of 0.136 to 0.179). With
+ *   `oauth_resource` in the entry it sends it twice, and Mirabase Cloud refuses that sign-in, so the entry has none.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -134,42 +143,52 @@ export function cursorInstallLink(options?: McpLinkOptions): string {
   return `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${encodeURIComponent(config)}`;
 }
 
-/** VS Code's server entry (editor-managed format). The key comes from the environment. */
+/** VS Code's server entry in the editor's own format (`servers`). The key comes from the environment. */
 export function vscodeServer(options?: McpLinkOptions): { type: "http"; url: string; headers?: { Authorization: string } } {
   const { url, keyEnv, oauth } = resolve(options);
   return oauth ? { type: "http", url } : { type: "http", url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
 }
 
-/** `vscode:mcp/install?…` (or `vscode-insiders:`): opens VS Code's server details page to install it. */
+/**
+ * `vscode:mcp/install?…` (or `vscode-insiders:`): opens VS Code's server details page to install it. For sign-in. With
+ * a key, use `vscodeConfig`: the link writes the entry into the user's own `mcp.json`, and VS Code's default agent
+ * does not load an entry from there that names a variable.
+ */
 export function vscodeInstallLink(options?: McpLinkOptions & { readonly insiders?: boolean | undefined }): string {
   const { name } = resolve(options);
   const scheme = options?.insiders === true ? "vscode-insiders" : "vscode";
   return `${scheme}:mcp/install?${encodeURIComponent(JSON.stringify({ name, ...vscodeServer(options) }))}`;
 }
 
-/** `code --add-mcp '…'`, for a terminal. */
+/** `code --add-mcp '…'`, for a terminal. For sign-in, like the link: it writes the same entry into the same file. */
 export function vscodeAddCommand(options?: McpLinkOptions): string {
   const { name } = resolve(options);
   return `code --add-mcp ${shellWord(JSON.stringify({ name, ...vscodeServer(options) }))}`;
 }
 
-/** The prompt VS Code shows for the key, declared once in `inputs`. */
+/**
+ * The prompt for the key that earlier versions declared in `inputs`. VS Code's default agent does not load an entry
+ * that asks for its key, so nothing here writes it any more; the installer removes it.
+ */
 export const VSCODE_KEY_INPUT = { type: "promptString", id: "mirabase-api-key", description: "Mirabase API key", password: true } as const;
 
 /**
- * `.vscode/mcp.json` for a repository: VS Code asks for the key once and keeps it as a secret. With sign-in there is
- * no key to ask for, so no input.
+ * `.vscode/mcp.json` for a repository, the editor's own format. VS Code 1.141 and older need it for an entry with a
+ * key; newer versions read `vscodeConfig`.
  */
 export function vscodeWorkspaceConfig(options?: McpLinkOptions): {
   inputs: (typeof VSCODE_KEY_INPUT)[];
   servers: Record<string, { type: "http"; url: string; headers?: { Authorization: string } }>;
 } {
-  const { url, name, oauth } = resolve(options);
-  if (oauth) return { inputs: [], servers: { [name]: { type: "http", url } } };
-  return {
-    inputs: [VSCODE_KEY_INPUT],
-    servers: { [name]: { type: "http", url, headers: { Authorization: "Bearer ${input:mirabase-api-key}" } } },
-  };
+  return { inputs: [], servers: { [resolve(options).name]: vscodeServer(options) } };
+}
+
+/**
+ * The file VS Code 1.142 and newer read themselves: `.mcp.json` in a repository, or `~/.copilot/mcp-config.json` for
+ * every project. It is the entry Claude Code takes, so one `.mcp.json` serves both.
+ */
+export function vscodeConfig(options?: McpLinkOptions): ReturnType<typeof claudeCodeProjectConfig> {
+  return claudeCodeProjectConfig(options);
 }
 
 type ClaudeCodeOptions = McpLinkOptions & { readonly scope?: "local" | "project" | "user" };
@@ -204,7 +223,8 @@ export function claudeCodeProjectConfig(options?: McpLinkOptions): {
 /**
  * `claude_desktop_config.json`: Claude Desktop starts `mcp-remote`, which connects to the server with the key.
  * Replace the placeholder with your key; the file stays on your machine. On macOS it is
- * `~/Library/Application Support/Claude/claude_desktop_config.json`, on Windows `%APPDATA%\Claude\claude_desktop_config.json`.
+ * `~/Library/Application Support/Claude/claude_desktop_config.json`; on Windows, Claude Desktop shows where it is (Edit
+ * config, in its settings). `mcp-remote` needs `--allow-http` for an `http` address, except on `localhost` or `127.0.0.1`.
  */
 export function claudeDesktopConfig(options?: McpLinkOptions) {
   keyOnly("Claude Desktop's config file", options);
@@ -228,20 +248,17 @@ function tomlString(value: string): string {
 
 /**
  * The table for `~/.codex/config.toml` (or a trusted project's `.codex/config.toml`). Codex reads the key from the
- * variable named in `bearer_token_env_var`; it has no `${…}` syntax. With sign-in the table has the address and
- * `oauth_resource` (the RFC 8707 resource Codex sends when it signs in), and `codex mcp login <name>` signs in.
+ * variable named in `bearer_token_env_var`; it has no `${…}` syntax. With sign-in the table has the address alone, and
+ * `codex mcp login <name>` signs in.
  */
 export function codexConfigToml(options?: McpLinkOptions): string {
   const { url, name, keyEnv, oauth } = resolve(options);
   const key = /^[A-Za-z0-9_-]+$/u.test(name) ? name : tomlString(name);
-  const auth = oauth ? `oauth_resource = ${tomlString(url)}` : `bearer_token_env_var = ${tomlString(keyEnv)}`;
-  return `[mcp_servers.${key}]\nurl = ${tomlString(url)}\n${auth}\n`;
+  const auth = oauth ? "" : `bearer_token_env_var = ${tomlString(keyEnv)}\n`;
+  return `[mcp_servers.${key}]\nurl = ${tomlString(url)}\n${auth}`;
 }
 
-/**
- * `codex mcp add …`, for a terminal. With a key it writes the same table; with sign-in it cannot set
- * `oauth_resource`, so the config file (or the installer) is the way that works with every server.
- */
+/** `codex mcp add …`, for a terminal. It writes the same table, and with sign-in opens the browser at once. */
 export function codexAddCommand(options?: McpLinkOptions): string {
   const { url, name, keyEnv, oauth } = resolve(options);
   return `codex mcp add ${name} --url ${shellWord(url)}${oauth ? "" : ` --bearer-token-env-var ${keyEnv}`}`;
@@ -252,7 +269,15 @@ export function codexLoginArgs(options?: McpLinkOptions): string[] {
   return ["codex", "mcp", "login", resolve(options).name];
 }
 
-/** Windsurf's `mcp_config.json` entry. Cascade's "Open MCP config file" opens the file it reads. */
+/**
+ * The entry for Devin Desktop, Windsurf's name since June 2026: `mcp_config.json` in `~/.config/devin/`, or in a
+ * repository's `.devin/`. Its documentation names `${env:NAME}` in `headers` of this file only for its JetBrains plugin.
+ */
+export function devinServer(options?: McpLinkOptions): { url: string; headers?: { Authorization: string } } {
+  return cursorServer(options);
+}
+
+/** The same entry for the file older Windsurf versions read, `~/.codeium/windsurf/mcp_config.json`: `serverUrl`. */
 export function windsurfServer(options?: McpLinkOptions): { serverUrl: string; headers?: { Authorization: string } } {
   const { url, keyEnv, oauth } = resolve(options);
   return oauth ? { serverUrl: url } : { serverUrl: url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
@@ -302,7 +327,7 @@ export function deepseekHarnessPatch(options?: McpLinkOptions): string {
   return [
     "# Mirabase for DeepSeek Harness (dsh): one MCP server entry, as a Cordis patch.",
     "# Use it with `dsh <profile> --patch <this file>`, or keep it for every profile in $DSH_HOME/cordis.patch.yml",
-    "# (`npx @mirabase/mcp install --host deepseek-harness` or `mirabase connect deepseek-harness` merges it there).",
+    "# (`npx @mirabase/mcp install --host deepseek-harness --auth key` or `mirabase connect deepseek-harness` merges it there).",
     `# No key is written here: dsh reads ${keyEnv} from the environment it starts in, or from $DSH_HOME/.env.`,
     deepseekHarnessInsert(options),
   ].join("\n");
@@ -317,14 +342,16 @@ export function connectorSteps(options?: McpLinkOptions): { url: string; claude:
   return {
     url,
     claude: [
-      "Open Customize, Connectors (claude.ai/customize/connectors), then select Add and Add custom connector.",
-      `Enter the name Mirabase and the URL ${url}, then select Add.`,
+      "Open https://claude.ai/customize/connectors, select Add, then Add custom connector.",
+      `Enter the URL ${url} (and the name Mirabase if it asks for one), then select Continue.`,
+      "Keep the sign-in choice marked Detected, then select Add.",
       "Select Connect and approve the connection in the browser.",
     ],
     chatgpt: [
-      "Open Settings, Apps & Connectors, Advanced settings, and turn on Developer mode; then select Create.",
-      `Enter the name Mirabase and the URL ${url}, choose OAuth as the authentication, then select Create.`,
-      "Approve the connection in the browser.",
+      "Open https://chatgpt.com/plugins, select the plus button, then Add custom MCP server.",
+      `Enter the name Mirabase and, under Connection, the URL ${url}; choose OAuth as the authentication.`,
+      "Select I understand and want to continue, then Create as a plugin. Approve the connection when the Mirabase page opens.",
+      "Install the plugin, start a new conversation, type @ and select Mirabase.",
     ],
   };
 }
@@ -342,10 +369,11 @@ export function oauthInstallAssets(options?: McpLinkOptions) {
       insidersLink: vscodeInstallLink({ ...signIn, insiders: true }),
       command: vscodeAddCommand(signIn),
       workspaceConfig: vscodeWorkspaceConfig(signIn),
+      config: vscodeConfig(signIn),
     },
     claudeCode: { command: claudeCodeCommand({ ...signIn, scope: "user" }), projectConfig: claudeCodeProjectConfig(signIn), next: "/mcp, then Authenticate" },
     codex: { configToml: codexConfigToml(signIn), login: codexLoginArgs(signIn).join(" ") },
-    windsurf: { config: { mcpServers: { [resolve(signIn).name]: windsurfServer(signIn) } } },
+    windsurf: { config: { mcpServers: { [resolve(signIn).name]: devinServer(signIn) } } },
     connector: connectorSteps(signIn),
   };
 }
@@ -360,11 +388,12 @@ export function installAssets(options?: McpLinkOptions) {
       insidersLink: vscodeInstallLink({ ...options, insiders: true }),
       command: vscodeAddCommand(options),
       workspaceConfig: vscodeWorkspaceConfig(options),
+      config: vscodeConfig(options),
     },
     claudeCode: { command: claudeCodeCommand(options), projectConfig: claudeCodeProjectConfig(options) },
     claudeDesktop: { config: claudeDesktopConfig(options) },
     codex: { command: codexAddCommand(options), configToml: codexConfigToml(options) },
-    windsurf: { config: { mcpServers: { [resolve(options).name]: windsurfServer(options) } } },
+    windsurf: { config: { mcpServers: { [resolve(options).name]: devinServer(options) } } },
     deepseekHarness: { patch: deepseekHarnessPatch(options) },
   };
 }
@@ -383,11 +412,7 @@ export function hostFiles(options?: McpLinkOptions): Record<Host, Record<string,
     codex: { "config.toml": assets.codex.configToml, "add.sh": script(assets.codex.command) },
     cursor: { "mcp.json": json(assets.cursor.config), "install-link.txt": `${assets.cursor.link}\n` },
     windsurf: { "mcp_config.json": json(assets.windsurf.config) },
-    vscode: {
-      "mcp.json": json(assets.vscode.workspaceConfig),
-      "install-link.txt": `${assets.vscode.link}\n`,
-      "add.sh": script(assets.vscode.command),
-    },
+    vscode: { ".mcp.json": json(assets.vscode.config) },
     "claude-desktop": { "claude_desktop_config.json": json(assets.claudeDesktop.config) },
     "deepseek-harness": { "mirabase.cordis.yml": assets.deepseekHarness.patch },
   };

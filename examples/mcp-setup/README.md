@@ -8,7 +8,7 @@ connection end to end, and gives you prompts that use it well ([prompts.md](prom
 ```sh
 cd examples/mcp-setup
 cp .env.example .env               # MIRABASE_API_URL and AGENT_KEY (hosted: https://api.mirabase.io)
-pnpm start                         # writes the configs here, prints the one-click links, then runs the smoke test
+pnpm start                         # writes the configs here, prints the setup commands, then runs the smoke test
 ```
 
 `AGENT_KEY` holds the agent's own key, limited to one Space, never the root key: a client that reads
@@ -20,12 +20,11 @@ its own key", has the same steps by hand.
 
 | File | For | Key |
 | --- | --- | --- |
-| `.mcp.json` | Claude Code in this folder | `${AGENT_KEY}` from your environment |
+| `.mcp.json` | Claude Code and VS Code (1.142 or newer) in this folder | `${AGENT_KEY}` from your environment |
 | `.cursor/mcp.json` | Cursor in this folder | `${env:AGENT_KEY}` |
-| `.vscode/mcp.json` | VS Code in this folder | asked once, kept as a secret |
 
-and prints the `claude mcp add ... --scope user` command, the Cursor and VS Code install links and the Claude Desktop
-config (all from `@mirabase/mcp`; the hosted versions are in `integrations/mcp/hosts/`).
+and prints the `claude mcp add ... --scope user` command, the Cursor install link and the Claude Desktop config (all
+from `@mirabase/mcp`; the hosted versions are in `integrations/mcp/hosts/`).
 
 Then, in Claude Code: `export AGENT_KEY=...` (or `. ~/.config/mirabase/agent.env`), run `claude` in this folder, approve the `mirabase` server, and
 try a prompt from [prompts.md](prompts.md).

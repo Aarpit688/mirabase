@@ -1,12 +1,12 @@
 # Give Cursor long-term memory and shared project files
 
-Cursor's agent can keep project knowledge outside the chat: connect it to Mirabase over MCP, and it reads files, decisions and memories from one Space and saves new ones there. For Mirabase Cloud, [add the server to Cursor in one click](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), then open Customize in the sidebar, select MCPs, and sign in at `mirabase`. No key is needed.
+Cursor's agent can keep project knowledge outside the chat: connect it to Mirabase over MCP, and it reads files, decisions and memories from one Space and saves new ones there. For Mirabase Cloud, [add the server to Cursor in one click](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), then open Customize in the sidebar, select MCPs, and select Sign In next to `mirabase`. No key is needed.
 
 Since 30 November 2026 the app is called Grok Build (formerly Cursor). It still reads `mcp.json` from the `.cursor` folders, so the steps are the same, and this page keeps the name Cursor.
 
 ## What you need
 
-- Cursor with MCP servers enabled.
+- Cursor. The steps name the pages of Cursor 3.9 or newer; before that, the servers are in Settings, under Tools & MCP.
 - A Mirabase Cloud account, or your own engine ([Quickstart](../quickstart.md)).
 
 ## Connect to Mirabase Cloud by hand
@@ -21,7 +21,7 @@ Put this in `~/.cursor/mcp.json` for every project, or in `.cursor/mcp.json` for
 }
 ```
 
-Cursor's entry has no `type` field. Save the file, restart Cursor and sign in. On the approval page in the Mirabase console, select a Space and make sure that Write is ticked: without it, Cursor can search but not save. This address gives six tools, `mira_search` and `mira_save` among them; `https://api.mirabase.io/mcp/full` gives all of them.
+Cursor's entry has no `type` field. Save the file, restart Cursor, open Customize, MCPs, and select Sign In next to `mirabase`. On the approval page in the Mirabase console, select a Space and make sure that Write is ticked: without it, Cursor can search but not save. This address gives six tools, `mira_search` and `mira_save` among them; `https://api.mirabase.io/mcp/full` gives all of them.
 
 ## Connect to your own engine
 
@@ -30,7 +30,7 @@ A self-hosted engine has no sign-in, so the entry carries the agent's key as a v
 ```bash
 ./scripts/self-host.sh agent --starter --name cursor
 . ~/.config/mirabase/agent-cursor.env
-cursor .
+cursor <your project>
 ```
 
 ```json
@@ -44,7 +44,7 @@ cursor .
 }
 ```
 
-`${env:NAME}` is Cursor's syntax. The file names the variable and never holds the key, so `.cursor/mcp.json` can be committed.
+`${env:NAME}` is Cursor's syntax. The file names the variable and never holds the key, so `.cursor/mcp.json` can be committed. Cursor keeps a server from a repository's `.cursor/mcp.json` off until you select Enable.
 
 ## Check that it works
 
@@ -59,7 +59,7 @@ On the Customize page, MCPs shows `mirabase` with its number of tools; "Needs Au
 
 ## Common mistakes
 
-- **Opening Cursor from the Dock or the Start menu.** An app started there does not see what your shell exports, so `${env:AGENT_KEY}` is empty and the server answers `401`. Start it with `cursor .`.
+- **A variable set in one terminal only.** On macOS and Linux, Cursor reads what your shell profile exports, also when you open it from the Dock or a menu. A variable that you set in one terminal reaches Cursor only when you start it there. Without it, the header is empty and the server answers `401`. On Windows, set a user variable.
 - **Overwriting the file.** `mcp.json` holds all your servers. Merge the entry.
 - **Expecting automatic saving.** Cursor runs no Mirabase hooks. It saves when you ask, or when your project rules tell it to.
 

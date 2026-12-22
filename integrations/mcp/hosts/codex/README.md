@@ -2,7 +2,9 @@
 
 What you need: the Codex CLI with `codex mcp add --url` (checked on codex-cli 0.166.0).
 
-Append [`config.toml`](config.toml) to `~/.codex/config.toml`, or run [`add.sh`](add.sh), which writes the same table. Get a key for the agent (Mirabase Cloud: in the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)) and export it as `AGENT_KEY` in the shell that starts Codex; the config names the variable, so no key is written to a file. Codex reads the key from the variable named in `bearer_token_env_var`. `codex mcp list` should then show `mirabase` as enabled.
+Append [`config.toml`](config.toml) to `~/.codex/config.toml`, or run [`add.sh`](add.sh), which writes the same table. Get a key for the agent (Mirabase Cloud: in the console; a self-hosted server: as in [docs/mcp.md](../../../../docs/mcp.md#give-the-agent-its-own-key)) and export it as `AGENT_KEY` in the shell that starts Codex; the config names the variable, so no key is written to a file. Codex reads the key from the variable named in `bearer_token_env_var`. To check the connection, start Codex and type `/mcp`: it lists the Mirabase tools when the server accepted the key.
+
+**Sign in on Mirabase Cloud.** `codex mcp add mirabase --url https://api.mirabase.io/mcp` adds the server and opens the sign-in page; no key is needed. If the sign-in did not finish, run `codex mcp login mirabase`. Since version 0.136 Codex sends the server's address with the sign-in on its own: do not set `oauth_resource`, or it is sent twice and the sign-in is refused. The installer of 0.11.5 to 0.11.8 wrote that line: delete it, or run the current installer again.
 
 To tell Codex when to read and save, paste the Codex section of [mirabase/skills](https://github.com/mirabase/skills) into your project's `AGENTS.md`; it is written for the full tool list (`mira.*`), so change `/mcp/lean` to `/mcp` in the config before you paste it.
 
