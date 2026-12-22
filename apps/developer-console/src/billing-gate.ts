@@ -15,7 +15,7 @@ import { ApiError, type Api, type BillingBalance } from "./api.ts"
 export const BILLING_FEATURE = "billing"
 
 /** How long a 404 from the balance read keeps the console from asking again. */
-export const NO_BILLING_TTL_MS = 24 * 60 * 60 * 1000
+export const ASK_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000
 
 const NO_BILLING_KEY = "mb_console_no_billing"
 
@@ -87,7 +87,7 @@ function absentSince(baseUrl: string, at: number): number | undefined {
     const raw = localStorage.getItem(keyOf(baseUrl))
     if (raw === null) return undefined
     const since = Number(raw)
-    return Number.isFinite(since) && since <= at && at - since < NO_BILLING_TTL_MS ? since : undefined
+    return Number.isFinite(since) && since <= at && at - since < ASK_AGAIN_AFTER_MS ? since : undefined
   } catch {
     return undefined
   }

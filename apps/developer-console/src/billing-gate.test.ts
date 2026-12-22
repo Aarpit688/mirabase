@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "node:test"
 
 import { ApiError, type BillingBalance } from "./api.ts"
-import { BILLING_FEATURE, NO_BILLING_TTL_MS, forgetBillingRead, readBilling, tokenUsageAllowed } from "./billing-gate.ts"
+import { ASK_AGAIN_AFTER_MS, BILLING_FEATURE, forgetBillingRead, readBilling, tokenUsageAllowed } from "./billing-gate.ts"
 
 // A deployment that does not sell tokens answers every `/v2/billing/*` with 404, and each probe lands in the account's
 // request log. The console asks once per page load and, after a 404, not for a day.
@@ -64,12 +64,12 @@ test("a deployment without billing: one balance read per page, none for a day af
 
   // The next page load (a new Api) within the day: no balance request at all.
   const second = fakeApi(notFound)
-  assert.equal((await readBilling(second.api, () => now + NO_BILLING_TTL_MS - 1)).state, "absent")
+  assert.equal((await readBilling(second.api, () => now + ASK_AGAIN_AFTER_MS - 1)).state, "absent")
   assert.equal(second.calls.balance, 0)
 
   // A day later the console asks again.
   const third = fakeApi(notFound)
-  assert.equal((await readBilling(third.api, () => now + NO_BILLING_TTL_MS)).state, "absent")
+  assert.equal((await readBilling(third.api, () => now + ASK_AGAIN_AFTER_MS)).state, "absent")
   assert.equal(third.calls.balance, 1)
 })
 

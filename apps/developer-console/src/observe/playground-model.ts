@@ -178,7 +178,7 @@ export function snippets(apiUrl: string, mode: Mode, body: Readonly<Record<strin
   const options: Record<string, unknown> = { ...(spaceIds === undefined ? {} : { spaces: spaceIds }), ...rest }
   const streaming = mode === "answer" && stream === true
   const hasOptions = Object.keys(options).length > 0
-  const tsOptions = hasOptions ? `, ${JSON.stringify(options, null, 2).replaceAll("\n", "\n")}` : ""
+  const tsOptions = hasOptions ? `, ${JSON.stringify(options, null, 2)}` : ""
   const tsCall = streaming
     ? `const stream = mb.answer.stream(${JSON.stringify(question)}${tsOptions});\nfor await (const event of stream) {\n  if (event.type === "delta") process.stdout.write(event.text);\n  if (event.type === "final") console.log(event.answer.citations);\n}`
     : `const result = await mb.${mode}(${JSON.stringify(question)}${tsOptions});\nconsole.log(result);`

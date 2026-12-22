@@ -164,7 +164,9 @@ function splitPhrases(text: string): { readonly phrases: readonly string[]; read
 // to `terms`, so ranking is unchanged.
 // This section can be removed once every deployment has finished the backfill.
 
-const LEGACY_CJK_RANGE = /[㐀-䶿一-鿿豈-﫿぀-ヿ가-힯]/
+// One range from U+4E00 to U+FAFF, although other scripts, private-use characters and surrogates lie in between: the list
+// had U+8C48 where U+F900, which looks the same, was meant. Old chunks were indexed with this set, so it must not change.
+export const LEGACY_CJK_RANGE = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\uFAFF]/
 const LEGACY_WORD_CHAR = /[a-zA-Z0-9_]/
 /** PostgreSQL's limit for one lexeme, in bytes; under the legacy rules longer words were never indexed. */
 const MAX_LEXEME_BYTES = 2047

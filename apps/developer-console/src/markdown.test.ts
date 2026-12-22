@@ -110,7 +110,7 @@ test("流式：一个字一个字到达时，每一步都不出半张表、落�
     const out = html(answer.slice(0, end), { streaming: true })
     assert.ok(!/<p>\|/u.test(out), `no table row rendered as a paragraph at ${String(end)}`)
     assert.ok(!out.includes("**"), `no bare ** at ${String(end)}`)
-    assert.ok(!/\[c\d*<|\[c\d*$/u.test(out.replaceAll(/<[^>]+>/gu, "")), `no half citation at ${String(end)}`)
+    assert.ok(!/\[c\d*(?:<|$)/u.test(out), `no half citation at ${String(end)}`)
     assert.ok(!out.includes("|---"), `no table delimiter as text at ${String(end)}`)
     assert.ok(!out.includes("]("), `no half link at ${String(end)}`)
     // 已经画出来的块不会消失（只往后长）。

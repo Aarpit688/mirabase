@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto"
+import { randomBytes, randomInt } from "node:crypto"
 
 import { afterAll, beforeAll, expect, test } from "vitest"
 
@@ -191,8 +191,8 @@ function sameShape(id: string): string {
   const tail = id.slice(cut)
   const alphabet = /^[0-9a-f]+$/.test(tail) ? "0123456789abcdef" : "abcdefghijklmnopqrstuvwxyz0123456789"
   let fresh = ""
-  for (const byte of randomBytes(Math.max(tail.length, 8))) fresh += alphabet[byte % alphabet.length]
-  return `${id.slice(0, cut)}${fresh.slice(0, Math.max(tail.length, 8))}`
+  while (fresh.length < Math.max(tail.length, 8)) fresh += alphabet[randomInt(alphabet.length)]
+  return `${id.slice(0, cut)}${fresh}`
 }
 
 /** Routes this sweep leaves out, each with the reason. Everything else in the table is swept. */

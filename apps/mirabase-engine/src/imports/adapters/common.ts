@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { posix } from "node:path"
 
 import type { ErrorImportItem, ImportTier } from "./types.js"
+import { decodeEntities } from "../../adapters/snapshot-article.js"
 import { replaceClosed } from "../../security/closed-spans.js"
 
 type ErrorItemInput = {
@@ -54,14 +55,7 @@ export function parseOccurredAt(value: string | number | undefined): string | un
 }
 
 export function decodeHtml(value: string): string {
-  return replaceClosed(value.replaceAll(/<br\s*\/?>/gi, "\n"), ">", /<[^>]*>/g, "")
-    .replaceAll("&nbsp;", " ")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .trim()
+  return decodeEntities(replaceClosed(value.replaceAll(/<br\s*\/?>/gi, "\n"), ">", /<[^>]*>/g, "")).trim()
 }
 
 export function htmlAttributes(tag: string): Readonly<Record<string, string>> {
