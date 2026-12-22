@@ -35,7 +35,7 @@ Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 # Exact versions the tests run against (uv.lock pins the rest). `langgraph` runs a real graph in the tests.
-dev = ["pytest==9.2.0", "ruff==0.17.5", "langgraph==1.2.24", "langgraph-checkpoint==4.3.2"]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "langgraph==1.3.5", "langgraph-checkpoint==4.4.1"]
 
 # Development and the tests use the SDK of this checkout (the package itself takes it from PyPI).
 [tool.uv.sources]

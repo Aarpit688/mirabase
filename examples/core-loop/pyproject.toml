@@ -13,7 +13,7 @@ package = false
 mirabase = { path = "../../sdk-python", editable = true }
 
 [dependency-groups]
-dev = ["ruff==0.17.5"]
+dev = ["ruff==0.17.8"]
 
 [tool.ruff]
 line-length = 120

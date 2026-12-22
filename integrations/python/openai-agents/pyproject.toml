@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Mirabase" }]
 requires-python = ">=3.11"
-dependencies = ["mirabase>=0.11.8,<0.12", "openai-agents>=0.24,<0.26"]
+dependencies = ["mirabase>=0.11.8,<0.12", "openai-agents>=0.24,<0.29"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -33,7 +33,7 @@ Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 # Exact versions the tests run against (uv.lock pins the rest).
-dev = ["pytest==9.2.0", "ruff==0.17.5", "openai-agents==0.25.0"]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "openai-agents==0.28.0"]
 
 # Development and the tests use the SDK of this checkout (the package itself takes it from PyPI).
 [tool.uv.sources]

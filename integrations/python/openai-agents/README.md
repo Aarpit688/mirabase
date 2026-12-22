@@ -11,7 +11,7 @@ This package connects Mirabase to the [OpenAI Agents SDK](https://openai.github.
 tools that search, answer from, read and write files, and a session backed by Mirabase conversations. The TypeScript
 package is [`@mirabase/openai-agents`](https://www.npmjs.com/package/@mirabase/openai-agents).
 
-Status: `0.11.8`, released with the SDKs under the same version. Tested with `openai-agents` 0.25.0 on Python 3.13. Apache-2.0.
+Status: `0.11.8`, released with the SDKs under the same version. Tested with `openai-agents` 0.28.0 on Python 3.13. Apache-2.0.
 
 ## Install
 

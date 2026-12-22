@@ -13,14 +13,14 @@ Each integration is a thin package over the official SDK (`mirabase` on PyPI, `@
 |---|---|---|---|---|
 | Vercel AI SDK | `@mirabase/vercel-ai` | Tools, memory middleware, answer model | `ai` 7.0.173 | [Vercel AI SDK](integrations/vercel-ai.md) |
 | LangChain.js | `@mirabase/langchain` | Retriever, chat message history, document loader, tools | `@langchain/core` 1.4.1 | [LangChain](#langchain) |
-| LangChain (Python) | `mirabase-langchain` | Retriever, chat message history, document loader, tools | `langchain-core` 1.8.1 | [LangChain](#langchain) |
-| LangGraph (Python) | `mirabase-langgraph` | Long-term memory store (`BaseStore`) | `langgraph` 1.2.24 | [LangGraph](integrations/langgraph.md) |
+| LangChain (Python) | `mirabase-langchain` | Retriever, chat message history, document loader, tools | `langchain-core` 1.9.5 | [LangChain](#langchain) |
+| LangGraph (Python) | `mirabase-langgraph` | Long-term memory store (`BaseStore`) | `langgraph` 1.3.5 | [LangGraph](integrations/langgraph.md) |
 | LangGraph.js | `@mirabase/langgraph` | The same store, with the same file layout, so both languages can share a Space | `@langchain/langgraph` 1.7.5 | [LangGraph](integrations/langgraph.md) |
 | LlamaIndex | `mirabase-llamaindex` | Five agent tools, retriever, query engine, reader, memory block | `llama-index-core` 0.14.26 | [LlamaIndex](integrations/llamaindex.md) |
-| OpenAI Agents SDK | `mirabase-openai-agents`, `@mirabase/openai-agents` | Strict tools, session | `openai-agents` 0.25.0, `@openai/agents` 0.22.0 | [OpenAI Agents SDK](integrations/openai-agents.md) |
+| OpenAI Agents SDK | `mirabase-openai-agents`, `@mirabase/openai-agents` | Strict tools, session | `openai-agents` 0.28.0, `@openai/agents` 0.22.0 | [OpenAI Agents SDK](integrations/openai-agents.md) |
 | Mastra | `@mirabase/mastra` | Tools, memory processor | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
-| CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.52 | [CrewAI](integrations/crewai.md) |
-| Google ADK | `mirabase-google-adk` (not on PyPI yet: build it from the repository) | Memory service, tools | `google-adk` 2.16.0 | [Google ADK](integrations/google-adk.md) |
+| CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.54 | [CrewAI](integrations/crewai.md) |
+| Google ADK | `mirabase-google-adk` (not on PyPI yet: build it from the repository) | Memory service, tools | `google-adk` 2.17.1 | [Google ADK](integrations/google-adk.md) |
 
 The source and each package's README are in [integrations/](../integrations/README.md). MCP clients need no package: see [MCP](mcp.md), or the page for [Claude Code](integrations/claude-code.md), [Codex](integrations/codex.md), [Cursor](integrations/cursor.md), [VS Code](integrations/vscode.md), [Windsurf](integrations/windsurf.md), [Claude Desktop](integrations/claude-desktop.md), [Gemini CLI](integrations/gemini-cli.md) or [DeepSeek Harness](integrations/deepseek-harness.md).
 

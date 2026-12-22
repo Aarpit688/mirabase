@@ -16,15 +16,15 @@ build it from this checkout (see "Develop").
 | --- | --- | --- | --- |
 | [Vercel AI SDK](js/vercel-ai/) | `@mirabase/vercel-ai` | Tools; memory middleware (context in, turns out); Mirabase's cited answer as a streaming model with sources | `ai` 7.0.173 |
 | [LangChain.js](js/langchain/) | `@mirabase/langchain` | Retriever (cited documents), chat message history on Mirabase conversations, document loader, tools | `@langchain/core` 1.4.1 |
-| [LangChain (Python)](python/langchain/) | `mirabase-langchain` | The same four, for Python | `langchain-core` 1.8.1 |
-| [LangGraph (Python)](python/langgraph/) | `mirabase-langgraph` | Long-term memory store (`BaseStore`): items are versioned JSON files, `search` by meaning with no embedder | `langgraph` 1.2.24, `langgraph-checkpoint` 4.3.2 |
+| [LangChain (Python)](python/langchain/) | `mirabase-langchain` | The same four, for Python | `langchain-core` 1.9.5 |
+| [LangGraph (Python)](python/langgraph/) | `mirabase-langgraph` | Long-term memory store (`BaseStore`): items are versioned JSON files, `search` by meaning with no embedder | `langgraph` 1.3.5, `langgraph-checkpoint` 4.4.1 |
 | [LangGraph.js](js/langgraph/) | `@mirabase/langgraph` | The same store for LangGraph.js; same file layout, so both can share a Space | `@langchain/langgraph` 1.7.5, `@langchain/langgraph-checkpoint` 1.2.3 |
 | [LlamaIndex](python/llamaindex/) | `mirabase-llamaindex` | Five agent tools, retriever, query engine with citations and abstention, reader and memory block for `Memory` | `llama-index-core` 0.14.26 |
 | [OpenAI Agents SDK (TS)](js/openai-agents/) | `@mirabase/openai-agents` | Strict tools; `Session` on Mirabase conversations | `@openai/agents` 0.22.0 |
-| [OpenAI Agents SDK (Python)](python/openai-agents/) | `mirabase-openai-agents` | Strict tools; `SessionABC` on Mirabase conversations | `openai-agents` 0.25.0 |
+| [OpenAI Agents SDK (Python)](python/openai-agents/) | `mirabase-openai-agents` | Strict tools; `SessionABC` on Mirabase conversations | `openai-agents` 0.28.0 |
 | [Mastra](js/mastra/) | `@mirabase/mastra` | Tools; memory processor (input: context, output: store the turn) | `@mastra/core` 1.83.0 |
-| [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.52 |
-| [Google ADK](python/google-adk/) | `mirabase-google-adk` | Memory service (`BaseMemoryService`: sessions stored as conversations, memories searched by meaning, one Space per app and user); tools | `google-adk` 2.16.0 |
+| [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.54 |
+| [Google ADK](python/google-adk/) | `mirabase-google-adk` | Memory service (`BaseMemoryService`: sessions stored as conversations, memories searched by meaning, one Space per app and user); tools | `google-adk` 2.17.1 |
 | [MCP install](mcp/) | `@mirabase/mcp` | Interactive installer that adds Mirabase to the hosts found on a machine, signing in with OAuth or using an API key; copy-paste configs and install links for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5) (`/mcp/lean` by default) | formats checked 2026-11-26 |
 | [Import from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee, ChatGPT and Claude exports](migrate/) | `@mirabase/migrate` | One command: detects the export on disk (JSON, JSON Lines, a folder or a ZIP archive) and writes memories, conversations, documents and files to Mirabase with their source ids and times; dry run by default, re-runs add only what is new | shapes read 2026-11-26; Hindsight 2026-12-18; other sources 2026-12-19 |
 
@@ -39,7 +39,7 @@ Not built, and why:
   indexed file per step. Mirabase is the long-term store (`BaseStore`) next to it.
 - **Mastra's own `Memory` storage adapters** are thread stores, so Mirabase plugs in as a processor next to them.
 - **CrewAI's `StorageBackend`** receives embeddings, not text, so `MirabaseMemory` subclasses CrewAI's `Memory`
-  instead (it overrides `model_post_init` and the store and recall methods; the tests run a real `Crew` on 1.15.52).
+  instead (it overrides `model_post_init` and the store and recall methods; the tests run a real `Crew` on 1.15.54).
   Checked against the 1.15.44 source and https://docs.crewai.com/concepts/memory on 2026-11-22.
 
 ## Examples

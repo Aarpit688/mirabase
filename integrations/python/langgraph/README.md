@@ -11,7 +11,7 @@ This package gives [LangGraph](https://docs.langchain.com/oss/python/langgraph/s
 (`BaseStore`) whose items are versioned JSON files in a Mirabase Space, searchable by meaning with no embedder of your
 own. The TypeScript package is [`@mirabase/langgraph`](https://www.npmjs.com/package/@mirabase/langgraph).
 
-Status: `0.11.8`, released with the SDKs under the same version. Tested with `langgraph` 1.2.24 and `langgraph-checkpoint` 4.3.2 on Python 3.13.
+Status: `0.11.8`, released with the SDKs under the same version. Tested with `langgraph` 1.3.5 and `langgraph-checkpoint` 4.4.1 on Python 3.13.
 Apache-2.0.
 
 ## Why a package of its own

@@ -10,7 +10,7 @@ and extracted memories name the source they came from.
 This package connects Mirabase to [CrewAI](https://docs.crewai.com) (1.15): tools, knowledge searched in Mirabase, and
 CrewAI's unified `Memory` on Mirabase.
 
-Status: `0.11.8`, released with the SDKs under the same version. Tested with `crewai` 1.15.52 on Python 3.13;
+Status: `0.11.8`, released with the SDKs under the same version. Tested with `crewai` 1.15.54 on Python 3.13;
 CrewAI needs Python < 3.14. Apache-2.0.
 
 ## Install
