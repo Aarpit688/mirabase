@@ -219,7 +219,9 @@ jobs:
           version: "0.11.7"
       - run: pnpm install --frozen-lockfile
       - name: Offline examples
-        run: node --test examples/timneh-preview/preview.test.mjs
+        run: |
+          node --test examples/timneh-preview/preview.test.mjs
+          python3 -m unittest discover -s examples/session-handoff
       - name: Pack the SDK, build the integrations, install the examples
         run: node examples/scripts/setup.mjs
       - name: TypeScript examples

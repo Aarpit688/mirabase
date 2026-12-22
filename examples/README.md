@@ -4,7 +4,7 @@ Unless a step names an example's directory, run the commands on this page from t
 
 ## Before you start
 
-Every example needs a running engine and its address and key in your shell. The [starter](../docs/self-hosting.md#starter) is the quickest:
+Except for the [offline examples](#offline-examples), each example needs a running engine and its address and key in your shell. The [starter](../docs/self-hosting.md#starter) is the quickest:
 
 ```bash
 docker compose -f compose.quickstart.yml up -d --wait
@@ -33,6 +33,7 @@ These need no engine, key or network call:
 
 | Example | Stack | Shows | One command |
 | --- | --- | --- | --- |
+| [session-handoff](session-handoff/) | Python 3.11+ | Check an agent’s decision, citation and edit against recorded reads after a handoff | `python3 examples/session-handoff/scorer.py` |
 | [timneh-preview](timneh-preview/) | Node | One Timneh note sentence as a first `mira.files.write`: cancel builds no request, and a changed or inactive entry is skipped | `node examples/timneh-preview/preview.mjs` |
 
 ## Projects

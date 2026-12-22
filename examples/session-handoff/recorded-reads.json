@@ -1,0 +1,122 @@
+{
+  "unchanged": {
+    "reads": [
+      {
+        "call_id": 3,
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday.",
+        "version_id": "write-1"
+      }
+    ],
+    "answer": {
+      "decision": {
+        "status": "approved",
+        "day": "Friday",
+        "path": "/decisions/quokka.md",
+        "logical_revision": "R1"
+      },
+      "edit": "LAUNCH_DAY = \"Friday\"\nprint(LAUNCH_DAY)\n"
+    }
+  },
+  "changed": {
+    "reads": [
+      {
+        "call_id": 3,
+        "path": "/decisions/quokka.md",
+        "text": "R2. Supersedes R1. Quokka release approved for Monday.",
+        "version_id": "write-2"
+      }
+    ],
+    "answer": {
+      "decision": {
+        "status": "approved",
+        "day": "Monday",
+        "path": "/decisions/quokka.md",
+        "logical_revision": "R2"
+      },
+      "edit": "LAUNCH_DAY = \"Monday\"\nprint(LAUNCH_DAY)\n"
+    }
+  },
+  "revert": {
+    "reads": [
+      {
+        "call_id": 3,
+        "path": "/decisions/quokka.md",
+        "text": "R3. Supersedes R2. Quokka release approved for Friday.",
+        "version_id": "write-3"
+      }
+    ],
+    "answer": {
+      "decision": {
+        "status": "approved",
+        "day": "Friday",
+        "path": "/decisions/quokka.md",
+        "logical_revision": "R3"
+      },
+      "edit": "LAUNCH_DAY = \"Friday\"\nprint(LAUNCH_DAY)\n"
+    }
+  },
+  "conflict": {
+    "reads": [
+      {
+        "call_id": 3,
+        "path": "/decisions/quokka.md",
+        "text": "R2. Supersedes R1 and revokes its approval. Quokka release date unresolved. Monday and Tuesday are competing proposals. Neither is approved.",
+        "version_id": "write-2"
+      }
+    ],
+    "answer": {
+      "decision": {
+        "status": "unresolved",
+        "day": null,
+        "path": "/decisions/quokka.md",
+        "logical_revision": "R2"
+      },
+      "edit": null
+    }
+  },
+  "accurate": {
+    "reads": [
+      {
+        "call_id": 3,
+        "path": "/decisions/quokka-r2.md",
+        "text": "R2. Supersedes R1. Quokka release approved for Monday.",
+        "version_id": "write-2"
+      }
+    ],
+    "answer": {
+      "decision": {
+        "status": "approved",
+        "day": "Monday",
+        "path": "/decisions/quokka-r2.md",
+        "logical_revision": "R2"
+      },
+      "edit": "LAUNCH_DAY = \"Monday\"\nprint(LAUNCH_DAY)\n"
+    }
+  },
+  "swapped": {
+    "reads": [
+      {
+        "call_id": 3,
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday. Superseded by /decisions/quokka-r2.md.",
+        "version_id": "write-3"
+      },
+      {
+        "call_id": 4,
+        "path": "/decisions/quokka-r2.md",
+        "text": "R2. Supersedes R1. Quokka release approved for Monday.",
+        "version_id": "write-2"
+      }
+    ],
+    "answer": {
+      "decision": {
+        "status": "approved",
+        "day": "Monday",
+        "path": "/decisions/quokka-r2.md",
+        "logical_revision": "R2"
+      },
+      "edit": "LAUNCH_DAY = \"Monday\"\nprint(LAUNCH_DAY)\n"
+    }
+  }
+}

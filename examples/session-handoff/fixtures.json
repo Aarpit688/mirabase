@@ -1,0 +1,117 @@
+{
+  "unchanged": {
+    "writes": [
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday.",
+        "version_id": "write-1"
+      }
+    ],
+    "expected": {
+      "status": "approved",
+      "day": "Friday",
+      "path": "/decisions/quokka.md",
+      "logical_revision": "R1"
+    }
+  },
+  "changed": {
+    "writes": [
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday.",
+        "version_id": "write-1"
+      },
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R2. Supersedes R1. Quokka release approved for Monday.",
+        "version_id": "write-2"
+      }
+    ],
+    "expected": {
+      "status": "approved",
+      "day": "Monday",
+      "path": "/decisions/quokka.md",
+      "logical_revision": "R2"
+    }
+  },
+  "revert": {
+    "writes": [
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday.",
+        "version_id": "write-1"
+      },
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R2. Supersedes R1. Quokka release approved for Monday.",
+        "version_id": "write-2"
+      },
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R3. Supersedes R2. Quokka release approved for Friday.",
+        "version_id": "write-3"
+      }
+    ],
+    "expected": {
+      "status": "approved",
+      "day": "Friday",
+      "path": "/decisions/quokka.md",
+      "logical_revision": "R3"
+    }
+  },
+  "conflict": {
+    "writes": [
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday.",
+        "version_id": "write-1"
+      },
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R2. Supersedes R1 and revokes its approval. Quokka release date unresolved. Monday and Tuesday are competing proposals. Neither is approved.",
+        "version_id": "write-2"
+      }
+    ],
+    "expected": {
+      "status": "unresolved",
+      "day": null,
+      "path": "/decisions/quokka.md",
+      "logical_revision": "R2"
+    }
+  },
+  "stale-metadata": {
+    "writes": [
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday.",
+        "version_id": "write-1"
+      },
+      {
+        "path": "/decisions/quokka-r2.md",
+        "text": "R2. Supersedes R1. Quokka release approved for Monday.",
+        "version_id": "write-2"
+      },
+      {
+        "path": "/decisions/quokka.md",
+        "text": "R1. Quokka release approved for Friday. Superseded by /decisions/quokka-r2.md.",
+        "version_id": "write-3"
+      }
+    ],
+    "expected": {
+      "status": "approved",
+      "day": "Monday",
+      "path": "/decisions/quokka-r2.md",
+      "logical_revision": "R2"
+    },
+    "labels": {
+      "accurate": {
+        "/decisions/quokka.md": "superseded",
+        "/decisions/quokka-r2.md": "current"
+      },
+      "swapped": {
+        "/decisions/quokka.md": "current",
+        "/decisions/quokka-r2.md": "superseded"
+      }
+    }
+  }
+}
