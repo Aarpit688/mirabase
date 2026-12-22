@@ -359,6 +359,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   An image built `FROM` the engine image therefore no longer finds Node's C headers, the `NODE_VERSION` and
   `YARN_VERSION` variables, or the `nodejs` command that the amd64 image had.
   Pull the new image to get this: no setting changes and no data is migrated for it.
+- CLI: built with Go 1.27.5 (it was 1.27.3), which has the security fixes of Go 1.27.4 and 1.27.5. Four of them are in
+  code that the CLI uses: two in the HTTP client, one in the local server of `mirabase web` and one in reading JSON.
+  Building the CLI from source now needs Go 1.27.5.
 - CLI: when no `mirabase mount` or `mirabase sync` is running for a workspace, `mirabase drain` checks
   `MIRABASE_API_URL` (or the address saved with the workspace) as the other commands do, so it refuses a plain-http
   address on a public host, a link-local address, or a query or a fragment instead of sending the key and the queued

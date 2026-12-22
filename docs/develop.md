@@ -9,7 +9,7 @@ This page is for changing Mirabase itself. From a clone, one command starts the 
 
 ## Start from a clone
 
-You need Git, Docker (Compose 2.24 or newer), Node.js 24 (`.nvmrc`), pnpm (`corepack enable pnpm`), `openssl` and `curl`. The console also needs Go 1.27; without Go the engine still starts.
+You need Git, Docker (Compose 2.24 or newer), Node.js 24 (`.nvmrc`), pnpm (`corepack enable pnpm`), `openssl` and `curl`. The console also needs Go 1.27.5 or newer; without Go the engine still starts.
 
 ```bash
 git clone https://github.com/mirabase/mirabase.git && cd mirabase

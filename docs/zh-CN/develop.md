@@ -9,7 +9,7 @@ description: "修改 Mirabase 本身：一条命令从克隆的仓库启动引�
 
 ## 从克隆开始
 
-需要 Git、Docker（Compose 2.24 及以上）、Node.js 24（`.nvmrc`）、pnpm（`corepack enable pnpm`）、`openssl` 和 `curl`。控制台还需要 Go 1.27；没有 Go 时引擎仍可启动。
+需要 Git、Docker（Compose 2.24 及以上）、Node.js 24（`.nvmrc`）、pnpm（`corepack enable pnpm`）、`openssl` 和 `curl`。控制台还需要 Go 1.27.5 及以上；没有 Go 时引擎仍可启动。
 
 ```bash
 git clone https://github.com/mirabase/mirabase.git && cd mirabase
