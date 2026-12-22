@@ -32,11 +32,11 @@ jobs:
       run:
         working-directory: sdk-go
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false # the checks below run without a token; only the Tag step gets one
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: sdk-go/go.mod
           check-latest: true
@@ -81,6 +81,9 @@ jobs:
           done
       - name: Warm the module proxy
         working-directory: .
+        env:
+          # setup-go 6 and later export GOTOOLCHAIN=local, and the CLI's go.mod names a newer Go than the SDK's.
+          GOTOOLCHAIN: auto
         run: |
           for dir in sdk-go clients/mirabase-cli; do
             (cd "$dir" && GOPROXY=https://proxy.golang.org GOFLAGS=-mod=mod go list -m "$(go list -m)@v$VERSION")
