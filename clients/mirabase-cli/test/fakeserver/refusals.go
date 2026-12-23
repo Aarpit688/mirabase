@@ -2,6 +2,7 @@ package fakeserver
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -41,7 +42,10 @@ func (r *Refusals) Start() (stop func()) {
 	}
 }
 
-func (r *Refusals) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+func (r *Refusals) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	// A pipe holds nothing: if the server answered and closed it before the client had sent the whole body, the client
+	// would see a write error instead of the answer.
+	_, _ = io.Copy(io.Discard, req.Body)
 	r.mu.Lock()
 	r.times = append(r.times, time.Now())
 	r.mu.Unlock()
