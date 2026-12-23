@@ -33,7 +33,7 @@ export interface PlanMessage {
 }
 
 interface ItemBase {
-  /** Names the source item. Stable when its content changes. */
+  /** Names the source item. Stable when its content changes. Items of different owners can share one: an id is not always unique across users. */
   readonly key: string;
   /** sha256 (hex) of the content: the memory's text, the text body, the messages or the file's text. */
   readonly digest: string;
@@ -319,19 +319,27 @@ function timeOf(item: PlanItem): string | undefined {
   return (typeof updated === "string" ? updated : undefined) ?? item.occurredAt ?? (typeof created === "string" ? created : undefined);
 }
 
+/** True when the source says `item` changed after `other`. */
+export function changedLater(item: PlanItem, other: PlanItem): boolean {
+  const mine = timeOf(item);
+  const theirs = timeOf(other);
+  return mine !== undefined && theirs !== undefined && mine > theirs;
+}
+
 /**
  * The same item read twice (two files that overlap, a list that repeats a row) is planned once. When the two copies
  * differ, the one the source changed last is kept, whatever order the files were named in; without dates to tell,
- * the first is kept and counted as such.
+ * the first is kept and counted as such. Rows of two users are never copies of each other, also with the same id.
  */
 export function unique(items: readonly PlanItem[], skipped: SkipLog): PlanItem[] {
   const at = new Map<string, number>();
   const kept: PlanItem[] = [];
   for (const item of items) {
+    const byKey = `${item.key}\u0000${item.owner ?? ""}`;
     const byText = item.type === "memory" ? `memory\u0000${item.owner ?? ""}\u0000${item.text.trim()}` : undefined;
-    const index = at.get(item.key) ?? (byText === undefined ? undefined : at.get(byText));
+    const index = at.get(byKey) ?? (byText === undefined ? undefined : at.get(byText));
     if (index === undefined) {
-      at.set(item.key, kept.length);
+      at.set(byKey, kept.length);
       if (byText !== undefined) at.set(byText, kept.length);
       kept.push(item);
       continue;
@@ -348,7 +356,7 @@ export function unique(items: readonly PlanItem[], skipped: SkipLog): PlanItem[]
       continue;
     }
     skipped.add("superseded_copy");
-    if (mine > theirs) {
+    if (changedLater(item, other)) {
       kept[index] = item;
       if (byText !== undefined) at.set(byText, index);
     }

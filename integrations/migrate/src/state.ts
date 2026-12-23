@@ -99,6 +99,8 @@ export interface StateRecord {
   /** 1 when the memory already existed before this import (a deduplicated write): undo leaves it alone. */
   readonly pre?: 1;
   readonly sid?: string;
+  /** The owner the item was filed under. Absent: it named none, or the record is from before owners were kept. */
+  readonly o?: string;
   /** Set by undo: the item is no longer in Mirabase. */
   readonly undone?: true;
 }
