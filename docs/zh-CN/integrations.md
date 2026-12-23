@@ -23,6 +23,7 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 | Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.17.1 | [Google ADK](../integrations/google-adk.md) |
 | Strands Agents（Python） | 不需要集成包：用 Strands 自带的 `MCPClient` | 六个 MCP 工具：搜索、读取、保存、遗忘、列出 Space、版本历史 | `strands-agents` 1.70.0 | [Strands Agents](../integrations/strands.md) |
 | Open Multi-Agent（TypeScript） | 无，复制一个文件即可：[`mirabase-store.ts`](../../examples/open-multi-agent/mirabase-store.ts) | 供多个进程中的 Agent 使用的共享记忆、检查点和审批（`MemoryStore`） | `@open-multi-agent/core` 1.28.1 | [Open Multi-Agent](../integrations/open-multi-agent.md) |
+| Dify | Dify Marketplace 上的 [Mirabase 插件](https://marketplace.dify.ai/plugin/mirabase/mirabase) | 两个只读工具：文件搜索、带引用的回答 | 插件 0.1.0 | [Dify](../integrations/dify.md) |
 
 源代码和各包的 README 在 [integrations/](../../integrations/README.md)。MCP 客户端不需要集成包，见 [MCP](../mcp.md)，或各客户端的单独页面：[Claude Code](../integrations/claude-code.md)、[Codex](../integrations/codex.md)、[Cursor](../integrations/cursor.md)、[VS Code](../integrations/vscode.md)、[Windsurf](../integrations/windsurf.md)、[Claude Desktop](../integrations/claude-desktop.md)、[Gemini CLI](../integrations/gemini-cli.md)、[DeepSeek Harness](../integrations/deepseek-harness.md)。
 
