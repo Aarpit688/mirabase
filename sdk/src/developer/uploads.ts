@@ -87,7 +87,12 @@ export async function uploadLargeFile(
     },
     request,
   );
-  const signalOnly = request.signal === undefined ? {} : { signal: request.signal };
+  // The call's own limits and hook apply to every request of the upload. Its headers and its idempotency key belong to
+  // the first one alone. The hook sees only the service's answers, not the object store's.
+  const { signal, timeoutMs, maxRetries, onResponse } = request;
+  // Without the signal: a caller that gives up during the upload still wants the session cancelled.
+  const cancel = { ...defined({ timeoutMs, maxRetries, onResponse }), repeatable: true };
+  const step = { ...cancel, ...defined({ signal }) };
   const pathParams = { upload_id: upload.id };
   try {
     if (!Number.isSafeInteger(upload.part_size) || upload.part_size <= 0) {
@@ -107,7 +112,7 @@ export async function uploadLargeFile(
       );
       const targets = await context.ops.uploadsParts(
         { pathParams, body: { part_numbers: numbers } },
-        { ...signalOnly, repeatable: true },
+        step,
       );
       const seen = new Set<number>();
       const queue: typeof targets.data = [];
@@ -132,17 +137,17 @@ export async function uploadLargeFile(
           const headers = { ...targets.required_headers };
           etags.set(
             target.part_number,
-            await context.http.putPart(target.url, body, headers, request.signal).catch(async (error: unknown) => {
+            await context.http.putPart(target.url, body, headers, step).catch(async (error: unknown) => {
               // URLs last five minutes, and a slow link can outlive them while waiting its turn.
               if (!(error instanceof MirabaseError) || error.status !== 403) throw error;
               const fresh = await context.ops.uploadsParts(
                 { pathParams, body: { part_numbers: [target.part_number] } },
-                { ...signalOnly, repeatable: true },
+                step,
               );
               const url = fresh.data[0]?.url;
               if (url === undefined) throw error;
               const freshHeaders = fresh.required_headers !== undefined ? { ...fresh.required_headers } : headers;
-              return context.http.putPart(url, body, freshHeaders, request.signal);
+              return context.http.putPart(url, body, freshHeaders, step);
             }),
           );
         }
@@ -160,7 +165,7 @@ export async function uploadLargeFile(
       });
     }
     // A completion is a `ProposalReceipt` only under `Prefer: handling=proposal`, and this call sends no
-    // `Prefer`: the caller's headers stop at `signalOnly`.
+    // `Prefer`: the caller's headers are not in `step`.
     return (await context.ops.uploadsComplete(
       {
         pathParams,
@@ -170,11 +175,11 @@ export async function uploadLargeFile(
           ...defined({ session_id: sessionId, occurred_at: occurredAt, metadata, memory_exclude: memoryExclude }),
         },
       },
-      { ...signalOnly, repeatable: true },
+      step,
     )) as FileWrite | BranchFileWrite;
   } catch (error) {
     // Leaving the session open only costs storage until it expires, so a failed abort is not the news.
-    await context.ops.uploadsAbort({ pathParams }, { repeatable: true }).catch(() => undefined);
+    await context.ops.uploadsAbort({ pathParams }, cancel).catch(() => undefined);
     throw error;
   }
 }

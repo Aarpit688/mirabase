@@ -866,7 +866,9 @@ response. Parts already received are left out and come back under \`received\` w
 that lost its own record can call it again and resume. Then \`POST
 /v2/uploads/{id}/complete\` with \`{parts: [{part_number, etag}]}\`. The path is resolved at that moment and
 the rest is the same as \`PUT\`, including \`If-Match\` and \`If-None-Match: *\`. \`.../abort\` drops the parts.
-Once an upload is completed or aborted, \`parts\`, \`complete\` and \`abort\` answer 409 \`upload_not_open\`: start a new one.
+Completing a completed upload again returns the same version, so repeat \`complete\` when its answer was lost.
+Otherwise a completed or aborted upload is closed: \`parts\` answers 409 \`upload_not_open\`, and so do \`abort\`
+after a completion and \`complete\` after an abort. Start a new upload then.
 
 A file over this deployment's size limit is 413. A file too large to process is still stored and
 readable, and its \`knowledge.state\` ends at \`failed\`.

@@ -37,6 +37,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await server.stop();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 async function failure(call: Promise<unknown>): Promise<MirabaseError> {
@@ -165,7 +166,8 @@ describe("retries", () => {
     server.withDefaultSpace();
   });
 
-  test("keeps one Idempotency-Key across attempts and honours Retry-After", async () => {
+  test("keeps one Idempotency-Key across attempts and waits Retry-After plus the random backoff", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
     server
       .queue("PUT", FILES, { ...apiError(503, "unavailable"), headers: { "Retry-After": "2" } })
       .queue("PUT", FILES, { ...apiError(429, "rate_limited"), headers: { "Retry-After": "1" } })
@@ -176,7 +178,7 @@ describe("retries", () => {
     expect(keys).toHaveLength(3);
     expect(new Set(keys).size).toBe(1);
     expect(keys[0]).toMatch(/^[!-~]+$/);
-    expect(sleeps).toEqual([2000, 1000]);
+    expect(sleeps).toEqual([2250, 1500]);
   });
 
   test("two logical writes use two keys", async () => {
@@ -244,6 +246,7 @@ describe("retries", () => {
   });
 
   test("accepts Retry-After as an HTTP date", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
     const soon = new Date(Date.now() + 5000).toUTCString();
     server
       .queue("GET", "/v2/whoami", { ...apiError(503, "unavailable"), headers: { "Retry-After": soon } })

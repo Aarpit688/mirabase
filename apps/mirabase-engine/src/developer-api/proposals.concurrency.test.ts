@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "vitest"
 
 import type { Db } from "@mirabase/database"
-import { backendPidOf, lockWaitingPids, openSharedSchema, trackSettled, waitUntil, type SharedSchema } from "../testing/concurrency.js"
+import { afterQuery, backendPidOf, lockWaitingPids, openSharedSchema, trackSettled, waitUntil, type SharedSchema } from "../testing/concurrency.js"
 import { createApiKeyFixture, keyHeaders, type ApiKeyFixture } from "./api-key-test-support.js"
 import { errorOf, FILE_ENV, fileClient, type FileClient, type FileWriteBody, type Json } from "./file-test-support.js"
-import { openProposalWorld, propose, proposalUrl, type ProposalWorld, type Receipt } from "./proposal-test-support.js"
+import { ok, openProposalWorld, PREFER, propose, proposalUrl, uploadBig, type ProposalWorld, type Receipt } from "./proposal-test-support.js"
 import { TREE_SPACE, TREE_TENANT } from "./tree-test-support.js"
 
 // Proposal races. Lock order: Space, then Entry, then proposal row. A third connection holds the Space lock and pins
@@ -16,6 +16,8 @@ let schema: SharedSchema
 let world: ProposalWorld
 let second: ApiKeyFixture
 let secondFiles: FileClient
+/** The handle that every request on `second` uses, for `afterQuery`. */
+let secondDb: Db
 let holder: Db
 let poller: Db
 let theirs: FileWriteBody
@@ -24,7 +26,10 @@ let receipt: Receipt
 beforeEach(async () => {
   schema = await openSharedSchema()
   world = await openProposalWorld(schema.dataDir)
-  second = await createApiKeyFixture({ engineEnv: FILE_ENV, dataDir: schema.dataDir, provision: false })
+  second = await createApiKeyFixture({
+    objectStore: world.objectStore, engineEnv: FILE_ENV, dataDir: schema.dataDir, provision: false,
+    onEngine: (engine) => { secondDb = engine.db },
+  })
   secondFiles = fileClient(second.appWithEnv(FILE_ENV), () => world.owner.token)
   theirs = await world.files.write("/theirs.md", "human text")
   receipt = await propose(world, "/theirs.md", "agent text")
@@ -121,4 +126,17 @@ test("approve and withdraw concurrently: the first to lock wins, the other retur
     expect(await status()).toBe("withdrawn")
     expect(await text()).toBe("human text")
   }
+})
+
+test("an upload that becomes a proposal is completed twice: the repeat had read it as pending and gets the receipt of the one proposal", async () => {
+  await world.files.write("/big.pdf", "placeholder", { "content-type": "application/pdf" })
+  const upload = await uploadBig(world, "/big.pdf", world.author.token)
+  const complete = (fixture: ApiKeyFixture) => Promise.resolve(fixture.appWithEnv(FILE_ENV).request(`/v2/uploads/${upload.id}/complete`, {
+    method: "POST", headers: keyHeaders(world.author.token, PREFER), body: JSON.stringify({ parts: upload.parts }),
+  }))
+  let submitted: Receipt | undefined
+  afterQuery(secondDb, "FROM upload_ledger", async () => { submitted = await ok<Receipt>(await complete(world.fixture), 202) })
+  expect(await ok<Receipt>(await complete(second), 202)).toEqual(submitted)
+  const proposals = await poller.query("SELECT 1 FROM change_proposals WHERE entry_id = $1", [submitted?.entry_id])
+  expect(proposals.rows).toHaveLength(1)
 })

@@ -567,7 +567,12 @@ class Files(Resource):
             options=options,
         )
         upload_id = upload["id"]
-        repeat = RequestOptions(repeatable=True)
+        # The call's own limits and hook apply to every request of the upload. Its headers and its idempotency key belong
+        # to the first one alone. The hook sees only the service's answers, not the object store's.
+        call = options or RequestOptions()
+        step = RequestOptions(
+            timeout=call.timeout, max_retries=call.max_retries, on_response=call.on_response, repeatable=True
+        )
         etags: dict[int, str] = {}
 
         try:
@@ -587,26 +592,26 @@ class Files(Resource):
                 start = (number - 1) * part_size
                 body = source.read(start, min(source.size, start + part_size))
                 try:
-                    etags[number] = self._http.put_part(target["url"], body, headers)
+                    etags[number] = self._http.put_part(target["url"], body, headers, step)
                 except MirabaseError as error:
                     # The URLs live five minutes and can expire while queued on a slow link.
                     if error.status != 403:
                         raise
                     refreshed = self._ops.uploads_parts(
-                        upload_id=upload_id, body={"part_numbers": [number]}, options=repeat
+                        upload_id=upload_id, body={"part_numbers": [number]}, options=step
                     )
                     fresh = refreshed["data"]
                     if not fresh:
                         raise
                     refreshed_headers = refreshed.get("required_headers")
                     fresh_headers = dict(refreshed_headers) if refreshed_headers is not None else headers
-                    etags[number] = self._http.put_part(fresh[0]["url"], body, fresh_headers)
+                    etags[number] = self._http.put_part(fresh[0]["url"], body, fresh_headers, step)
 
             with ThreadPoolExecutor(PART_CONCURRENCY) as pool:
                 for first in range(1, total + 1, PARTS_PER_REQUEST):
                     numbers = list(range(first, min(total, first + PARTS_PER_REQUEST - 1) + 1))
                     targets = self._ops.uploads_parts(
-                        upload_id=upload_id, body={"part_numbers": numbers}, options=repeat
+                        upload_id=upload_id, body={"part_numbers": numbers}, options=step
                     )
                     headers = dict(targets["required_headers"])
                     batch: list[types.UploadPartTarget] = []
@@ -647,12 +652,12 @@ class Files(Resource):
                 },
                 if_match=if_match,
                 if_none_match=if_none_match,
-                options=repeat,
+                options=step,
             )
         except Exception:
             # A failed abort only keeps the session until it expires; it is not the error to report.
             try:
-                self._ops.uploads_abort(upload_id=upload_id, options=repeat)
+                self._ops.uploads_abort(upload_id=upload_id, options=step)
             except MirabaseError:
                 pass
             raise

@@ -87,7 +87,8 @@ class RequestOptions:
     idempotency_key: str | None = None
     # Marks an operation safe to repeat although it takes no Idempotency-Key.
     repeatable: bool = False
-    # Called with every HTTP response of this call, after the client's own ``on_response``.
+    # Called with every response of the service to this call, after the client's own ``on_response``. The object store's
+    # answers to the parts of a large file are not among them.
     on_response: Callable[[ResponseMeta], None] | None = None
 
 
@@ -169,9 +170,19 @@ def parse_retry_after(value: str | None) -> float | None:
     return max(0.0, (moment - datetime.now(timezone.utc)).total_seconds())
 
 
+# A part goes to the object store, whose answers carry none of the service's headers.
+_UPLOAD_PART = {"id": "upload_part", "method": "PUT", "path": "<presigned>", "stage": "live"}
+
+
 def backoff(attempt: int) -> float:
     """Full jitter, so a burst of clients that failed together does not return together."""
     return random.random() * min(BACKOFF_CAP, BACKOFF_BASE * 2**attempt)
+
+
+def retry_delay(attempt: int, retry_after: float | None) -> float:
+    """How long to wait before a retry. The backoff comes on top of ``Retry-After``: a busy service names the same
+    second to everyone it refuses, and without a random part they would all return at once and be refused again."""
+    return (retry_after or 0.0) + backoff(attempt)
 
 
 def _should_retry(error: MirabaseError, repeatable: bool) -> bool:
@@ -489,21 +500,25 @@ class HttpClient:
 
         return self._with_retries(repeatable, options, attempt)
 
-    def put_part(self, url: str, body: bytes, headers: Mapping[str, str]) -> str:
+    def put_part(
+        self, url: str, body: bytes, headers: Mapping[str, str], options: RequestOptions | None = None
+    ) -> str:
         """A presigned object-store URL: no API credential, only the headers it was signed with."""
-        operation = {"id": "upload_part", "method": "PUT", "path": "<presigned>", "stage": "live"}
 
         def attempt() -> str:
             try:
-                with self._open(url, operation, dict(headers), body, None, repeatable=True) as response:
+                with self._open(url, _UPLOAD_PART, dict(headers), body, options, repeatable=True) as response:
                     response.read()
                     etag = response.headers.get("ETag")
             except MirabaseError as error:
+                if error.status == 0:
+                    # No answer at all: this error already says whether it was a timeout or the connection.
+                    raise
                 raise MirabaseError(
                     status=error.status,
                     code=f"upload_part_{error.status}",
                     message=f"Uploading a part failed with {error.status}.",
-                    retryable=True if error.status >= 500 or error.status == 0 else None,
+                    retryable=True if error.status >= 500 else None,
                     operation="upload_part",
                 ) from error
             if etag is None:
@@ -516,7 +531,7 @@ class HttpClient:
                 )
             return etag
 
-        return self._with_retries(True, None, attempt)
+        return self._with_retries(True, options, attempt)
 
     def _headers(
         self,
@@ -599,7 +614,10 @@ class HttpClient:
         return pooled
 
     def _observe(self, operation: Mapping[str, Any], status: int, headers: Any, options: RequestOptions | None) -> None:
-        """Hands each response's headers to the client's hook and the call's; a hook that raises does not fail the call."""
+        """Hands the headers of each of the service's responses to the client's hook and the call's; a hook that raises
+        does not fail the call."""
+        if operation is _UPLOAD_PART:
+            return
         hooks = [self._on_response, options.on_response if options is not None else None]
         if all(hook is None for hook in hooks):
             return
@@ -679,7 +697,7 @@ class HttpClient:
                 retry_after = error.retry_after_seconds
                 if retry_after is not None and retry_after > self._max_retry_after:
                     raise
-                self.sleep(backoff(count) if retry_after is None else retry_after)
+                self.sleep(retry_delay(count, retry_after))
                 count += 1
 
 

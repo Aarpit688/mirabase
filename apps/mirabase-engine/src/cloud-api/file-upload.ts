@@ -13,7 +13,7 @@ import type { ParsedPath } from "../paths/normalize.js"
 import { readWriteRoot } from "../paths/store.js"
 import { assertPathInWriteRoot } from "../paths/write-root.js"
 import { log } from "../observability/logger.js"
-import type { AuthContext } from "../access/auth/index.js"
+import { AuthBoundaryError, type AuthContext } from "../access/auth/index.js"
 import { withSpaceWriteSlot, type DeveloperLimiter } from "./developer-limits.js"
 import { branchOccurredAt, EntryAttributeFields, type EntryAttributes } from "./entry-attributes.js"
 import {
@@ -316,14 +316,22 @@ export type CompleteUploadCommand = {
   readonly attributes?: EntryAttributes | undefined
 }
 
+/** Errors that tell the caller why a completion was refused. Any other error is a fault that an operator needs to see. */
+function isRefusal(error: unknown): boolean {
+  return error instanceof EngineError || error instanceof AuthBoundaryError || error instanceof UploadNoLongerPendingError
+}
+
 /**
  * Completes an upload. Replay is decided by the upload id, not `Idempotency-Key`: the ledger row identifies the
  * completion, and a completed upload returns the same version.
  *
- * Order: checks (no writes), complete the multipart upload, verify the bytes by streaming, then write the version and
- * claim the ledger in one transaction. A failure after the parts are assembled leaves the ledger pending; on retry the
- * provider recognizes the assembled object (see `completeMultipartUpload`), so the caller can fix `If-Match` and try
- * again.
+ * A retry can arrive while the first request is still writing. Once the first request commits, the retry fails because
+ * of what the first one stored: the file no longer matches `If-Match`, the room for it is used up, or the ledger row is
+ * closed. So after any failure the ledger is read again:
+ * - A completed upload answers like a plain repeat. A fault is logged first, because the answer no longer shows it.
+ * - A closed upload answers `upload_not_open`.
+ * - If the ledger cannot be read, the first error stands: the file may be stored, so the caller must not be told to
+ *   start a new upload.
  */
 export async function completeUpload(
   engine: Engine,
@@ -334,6 +342,34 @@ export async function completeUpload(
 ): Promise<FileCommit | BranchFileWrite> {
   const record = await readOwnUpload(engine, auth, command.uploadId)
   if (record.status === "completed") return replayCompletion(engine, auth, record)
+  try {
+    return await completePendingUpload(engine, auth, objectStore, context, command, record)
+  } catch (error) {
+    const current = await readUpload(scopeEngine(engine, auth).db, record).catch(() => { throw error })
+    if (current?.status === "completed") {
+      if (!isRefusal(error)) log.warn("upload.completed_despite_error", { upload_id: record.uploadId }, error)
+      return replayCompletion(engine, auth, current)
+    }
+    if (current?.status === "aborted") throw uploadNotOpen("upload is already aborted")
+    if (error instanceof UploadNoLongerPendingError) throw uploadNotOpen("upload is no longer pending")
+    throw error
+  }
+}
+
+/**
+ * Order: checks (no writes), complete the multipart upload, verify the bytes by streaming, then write the version and
+ * claim the ledger in one transaction. A failure after the parts are assembled leaves the ledger pending; on retry the
+ * provider recognizes the assembled object (see `completeMultipartUpload`), so the caller can fix `If-Match` and try
+ * again.
+ */
+async function completePendingUpload(
+  engine: Engine,
+  auth: AuthContext,
+  objectStore: ObjectStore,
+  context: { readonly limiter: DeveloperLimiter; readonly limits: DeveloperApiLimits },
+  command: CompleteUploadCommand,
+  record: UploadLedgerRecord & { readonly targetPath: string },
+): Promise<FileCommit | BranchFileWrite> {
   const session = openSession(record)
   const scoped = scopeEngine(engine, auth)
   if (record.targetBranchId !== undefined) {
@@ -364,27 +400,20 @@ export async function completeUpload(
       parts: command.parts.map((part) => ({ partNumber: part.part_number, eTag: part.etag })),
       expectedMediaType: record.mediaType, expectedContentLength: record.contentLength,
     }))
-    try {
-      return await commitUploadedFile(engine, auth, context.limits, {
-        ...target,
-        capture: {
-          kind: "object", objectRef: session.objectRef, fileName: record.fileName, mediaType: record.mediaType,
-          contentLength: record.contentLength, checksumSha256: record.checksumSha256,
-        },
-        sha256: Buffer.from(record.checksumSha256, "base64").toString("hex"),
-        onCommit: async (tx, written) => {
-          await completeUploadWithEntry(tx, {
-            tenant: auth.tenant_id, principalId: auth.principal_id, uploadId: record.uploadId, objectRef: session.objectRef,
-            completionIdempotencyKey: `upload:${record.uploadId}`, ...written, anyRootStage: true,
-          })
-        },
-      })
-    } catch (error) {
-      if (!(error instanceof UploadNoLongerPendingError)) throw error
-      const winner = await readUpload(scoped.db, record)
-      if (winner?.status === "completed") return replayCompletion(engine, auth, winner)
-      throw uploadNotOpen("upload is no longer pending")
-    }
+    return commitUploadedFile(engine, auth, context.limits, {
+      ...target,
+      capture: {
+        kind: "object", objectRef: session.objectRef, fileName: record.fileName, mediaType: record.mediaType,
+        contentLength: record.contentLength, checksumSha256: record.checksumSha256,
+      },
+      sha256: Buffer.from(record.checksumSha256, "base64").toString("hex"),
+      onCommit: async (tx, written) => {
+        await completeUploadWithEntry(tx, {
+          tenant: auth.tenant_id, principalId: auth.principal_id, uploadId: record.uploadId, objectRef: session.objectRef,
+          completionIdempotencyKey: `upload:${record.uploadId}`, ...written, anyRootStage: true,
+        })
+      },
+    })
   })
 }
 
@@ -426,27 +455,20 @@ async function completeBranchUpload(
       kind: "object", objectRef: session.objectRef, fileName: record.fileName, mediaType: record.mediaType,
       contentLength: record.contentLength, checksumSha256: record.checksumSha256,
     })
-    try {
-      return await commitUploadedBranchFile(engine, auth, context.limits, {
-        ...target,
-        objectRef: session.objectRef,
-        sha256: Buffer.from(record.checksumSha256, "base64").toString("hex"),
-        size: record.contentLength,
-        mediaType: record.mediaType,
-        mode: record.targetMode,
-        onCommit: async (tx, write) => {
-          await completeUploadOnBranch(tx, {
-            tenant: auth.tenant_id, principalId: auth.principal_id, uploadId: record.uploadId, objectRef: session.objectRef,
-            completionIdempotencyKey: `upload:${record.uploadId}`, receipt: write, unusedOrigin: !write.changed,
-          })
-        },
-      })
-    } catch (error) {
-      if (!(error instanceof UploadNoLongerPendingError)) throw error
-      const winner = await readUpload(scoped.db, record)
-      if (winner?.status === "completed") return BranchFileWriteSchema.parse(winner.branchReceipt)
-      throw uploadNotOpen("upload is no longer pending")
-    }
+    return commitUploadedBranchFile(engine, auth, context.limits, {
+      ...target,
+      objectRef: session.objectRef,
+      sha256: Buffer.from(record.checksumSha256, "base64").toString("hex"),
+      size: record.contentLength,
+      mediaType: record.mediaType,
+      mode: record.targetMode,
+      onCommit: async (tx, write) => {
+        await completeUploadOnBranch(tx, {
+          tenant: auth.tenant_id, principalId: auth.principal_id, uploadId: record.uploadId, objectRef: session.objectRef,
+          completionIdempotencyKey: `upload:${record.uploadId}`, receipt: write, unusedOrigin: !write.changed,
+        })
+      },
+    })
   })
 }
 

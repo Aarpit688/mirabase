@@ -104,7 +104,7 @@ class Mirabase:
         allow_insecure_http: bool = False,
         _shared: tuple[HttpClient, _DefaultSpace] | None = None,
     ) -> None:
-        """``on_response`` is called with the headers of every HTTP response, retried attempts included: request id,
+        """``on_response`` is called with the headers of every response of the service, retried attempts included: request id,
         ``RateLimit-*`` state and, on deployments that sell prepaid tokens, ``Mirabase-Tokens-*`` usage; keep it fast,
         an exception from it is logged once and ignored. ``mirabase.response_meta(result)`` gives the same for one
         result. ``http://`` is accepted on loopback, private addresses and one-label service names;

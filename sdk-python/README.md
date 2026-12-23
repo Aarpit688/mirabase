@@ -156,8 +156,12 @@ recent = mb.entries.list(limit=20).take(20)
 ## Retries, timeouts and idempotency
 
 - **Retries.** Up to `max_retries` (default 3) on connection failures, 5xx and 429, with full-jitter exponential
-  backoff (0.5 s base, 8 s cap). A `Retry-After` from the service is honoured; one longer than `max_retry_after`
-  (default 60 s) is raised as the error instead of waited out.
+  backoff (0.5 s base, 8 s cap). After a `Retry-After` from the service the SDK waits that long plus the backoff, so
+  clients that were refused together do not come back together; one longer than `max_retry_after` (default 60 s) is
+  raised as the error instead of waited out.
+- **Large uploads.** `timeout` and `max_retries` given to `files.write` apply to every request of the upload of a file
+  over 16 MiB. Four parts of 16 MiB share the connection, and in the completion the service reads the whole file, so
+  leave time for both. `on_response` is called with the service's responses, not with the object store's.
 - **Only what is safe to repeat.** Reads, and calls that carry an `Idempotency-Key`, are retried. The SDK creates
   the key once per call and sends the same one on every retry: a retried write replays the first result instead of
   writing twice, and a retried `search`, `context` or `answer` is not charged again on a deployment that charges per request (the service remembers a key,
@@ -183,8 +187,8 @@ given.
 ## Usage, cost and rate limits
 
 Each response says how much it cost and how much of your rate limit is left. `response_meta(result)` reads it for a
-result the API returned as a JSON object (most calls), and `on_response=` sees every response, retried attempts and
-failures included. `tokens` is set on deployments that sell prepaid tokens, for operations that charge.
+result the API returned as a JSON object (most calls), and `on_response=` sees every response of the service, retried
+attempts and failures included. `tokens` is set on deployments that sell prepaid tokens, for operations that charge.
 
 ```python
 from mirabase import Mirabase, response_meta

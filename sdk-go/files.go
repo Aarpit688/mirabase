@@ -330,18 +330,22 @@ func (s *FilesService) Upload(ctx context.Context, path string, r io.ReaderAt, s
 		return nil, err
 	}
 	ids := map[string]string{"upload_id": created.ID}
-	result, err := s.sendParts(ctx, created, ids, r, size, p)
+	// The call's own limits apply to every request of the upload. Its headers and its Idempotency-Key belong to the
+	// first one alone.
+	call := newRequestConfig(opts)
+	step := []RequestOption{func(c *requestConfig) { c.timeout, c.maxRetries = call.timeout, call.maxRetries }}
+	result, err := s.sendParts(ctx, created, ids, r, size, p, step)
 	if err != nil {
 		// Leaving the session open only costs storage until it expires, so a failed abort is not the news.
 		abortCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		_, _ = s.c.t.do(abortCtx, &request{op: opUploadsAbort, pathParams: ids, repeatable: true}, nil, false)
+		_, _ = s.c.t.do(abortCtx, &request{op: opUploadsAbort, pathParams: ids, repeatable: true}, step, false)
 		cancel()
 		return nil, err
 	}
 	return result, nil
 }
 
-func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string]string, r io.ReaderAt, size int64, p FileWriteParams) (*FileWrite, error) {
+func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string]string, r io.ReaderAt, size int64, p FileWriteParams, step []RequestOption) (*FileWrite, error) {
 	if up.PartSize <= 0 {
 		return nil, &Error{Code: "invalid_response", Message: "The upload session has no part size.", Operation: opUploadsCreate.id}
 	}
@@ -361,7 +365,7 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 			numbers = append(numbers, n)
 		}
 		targets := &uploadParts{}
-		if _, err := s.c.t.call(ctx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": numbers}, targets, nil); err != nil {
+		if _, err := s.c.t.call(ctx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": numbers}, targets, step); err != nil {
 			return nil, err
 		}
 		work := make(chan int, len(targets.Data))
@@ -403,17 +407,17 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 						cancel()
 						return
 					}
-					etag, err := s.putPart(partCtx, urls[n], body, targets.RequiredHeaders)
+					etag, err := s.putPart(partCtx, urls[n], body, targets.RequiredHeaders, step)
 					var apiErr *Error
 					if err != nil && errors.As(err, &apiErr) && apiErr.Status == 403 {
 						// URLs last five minutes, and a slow link can outlive them while waiting its turn.
 						fresh := &uploadParts{}
-						if _, ferr := s.c.t.call(partCtx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": []int{n}}, fresh, nil); ferr == nil && len(fresh.Data) > 0 {
+						if _, ferr := s.c.t.call(partCtx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": []int{n}}, fresh, step); ferr == nil && len(fresh.Data) > 0 {
 							headers := fresh.RequiredHeaders
 							if headers == nil {
 								headers = targets.RequiredHeaders
 							}
-							etag, err = s.putPart(partCtx, fresh.Data[0].URL, body, headers)
+							etag, err = s.putPart(partCtx, fresh.Data[0].URL, body, headers, step)
 						}
 					}
 					if err != nil {
@@ -468,7 +472,7 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 		cr.header.Set("If-None-Match", "*")
 	}
 	out := &FileWrite{}
-	meta, err := s.c.t.call(ctx, cr, complete, out, nil)
+	meta, err := s.c.t.call(ctx, cr, complete, out, step)
 	if err != nil {
 		return nil, err
 	}
@@ -477,15 +481,16 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 }
 
 // putPart sends one part to a presigned object-store URL: no API key, only the headers it was signed with.
-func (s *FilesService) putPart(ctx context.Context, target string, body []byte, headers map[string]string) (string, error) {
+func (s *FilesService) putPart(ctx context.Context, target string, body []byte, headers map[string]string, step []RequestOption) (string, error) {
 	t := s.c.t
+	timeout, maxRetries := t.limits(newRequestConfig(step))
 	for count := 0; ; count++ {
-		etag, err := s.putPartOnce(ctx, target, body, headers)
+		etag, err := s.putPartOnce(ctx, target, body, headers, timeout)
 		if err == nil {
 			return etag, nil
 		}
 		var apiErr *Error
-		if !errors.As(err, &apiErr) || count >= t.maxRetries || !(apiErr.Status == 0 || apiErr.Status >= 500 || apiErr.Status == 429) {
+		if !errors.As(err, &apiErr) || count >= maxRetries || !(apiErr.Status == 0 || apiErr.Status >= 500 || apiErr.Status == 429) {
 			return "", err
 		}
 		if err := t.sleep(ctx, t.backoff(count)); err != nil {
@@ -494,9 +499,9 @@ func (s *FilesService) putPart(ctx context.Context, target string, body []byte, 
 	}
 }
 
-func (s *FilesService) putPartOnce(ctx context.Context, target string, body []byte, headers map[string]string) (string, error) {
+func (s *FilesService) putPartOnce(ctx context.Context, target string, body []byte, headers map[string]string, timeout time.Duration) (string, error) {
 	t := s.c.t
-	attemptCtx, cancel := context.WithTimeout(ctx, t.timeout)
+	attemptCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(attemptCtx, http.MethodPut, target, bytes.NewReader(body))
 	if err != nil {
@@ -510,7 +515,7 @@ func (s *FilesService) putPartOnce(ctx context.Context, target string, body []by
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		return "", connectionFailure(target, opUploadPart, attemptCtx.Err() != nil, t.timeout, err)
+		return "", connectionFailure(target, opUploadPart, attemptCtx.Err() != nil, timeout, err)
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorBody))
 	resp.Body.Close()

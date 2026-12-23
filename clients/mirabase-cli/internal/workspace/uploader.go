@@ -381,9 +381,7 @@ func (w *Workspace) uploadLoop() {
 				// not a failure.
 				backoff = time.Second
 			}
-			if wait < backoff {
-				wait = backoff
-			}
+			wait = api.Spread(max(wait, backoff))
 			if backoff *= 2; backoff > 30*time.Second {
 				backoff = 30 * time.Second
 			}
@@ -639,8 +637,9 @@ func (w *Workspace) multipart(ctx context.Context, op *journal.Op, f *os.File, m
 	return etag, nil
 }
 
-// queueWait is how long the queue waits after err: the longer of wait and the server's Retry-After. A Retry-After above
-// api.MaxRetryAfter is capped, so the queue asks again rather than waiting until it is kicked.
+// queueWait is the least time the upload queue and the change feed wait after err: the longer of wait and the server's
+// Retry-After. A Retry-After above api.MaxRetryAfter is capped, so they ask again rather than waiting until they are
+// kicked. The caller adds a random part.
 func queueWait(wait time.Duration, err error) time.Duration {
 	return max(wait, min(api.RetryAfterOf(err), api.MaxRetryAfter))
 }

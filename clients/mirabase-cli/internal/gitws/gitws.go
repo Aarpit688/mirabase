@@ -316,7 +316,15 @@ func (c *Client) putObject(ctx context.Context, sha string, b []byte) error {
 	var err error
 	for i := range 4 {
 		if i > 0 {
-			time.Sleep(time.Duration(i) * time.Second)
+			wait, ok := api.RetryWait(err, time.Duration(i)*time.Second)
+			if !ok {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(wait):
+			}
 		}
 		err = c.API.PutObject(ctx, c.Space, c.Branch, sha, bytes.NewReader(b), int64(len(b)))
 		if err == nil || !api.Retryable(err) {

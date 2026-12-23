@@ -190,6 +190,19 @@ Template for each release. Keep the headings in this order and leave out the emp
   row of its own under the description.
 - API document: `packs` on the billing price sheet is no longer deprecated. It lists the one-time top-ups on sale, and
   is empty on a deployment that sells none.
+- SDKs (TypeScript, Python, Go): the timeout and the number of retries given to one `files.write` (`Files.Write` and
+  `Files.Upload` in Go) now apply to every request of the upload of a file over 16 MiB: the parts, the completion and
+  the cancellation after a failure. Before, only the request that opens the upload used them. The SDKs send four parts of
+  16 MiB at a time, so on a slow connection a short timeout now has to leave time for all four, and for the completion,
+  in which the service reads the whole file. A call with a short timeout or without retries can fail where it succeeded
+  before.
+- TypeScript and Python SDKs: the `onResponse` / `on_response` of one `files.write` is now also called for the service's
+  other answers during the upload of a file over 16 MiB. In Python, the client's `on_response` is no longer called for
+  the object store's answers to the parts, as in TypeScript.
+- SDKs and CLI: after a `Retry-After`, a retried request now waits a random moment longer than the service asked, so
+  clients that were refused together do not all come back in the same moment. Waiting for processing (`wait`, `waitAll`,
+  `wait_all`) still polls after exactly `Retry-After`. In the CLI, the change feed and `git save` now wait out
+  `Retry-After` as well. `git save` returns the error if the service asks for more than 60 s.
 
 ### Fixed
 
@@ -270,8 +283,17 @@ Template for each release. Keep the headings in this order and leave out the emp
   IPv4 forms (`134744072`, `127.1`) as the addresses they are.
 - CLI: `Retry-After` parsing trims whitespace, accepts fractional seconds (`1.5`) and HTTP-date values, ignores
   negative or malformed values, and saturates overflowing durations.
+- Engine: completing an upload again while the first request is still writing the file returns the first one's result as
+  soon as the file is stored. Until then it can answer a retryable 409 `space_busy`, 429 `rate_limited` or 503. Before, it
+  could answer `412 precondition_failed`, `429 quota_exceeded`, `409` or `500` although the file was stored, so a client
+  that repeated the request after a lost connection or a timeout could report a failed upload. A completion whose upload
+  was aborted meanwhile answers `409 upload_not_open`.
+- Engine: `/llms.txt` now says that completing a completed upload again returns the same version. It told agents to start
+  a new upload.
+- Python SDK: when a part of a large upload gets no answer, the error says why, for example that it timed out. It said
+  `Uploading a part failed with 0.`
 - CLI and Go SDK: a `Retry-After` above 60 s is no longer slept through by `pull` (the error is returned, as in the
-  SDKs) or by the upload queue (it tries again after 60 s); JSON reads wait out `Retry-After`; numeric loopback
+  SDKs) or by the upload queue (it tries again after 60 to 90 s); JSON reads wait out `Retry-After`; numeric loopback
   shorthand such as `http://127.1` is sent to `127.0.0.1`, which the cgo-free release builds can reach.
 - CLI: tree, directory and branch listings (sync, mount, `ls`, `pull`, `branch`, `git`) stop with
   `pagination_cursor_repeated` when the server repeats a `next_cursor`, instead of looping forever.
