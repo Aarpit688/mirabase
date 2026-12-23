@@ -38,6 +38,7 @@ import {
   distillationContentHash,
   entryDistillationFingerprint,
   entryDistillationPrompt,
+  hasLostMemories,
   readEntryDistillation,
   reusableDistillation,
   retireEntryDistillation,
@@ -1008,7 +1009,10 @@ async function planDistill(
   // --redistill-document-files`) asks that model instead of finding the work already done.
   const fingerprint = engine.distiller.standIn === true ? `stand-in:${extraction.fingerprint}` : extraction.fingerprint
   const ledger = await readEntryDistillation(scoped, row.entry_id)
-  if (ledger?.fingerprint === fingerprint) {
+  // Memories lost to an earlier fault are no settled result: distil the text again instead of answering "unchanged".
+  const settled = ledger !== undefined && (ledger.fingerprint === fingerprint || ledger.resumed_at !== null)
+    && !await hasLostMemories(scoped, row.entry_id)
+  if (settled && ledger.fingerprint === fingerprint) {
     return ledger.version_id === row.version_id && ledger.resumed_at === null
       ? { outcome: "unchanged" }
       : { outcome: "unchanged", write: { kind: "settle", fingerprint } }
@@ -1016,7 +1020,7 @@ async function planDistill(
   // Back from the trash with the text it was distilled from: the memories were restored by id at publish. Cleanup
   // removed the classification, and the new one may word its attribution differently, which changes the fingerprint
   // but not what the text says, so the model is not asked again.
-  if (ledger !== undefined && ledger.resumed_at !== null && ledger.content_hash === distillationContentHash(row.content ?? "")) {
+  if (settled && ledger.resumed_at !== null && ledger.content_hash === distillationContentHash(row.content ?? "")) {
     return { outcome: "unchanged", write: { kind: "settle", fingerprint } }
   }
   const contentHash = distillationContentHash(row.content ?? "")

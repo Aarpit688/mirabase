@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { errorColumnsSql } from "../processing-contracts/error-code.js"
-import { isForgottenThroughApi } from "../memory/provenance.js"
+import { isForgottenThroughApi, untrashEntryProvenance } from "../memory/provenance.js"
 import { z } from "zod"
 import { recordChange } from "../change-feed/feed.js"
 import { createChangeProposal, ChangeProposalSchema, type ChangeProposal } from "./change-proposals.js"
@@ -708,6 +708,7 @@ export async function restoreEntryInTransaction(
   recordChange(tx, { entryId, op: "restore" })
 
   const needsReprocess = current.deletion_status !== "cleanup_pending" && current.latest_version_id !== null
+  if (current.deletion_status === "cleanup_pending") await untrashEntryProvenance(tx, engine.tenant, entryId)
   if (needsReprocess && current.latest_version_id !== null) {
     await tx.query(
       `UPDATE versions SET status = 'accepted', error = NULL${errorColumnsSql("NULL", "versions")}, updated_at = now() WHERE id = $1`,

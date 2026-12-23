@@ -512,6 +512,11 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Console: a memory cited by an answer opens on the Memory page; its link led to Files.
 - Console: the sentence under "Try saying" in an empty Space is about the agent ("The agent looks it up in Mirabase
   first"). It was the agent's own line, "I'll look it up first".
+- Engine: a file or folder that was deleted, restored and deleted again before the restored files were processed lost
+  its memories for good: the next restore brought back the files without them. They now come back with the files. A
+  file that already lost its memories this way gets them again the next time it is processed (restore it from the
+  trash, or call `POST /v2/entries/{entry_id}/reprocess`); that makes a model call. It is left as it is when one of
+  those memories was forgotten, erased or corrected in another file since.
 - Console, on a phone: a memory cited by its own text wraps instead of making the page wider than the screen,
   and the next step of an empty page is under its text, which had half a line beside it.
 - Console: the Memory page counts and opens memories that are no longer in effect. "Rejected" always showed 0 and could
