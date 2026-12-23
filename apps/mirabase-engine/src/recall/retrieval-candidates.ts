@@ -53,7 +53,8 @@ export type CandidateSet = {
 
 type BranchOutcome = { readonly hits: readonly CandidateRef[]; readonly failed: boolean }
 
-async function runBranch(
+/** Runs one branch: a failure is logged and leaves the response partial, it does not fail the request. */
+export async function runBranch(
   options: {
     readonly branch: RecallObservedStage
     readonly timings?: RecallStageTimings

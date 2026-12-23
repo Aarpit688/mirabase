@@ -94,7 +94,7 @@ test("a task with one thing is not searched further: the reranker still runs onc
   expect(queries).toEqual(["注意我的饮食禁忌"])
 })
 
-test("the fast tier does not split clauses and calls no model", async () => {
+test("the fast tier calls no model for a multi-part task", async () => {
   await context({ task: TASK, tier: "fast" })
   expect(queries).toEqual([])
 })

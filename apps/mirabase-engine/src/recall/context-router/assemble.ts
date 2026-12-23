@@ -203,7 +203,7 @@ export type AssembleInput = {
   readonly packId: string
   /** Authorized hits, including table projections. */
   readonly hits: readonly ChunkHit[]
-  /** Independent reranked needs or clauses, for allocating full passages within the knowledge budget. */
+  /** Independent needs or clauses, for allocating full passages within the knowledge budget. */
   readonly coverageNeeds?: readonly CoverageNeed[]
   /** Chunks from task retrieval: `knowledge` and task-matched memories come only from these. */
   readonly taskChunkIds: ReadonlySet<string>
@@ -1310,6 +1310,19 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
   return uncoveredNeeds(needs, trial.items).every((index) => gaps.includes(index)) ? trial : first
 }
 
+/** In a newly populated Space almost every task hit is also a recent change. Keep the pins for
+ * explicit requests and standing rules. Only let a repeated lexical task hit yield its slot in
+ * the local trial, where the final coverage checks still apply. */
+function protectedForTrial(input: AssembleInput, hits: readonly ChunkHit[]): ReadonlySet<string> {
+  if (input.plan.tier !== "fast" || input.plan.purpose === "audit" || input.changes.size === 0) return input.pinnedChunkIds
+  const keep = new Set(input.pinnedChunkIds)
+  for (const hit of hits) {
+    if (input.changes.has(hit.entry_id) && !input.namedEntryIds.has(hit.entry_id)
+        && input.selectedBy?.get(hit.chunk_id) === "task") keep.delete(hit.chunk_id)
+  }
+  return keep
+}
+
 function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContext {
   const computed = chooseComputed(given)
   const entities = chooseEntityCards(given, computed.tokens)
@@ -1331,7 +1344,7 @@ function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContex
     const taken = lead[source] + (source === "memory" ? viewTokens : source === "knowledge" ? fresh.kept.reduce((total, item) => total + itemTokens(plan, item), 0) : 0)
     const hits = source === "knowledge" ? withSpilledNamedHits(input, split, packs.files) : split.hits[source]
     const offered = source === "knowledge" && reserveSlots !== undefined
-      ? reserveNeedEvidence(hits, input.coverageNeeds ?? [], reserveSlots, input.pinnedChunkIds) : hits
+      ? reserveNeedEvidence(hits, input.coverageNeeds ?? [], reserveSlots, protectedForTrial(input, hits), plan.tier === "fast") : hits
     const pack = packSource(input, source, offered, caps[source] - taken)
     if (offered === hits) packs[source] = pack
     else {
