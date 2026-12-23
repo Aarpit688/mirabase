@@ -49,6 +49,10 @@ Python 3.11 or newer; no dependencies. On Debian, Ubuntu or Homebrew Python, `pi
 pip install mirabase
 ```
 
+On GitHub, this README on `main` can describe functions that no release has yet: the
+[changelog](https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md) lists them under "Unreleased". The PyPI page
+describes the latest release.
+
 To install it from a checkout of this repository instead:
 
 ```sh

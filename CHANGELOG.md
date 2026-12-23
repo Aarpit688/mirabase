@@ -177,8 +177,14 @@ Template for each release. Keep the headings in this order and leave out the emp
   PostgreSQL 17 image. The Compose files and the Helm chart download the embedding model with curl 8.24.0, and the chart
   uses the same llama.cpp image as `compose.quickstart.yml` again.
 - The Compose files and the all-in-one image's default engine name the published 0.11.8 engine image by digest, and
-  the clone lines of the README files and `docs/` name `v0.11.8`. The Docker Hub lines name 0.11.6, the newest
-  version on Docker Hub.
+  the clone lines of the README files and `docs/` name `v0.11.8`. The Docker Hub lines name 0.11.8 too, which
+  Docker Hub serves at the same digests as ghcr.io.
+- `scripts/self-host.sh doctor --starter`: when several starters run and none is named, it lists them and asks for
+  `-p NAME`, as `agent` and `console` do. Before, it checked the default project, whose key another starter on the port
+  refuses with 401.
+- Documentation: a member with `write_mode: proposal` creates new files directly, over REST and on both MCP addresses;
+  only changes to existing files of others wait for a reviewer. The README and SDK pages say where to see which
+  functions on `main` are not released yet, and that memories update once a language model is connected.
 - Console: every page of an empty Space (Knowledge, Memory, Context, Tasks, Request logs) names the same next step, "Add
   content", which opens the block on the Overview. Files has its upload bar.
 - Console: the connect flow with every client is no longer on the Overview of an empty Space, which offers the one-prompt

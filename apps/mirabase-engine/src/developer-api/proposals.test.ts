@@ -4,6 +4,7 @@ import { PrincipalIdSchema, TenantIdSchema, type AuthContext } from "../access/a
 import { developerVersions } from "../cloud-api/resources/developer-entry.js"
 import { listVisibleVersions } from "../entries/entry-store.js"
 import { processUntilIdle } from "../ingest.js"
+import { keyHeaders } from "./api-key-test-support.js"
 import { BRANCHES } from "./branch-test-support.js"
 import type { Json } from "./file-test-support.js"
 import {
@@ -91,6 +92,23 @@ describe("entry points", () => {
     expect(direct.status).toBe(200)
     expect(await textOf("/theirs.md")).toBe("direct agent text")
     expect(await scalar(world, "SELECT 1 FROM change_proposals")).toBe(0)
+  })
+
+  test("mira_save on /mcp/lean: a new file and the agent's later change to it are written directly; a change to another member's file is a proposal", async () => {
+    await world.files.write("/theirs.md", "human text")
+    const save = async (path: string, content: string): Promise<Json> => {
+      const response = await world.app.request("/mcp/lean", {
+        method: "POST", headers: keyHeaders(world.author.token, { "mcp-protocol-version": "2025-11-25" }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "mira_save", arguments: { space: TREE_SPACE, kind: "file", path, content } } }),
+      })
+      return (await ok<{ result: { structuredContent: Json } }>(response)).result.structuredContent
+    }
+    expect(await save("/new.md", "agent text")).toMatchObject({ saved_as: "file", path: "/new.md", version_created: true })
+    expect(await save("/new.md", "agent text 2")).toMatchObject({ saved_as: "file", version_created: true })
+    expect(await textOf("/new.md")).toBe("agent text 2")
+    expect(await save("/theirs.md", "agent text")).toMatchObject({ saved_as: "proposal", path: "/theirs.md" })
+    expect(await textOf("/theirs.md")).toBe("human text")
+    expect(await scalar(world, "SELECT 1 FROM change_proposals")).toBe(1)
   })
 
   test("If-Match is still checked and a mismatch returns 412 without a proposal; content equal to latest returns 200 version_created:false without a proposal", async () => {

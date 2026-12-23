@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run with bash scripts/install.test.sh. Runs scripts/install.sh against a stand-in `docker` that fails if it is called:
 # no container, no network, and nothing outside a temporary directory is touched. Checks --help and -h (also piped into
-# `sh`), an unknown option, and that no file or directory is created.
+# `sh`), an unknown option, and that no file or directory is created; then, with a `docker` whose `up` fails, which
+# Compose project the installer has `doctor` check.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
@@ -61,6 +62,39 @@ run "unknown option" 2 sh "$here/install.sh" --nope
 case "$ERR" in *"unknown option: --nope"*) ;; *) fail "unknown option: expected 'unknown option: --nope' in stderr: $ERR" ;; esac
 case "$ERR" in *"Usage: sh install.sh"*) ;; *) fail "unknown option: expected usage in stderr: $ERR" ;; esac
 [ -z "$OUT" ] || fail "unknown option: wrote to stdout: $OUT"
+
+# 5. When the starter does not start, `doctor` is told which starter to check, because another one may run on this
+# machine; a project named in the shell or in the install's `.env` is left to self-host.sh, which reads both.
+mkdir -p "$tmp/failing"
+cat >"$tmp/failing/docker" <<'MOCK'
+#!/usr/bin/env bash
+case "$*" in
+  "info --format {{.ServerVersion}}") echo 28.0.0 ;;
+  "info --format {{.MemTotal}}") echo 16000000000 ;;
+  "compose version --short") echo 2.40.0 ;;
+  *" up "*) exit 1 ;;
+esac
+MOCK
+printf '#!/bin/sh\nexit 7\n' >"$tmp/failing/curl" # nothing listens on the port
+chmod +x "$tmp/failing/docker" "$tmp/failing/curl"
+# failed_start <label> <arguments doctor must get> <line in .env, or ""> [NAME=VALUE]
+failed_start() {
+  rm -rf "${tmp:?}/install"
+  mkdir -p "$tmp/install/scripts"
+  : >"$tmp/install/compose.quickstart.yml"
+  [ -z "$3" ] || printf '%s\n' "$3" >"$tmp/install/.env"
+  # shellcheck disable=SC2016  # the $* is the stand-in's
+  echo 'echo "$*" >doctor.args' >"$tmp/install/scripts/self-host.sh"
+  RC=0
+  env -u MIRABASE_PORT -u MIRABASE_VERSION -u COMPOSE_PROJECT_NAME HOME="$tmp/home" MIRABASE_DIR="$tmp/install" \
+    PATH="$tmp/failing:$PATH" ${4:+"$4"} sh "$here/install.sh" </dev/null >"$tmp/stdout" 2>&1 || RC=$?
+  [ "$RC" = 1 ] || fail "$1: exited $RC, expected 1: $(cat "$tmp/stdout")"
+  got=$(cat "$tmp/install/doctor.args" 2>/dev/null || echo "not run")
+  [ "$got" = "$2" ] || fail "$1: self-host.sh got '$got', expected '$2'"
+}
+failed_start "failed start" "doctor --starter -p mirabase-quickstart" ""
+failed_start "failed start, project in the shell" "doctor --starter" "" COMPOSE_PROJECT_NAME=mine
+failed_start "failed start, project in .env" "doctor --starter" "COMPOSE_PROJECT_NAME=mine"
 
 if [ "$failures" -ne 0 ]; then echo "$failures check(s) failed" >&2; exit 1; fi
 echo "install.test.sh: all checks passed"

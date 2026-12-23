@@ -12,6 +12,9 @@ go get github.com/mirabase/mirabase/sdk-go@v0.11.8
 The module lives in a subdirectory of the repository, so Go resolves that version from a tag with the prefix `sdk-go/`
 (sdk-go/v0.11.8), not from the repository's `v*` tags.
 
+On `main`, this README can describe functions that no release has yet: the [changelog](CHANGELOG.md) lists them under
+"Unreleased". [pkg.go.dev](https://pkg.go.dev/github.com/mirabase/mirabase/sdk-go) shows what each version has.
+
 From a checkout, in the directory of your own module (the one with your `go.mod`; `go mod init <name>` creates
 one):
 

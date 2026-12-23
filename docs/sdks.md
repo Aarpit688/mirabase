@@ -1,6 +1,9 @@
 # SDKs and CLI
 
 Use Mirabase from TypeScript, Python, Go, the command line and Claude Code. The SDKs and the CLI use the `/v2` API; the Claude Code plugin connects over `/mcp`. All of them see the same files and versions. They read a tenant API key from `MIRABASE_API_KEY` and the address from `MIRABASE_API_URL`; the TypeScript and Python SDKs also take both as options (`apiKey` / `api_key`, `baseUrl` / `base_url`). The released SDKs install with `npm install @mirabase/sdk`, `pip install mirabase` and `go get github.com/mirabase/mirabase/sdk-go@v0.11.8`; the steps below build them from this checkout instead.
+
+This page describes the checkout it is in. On `main` that can include functions that no release has yet: [CHANGELOG.md](../CHANGELOG.md) lists them under "Unreleased" (for Go, so does [sdk-go/CHANGELOG.md](../sdk-go/CHANGELOG.md)). If a function is missing from the SDK you installed, look there first, or read this page at the tag of your version, such as [`v0.11.8`](https://github.com/mirabase/mirabase/blob/v0.11.8/docs/sdks.md).
+
 For the [starter](self-hosting.md#starter), run `eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"` from the repository root in the shell that runs your client (`http://127.0.0.1:4010`); for the one-machine Compose stack, `eval "$(./scripts/self-host.sh client-env)"` (`http://127.0.0.1:4010`); for the source stack, `eval "$(scripts/dev/stack.sh env)"` (`http://127.0.0.1:4379`).
 
 ## TypeScript

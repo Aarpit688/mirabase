@@ -49,6 +49,10 @@ Node.js 20.3 or newer; ESM only, no runtime dependencies. The type declarations 
 npm install @mirabase/sdk
 ```
 
+On GitHub, this README on `main` can describe functions that no release has yet: the
+[changelog](https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md) lists them under "Unreleased". The npm page describes the
+latest release.
+
 To build it from a checkout of this repository instead (Node.js 24 and pnpm):
 
 ```sh

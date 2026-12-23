@@ -248,10 +248,9 @@ A release published while the repository has immutable releases on also carries 
    under the all-in-one image, or when `docker buildx imagetools inspect docker.io/mirabase/mirabase:X.Y.Z`, logged
    out, gives the digest in the notes; otherwise copy it by hand first ([Docker Hub](#docker-hub)). Before that, run
    the line once as written, with the bundled embedding model, on amd64 and on arm64 (`deploy/all-in-one/smoke.sh`
-   in the release runs with `MIRABASE_EMBEDDING=hash` and never downloads the model). The sentence under that line in
-   each README says why it names an older version than the release (`pin-image.sh` moves only the engine's Docker Hub
-   lines, not this one): when the line moves to `X.Y.Z`, delete that sentence in all seven; when it stays behind, check
-   that it still names the newest version Docker Hub has.
+   in the release runs with `MIRABASE_EMBEDDING=hash` and never downloads the model). `pin-image.sh` moves only the
+   engine's Docker Hub lines, not this one. The daily check `published-versions.yml` reports a README or
+   troubleshooting line that stays behind once Docker Hub has the release.
    **Final versions:** once npm serves `@mirabase/mcp@X.Y.Z`, set `INSTALLER_VERSION` in
    `apps/developer-console/src/agent-prompt.ts` to `X.Y.Z` in the same follow-up change (or one of its own, if the
    image is late). The console's agent prompts run that exact installer; CI fails while npm does not serve it or its

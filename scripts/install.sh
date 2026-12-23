@@ -453,7 +453,10 @@ main() {
     say "The starter did not become healthy. Checking what is wrong (./scripts/self-host.sh doctor --starter):" >&2
     say "" >&2
     if command -v bash >/dev/null 2>&1 && [ -f "$dir/scripts/self-host.sh" ]; then
-      (cd "$dir" && bash scripts/self-host.sh doctor --starter </dev/null) >&2 || true
+      # Another starter may run on this machine: name this one, unless COMPOSE_PROJECT_NAME already does.
+      named=mirabase-quickstart
+      if [ -n "${COMPOSE_PROJECT_NAME:-}" ] || grep -Eq '^[[:space:]]*COMPOSE_PROJECT_NAME[[:space:]]*=' "$dir/.env" 2>/dev/null; then named=; fi
+      (cd "$dir" && bash scripts/self-host.sh doctor --starter ${named:+-p "$named"} </dev/null) >&2 || true
     fi
     say "" >&2
     say "Fix what is marked FAIL, then run the installer again: it starts what is there and downloads nothing twice." >&2

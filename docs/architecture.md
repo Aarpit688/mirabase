@@ -117,7 +117,7 @@ sequenceDiagram
   end
 ```
 
-The agent's changes stay on the branch and main does not change. When the agent's key may only propose changes (a member with `write_mode: proposal`), its merge request becomes a proposal; a reviewer reads the diff and approves or rejects it. A reviewer with write access can also merge the branch directly. A merge of up to 1,000 paths applies all of its changes or none; a larger one runs as a job in chunks (see [Concepts](concepts.md)). Files on a branch are not searchable until they are merged; merged files then go through the core loop.
+The agent's changes stay on the branch and main does not change. When the agent's key may only propose changes (a member with `write_mode: proposal`), its merged changes to files of others become proposals; a reviewer reads each diff and approves or rejects it. Over REST that takes the header `Prefer: handling=proposal`, which the MCP tool sends itself. Without the header, or when the merge deletes a file of others, the merge is refused with `403 proposal_required` and writes nothing. New files, and files the agent created, merge directly. A reviewer with write access can also merge the branch directly. A merge of up to 1,000 paths applies all of its changes or none; a larger one runs as a job in chunks (see [Concepts](concepts.md)). Files on a branch are not searchable until they are merged; merged files then go through the core loop.
 
 ### The context compiler
 

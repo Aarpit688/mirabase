@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { compareVersions, defaultEngineImages, driftProblems, sdkLowerBounds } from './published-versions.mjs'
+import { compareVersions, defaultEngineImages, driftProblems, hubDocImages, sdkLowerBounds } from './published-versions.mjs'
 
 const digest = `sha256:${'c'.repeat(64)}`
 
@@ -69,11 +69,36 @@ test('reports a default image nobody can pull, a stale Docker Hub latest and an 
   assert.match(problems, /`a\/pyproject\.toml` requires `mirabase` 0\.11\.5 or newer, but PyPI serves 0\.11\.4/u)
 })
 
+test('reads the Docker Hub images of the documentation, not those of ghcr.io', () => {
+  assert.deepEqual(hubDocImages({
+    'README.md': 'docker run mirabase/mirabase:0.11.4\nMIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.5 ghcr.io/mirabase/mirabase-engine:0.11.3',
+  }), [
+    { file: 'README.md', line: 1, repository: 'mirabase/mirabase', version: '0.11.4' },
+    { file: 'README.md', line: 2, repository: 'mirabase/mirabase-engine', version: '0.11.5' },
+  ])
+})
+
+test('reports documentation behind Docker Hub, but not while Docker Hub lacks the release', () => {
+  const hubDocs = [
+    { file: 'README.md', line: 1, repository: 'mirabase/mirabase', version: '0.11.4' },
+    { file: 'README.md', line: 2, repository: 'mirabase/mirabase-engine', version: '0.11.5' },
+  ]
+  const problems = driftProblems({ images, bounds, hubDocs }, healthy)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /`README\.md:1` runs `mirabase\/mirabase:0\.11\.4` from Docker Hub, which has `0\.11\.5`/u)
+  const missing = driftProblems({ images, bounds, hubDocs }, { ...healthy, hub: { ...healthy.hub, 'mirabase/mirabase': { latest: 'sha256:a' } } })
+  assert.equal(missing.length, 1)
+  assert.match(missing[0], /has no `0\.11\.5`/u)
+})
+
 test('finds the default images and the SDK lower bounds of this repository', () => {
   const root = new URL('../../', import.meta.url)
   const read = (path) => readFileSync(new URL(path, root), 'utf8')
   const files = ['compose.quickstart.yml', 'docker-compose.yml', 'deploy/aws/mirabase.yaml', 'deploy/helm/mirabase/Chart.yaml', 'deploy/all-in-one/Dockerfile']
   assert.equal(defaultEngineImages(Object.fromEntries(files.map((f) => [f, read(f)]))).length, files.length)
+  // Per README the starter's engine image twice and the all-in-one image once; the engine image once in troubleshooting.
+  const readmes = readdirSync(root).filter((name) => /^README.*\.md$/u.test(name))
+  assert.equal(hubDocImages(Object.fromEntries([...readmes, 'docs/troubleshooting.md'].map((f) => [f, read(f)]))).length, readmes.length * 3 + 1)
   const python = readdirSync(new URL('integrations/python/', root), { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
     .map((entry) => `integrations/python/${entry.name}/pyproject.toml`)
