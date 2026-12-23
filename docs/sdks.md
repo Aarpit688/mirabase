@@ -160,7 +160,19 @@ attachments/raw/
 !.obsidian/
 ```
 
-The file itself is synced, so every machine that syncs the Space follows the same rules. Two files with the same bytes at two paths are two files; `sync` does not merge them.
+The file itself is synced, so every machine that syncs the Space follows the same rules. If it cannot be read, `sync` stops with an error, because it would not know what to leave out. Two files with the same bytes at two paths are two files; `sync` does not merge them.
+
+### What sync does when it cannot upload
+
+`sync` does not overwrite or delete a local file whose content is not on the server:
+
+- **The server refuses a file** (a quota, a size limit, a missing permission): the file stays as it is, and `sync` sends it again on the next run. While it watches, it also does so every 5 minutes, when you edit the file, and on `mirabase drain`; without a running `sync`, `drain` only names the file. A refused deletion brings the file back.
+- **The file differs on both sides**, also on the first sync into a folder that already holds files: the server's version keeps the name, and yours is kept next to it as `name (conflict host time).ext`.
+- **Two names are one name to the server**, which ignores upper and lower case and the width of characters (`Plan.md` and `plan.md`): the first is synced, the other stays on your machine only until you rename it.
+- **A file or folder cannot be read**: it is left alone on both sides, and the rest is synced.
+- **The synced folder itself is gone**, as with a disk that is not mounted: nothing is deleted on the server. When you start `sync` for it again, it creates the folder and downloads the branch into it. A folder that is there but empty counts as deleted files.
+
+`sync --once` and `drain` name each path that was refused, left out or kept twice, with the reason, and exit with 1, or with 3 for a conflict copy ([Troubleshooting](troubleshooting.md)). While it watches, `sync` writes them to its log.
 
 ### Import an Obsidian vault
 

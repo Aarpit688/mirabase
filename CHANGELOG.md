@@ -271,6 +271,14 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- CLI: `mirabase sync` no longer overwrites or deletes local files that are not on the server. After a refused upload (a
+  quota, a size limit, a missing permission), the next sync put the server's old text over the edited file and deleted
+  a new one; now the file stays and is sent again. Of two names the server treats as one (`Plan.md` and `plan.md`), one
+  content was lost; now both stay and the second is named. The first sync into a folder with an older copy replaced the
+  server's newer text; now the server's version keeps the name and yours becomes a conflict copy. One unreadable folder
+  stopped the whole sync, and an unreadable file was skipped without a word; now the rest is synced. `sync --once` and
+  `drain` print `not synced <path>: <reason>` for what was left out and exit with 1. Starting `sync` for a folder that
+  is gone, as with a disk that is not mounted, deleted every file on the branch; now it downloads them again.
 - All-in-one image: PostgreSQL is told to stop in time when the engine or the model server is slow or stuck. The stop
   waited for both without a limit, so on an overloaded machine `docker stop` could reach its 10 seconds first (exit
   code 137, and PostgreSQL crash recovery at the next start). The engine now gets its drain time plus 3 seconds, 5 in

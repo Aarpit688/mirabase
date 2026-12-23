@@ -30,6 +30,7 @@ type DrainResult struct {
 	Failed      []journal.Failure `json:"failed,omitempty"`
 	Overwritten []Overwrite       `json:"overwritten,omitempty"`
 	Conflicts   []Conflict        `json:"conflicts,omitempty"`
+	NotSynced   []NotSynced       `json:"not_synced,omitempty"`
 }
 
 func socketPath(stateDir string) string { return filepath.Join(stateDir, "ctl.sock") }
@@ -145,6 +146,7 @@ func (w *Workspace) Drain(ctx context.Context, ack bool) DrainResult {
 	res.Failed, _ = journal.Failures(w.journalDir())
 	res.Overwritten, _ = ReadOverwrites(w.cfg.StateDir)
 	res.Conflicts, _ = ReadConflicts(w.cfg.StateDir)
+	res.NotSynced, _ = ReadNotSynced(w.cfg.StateDir)
 	if ack {
 		w.ackReports()
 	}

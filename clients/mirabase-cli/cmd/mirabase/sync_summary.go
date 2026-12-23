@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/journal"
@@ -37,8 +38,8 @@ func syncSummary(st syncer.Stats, res workspace.DrainResult, m *workspace.Meta) 
 		fmt.Sprintf("%d deleted", deleted),
 		fmt.Sprintf("%d downloaded", len(st.Downloaded)),
 	}
-	if len(st.Rejected) > 0 {
-		parts = append(parts, fmt.Sprintf("%d not synced (names the server does not accept; see above)", len(st.Rejected)))
+	if n := notSynced(st, res); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d not synced (see above)", n))
 	}
 	if len(res.Failed) > 0 {
 		parts = append(parts, fmt.Sprintf("%d failed", len(res.Failed)))
@@ -52,6 +53,17 @@ func syncSummary(st syncer.Stats, res workspace.DrainResult, m *workspace.Meta) 
 		fmt.Sprintf("  the changes are on branch %s; the main line changes when you merge it:", m.Branch),
 		fmt.Sprintf("    mirabase branch merge %s --message %s --space %s", shellQuote(m.Branch), shellQuote(msg), shellQuote(m.Space)),
 	)
+}
+
+// notSynced counts the paths the drain report names as not synced.
+func notSynced(st syncer.Stats, res workspace.DrainResult) int {
+	n := len(res.NotSynced)
+	for p := range st.Rejected {
+		if !slices.ContainsFunc(res.NotSynced, func(x workspace.NotSynced) bool { return x.Path == p }) {
+			n++
+		}
+	}
+	return n
 }
 
 // shellQuote returns s as one POSIX shell word: unchanged when it has only safe characters, else in single quotes.

@@ -421,6 +421,7 @@ func (w *Workspace) finishLocked(q *qop, etag string) {
 			w.state.Own[q.Path] = rec
 		}
 		rec.add(unquote(etag), q.SHA256)
+		rec.Seq = q.Seq
 		rec.Confirmed = false
 		if n := w.lookupLocked(q.Path); n != nil && n.Kind == KindFile {
 			n.Remote = true
@@ -438,6 +439,9 @@ func (w *Workspace) finishLocked(q *qop, etag string) {
 			n.Remote = true
 		}
 	default:
+		if q.Kind == journal.OpMkdir || q.Kind == journal.OpSymlink {
+			w.state.Own[q.Path] = &ownRecord{Seq: q.Seq, At: time.Now().Unix()}
+		}
 		if n := w.lookupLocked(q.Path); n != nil {
 			n.Remote = true
 		}
@@ -453,12 +457,13 @@ func (w *Workspace) clearOwnLocked(p string) {
 }
 
 func (w *Workspace) failLocked(q *qop, err error) {
-	logx.Printf("upload failed and was abandoned: %s %s: %v", q.Kind, q.Path, err)
+	logx.Printf("the server did not take %s %s: %v", q.Kind, q.Path, err)
 	if e := w.j.Fail(q.Op, logx.Redact(err.Error())); e != nil {
 		logx.Printf("writing the journal failed: %v", e)
 	}
 	w.removeQueuedLocked(q)
 	w.failed++
+	w.refused = true
 }
 
 func unquote(e string) string {

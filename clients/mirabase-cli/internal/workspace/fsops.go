@@ -515,7 +515,8 @@ func (w *Workspace) renameLocalToBranch(ctx context.Context, from, to string, no
 		if err != nil {
 			return err
 		}
-		return w.PutFromFile(dst, p, uint32(fi.Mode().Perm()))
+		_, err = w.PutFromFile(dst, p, uint32(fi.Mode().Perm()))
+		return err
 	})
 	if err != nil {
 		return errnoOf(err)
@@ -563,7 +564,7 @@ func (w *Workspace) renameBranchToLocal(ctx context.Context, from, to string, no
 				return errnoOf(err)
 			}
 		default:
-			if err := w.exportNode(ctx, it.n, it.dst); err != nil {
+			if _, _, err := w.exportNode(ctx, it.n, it.dst); err != nil {
 				return err
 			}
 		}
@@ -577,36 +578,68 @@ func (w *Workspace) renameBranchToLocal(ctx context.Context, from, to string, no
 	return w.enqueueLocked(&journal.Op{Kind: journal.OpDelete, Path: from, Recursive: root.Kind == KindDir})
 }
 
-func (w *Workspace) exportNode(ctx context.Context, n *Node, dst string) error {
+// exportNode writes the node's content to dst and returns the sha256 and ETag of what it wrote.
+func (w *Workspace) exportNode(ctx context.Context, n *Node, dst string) (sha, etag string, err error) {
 	f := &File{w: w, n: n}
 	f.snapshot()
 	src, err := f.wholeObject(ctx)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	defer src.Close()
 	w.mu.Lock()
 	mode := n.Mode
+	if f.etag == "" && n.SHA == f.objSHA {
+		// The listing had no ETag for this file; the download brought it.
+		f.etag = n.ETag
+	}
 	w.mu.Unlock()
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, os.FileMode(mode))
 	if err != nil {
-		return errnoOf(err)
+		return "", "", errnoOf(err)
 	}
 	defer out.Close()
 	if _, err := io.Copy(out, src); err != nil {
-		return syscall.EIO
+		return "", "", syscall.EIO
 	}
-	return nil
+	return f.objSHA, f.etag, nil
 }
 
-// PutFromFile stores a local file in the cache and queues its upload. Used by sync.
-func (w *Workspace) PutFromFile(p, src string, mode uint32) error {
+// serverPathLocked returns p with the names the tree holds. The server keeps the name a path was created with, so a
+// local readme.md can be its README.md; writes, their records and change events all use the server's name.
+func (w *Workspace) serverPathLocked(p string) string {
+	cur, out := w.root, ""
+	names := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	for i, name := range names {
+		next := cur.kids[pathkey.Key(name)]
+		if next == nil {
+			return out + "/" + strings.Join(names[i:], "/")
+		}
+		out += "/" + next.name
+		cur = next
+	}
+	return out
+}
+
+// queuedLocked returns the number of the last write of kind waiting for p, or 0.
+func (w *Workspace) queuedLocked(kind, p string) uint64 {
+	for i := len(w.queue) - 1; i >= 0; i-- {
+		if q := w.queue[i]; q.Path == p && q.Kind == kind {
+			return q.Seq
+		}
+	}
+	return 0
+}
+
+// PutFromFile stores a local file in the cache and queues its upload. It returns the journal number of that write, or
+// 0 when the server already has the content and mode. Used by sync.
+func (w *Workspace) PutFromFile(p, src string, mode uint32) (uint64, error) {
 	if err := w.writable(p); err != nil {
-		return err
+		return 0, err
 	}
 	f, err := os.Open(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer f.Close()
 	var occurred string
@@ -615,22 +648,78 @@ func (w *Workspace) PutFromFile(p, src string, mode uint32) error {
 	}
 	sha, size, err := w.store.Ingest(f, true)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	dir, _ := pathkey.Split(p)
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	p = w.serverPathLocked(p)
+	dir, _ := pathkey.Split(p)
 	w.ensureDirLocked(dir)
 	created := true
 	if n := w.lookupLocked(p); n != nil {
 		if n.Kind == KindFile && n.SHA == sha && n.Mode == normMode(mode) {
-			return nil
+			// Without an ETag the content is a write of ours: still queued, or refused and so to be sent again.
+			if seq := w.queuedLocked(journal.OpPut, p); seq != 0 || n.ETag != "" {
+				return seq, nil
+			}
 		}
 		created = !n.Remote
 	}
-	return w.enqueueLocked(&journal.Op{
+	op := &journal.Op{
 		Kind: journal.OpPut, Path: p, SHA256: sha, Size: size, Mode: normMode(mode), Created: created, OccurredAt: occurred,
-	})
+	}
+	err = w.enqueueLocked(op)
+	return op.Seq, err
+}
+
+// PutSymlink queues a link that replaces whatever file or link is at p. It returns what PutFromFile returns. Used by
+// sync.
+func (w *Workspace) PutSymlink(p, target string) (uint64, error) {
+	if err := w.writable(p); err != nil {
+		return 0, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p = w.serverPathLocked(p)
+	if n := w.lookupLocked(p); n != nil {
+		if n.Kind == KindSymlink && n.Target == target {
+			if seq := w.queuedLocked(journal.OpSymlink, p); seq != 0 || n.Remote {
+				return seq, nil
+			}
+		}
+		if n.Kind == KindDir {
+			return 0, syscall.EISDIR
+		}
+		if n.Remote || w.pendingLocked(p) {
+			if err := w.enqueueLocked(&journal.Op{Kind: journal.OpDelete, Path: p}); err != nil {
+				return 0, err
+			}
+		}
+	}
+	op := &journal.Op{Kind: journal.OpSymlink, Path: p, Target: target, Created: true}
+	err := w.enqueueLocked(op)
+	return op.Seq, err
+}
+
+// PutDir queues a directory. It returns what PutFromFile returns. Used by sync.
+func (w *Workspace) PutDir(p string) (uint64, error) {
+	if err := w.writable(p); err != nil {
+		return 0, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p = w.serverPathLocked(p)
+	if n := w.lookupLocked(p); n != nil {
+		if n.Kind != KindDir {
+			return 0, syscall.ENOTDIR
+		}
+		if seq := w.queuedLocked(journal.OpMkdir, p); seq != 0 || n.Remote {
+			return seq, nil
+		}
+	}
+	op := &journal.Op{Kind: journal.OpMkdir, Path: p, Created: true}
+	err := w.enqueueLocked(op)
+	return op.Seq, err
 }
 
 // occurredAt formats a file's modification time for occurred_at: UTC, millisecond precision (what the server keeps).
@@ -650,6 +739,7 @@ func (w *Workspace) RemovePath(p string) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	p = w.serverPathLocked(p)
 	n := w.lookupLocked(p)
 	if n == nil {
 		return nil
@@ -670,6 +760,8 @@ type NodeInfo struct {
 	ETag   string
 	SHA    string
 	Target string
+	// Local means the server does not have the node as it is here: a write still queued or refused.
+	Local bool
 }
 
 // Snapshot returns every node.
@@ -694,7 +786,12 @@ func (w *Workspace) Snapshot() []NodeInfo {
 }
 
 func nodeInfo(n *Node) NodeInfo {
-	return NodeInfo{Path: n.path(), Kind: n.Kind, Size: n.Size, Mode: n.Mode, ETag: n.ETag, SHA: n.SHA, Target: n.Target}
+	return NodeInfo{Path: n.path(), Kind: n.Kind, Size: n.Size, Mode: n.Mode, ETag: n.ETag, SHA: n.SHA, Target: n.Target,
+		Local: n.local()}
+}
+
+func (n *Node) local() bool {
+	return !n.Remote || n.Kind == KindFile && n.ETag == "" && n.SHA != ""
 }
 
 // Info returns the snapshot of one path.
@@ -712,21 +809,39 @@ func (w *Workspace) Info(p string) (NodeInfo, bool) {
 func (w *Workspace) Pending(p string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.pendingLocked(p)
+	return len(w.queue) > 0 && w.pendingLocked(w.serverPathLocked(p))
 }
 
-// ExportTo writes a file's content to a local path. Used by sync's pull.
-func (w *Workspace) ExportTo(ctx context.Context, p, dst string) (string, error) {
+// ExportTo writes a file's content to a local path and returns the sha256 and ETag of what it wrote. Used by sync's
+// pull.
+func (w *Workspace) ExportTo(ctx context.Context, p, dst string) (sha, etag string, err error) {
+	w.mu.Lock()
+	n := w.lookupLocked(p)
+	w.mu.Unlock()
+	if n == nil {
+		return "", "", syscall.ENOENT
+	}
+	return w.exportNode(ctx, n, dst)
+}
+
+// ContentSHA returns the sha256 of a file's current content. The listing of a file unchanged since main has none; the
+// file is then downloaded into the cache. Used by sync's pull.
+func (w *Workspace) ContentSHA(ctx context.Context, p string) (string, error) {
 	w.mu.Lock()
 	n := w.lookupLocked(p)
 	w.mu.Unlock()
 	if n == nil {
 		return "", syscall.ENOENT
 	}
-	if err := w.exportNode(ctx, n, dst); err != nil {
+	f := &File{w: w, n: n}
+	f.snapshot()
+	if f.sha != "" {
+		return f.sha, nil
+	}
+	r, err := f.wholeObject(ctx)
+	if err != nil {
 		return "", err
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return n.SHA, nil
+	r.Close()
+	return f.objSHA, nil
 }

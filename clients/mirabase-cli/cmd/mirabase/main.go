@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -17,6 +18,8 @@ import (
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/api"
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/ignore"
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/logx"
+	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/pathkey"
+	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/syncer"
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/workspace"
 )
 
@@ -27,7 +30,7 @@ var version = "dev"
 // Exit codes of drain.
 const (
 	exitOK          = 0
-	exitFailed      = 1 // a write was abandoned, or authentication was refused
+	exitFailed      = 1 // the server refused a write, sync could not sync a path, or authentication was refused
 	exitTimeout     = 2 // --timeout elapsed before everything was uploaded
 	exitOverwritten = 3 // everything uploaded, but another machine overwrote a write made here, or sync kept a conflict copy
 )
@@ -55,8 +58,8 @@ ls, cat and pull read main and create no branch: a key that can only read is eno
 sync and mount work on a branch (they create one without --branch); main changes only after branch merge.
 Run mirabase <command> --help for a command's flags.
 
-drain exit codes: 0 everything uploaded; 1 a write was abandoned or authentication was refused; 2 timed out;
-3 a write made here was overwritten by another machine, or a file changed on both sides and sync kept both
+drain exit codes: 0 everything uploaded; 1 the server refused a write, sync could not sync a path, or
+authentication was refused; 2 timed out; 3 a write made here was overwritten by another machine, or a file changed on both sides and sync kept both
 (yours as "name (conflict host time).ext"). Reports are kept until --ack.`
 
 func main() {
@@ -192,8 +195,13 @@ func openState(ctx context.Context, o wsOpts) (*workspace.Meta, string, error) {
 		if n, err := workspaceHasPending(sd); err == nil && n > 0 {
 			return nil, "", fmt.Errorf("%d writes in this directory are not yet uploaded to branch %s; run drain first", n, m.Branch)
 		}
+		if err := forgetLostBranch(ctx, o, sd, m.Branch); err != nil {
+			return nil, "", err
+		}
+		if err := workspace.ResetBranchState(sd); err != nil {
+			return nil, "", err
+		}
 		m.Branch = o.branch
-		resetCursor(sd)
 	case o.branch != "":
 		m.Branch = o.branch
 	case m.Branch == "":
@@ -212,7 +220,26 @@ func openState(ctx context.Context, o wsOpts) (*workspace.Meta, string, error) {
 	return m, sd, nil
 }
 
-func resetCursor(sd string) { os.Remove(filepath.Join(sd, "state.json")) }
+// forgetLostBranch drops what sync knows of the directory when the previous branch was abandoned or has expired
+// without a merge. Its content is then perhaps only here, and must not give way to the new branch's as an unchanged
+// copy of something the server has.
+func forgetLostBranch(ctx context.Context, o wsOpts, sd, branch string) error {
+	b, err := o.client.GetBranch(ctx, o.space, branch)
+	switch {
+	case err == nil && (b.State == "active" || b.State == "merged"):
+		return nil
+	case err != nil && api.StatusOf(err) != http.StatusNotFound:
+		return fmt.Errorf("read the previous branch %s: %w", branch, err)
+	}
+	return forgetManifest(sd)
+}
+
+func forgetManifest(sd string) error {
+	if err := os.Remove(filepath.Join(sd, syncer.ManifestFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
 
 func sanitize(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -261,6 +288,7 @@ func cmdSync(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
+	_, statErr := os.Stat(pos[0])
 	if err := os.MkdirAll(pos[0], 0o755); err != nil {
 		return 1, err
 	}
@@ -273,6 +301,13 @@ func cmdSync(ctx context.Context, args []string) (int, error) {
 		return 1, err
 	}
 	defer w.Close()
+	if errors.Is(statErr, os.ErrNotExist) {
+		// The directory was not there, as with a disk that is not mounted. That is not a deletion of every file in it:
+		// the branch is downloaded again.
+		if err := forgetManifest(sd); err != nil {
+			return 1, err
+		}
+	}
 	noticeIgnored()
 	s := newSyncer(w, m.Dir, sd)
 	if err := w.Start(ctx); err != nil {
@@ -310,7 +345,7 @@ func cmdDrain(ctx context.Context, args []string) (int, error) {
 	fs := flag.NewFlagSet("drain", flag.ExitOnError)
 	timeout := fs.Duration("timeout", 0, "maximum wait; 0 waits forever")
 	ack := fs.Bool("ack", false, "clear the failure and overwrite records after reporting")
-	setUsage(fs, "Usage: mirabase drain [dir] [--timeout 5m] [--ack]\n\nWait until every local write of <dir> (or of every workspace) is uploaded.\nExit codes: 0 everything uploaded; 1 a write was abandoned or authentication was refused; 2 timed out;\n3 a write made here was overwritten by another machine, or sync kept a conflict copy.")
+	setUsage(fs, "Usage: mirabase drain [dir] [--timeout 5m] [--ack]\n\nWait until every local write of <dir> (or of every workspace) is uploaded.\nExit codes: 0 everything uploaded; 1 the server refused a write, sync could not sync a path, or\nauthentication was refused; 2 timed out; 3 a write made here was overwritten by another machine, or sync kept a\nconflict copy. sync keeps a file it could not upload and names it here until it is uploaded; a running\nmirabase sync sends it again on drain, otherwise start sync again.")
 	pos := parseFlags(fs, args)
 	if len(pos) > 1 {
 		return 0, usageError{fmt.Errorf("unexpected argument %q\n\nUsage: mirabase drain [dir] [--timeout 5m] [--ack]", pos[1])}
@@ -412,6 +447,10 @@ func report(r workspace.DrainResult) int {
 	code := exitOK
 	for _, f := range r.Failed {
 		fmt.Printf("  failed %s %s: %s\n", f.Op.Kind, f.Op.Path, f.Reason)
+		code = exitFailed
+	}
+	for _, n := range r.NotSynced {
+		fmt.Printf("  not synced %s: %s\n", pathkey.Display(n.Path), n.Reason)
 		code = exitFailed
 	}
 	for _, o := range r.Overwritten {

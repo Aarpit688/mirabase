@@ -223,6 +223,10 @@ func (j *Journal) Cancel(seq uint64) error { return j.finish("cancel", seq, "") 
 func (j *Journal) finish(kind string, seq uint64, reason string) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	return j.finishLocked(kind, seq, reason)
+}
+
+func (j *Journal) finishLocked(kind string, seq uint64, reason string) error {
 	if err := j.write(record{K: kind, Seq: seq, Reason: reason}); err != nil {
 		return err
 	}
@@ -235,6 +239,8 @@ func (j *Journal) finish(kind string, seq uint64, reason string) error {
 
 // Fail moves an operation to the failure list, where it stays until drain reports it.
 func (j *Journal) Fail(op *Op, reason string) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	b, _ := json.Marshal(Failure{Op: *op, Reason: reason})
 	f, err := os.OpenFile(filepath.Join(j.dir, "failed.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -249,7 +255,40 @@ func (j *Journal) Fail(op *Op, reason string) error {
 	if serr != nil {
 		return serr
 	}
-	return j.finish("fail", op.Seq, reason)
+	return j.finishLocked("fail", op.Seq, reason)
+}
+
+// DropFailures removes the failures drop selects from the list and returns them. sync uses it for a file it sends
+// again or that no longer needs sending.
+func (j *Journal) DropFailures(drop func(Failure) bool) ([]Failure, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	all, err := Failures(j.dir)
+	if err != nil {
+		return nil, err
+	}
+	var kept strings.Builder
+	var dropped []Failure
+	for _, f := range all {
+		if drop(f) {
+			dropped = append(dropped, f)
+			continue
+		}
+		b, _ := json.Marshal(f)
+		kept.Write(append(b, '\n'))
+	}
+	if len(dropped) == 0 {
+		return nil, nil
+	}
+	p := filepath.Join(j.dir, "failed.jsonl")
+	if kept.Len() == 0 {
+		return dropped, os.Remove(p)
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, []byte(kept.String()), 0o600); err != nil {
+		return nil, err
+	}
+	return dropped, os.Rename(tmp, p)
 }
 
 // Failures reads the failure list.
