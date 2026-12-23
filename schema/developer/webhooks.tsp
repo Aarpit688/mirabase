@@ -224,7 +224,7 @@ namespace MirabaseDev {
       """)
     @summary("Create a webhook")
     create(@path space_id: DevSpaceRef, @body body: DevCreateWebhookRequest, ...DevWriteHeaders):
-      { @statusCode _: 201; ...DevRateLimitHeaders; @body body: DevCreatedWebhook; } | DevWriteErrors;
+      { @statusCode _: 201; ...DevRateLimitHeaders; @body body: DevCreatedWebhook; } | DevUnchargedWriteErrors;
 
     @get
     @route("/v2/spaces/{space_id}/webhooks")
@@ -255,7 +255,7 @@ namespace MirabaseDev {
       """)
     @summary("Update a webhook")
     update(@path webhook_id: DevId, @body body: DevUpdateWebhookRequest, ...DevWriteHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevWebhook; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevWebhook; } | DevUnchargedWriteErrors;
 
     @delete
     @route("/v2/webhooks/{webhook_id}")
@@ -264,7 +264,7 @@ namespace MirabaseDev {
     @doc("Delete a webhook. Stops deliveries and drops the delivery log. Works without an encryption key. A second delete returns 404 `webhook_not_found`. Needs `knowledge:manage` and ownership of the webhook's Space.")
     @summary("Delete a webhook")
     delete(@path webhook_id: DevId, ...DevRequestHeaders):
-      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevWriteErrors;
+      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevUnchargedWriteErrors;
 
     @post
     @route("/v2/webhooks/{webhook_id}/rotate-secret")
@@ -273,7 +273,7 @@ namespace MirabaseDev {
     @doc("Replace a webhook's signing secret. The response carries the new secret, effective at once with no overlap. Needs `knowledge:manage` and ownership of the webhook's Space.")
     @summary("Rotate a webhook secret")
     rotateSecret(@path webhook_id: DevId, ...DevWriteHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevRotatedWebhookSecret; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevRotatedWebhookSecret; } | DevUnchargedWriteErrors;
 
     @get
     @route("/v2/webhooks/{webhook_id}/deliveries")

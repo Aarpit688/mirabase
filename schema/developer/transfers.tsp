@@ -102,7 +102,7 @@ namespace MirabaseDev {
     @summary("Export a Space")
     createExport(@path space_id: DevSpaceRef, @body body?: DevCreateExportRequest, ...DevWriteHeaders):
       | { @statusCode _: 202; ...DevRateLimitHeaders; ...DevJobLocationHeader; @body body: DevJobReceipt; }
-      | DevWriteErrors;
+      | DevUnchargedWriteErrors;
 
     @post
     @route("/v2/spaces/{space_id}/imports")

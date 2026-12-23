@@ -235,6 +235,15 @@ Template for each release. Keep the headings in this order and leave out the emp
 - API document, `/llms.txt`, and the README files and comments of the SDKs: they said that reads go on for an account
   with no tokens left or blocked by a debt (Mirabase Cloud only). Searches and context requests get 402
   `balance_insufficient` as well; what goes on is listing, reading, downloading, exporting and deleting stored data.
+- API document: search, context, answer, context feedback, the list of knowledge items (with `query`) and the table
+  aggregate list the 402 they answer on a deployment that sells prepaid tokens. Operations that never answer 402 no
+  longer list it: those that only delete or export stored data, cancel a job or an upload, or manage keys, principals,
+  members, webhooks or billing alerts. The description of every 402 names the possible codes and says when a retry
+  helps; before, it read "Client error". In TypeScript, the exported types `operations` and `paths` gain and lose
+  `responses[402]` in the same places.
+- API document and `/llms.txt`: context feedback and table aggregates are named among the calls that are refused when no
+  tokens are left. `/llms.txt` also says which background work waits for tokens (processing of stored content) and which
+  ends as `failed` (imports, background copies and merges, memory dreams).
 - The link to the API page in the README of `@mirabase/sdk` and of `mirabase` on PyPI was relative to this repository and
   led nowhere from the registry pages.
 - The README of `@mirabase/cli` describes the console that `mirabase web` opens, and says that `sync` pushes to a branch.

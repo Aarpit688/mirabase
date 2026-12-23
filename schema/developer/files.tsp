@@ -977,7 +977,7 @@ namespace MirabaseDev {
       """)
     @summary("Delete a file")
     delete(@path space_id: DevSpaceRef, @query path: DevPath, ...DevBranchQuery, ...DevFileDeleteHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevFileDeletion | DevBranchFileDeletion; } | DevVirtualFileError | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevFileDeletion | DevBranchFileDeletion; } | DevVirtualFileError | DevUnchargedWriteErrors;
 
     @get
     @route("/diff")
@@ -1180,7 +1180,7 @@ namespace MirabaseDev {
     @doc("Discard the uploaded parts. Aborting an aborted upload again returns 204; aborting a completed upload returns 409 `upload_not_open`. Needs `knowledge:write`.")
     @summary("Abort an upload")
     abort(@path upload_id: DevId, ...DevRequestHeaders):
-      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevWriteErrors;
+      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevUnchargedWriteErrors;
   }
 
   /** One Entry a principal changed in the period, as its latest change left it. */

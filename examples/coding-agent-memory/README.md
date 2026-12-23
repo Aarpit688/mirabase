@@ -60,7 +60,7 @@ responseMeta(answer)?.tokens?.charged;                                      // w
   dropped. The Space's external id is a readable slug plus a digest of that identity, so `acme/payments-api` and
   `acme/payments_api` never share a Space.
 - **Cost is visible.** `responseMeta(answer)` gives the response's request id, rate-limit state and, on deployments
-  that sell tokens, what the question cost (`tokens.charged`).
+  that sell prepaid tokens, what the question cost (`tokens.charged`).
 
 ## About the offline test
 

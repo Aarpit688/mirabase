@@ -158,7 +158,7 @@ export class MockApi {
           partial: false, rendered: { text, tokens: Math.ceil(text.length / 4) }, usage,
         });
       }
-      // What a deployment that sells tokens adds to a charged response.
+      // What a deployment that sells prepaid tokens adds to a charged response.
       const metered = {
         "ratelimit-limit": "120", "ratelimit-remaining": "117", "ratelimit-reset": "2",
         "mirabase-tokens-charged": "42", "mirabase-tokens-reserved": "0", "mirabase-tokens-remaining": "99958",

@@ -1649,7 +1649,10 @@ namespace MirabaseDev {
     idempotencyKey?: DevIdempotencyKey;
   }
 
-  alias DevRetrievalErrors = DevReadErrors | DevEvidenceChangedError | DevDeadlineExceededError;
+  /** `answer` runs a model, so a key's token limit and the monthly budget refuse it too; they never refuse a search. */
+  alias DevAnswerErrors = DevReadErrors | DevPaymentRequiredError | DevEvidenceChangedError | DevDeadlineExceededError;
+
+  alias DevRetrievalErrors = DevReadErrors | DevBalanceInsufficientError | DevEvidenceChangedError | DevDeadlineExceededError;
 
   @route("/v2/retrieval")
   @tag("Retrieval")
@@ -1677,7 +1680,11 @@ namespace MirabaseDev {
       @path pack_id: DevId,
       @body body: DevContextFeedbackRequest,
       ...DevRequestHeaders,
-    ): { @statusCode _: 204; ...DevRateLimitHeaders; } | DevReadErrors | { @statusCode _: 409; @body body: DevErrorResponse; };
+    ):
+      | { @statusCode _: 204; ...DevRateLimitHeaders; }
+      | DevReadErrors
+      | DevBalanceInsufficientError
+      | { @statusCode _: 409; @body body: DevErrorResponse; };
 
     @post
     @route("/answer")
@@ -1710,7 +1717,7 @@ namespace MirabaseDev {
         /** With `stream: true`: server-sent events, as described on `stream` in the request. */
         @body body: string;
       }
-      | DevRetrievalErrors
+      | DevAnswerErrors
       | { @statusCode _: 502; @body body: DevErrorResponse; };
 
     @post

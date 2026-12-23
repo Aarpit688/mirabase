@@ -424,7 +424,7 @@ namespace MirabaseDev {
     @doc("Abandon a branch. It stays readable for 7 days, then is reclaimed. Abandoning it again returns 200 with the branch; a merged branch returns 409 `branch_not_active`. Needs `knowledge:write`.")
     @summary("Abandon a branch")
     abandon(@path space_id: DevSpaceRef, @path branch_id: DevBranchRef, ...DevRequestHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevBranch; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevBranch; } | DevUnchargedWriteErrors;
 
     @post
     @route("/{branch_id}/checkpoints")

@@ -244,9 +244,9 @@ namespace MirabaseDev {
 
   /**
    * Usage control for prepaid tokens: the price sheet, the monthly budget and alerts, the usage breakdown and the token
-   * limit of a key. Only on deployments that sell tokens; elsewhere 404. Reads need `tenant_admin`, `knowledge:manage`
-   * and a key without Space or metadata restrictions (in the console: the team's owner or an admin); changes are made in
-   * the console only (`ConsoleUsageControl`); the price sheet needs no credentials.
+   * limit of a key. Only on deployments that sell prepaid tokens; elsewhere 404. Reads need `tenant_admin`,
+   * `knowledge:manage` and a key without Space or metadata restrictions (in the console: the team's owner or an admin);
+   * changes are made in the console only (`ConsoleUsageControl`); the price sheet needs no credentials.
    */
   @tag("Billing")
   interface UsageControl {
@@ -292,7 +292,7 @@ namespace MirabaseDev {
     @extension("x-mirabase-feature", "billing")
     @doc("Marks every alert as read.")
     @summary("Acknowledge all alerts")
-    acknowledgeAll(...DevRequestHeaders): { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevAcknowledged; } | DevWriteErrors;
+    acknowledgeAll(...DevRequestHeaders): { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevAcknowledged; } | DevUnchargedWriteErrors;
 
     @post
     @route("/v2/billing/alerts/{alert_id}/acknowledge")
@@ -302,7 +302,7 @@ namespace MirabaseDev {
     @doc("Marks one alert as read. 404 for an alert this account does not have.")
     @summary("Acknowledge an alert")
     acknowledge(@path alert_id: DevId, ...DevRequestHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevAcknowledged; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevAcknowledged; } | DevUnchargedWriteErrors;
 
     @get
     @route("/v2/billing/usage")
