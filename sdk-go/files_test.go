@@ -429,7 +429,7 @@ func TestFilesReadTextWindowFollowsTheWindows(t *testing.T) {
 		`{"entry_id":"ent_1","version_id":"ver_2","view":"text","text":` + jsonText(string(runes[22:])) + `,"content_window":{"offset":22,"returned_chars":9,"total_chars":31,"truncated":false}}`,
 	}
 	for _, w := range windows {
-		f.queue("GET", "/v2/spaces/spc_1/files", jsonReply(200, w))
+		f.queue("GET", "/v2/spaces/spc_1/files", jsonReply(200, w, "Mirabase-Tokens-Charged", "1"))
 	}
 	c, _ := newTestClient(t, f, WithSpace("spc_1"))
 	var got strings.Builder
@@ -441,6 +441,9 @@ func TestFilesReadTextWindowFollowsTheWindows(t *testing.T) {
 		}
 		if i == 0 && (w.VersionID != "ver_2" || w.TotalChars != 31 || len(w.Outline) != 1 || w.Outline[0].Title != "Café plan" || w.Outline[0].Level != 1) {
 			t.Fatalf("first window %+v", w)
+		}
+		if w.ReturnedChars != []int{12, 10, 9}[i] || w.Meta.Tokens.Charged != 1 {
+			t.Fatalf("window %d: %d characters, meta %+v", i, w.ReturnedChars, w.Meta)
 		}
 		got.WriteString(w.Text)
 		if !w.Truncated {
