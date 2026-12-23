@@ -512,6 +512,14 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Console: a memory cited by an answer opens on the Memory page; its link led to Files.
 - Console: the sentence under "Try saying" in an empty Space is about the agent ("The agent looks it up in Mirabase
   first"). It was the agent's own line, "I'll look it up first".
+- Framework integrations: an agent can read a file longer than 20,000 characters to its end. `mirabase_read_file`
+  stopped there with no way to go on, and an agent that wrote the text back replaced the whole file with its beginning
+  (the earlier version stayed in the history). The tool now takes `offset` and returns `next_offset`, and
+  `mirabase_write_file` replaces such a file only when the agent has read all of it or wrote it itself. For a file read
+  in parts, `etag` also says how much was shown; pass it to these tools as it is. In code that calls the SDK, use
+  `version_id`.
+- Framework integrations: `mirabase_write_file` saves `.json`, `.html` and `.csv` files with their own content type
+  instead of `text/plain`.
 - A renamed file is found by its new name. Search kept the name a file had when its text was written: after
   `zebra.md` became `giraffe.md`, "giraffe" found nothing, "zebra" still found the file and showed the old name, and two
   files that swapped names were each found by the other's. A rename now updates the title and the words in search at

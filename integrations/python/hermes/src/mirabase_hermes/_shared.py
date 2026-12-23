@@ -60,6 +60,14 @@ def fit(text: str, limit: int) -> str:
     return text if len(text) <= limit else service_trim(text[-limit:])
 
 
+def _whole(value: Any) -> int | None:
+    """The whole number a model gave, ``None`` for anything else. Some models write 20000 as ``20000.0``, which is an
+    integer in JSON Schema."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or value % 1 != 0:
+        return None
+    return int(value)
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: ToolName
@@ -107,6 +115,41 @@ def _text(value: Any) -> str | None:
     return value if isinstance(value, str) and value != "" else None
 
 
+# The ETag of a file too long for one read also says how many characters from its start the agent was shown, of how
+# many: ``"ver_9@20000/45000"``. The agent passes it on when it reads on and when it writes, so nothing is kept between
+# calls: one set of tools can serve many conversations, and be built again for each call. The service gets the part
+# before the ``@``.
+_SHOWN_PART = re.compile(r'"?([^"]+)@(\d+)/(\d+)"?', re.ASCII)
+
+
+@dataclass(frozen=True)
+class _ShownPart:
+    etag: str
+    shown: int
+    total: int
+
+
+def _shown_part(value: str | None) -> _ShownPart | None:
+    match = _SHOWN_PART.fullmatch(value or "")
+    return None if match is None else _ShownPart(f'"{match[1]}"', int(match[2]), int(match[3]))
+
+
+def _etag_of_part(etag: str, shown: int, total: int) -> str:
+    return '"{}@{}/{}"'.format(etag.replace('"', ""), shown, total)
+
+
+_CONTENT_TYPES = (
+    (r"\.(md|markdown)\Z", "text/markdown"),
+    (r"\.json\Z", "application/json"),
+    (r"\.html?\Z", "text/html"),
+    (r"\.csv\Z", "text/csv"),
+)
+
+
+def _content_type_of(path: str) -> str:
+    return next((kind for name, kind in _CONTENT_TYPES if re.search(name, path, re.I)), "text/plain")
+
+
 def passage_of(hit: dict[str, Any]) -> dict[str, Any]:
     """A search hit or context item as the model and your app see it: where it came from, and the passage."""
     keys = ("citation_id", "title", "text", "path", "url", "score", "entry_id", "version_id", "space_id")
@@ -149,11 +192,40 @@ def tool_specs(
     reviews the diff and merges; ``read_only`` leaves out the tools that write."""
     retrieval: dict[str, Any] = {} if spaces is None else {"spaces": spaces}
     on_branch: dict[str, Any] = {} if branch is None else {"branch": branch}
+    # Without the read tool the agent was never shown a part of a file, so there is nothing it could take for the
+    # whole.
+    reads = include is None or "mirabase_read_file" in include
+
+    def unread_rest(path: str, part: _ShownPart | None) -> dict[str, str] | None:
+        """Why the agent may not replace the whole file, for the model to read, or ``None``."""
+        if part is not None and part.shown >= part.total:
+            return None
+        if part is not None:
+            total = part.total
+        else:
+            try:
+                total = len(client.files.view(path, "text", **on_branch).get("text") or "")
+            except MirabaseError as error:
+                unreadable = unreadable_file(error)
+                if unreadable is not None and unreadable["error"] == "processing":
+                    return unreadable
+                # No text to be shown in part, no such file yet, or a key that writes and does not read.
+                if unreadable is not None or error.status in (403, 404):
+                    return None
+                raise
+            if total <= max_read_chars:
+                return None
+        return {
+            "error": "not_read_to_the_end",
+            "message": f"Not written: this file has {total} characters and one read shows at most {max_read_chars}, so "
+            "writing the whole file could delete text you have not seen. Read it with mirabase_read_file from the "
+            "start (offset null), then on from each next_offset with version set to the etag you got, and pass the "
+            "etag of the last part as if_match. To keep this file as it is, write to another path.",
+        }
 
     def search(args: dict[str, Any]) -> dict[str, Any]:
-        limit = args.get("limit")
-        whole = isinstance(limit, int) and not isinstance(limit, bool)
-        limit = min(max(1, limit), max_results) if whole else max_results
+        limit = _whole(args.get("limit"))
+        limit = max_results if limit is None else min(max(1, limit), max_results)
         path = _text(args.get("path"))
         query = fit(str(args.get("query") or ""), SEARCH_QUERY_MAX_CHARS)
         hits = client.search(query, limit=limit, path=path, **retrieval)
@@ -192,8 +264,17 @@ def tool_specs(
         # carries no version; its ETag comes from ``stat``, read first, so a write based on this text can fail but
         # never overwrite a newer change.
         path = str(args.get("path") or "")
+        offset = max(0, _whole(args.get("offset")) or 0)
         version = _text(args.get("version"))
+        before = _shown_part(version)
+        # A path the branch changed has no versions to ask for, and its ETag is a hash: the file must still be at it.
+        hashed = before is not None and before.etag.startswith('"sha256:')
+        if before is not None:
+            version = None if hashed else before.etag.strip('"')
         stat = client.files.stat(path, branch=branch) if branch is not None and version is None else None
+        if hashed and before is not None and (stat is None or stat.etag != before.etag):
+            message = "This file changed since you read the part before. Read it again from the start."
+            return {"path": path, "error": "changed", "message": message}
         try:
             content = client.files.view(path, "text", version=version, **on_branch)
         except MirabaseError as error:
@@ -207,22 +288,42 @@ def tool_specs(
         out: dict[str, Any] = {"notice": STORED_CONTENT_NOTICE, "path": path}
         if version_id:
             out["version_id"] = version_id
+        total = len(text)
+        end = min(total, offset + max_read_chars)
+        whole = total <= max_read_chars and offset == 0
         if etag:
-            out["etag"] = etag
-        out["text"] = text[:max_read_chars]
-        out["truncated"] = len(text) > max_read_chars
+            # What was shown counts from the start of the same text, without a gap.
+            shown = before.shown if before is not None and before.total == total else 0
+            shown = max(shown, end) if offset <= shown else shown
+            out["etag"] = etag if whole else _etag_of_part(etag, shown, total)
+        out["text"] = text[offset:end]
+        out["truncated"] = end < total
+        if not whole:
+            out["total_chars"] = total
+        if end < total:
+            out["next_offset"] = end
+            out["message"] = (
+                f"This is not the whole file. To read on, call again with offset {end} and version set to the etag."
+            )
         return out
 
     def write_file(args: dict[str, Any]) -> dict[str, Any]:
         path = str(args.get("path") or "")
+        content = str(args.get("content") or "")
         if_match = _text(args.get("if_match"))
-        if if_match is not None and not if_match.startswith('"'):
+        part = _shown_part(if_match)
+        if part is not None:
+            if_match = part.etag
+        elif if_match is not None and not if_match.startswith('"'):
             if_match = f'"{if_match}"'
-        content_type = "text/markdown" if re.search(r"\.(md|markdown)$", path, re.I) else "text/plain"
-        written = client.files.write(
-            path, str(args.get("content") or ""), content_type=content_type, if_match=if_match, **on_branch
-        )
+        refused = unread_rest(path, part) if reads or part is not None else None
+        if refused is not None:
+            return {"path": path, **refused}
+        written = client.files.write(path, content, content_type=_content_type_of(path), if_match=if_match, **on_branch)
         out = {"path": path, "version_id": written["version_id"]}
+        if len(content) > max_read_chars:
+            # The agent knows the whole of a long file it wrote, so it can write it again.
+            out["etag"] = _etag_of_part(written.get("etag") or written["version_id"], len(content), len(content))
         if branch is not None:
             out["branch"] = branch
         return out
@@ -266,12 +367,20 @@ def tool_specs(
         ToolSpec(
             "mirabase_read_file",
             "Read a file in Mirabase by path, such as /notes/plan.md. Returns its text (for a PDF or document, the "
-            "extracted text) and version_id; pass the version_id as if_match when you write the file back, so you "
-            "never overwrite someone else's change.",
+            "extracted text), version_id and etag; pass the etag as if_match when you write the file back, so you "
+            "never overwrite someone else's change. A long file comes in parts: while truncated is true, call again "
+            "with offset set to next_offset and version set to etag. Read every part before you write the file back.",
             _object(
                 {
                     "path": {"type": "string", "description": "The file's path, starting with /."},
-                    "version": _nullable("string", "A version id to read an older version. Null for the latest."),
+                    "offset": _nullable(
+                        "integer", "To read on: the next_offset of the part before. Null for the start.", minimum=0
+                    ),
+                    "version": _nullable(
+                        "string",
+                        "To read on: the etag of the part before. Or a version id, for an older version. Null for the "
+                        "latest.",
+                    ),
                 }
             ),
             False,
@@ -280,8 +389,8 @@ def tool_specs(
         ToolSpec(
             "mirabase_write_file",
             "Create or replace a text file in Mirabase by path. Every write is a new version, so it can be compared "
-            "and reverted. Pass if_match (the version_id or etag from your last read) to fail instead of overwriting "
-            "a newer change."
+            "and reverted. Pass if_match (the etag from your last read) to fail instead of overwriting a newer "
+            "change. A file longer than one read shows is replaced only after you read all its parts."
             + ("" if branch is None else " Writes go to a branch that a person reviews before merging."),
             _object(
                 {
@@ -290,7 +399,11 @@ def tool_specs(
                         "description": "The file's path, starting with /, such as /notes/summary.md.",
                     },
                     "content": {"type": "string", "description": "The whole new content of the file."},
-                    "if_match": _nullable("string", "The version_id or etag you read. Null to write regardless."),
+                    "if_match": _nullable(
+                        "string",
+                        "The etag you read, of the last part of a long file, or a version_id. Null to write "
+                        "regardless.",
+                    ),
                 }
             ),
             True,

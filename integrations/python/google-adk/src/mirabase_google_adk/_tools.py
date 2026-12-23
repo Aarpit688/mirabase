@@ -86,7 +86,8 @@ def mirabase_tools(
             client = service.space_of(app_name, user_id, create=spec.writes)
             if client is None:
                 return None
-            return tool_specs(client, include=[spec.name], **options)[0]
+            # With the same ``include``: writing is checked against what the agent can have read.
+            return next(one for one in tool_specs(client, include=include, **options) if one.name == spec.name)
 
         return scoped
 

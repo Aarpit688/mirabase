@@ -7,6 +7,8 @@ description: "Use Mirabase as the memory and file store of the Vercel AI SDK, La
 
 Each integration is a thin package over the official SDK (`mirabase` on PyPI, `@mirabase/sdk` on npm). It wraps the client you already have, offers the same five tools under the same names (`mirabase_search`, `mirabase_answer`, `mirabase_read_file`, `mirabase_write_file`, `mirabase_list_files`), cites sources by file path and version, and keeps one Space per end user when you pass `mb.space_for(user_id)` (`mb.spaceFor(userId)` in TypeScript). Every package is tested offline against a stand-in API server and the framework's own scripted model.
 
+A read returns at most 20,000 characters. A longer file comes in parts, and the agent reads on from `next_offset`. It can replace such a file only after it has read every part, or when it wrote the file itself; otherwise the tool answers `not_read_to_the_end` and writes nothing. An agent with the writing tool but not the reading tool is not checked.
+
 <!-- table: Integrations -->
 
 | Framework | Package | What it gives you | Tested with | Guide |

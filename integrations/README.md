@@ -6,6 +6,11 @@ provide tools offer the same five under the same names (`mirabase_search`, `mira
 file path and version, and an integration keeps one Space per end user when you give it a client pinned with
 `mb.spaceFor(userId)` (`mb.space_for(user_id)` in Python). MCP clients use the engine's own `mira.*` tools.
 
+`mirabase_read_file` gives a long file in parts (20,000 characters each, `maxReadChars` or `max_read_chars` to change
+it), with `next_offset` to read on. `mirabase_write_file` replaces a file that is longer than one part only when the
+agent has read it to its end, or wrote it; otherwise it answers `not_read_to_the_end` and writes nothing. An agent that
+is given the writing tool without the reading tool is not checked.
+
 **Status.** Everything here is `0.11.8`, Apache-2.0, and released with the SDKs under the same version, by the
 same release tag: each package is on npm or PyPI and takes the SDK of its own minor version. To change one,
 build it from this checkout (see "Develop").
