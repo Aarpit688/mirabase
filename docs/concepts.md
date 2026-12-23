@@ -182,7 +182,7 @@ Knowledge is not a separate resource. It is the processing state of an Entry. Af
 | `readable` | Committed | Read the original by path or id |
 | `searchable` | Text up to 64 KiB from the request body is in the freshness buffer | Lexical search |
 | `indexed` | Processing finished | Full-text, vector, and reranked search |
-| `failed` | Processing failed; the bytes remain readable | Read the original, or call `reprocess` |
+| `failed` | Processing failed; the bytes remain readable | Read the original, or call `reprocess`. Text that was `searchable` stays found by its words when only indexing failed (`embedding_unavailable`, `indexing_interrupted`) |
 
 A write is committed before processing finishes. To wait for processing, send `Prefer: wait=N` on the write request (see `PUT /v2/spaces/{space_id}/files`). `N` is at most 10 seconds, or 30 with `for=memories` on a conversation `ingest`; a larger value is `422 validation_error` ([Waiting for processing](api.md#waiting-for-processing)).
 

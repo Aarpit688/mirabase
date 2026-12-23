@@ -1,7 +1,8 @@
 import { isMainChainStage } from "./main-chain.js"
 import { isPostPublishRequestError } from "./failure-policy.js"
-import { settleFreshText } from "../fresh-text/buffer.js"
-import { noteProcessingStepFinished, recordProcessingEvent } from "../change-feed/feed.js"
+import { failedButServed, settleFreshText } from "../fresh-text/buffer.js"
+import { noteProcessingStepFinished, recordProcessingEvent, recordVersionSettled } from "../change-feed/feed.js"
+import { indexFailureCode, interruptedReason } from "./index-failure.js"
 import { fallBackFromUnusableLatest } from "../processing/fallback-latest.js"
 import { z } from "zod"
 
@@ -160,7 +161,11 @@ async function applyTerminalFailure(
       }
       // Runs after the fallback, which takes the Space lock when it rewrites `entries`. A first version without
       // fallback takes no other lock, so no cycle can form.
-      if (changed.rows.length > 0) await settleFreshText(db, job)
+      if (changed.rows.length > 0) {
+        // The text was read and only the indexing gave up: search keeps finding it by words until a reprocess.
+        if (failedButServed(editing ? "discarded" : "failed", message)) recordVersionSettled(db, job.entryId)
+        else await settleFreshText(db, job)
+      }
       return false
     }
     case "cleanup":
@@ -232,6 +237,8 @@ export async function failLeasedJob(db: Db, lease: JobLease, error: Error): Prom
     await assertActiveLease(tx, lease)
     const editing = await lockFailureVersion(tx, lease) === "editing"
     const sanitized = sanitizeProcessorError(error)
+    const indexFailure = indexFailureCode(lease.stage, error)
+    const reason = indexFailure === undefined ? sanitized.message : `${indexFailure}: ${sanitized.message}`
     // Backoff depends on the error type. Quotas are settled per minute, so second-scale backoff would hit the same
     // window three times and fail the content. An edit has one retry left and always waits 300 seconds, even for
     // unclassified errors; a first version keeps the ordinary backoff.
@@ -301,7 +308,7 @@ export async function failLeasedJob(db: Db, lease: JobLease, error: Error): Prom
         lease.id,
         lease.leaseToken,
         editing ? MAX_EDIT_JOB_ATTEMPTS : MAX_JOB_ATTEMPTS,
-        sanitized.message,
+        reason,
         retryDelaySeconds,
         permanent,
         rateLimitGrind,
@@ -315,7 +322,7 @@ export async function failLeasedJob(db: Db, lease: JobLease, error: Error): Prom
     const job = FailedJobSchema.parse(value)
     await finishLeaseRun(tx, lease, { status: "failed", errorCode: sanitized.code })
     if (job.status === "failed") {
-      deadLettered = await applyTerminalFailure(tx, lease, sanitized.message, editing)
+      deadLettered = await applyTerminalFailure(tx, lease, reason, editing)
       return { kind: "failed", attempts: job.attempts }
     }
     return { kind: "retried", attempts: job.attempts }
@@ -670,13 +677,13 @@ async function reclaimOne(tx: Parameters<typeof assertActiveLease>[0], value: Re
       job.id,
       job.cancel_requested ? "cancelled" : terminal ? "failed" : "queued",
       job.cancel_requested ? 0 : 1,
-      job.cancel_requested ? "cancelled" : "lease expired",
+      job.cancel_requested ? "cancelled" : interruptedReason(job.stage, "lease expired"),
       editing && !terminal && !job.cancel_requested ? EDIT_RETRY_DELAY_SECONDS : 0,
     ],
   )
   if (job.cancel_requested) return { kind: "cancelled" }
   if (terminal) {
-    const died = await applyTerminalFailure(tx, failureJob, "lease expired", editing)
+    const died = await applyTerminalFailure(tx, failureJob, interruptedReason(job.stage, "lease expired"), editing)
     return { kind: "failed", stage: job.stage, died }
   }
   return { kind: "requeued", stage: job.stage }

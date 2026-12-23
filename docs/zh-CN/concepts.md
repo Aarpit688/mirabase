@@ -185,7 +185,7 @@ Entry 是一份来源的稳定身份：文件、网址或一段文本。每次�
 | `readable` | 已提交 | 按路径或 id 读取原件 |
 | `searchable` | 请求体中 64 KiB 以内的文本已进入新鲜缓冲 | 词法检索 |
 | `indexed` | 处理完成 | 全文检索、向量检索和重排检索 |
-| `failed` | 处理失败，字节仍可读 | 读取原件，或调用 `reprocess` |
+| `failed` | 处理失败，字节仍可读 | 读取原件，或调用 `reprocess`。若仅索引失败（`embedding_unavailable`、`indexing_interrupted`），原本 `searchable` 的文本仍可按字词搜到 |
 
 写入在处理完成之前就已提交。需要等待处理完成时，在写入请求中传入 `Prefer: wait=N`（见 `PUT /v2/spaces/{space_id}/files`）。`N` 最多 10 秒；对话 `ingest` 带 `for=memories` 时最多 30 秒；超出返回 `422 validation_error`（见 [Waiting for processing](../api.md#waiting-for-processing)）。
 

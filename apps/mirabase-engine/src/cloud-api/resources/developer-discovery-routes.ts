@@ -746,7 +746,8 @@ Every write receipt carries \`status\` for the version it produced: \`state\` is
 \`processed\` (every later step, such as memory distillation, has ended), \`no_content\`, \`failed\`, \`discarded\`
 or \`superseded\`, and \`terminal\` says it will not change on its own. Follow it with
 \`GET /v2/versions/{version_id}/status\`, or up to 100 at once with \`POST /v2/versions/batch-status\`; both are reads
-and never charged. A version you cannot see is \`not_found\`, the same as one that does not exist.
+and never charged. A version you cannot see is \`not_found\`, the same as one that does not exist. \`searchable\` says
+whether search finds the version now: it can be true with \`failed\`, when the text was read but indexing it failed.
 
 \`GET .../files?path=\` returns bytes; \`view=meta\` the Entry; \`view=text\`, \`table\`, \`recognized\` a
 content view, and \`version=\` picks an older version. \`view=text\` works on a text file right after the
@@ -916,7 +917,9 @@ version is indexed, and \`failed\` when processing gave up. A failure carries \`
 (the page could not be fetched), \`url_no_readable_content\` (fetched, but no article text: ingest the text itself),
 \`unsupported_input\`, \`document_too_large\`, \`no_chunks\`, \`extraction_timeout\` (reading the file ran out of
 its time budget: convert it to PDF or plain text, or split it), \`quota_exceeded\` (your account's monthly model quota
-cannot cover the step: reprocess next month or after the limit is raised), or \`job_failed\`. \`POST .../reprocess\` retries a failed
+cannot cover the step: reprocess next month or after the limit is raised), \`embedding_unavailable\` (the embedding
+service failed or refused) and \`indexing_interrupted\` (the worker or the search index stopped): reprocess after
+either, and until then a small text file stays found by its words; or \`job_failed\`. \`POST .../reprocess\` retries a failed
 version or processes the latest one again; work already in flight is 409 \`job_in_flight\`.
 
 \`GET .../processing\` also says where the version is: \`stage\` is \`queued\`, \`extracting\`, \`indexing\`, \`enriching\`
@@ -1088,6 +1091,7 @@ create a Space and import.
 inside a subtree, \`limit\` up to 50 and \`include: ["memory"]\`. Without \`space_ids\` it covers every Space
 you can read, so you do not need one to start. A small text file is findable on the next request:
 those hits carry \`freshness: "pending_index"\` and matched by words only, until processing finishes.
+\`index_failed: true\` beside it means indexing failed: call \`POST /v2/entries/{entry_id}/reprocess\`.
 \`score\` compares hits inside one response and nothing else.
 
 ${LLMS_TXT_ADDED_1124.searchMemories}\`filter\` narrows \`search\`, \`context\` and \`answer\` alike, and needs at least one condition:

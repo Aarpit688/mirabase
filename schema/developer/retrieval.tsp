@@ -223,6 +223,7 @@ namespace MirabaseDev {
     "stated_date",
     "stated_date_from",
     "freshness",
+    "index_failed",
     "memory",
   }
 
@@ -810,6 +811,9 @@ namespace MirabaseDev {
     /** `pending_index` means the item came from the freshness buffer, lexically only. */
     freshness?: "pending_index";
 
+    /** Only with `freshness`, and only `true`: indexing this version failed, so it stays found by its words only until `POST /v2/entries/{entry_id}/reprocess` succeeds. */
+    index_failed?: true;
+
     /** On `memory` items. */
     memory_kind?: string;
 
@@ -1175,6 +1179,9 @@ namespace MirabaseDev {
 
     /** `pending_index` means the match came from the freshness buffer, lexically only. */
     freshness?: "pending_index";
+
+    /** Only with `freshness`, and only `true`: indexing this version failed, so it stays found by its words only until `POST /v2/entries/{entry_id}/reprocess` succeeds. */
+    index_failed?: true;
 
     /**
      * Only on deployments with evidence-based memory enabled: the confirmed memory distilled from this

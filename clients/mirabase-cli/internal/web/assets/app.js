@@ -704,7 +704,7 @@
           ...(hits.length
             ? hits.map((h, i) =>
                 resultCard(
-                  [`#${i + 1} ${h.path || h.title || h.entry_id}`, `score ${Number(h.score || 0).toFixed(3)}${h.freshness === "pending_index" ? ", not indexed yet" : ""}`],
+                  [`#${i + 1} ${h.path || h.title || h.entry_id}`, `score ${Number(h.score || 0).toFixed(3)}${h.index_failed ? ", indexing failed" : h.freshness === "pending_index" ? ", not indexed yet" : ""}`],
                   String(h.text || "").slice(0, 600),
                 ),
               )

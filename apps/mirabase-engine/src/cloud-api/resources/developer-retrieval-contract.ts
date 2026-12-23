@@ -163,7 +163,7 @@ export const SEARCH_OUTPUTS = ["passages", "memories"] as const
  * `title`, `text`, `score`, `citation_id`, `source_type`) are always present.
  */
 export const SEARCH_HIT_OPTIONAL_FIELDS = [
-  "space_id", "path", "url", "occurred_at", "modified_at", "stated_date", "stated_date_from", "freshness", "memory",
+  "space_id", "path", "url", "occurred_at", "modified_at", "stated_date", "stated_date_from", "freshness", "index_failed", "memory",
 ] as const
 export type SearchHitOptionalField = (typeof SEARCH_HIT_OPTIONAL_FIELDS)[number]
 
@@ -264,6 +264,7 @@ const RoutedItemSchema = z.object({
   is_current_version: z.literal(false).optional(),
   flags: z.array(RoutedContextFlagSchema).min(1).optional(),
   freshness: z.literal("pending_index").optional(),
+  index_failed: z.literal(true).optional(),
   memory_kind: z.string().optional(),
   change: z.object({ op: z.string(), at: z.string() }).strict().optional(),
   memory: RoutedMemorySchema.optional(),
@@ -385,6 +386,7 @@ export const DeveloperSearchHitSchema = z.object({
   stated_date: StatedDate.optional(),
   stated_date_from: z.enum(STATED_DATE_SOURCES).optional(),
   freshness: z.literal("pending_index").optional(),
+  index_failed: z.literal(true).optional(),
   memory: RoutedMemorySchema.optional(),
   explain: HitExplainSchema.optional(),
 }).strict()

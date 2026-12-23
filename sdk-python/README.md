@@ -102,7 +102,7 @@ a method on `mb.raw`, which is not pinned: it sends what you pass.
 
 Three results are easy to misread. A memory made with `mb.memories.create` is not in `mb.search(...)` unless you
 pass `include=["memory"]` (`mb.memories.list(q="...")` matches memory text literally). A write can be `searchable`
-before it is indexed: its hits carry `freshness="pending_index"` and a long file is found by its first 64 KiB only, so
+before it is indexed: its hits carry `freshness="pending_index"` and matched by words only, and a file over 64 KiB is not found yet, so
 wait with `mb.processing.wait(receipt)` (below) instead of trusting the write response. And `mb.answer` returns
 normally with `status == "abstained"` when it has no answer, for example `reason == "deadline_exceeded"` after 20
 seconds on a slow local model: read `status` every time. A server you run gets more time with

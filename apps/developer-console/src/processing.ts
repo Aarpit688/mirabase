@@ -441,10 +441,21 @@ export function processingSummaryText(counts: Counts, language: Language, option
   return { lead, segments, text: `${lead}${segments.map((segment) => segment.text).join(" · ")}` }
 }
 
+/** Failures of the indexing step alone: the text was read, and small text files are still found by their words. */
+const INDEX_FAILURES: readonly string[] = ["embedding_unavailable", "indexing_interrupted"]
 /** Failure codes a second try can fix (a timeout, a page that did not load, a model that was not set up yet). */
-const RETRYABLE_FAILURES: ReadonlySet<string> = new Set(["extraction_timeout", "url_fetch_failed", "not_configured"])
+const RETRYABLE_FAILURES: ReadonlySet<string> = new Set(["extraction_timeout", "url_fetch_failed", "not_configured", ...INDEX_FAILURES])
 /** Failure codes the same bytes will fail again on: the file itself has to change. */
 const FINAL_FAILURES: ReadonlySet<string> = new Set(["document_too_large", "upload_type_mismatch", "unsupported_input", "no_chunks", "url_no_readable_content"])
+
+/**
+ * What a failed file can still do, said above the reason. `searchable` is the version's write status; without it (the
+ * list, an older deployment) the sentence claims no more than is known.
+ */
+export function failureLead(code: string | undefined, searchable?: boolean): "detail.failed" | "detail.indexFailed" | "detail.indexFailedWords" {
+  if (searchable === true) return "detail.indexFailedWords"
+  return code !== undefined && INDEX_FAILURES.includes(code) && searchable === undefined ? "detail.indexFailed" : "detail.failed"
+}
 
 /** Whether reprocessing can help a failure with this code: yes for transient, unknown and internal codes. */
 export function canReprocessCode(code: string | undefined): boolean {

@@ -84,6 +84,18 @@ describe("writeStatusOf", () => {
     expect(old).toMatchObject({ state: "failed", retryable: false, error: { code: "job_failed" } })
   })
 
+  test("failed while the write buffer still serves the text: searchable only for an indexing failure of the latest version", () => {
+    const failed = (error: string, more: Parameters<typeof facts>[0] = {}) =>
+      writeStatusOf(facts({ versionStatus: "failed", versionError: error, active: [], fresh: true, ...more }))
+    for (const code of ["embedding_unavailable", "indexing_interrupted"]) {
+      expect(failed(`${code}: x`), code).toMatchObject({ state: "failed", terminal: true, searchable: true, retryable: true, error: { code } })
+      expect(failed(`${code}: x`, { fresh: false }), code).toMatchObject({ searchable: false })
+      expect(failed(`${code}: x`, { latestVersionId: "ver_2" }), code).toMatchObject({ searchable: false })
+    }
+    expect(failed("boom")).toMatchObject({ searchable: false })
+    expect(failed("document_too_large: 9 MB")).toMatchObject({ searchable: false })
+  })
+
   test("one reprocess increments attempt (main-chain jobs retired as dead without a reason)", () => {
     expect(writeStatusOf(facts({ failures: [{ stage: "parse", status: "dead", deadReason: null }] })).attempt).toBe(2)
     // A job killed by the watchdog (with a reason) is not a reprocess.

@@ -158,7 +158,7 @@ export function createSearch(context: ClientContext): SearchResource {
   /**
    * Finds passages by meaning across the files, knowledge and, with
    * `include: ["memory"]`, memories the key can read. A file written a moment ago is already found,
-   * lexically, marked `freshness: "pending_index"`. `partial` on the result is true when the hits may be
+   * lexically, marked `freshness: "pending_index"` (and `index_failed: true` if indexing it failed). `partial` on the result is true when the hits may be
    * incomplete. `explain: true` adds `explain` to each hit (which branches found it, its rank before and after
    * reranking, the terms it matched) and to the result; the hits and their order do not change.
    */

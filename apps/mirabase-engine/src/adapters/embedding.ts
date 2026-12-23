@@ -3,7 +3,8 @@ import { createHash } from "node:crypto"
 // Imported from the migration directly, not through `db/db.js`: embedder selection needs it, and some tests replace
 // `db/db.js` entirely (keeping only `openDb`).
 import { EMBED_DIM } from "../migrations/schema-names.js"
-import { ProviderRateLimitError, ProviderUnavailableError } from "../processing-contracts.js"
+import { PROVIDER_ACCESS_STATUSES, ProviderAccessError, ProviderRateLimitError, ProviderUnavailableError } from "../processing-contracts.js"
+import { CONTENT_INSPECTION_ERROR_CODES } from "../processing-contracts/provider-error-code.js"
 import { segmentForFts } from "@mirabase/lexical"
 import {
   elapsedMs,
@@ -495,7 +496,7 @@ export function createOpenAIEmbedder(
           : { error: { message: typeof (raw as { error?: unknown } | null)?.error === "string" ? (raw as { error: string }).error : undefined } }
         : raw) as {
         data?: { embedding?: number[]; index?: number }[]
-        error?: { message?: string | undefined }
+        error?: { message?: string | undefined; code?: unknown }
       }
       reported = response.ok && !tei ? parseOpenAiUsage(body) : undefined
       const rows = body.data
@@ -510,6 +511,10 @@ export function createOpenAIEmbedder(
         // A 5xx means the upstream failed this time, not that the texts are bad: the job layer retries at minute-level
         // intervals.
         if (response.status >= 500) throw new ProviderUnavailableError(message)
+        // Some providers answer a failed content check with 403 too: that one is about the texts.
+        if (PROVIDER_ACCESS_STATUSES.has(response.status) && !CONTENT_INSPECTION_ERROR_CODES.has(String(body.error?.code))) {
+          throw new ProviderAccessError(message)
+        }
         throw new Error(message)
       }
       const ordered = [...rows].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))

@@ -1,7 +1,8 @@
 import type { Queryable } from "@mirabase/database"
 
-import { errorColumnsSql } from "../processing-contracts/error-code.js"
+import { errorCodeOf, errorColumnsSql } from "../processing-contracts/error-code.js"
 import { changeMark, noteProcessingStepFinished, recordProcessingEvent, rewindChanges } from "../change-feed/feed.js"
+import { interruptedReason } from "./index-failure.js"
 import { isMainChainStage } from "./main-chain.js"
 
 /**
@@ -22,8 +23,9 @@ export const DEAD_REASONS = ["reclaim_failed", "stranded_queued", "stuck_unlease
 export type DeadReason = (typeof DEAD_REASONS)[number]
 
 /**
- * Error stored on a main-chain version that is still in progress. It carries no error-code prefix, so the public API
- * reports the generic `job_failed`, as it does when reclaim runs out of attempts.
+ * Error stored on a main-chain version that is still in progress, as when reclaim runs out of attempts: after the text
+ * was read it gets the `indexing_interrupted:` prefix, and a version in the fresh-text buffer stays findable by words.
+ * For `parse` it carries no prefix, so the public API reports the generic `job_failed`.
  */
 export const DEAD_VERSION_ERROR = "processing abandoned after repeated failures"
 
@@ -64,13 +66,14 @@ export async function markJobDead(
   await tx.query("SAVEPOINT dead_letter_side_effects")
   try {
     if (isMainChainStage(row.stage)) {
+      const reason = interruptedReason(row.stage, DEAD_VERSION_ERROR)
       const failed = await tx.query(
         `UPDATE versions SET status = 'failed', error = $2${errorColumnsSql("$2::text", "versions")}, updated_at = now()
           WHERE id = $1 AND status IN ('accepted', 'processing', 'indexed') RETURNING id`,
-        [row.version_id, DEAD_VERSION_ERROR],
+        [row.version_id, reason],
       )
       if (failed.rows.length > 0) {
-        recordProcessingEvent(tx, { entryId: row.entry_id, versionId: row.version_id, op: "processing_failed", detail: { state: "failed", error_code: "job_failed" } })
+        recordProcessingEvent(tx, { entryId: row.entry_id, versionId: row.version_id, op: "processing_failed", detail: { state: "failed", error_code: errorCodeOf({ message: reason }, "job_failed") } })
       }
     } else if (row.stage === "cleanup" || row.stage === "purge") {
       await tx.query(

@@ -64,7 +64,7 @@ func main() {
 
 Three results are easy to misread. A memory made with `Memories.Create` is not in `Search` unless the params set
 `IncludeMemory` (`Memories.List` with `Q` matches memory text literally). A write can be searchable before it is
-indexed: a long file is then found by its first 64 KiB only, so check the processing state before you trust a search
+indexed: it is then matched by words only, and a file over 64 KiB is not found yet, so check the processing state before you trust a search
 right after a write. And `Answer` returns without an error and with `Status == "abstained"` when it has no answer, for
 example `Reason == "deadline_exceeded"` after 20 seconds on a slow local model: read `Status` every time. A server you
 run gets more time with `MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` ([API, what a search returns](../docs/api.md#what-a-search-returns-and-what-an-answer-can-be)).

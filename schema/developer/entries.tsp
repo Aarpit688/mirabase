@@ -8,7 +8,8 @@ using TypeSpec.OpenAPI;
 namespace MirabaseDev {
   /**
    * `readable` after commit. `searchable` means lexical search already finds it: text in the request body, up to 64
-   * KiB. `indexed` once processing is done. `failed` when it gives up; the bytes stay readable.
+   * KiB. `indexed` once processing is done. `failed` when it gives up; the bytes stay readable, and text that was
+   * `searchable` stays found by its words when only indexing failed (`searchable` in the version's status says so).
    */
   union DevKnowledgeState {
     "readable",
@@ -792,7 +793,11 @@ namespace MirabaseDev {
    * deployment has no image or speech recognition, or another step the content needs: the file is stored and readable,
    * and can be reprocessed once that step is enabled), `quota_exceeded` (the account's monthly model quota on the
    * `free` plan cannot cover this step, for example transcribing a long recording, so it was not run: the file is stored;
-   * reprocess it next month or after the plan is upgraded). A deployment that runs its own plugins can also return
+   * reprocess it next month or after the plan is upgraded), `embedding_unavailable` (the embedding service did not answer,
+   * was over its limit or refused the deployment's request, so the content was read but not fully indexed: reprocess it
+   * once the service works), `indexing_interrupted` (indexing stopped before it finished, because the worker stopped or
+   * the search index or file store did not answer: reprocess it). After these two, text of up to 64 KiB that was already
+   * `searchable` stays found by its words. A deployment that runs its own plugins can also return
    * `hook_failed` (a processing hook failed, so the content was not processed: the file is stored; reprocess it after
    * the hook is fixed), `ingest_rejected` (the deployment's ingest policy rejected the content) and
    * `parser_plugin_failed` (the parser plugin the deployment uses for this file type could not read the file). Other

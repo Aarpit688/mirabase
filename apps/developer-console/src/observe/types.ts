@@ -102,6 +102,7 @@ export type ResultHit = {
   readonly stated_date?: string
   readonly stated_date_from?: string
   readonly freshness?: string
+  readonly index_failed?: boolean
   readonly memory?: { readonly id: string; readonly kind: string; readonly text: string }
   readonly explain?: HitExplain
 }

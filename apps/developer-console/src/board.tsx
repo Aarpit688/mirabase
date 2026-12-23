@@ -5,7 +5,7 @@ import { lookup, useI18n, type Language, type MessageKey } from "./i18n.ts"
 import { DataActionsContext, FileActions, useEntryProcessing, type Notice } from "./actions.tsx"
 import { knowledgeApi } from "./knowledge-api.ts"
 import { MemoryActions } from "./memory-actions.tsx"
-import { failureReasonText, FILE_STATE_LABEL, fileStateOf, stageOf, type Stage } from "./processing.ts"
+import { failureLead, failureReasonText, FILE_STATE_LABEL, fileStateOf, stageOf, type Stage } from "./processing.ts"
 import { formatBytes } from "./snippets.ts"
 import { ModalityIcon, parsedSummary } from "./pages/DataView.tsx"
 import {
@@ -646,7 +646,7 @@ function FileDetail({ board, selection, onSelect, close, heading, card, action, 
       </dl>
       {failed && (
         <p className="note note-error small">
-          {t(olderServed ? "detail.olderServed" : "detail.failed")}<br />{failureReasonText(code, language)}
+          {t(olderServed ? "detail.olderServed" : failureLead(code, processing?.write_status?.searchable))}<br />{failureReasonText(code, language)}
         </p>
       )}
       {action}

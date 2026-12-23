@@ -10,6 +10,16 @@ export class ProviderUnavailableError extends Error {
   override readonly name = "ProviderUnavailableError"
 }
 
+/**
+ * The upstream refused this deployment, not the input: a wrong or expired key, no balance, or a model it does not have
+ * (401, 402, 403, 404). Retried on the ordinary schedule, because an operator may be fixing it.
+ */
+export class ProviderAccessError extends Error {
+  override readonly name = "ProviderAccessError"
+}
+
+export const PROVIDER_ACCESS_STATUSES: ReadonlySet<number> = new Set([401, 402, 403, 404])
+
 // The recognition command (host CLI) writes upstream failures to stderr and the parser puts them into the error string.
 // Without an error type, these explicit forms are matched: DashScope's `request failed (503)` / `(network)` and a host
 // command timeout.

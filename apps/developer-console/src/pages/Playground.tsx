@@ -344,7 +344,7 @@ function HitCard({ hit, rank, terms, cited, onOpen, focused }: {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => { if (focused) ref.current?.scrollIntoView({ block: "nearest" }) }, [focused])
   const origin = hitOrigin(hit, lookupL, lookupO)
-  const freshness = hit.freshness === undefined ? "" : lookupO(`pg.freshness.${hit.freshness}`, "")
+  const freshness = hit.freshness === undefined ? "" : lookupO(`pg.freshness.${hit.index_failed === true ? "index_failed" : hit.freshness}`, "")
   const statedFrom = hit.stated_date_from === undefined ? "" : lookupO(`pg.statedFrom.${hit.stated_date_from}`, "")
   const meta: ReactNode[] = []
   if (origin !== undefined) meta.push(<span key="origin">{origin}</span>)

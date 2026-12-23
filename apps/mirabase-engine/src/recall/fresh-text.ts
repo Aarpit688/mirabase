@@ -3,7 +3,7 @@ import { lexicalQuery } from "@mirabase/lexical"
 import { entrySpaceAccessPredicate, type SpaceAccessMode } from "../access/space-access.js"
 import type { Engine } from "../engine.js"
 import { agentMemoryVisibilitySql, contextContentKindsSql } from "../entries/agent-memory-policy.js"
-import { PENDING_VERSION_STATUSES } from "../fresh-text/buffer.js"
+import { failedButServedSql, PENDING_VERSION_STATUSES } from "../fresh-text/buffer.js"
 import { compileLexicalCoverage } from "./lexical-coverage.js"
 import { isStrongLexicalMatch } from "./recall-candidates.js"
 import { compileCandidateFilter, type CandidateFilter } from "./recall-scope.js"
@@ -26,6 +26,8 @@ export type FreshTextHit = {
   readonly ftsMatch: boolean
   readonly ftsStrong: boolean
   readonly freshness: "pending_index"
+  /** Indexing this version gave up for a reason that is not the content's; only the buffer serves it. */
+  readonly indexFailed?: true
   /**
    * Fresh tail (`MIRABASE_CONTEXT_FRESH_TAIL`): a just-written version that shares a term with the query but does not
    * cover it lexically. Set by `withFreshTail`, never by the branch itself.
@@ -41,12 +43,12 @@ export const FRESH_TAIL_MAX = 3
  * coverage gate (most query terms present) drops a new statement that answers the question in other words ("工位搬到五楼" for
  * "我现在的工位在哪"). The newest content is exactly what a "current state" question needs, so up to `FRESH_TAIL_MAX` hits that
  * matched at least one term are admitted too, flagged `tail`. They still go in whole or not at all, under the knowledge
- * budget.
+ * budget. A version whose indexing gave up is not new, however long it stays in the buffer: it has to cover the query.
  */
 export function withFreshTail(hits: readonly FreshTextHit[]): readonly FreshTextHit[] {
   let admitted = 0
   return hits.map((hit) => {
-    if (hit.ftsMatch || admitted >= FRESH_TAIL_MAX) return hit
+    if (hit.ftsMatch || hit.indexFailed === true || admitted >= FRESH_TAIL_MAX) return hit
     admitted += 1
     return { ...hit, tail: true as const }
   })
@@ -57,6 +59,29 @@ export function freshHitPacked(hit: Pick<FreshTextHit, "ftsMatch" | "tail">): bo
   return hit.ftsMatch || hit.tail === true
 }
 
+/** Most versions whose indexing gave up that go ahead of the indexed content. */
+export const FAILED_LEAD_MAX = 3
+
+/**
+ * Splits fresh hits, in order, into those that go ahead of the indexed content and those that follow it. Text still
+ * being processed always leads: it leaves the buffer within seconds. A version whose indexing gave up stays until
+ * somebody reprocesses it, and an outage can leave thousands; a few lead, because a semantic search fills the result
+ * with indexed content and would hide them all, and the others must not push that content out.
+ */
+export function splitFreshLead<T>(hits: readonly T[], failed: (hit: T) => boolean, max = FAILED_LEAD_MAX): { readonly lead: readonly T[]; readonly rest: readonly T[] } {
+  const lead: T[] = []
+  const rest: T[] = []
+  let leading = 0
+  for (const hit of hits) {
+    if (!failed(hit)) lead.push(hit)
+    else if (leading < max) {
+      leading += 1
+      lead.push(hit)
+    } else rest.push(hit)
+  }
+  return { lead, rest }
+}
+
 type FreshTextRow = {
   readonly entry_id: string
   readonly version_id: string
@@ -64,6 +89,7 @@ type FreshTextRow = {
   readonly source_type: string
   readonly title: string | null
   readonly text: string
+  readonly index_failed: boolean
   readonly score: number
   readonly lexical_coverage: boolean
   readonly matched_terms: readonly string[]
@@ -75,9 +101,12 @@ type FreshTextRow = {
  * the same `compileCandidateFilter` descriptor and the access clause matches the final check in `recall-authority.ts`,
  * so there is no second criterion.
  *
- * Returns only a latest version that is still being processed. SQL checks both conditions instead of trusting that the
- * row still exists: nothing is returned once the entry has a newer version or this version has finished processing. An
+ * Returns only a latest version that is still being processed, or whose indexing gave up without a verdict on the
+ * content (`failedButServed`). SQL checks both conditions instead of trusting that the row still exists: nothing is
+ * returned once the entry has a newer version or this version has finished processing or failed any other way. An
  * entry can have both chunks of an older version and a hit here; whoever merges the results deduplicates by entry.
+ *
+ * Versions still being processed come first, so versions that failed long ago never use up the limit before them.
  */
 export async function freshTextBranch(
   engine: Engine,
@@ -102,19 +131,19 @@ export async function freshTextBranch(
   const matched = `ARRAY(SELECT term.value FROM unnest(${termsParam}) AS term(value)
                          WHERE f.fts @@ to_tsquery('simple', term.value))`
   const result = await engine.db.query<FreshTextRow>(
-    `SELECT f.entry_id, f.version_id, en.collection_id AS space_id, en.source_type, f.text,
+    `SELECT f.entry_id, f.version_id, en.collection_id AS space_id, en.source_type, f.text, v.status = 'failed' AS index_failed,
             COALESCE(node.name, cap.provenance ->> 'title') AS title,
             ts_rank_cd(f.fts, to_tsquery('simple', ${queryParam}), 1) AS score,
             ${coverage} AS lexical_coverage,
             ${matched} AS matched_terms
        FROM entry_fresh_text f
        JOIN entries en ON en.id = f.entry_id AND en.tenant = f.tenant AND en.latest_version_id = f.version_id
-       JOIN versions v ON v.id = f.version_id AND v.status = ANY(${pending})
+       JOIN versions v ON v.id = f.version_id AND (v.status = ANY(${pending}) OR ${failedButServedSql("v")})
        LEFT JOIN captures cap ON cap.version_id = f.version_id
        LEFT JOIN path_nodes node ON node.tenant = en.tenant AND node.entry_id = en.id
       WHERE ${[...scope.clauses, access, visible, contextContentKindsSql("en")].join(" AND ")}
         AND f.fts @@ to_tsquery('simple', ${queryParam})
-      ORDER BY cardinality(${matched}) DESC, score DESC, f.entry_id
+      ORDER BY index_failed, cardinality(${matched}) DESC, score DESC, f.entry_id
       LIMIT $${String(params.push(limit))}`,
     params,
   )
@@ -129,6 +158,7 @@ export async function freshTextBranch(
     ftsMatch: row.lexical_coverage,
     ftsStrong: isStrongLexicalMatch({ phrase: lexical.phrased, terms: lexical.terms, matched: row.matched_terms }),
     freshness: "pending_index",
+    ...(row.index_failed ? { indexFailed: true as const } : {}),
   }))
 }
 

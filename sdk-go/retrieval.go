@@ -86,7 +86,8 @@ type SearchParams struct {
 }
 
 // Search finds passages by meaning across the files, knowledge and (with IncludeMemory) memories the key can read.
-// A file written a moment ago is already found, lexically, marked Freshness "pending_index".
+// A file written a moment ago is already found, lexically, marked Freshness "pending_index"; IndexFailed says that
+// indexing it failed.
 func (c *Client) Search(ctx context.Context, query string, params *SearchParams, opts ...RequestOption) (*SearchResult, error) {
 	p := SearchParams{}
 	if params != nil {

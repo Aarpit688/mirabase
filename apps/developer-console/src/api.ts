@@ -589,6 +589,8 @@ export type EntryProcessing = {
 export type WriteStatus = {
   readonly version_id: string
   readonly state: "accepted" | "searchable" | "processed" | "no_content" | "failed" | "discarded" | "superseded"
+  /** Whether search finds this version now: also true for some `failed` versions, found by their words only. */
+  readonly searchable?: boolean
   readonly degraded: boolean
   readonly attempt: number
   readonly enrichments?: Readonly<Record<"relations" | "classification" | "summary" | "memory", "pending" | "succeeded" | "failed" | "parked" | "skipped">>

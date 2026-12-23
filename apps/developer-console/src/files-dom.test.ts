@@ -117,7 +117,7 @@ const SPACE: Space = { id: "spc_1", name: "Docs", is_default: false, access_role
 const STAMP = "2026-11-17T08:00:00Z"
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 
-type Seed = { readonly id: string; readonly path?: string; readonly state?: string; readonly error?: string; readonly url?: string; readonly sha?: string }
+type Seed = { readonly id: string; readonly path?: string; readonly state?: string; readonly error?: string; readonly searchable?: boolean; readonly url?: string; readonly sha?: string }
 
 function entryOf(seed: Seed) {
   return {
@@ -153,6 +153,7 @@ function backend(seeds: readonly Seed[], dirs: readonly string[] = []) {
       return json({
         entry_id: seed?.id, version_id: "v", status: seed?.state === "failed" ? "failed" : "published", knowledge_state: seed?.state ?? "indexed",
         ...(seed?.error === undefined ? {} : { error: { code: seed.error, message: "raw message" } }),
+        ...(seed?.searchable === undefined ? {} : { write_status: { version_id: "v", state: "failed", searchable: seed.searchable, degraded: false, attempt: 1 } }),
       })
     }
     if (route === `POST /v2/spaces/${SPACE.id}/tree/operations`) return json({})
@@ -382,6 +383,19 @@ test("Files: the card shows the state once, rows in order with the file ID last;
   // The read call, behind its named link.
   await click(button(card, "Read this file through the API →"))
   assert.match(card.querySelector(".detail-read")?.textContent ?? "", /\/v2\/spaces\/spc_1\/files\?path=%2Fbig\.pdf/u)
+})
+
+test("Files: a file whose indexing failed gives the reason, says it is still found by its words, and offers Reprocess", async () => {
+  const { api, calls } = backend([{ id: "e1", path: "/a.md", state: "failed", error: "embedding_unavailable", searchable: true }])
+  const host = await mount("en", data.DataView, { api, lens: "files" })
+  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
+  await click(host.querySelector(".files-table tbody tr"))
+  await until("write status", () => /finds it by its words only/u.test(text(host.querySelector(".detail") as HTMLElement)))
+  const card = host.querySelector(".detail") as HTMLElement
+  assert.match(text(card), /The embedding service did not answer or refused the request\./u)
+  assert.doesNotMatch(text(card), /cannot be searched/u)
+  await click(button(card, "Reprocess"))
+  await until("reprocess", () => calls.includes("POST /v2/entries/e1/reprocess"))
 })
 
 test("Files: Escape with the Sources drawer open leaves the card; with nothing over it, Escape closes the card", async () => {

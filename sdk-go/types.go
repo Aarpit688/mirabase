@@ -204,22 +204,24 @@ type RoutedMemory struct {
 
 // SearchHit is one passage, best first.
 type SearchHit struct {
-	EntryID    string          `json:"entry_id"`
-	VersionID  string          `json:"version_id"`
-	SpaceID    string          `json:"space_id,omitempty"`
-	Title      string          `json:"title"`
-	Text       string          `json:"text"`
-	Score      float64         `json:"score"`
-	CitationID string          `json:"citation_id"`
-	SourceType string          `json:"source_type"`
-	Path       string          `json:"path,omitempty"`
-	URL        string          `json:"url,omitempty"`
-	OccurredAt *time.Time      `json:"occurred_at,omitempty"`
-	ModifiedAt *time.Time      `json:"modified_at,omitempty"`
-	StatedDate string          `json:"stated_date,omitempty"`
-	Freshness  string          `json:"freshness,omitempty"`
-	Memory     *RoutedMemory   `json:"memory,omitempty"`
-	Explain    json.RawMessage `json:"explain,omitempty"`
+	EntryID    string     `json:"entry_id"`
+	VersionID  string     `json:"version_id"`
+	SpaceID    string     `json:"space_id,omitempty"`
+	Title      string     `json:"title"`
+	Text       string     `json:"text"`
+	Score      float64    `json:"score"`
+	CitationID string     `json:"citation_id"`
+	SourceType string     `json:"source_type"`
+	Path       string     `json:"path,omitempty"`
+	URL        string     `json:"url,omitempty"`
+	OccurredAt *time.Time `json:"occurred_at,omitempty"`
+	ModifiedAt *time.Time `json:"modified_at,omitempty"`
+	StatedDate string     `json:"stated_date,omitempty"`
+	Freshness  string     `json:"freshness,omitempty"`
+	// IndexFailed is true when indexing this version failed: it is found by its words only until it is reprocessed.
+	IndexFailed bool            `json:"index_failed,omitempty"`
+	Memory      *RoutedMemory   `json:"memory,omitempty"`
+	Explain     json.RawMessage `json:"explain,omitempty"`
 }
 
 // SearchResult is what [Client.Search] returns.
@@ -262,23 +264,25 @@ type SearchMemory struct {
 
 // ContextItem is one piece of evidence in a context pack.
 type ContextItem struct {
-	EntryID    string          `json:"entry_id"`
-	VersionID  string          `json:"version_id"`
-	SpaceID    string          `json:"space_id,omitempty"`
-	Title      string          `json:"title"`
-	Text       string          `json:"text"`
-	CitationID string          `json:"citation_id"`
-	Source     string          `json:"source"`
-	Path       string          `json:"path,omitempty"`
-	URL        string          `json:"url,omitempty"`
-	OccurredAt *time.Time      `json:"occurred_at,omitempty"`
-	ModifiedAt *time.Time      `json:"modified_at,omitempty"`
-	StatedDate string          `json:"stated_date,omitempty"`
-	Flags      []ContextFlag   `json:"flags,omitempty"`
-	Freshness  string          `json:"freshness,omitempty"`
-	MemoryKind string          `json:"memory_kind,omitempty"`
-	Memory     *RoutedMemory   `json:"memory,omitempty"`
-	Change     json.RawMessage `json:"change,omitempty"`
+	EntryID    string        `json:"entry_id"`
+	VersionID  string        `json:"version_id"`
+	SpaceID    string        `json:"space_id,omitempty"`
+	Title      string        `json:"title"`
+	Text       string        `json:"text"`
+	CitationID string        `json:"citation_id"`
+	Source     string        `json:"source"`
+	Path       string        `json:"path,omitempty"`
+	URL        string        `json:"url,omitempty"`
+	OccurredAt *time.Time    `json:"occurred_at,omitempty"`
+	ModifiedAt *time.Time    `json:"modified_at,omitempty"`
+	StatedDate string        `json:"stated_date,omitempty"`
+	Flags      []ContextFlag `json:"flags,omitempty"`
+	Freshness  string        `json:"freshness,omitempty"`
+	// IndexFailed is true when indexing this version failed: it is found by its words only until it is reprocessed.
+	IndexFailed bool            `json:"index_failed,omitempty"`
+	MemoryKind  string          `json:"memory_kind,omitempty"`
+	Memory      *RoutedMemory   `json:"memory,omitempty"`
+	Change      json.RawMessage `json:"change,omitempty"`
 	// Detail is "full" (Text is the passage) or "pointer" (Text is one sentence; read Path, URL or EntryID for the rest).
 	Detail string `json:"detail,omitempty"`
 	// SelectedBy says why the item is in the pack, from a fixed list such as task, need:2, named_file or recent_change.

@@ -46,6 +46,7 @@ export type CompactItem = {
   readonly stated_date?: string | undefined
   readonly is_current_version?: boolean | undefined
   readonly freshness?: string | undefined
+  readonly index_failed?: boolean | undefined
   readonly change?: { readonly op: string; readonly at: string } | undefined
   readonly flags?: readonly { readonly type: string; readonly citation_id?: string | undefined }[] | undefined
   readonly version_id?: string | undefined
@@ -100,7 +101,7 @@ function notes(item: CompactItem): readonly string[] {
     ...(item.change === undefined ? [] : [`${item.change.op} ${minute(item.change.at)}`]),
     ...(item.is_current_version === false ? ["older version"] : []),
     ...(item.newer_source === undefined ? [] : [newerNote(item)]),
-    ...(item.freshness === undefined ? [] : ["not indexed yet"]),
+    ...(item.freshness === undefined ? [] : [item.index_failed === true ? "indexing failed" : "not indexed yet"]),
     ...(item.flags ?? []).map((flag) => (flag.type === "conflict" ? `conflicts with [${flag.citation_id}]` : flag.type.replace("_", " "))),
   ]
 }
@@ -120,7 +121,7 @@ function pointerNotes(item: CompactItem): readonly string[] {
     ...(item.change === undefined ? [] : [`${item.change.op === "create" ? "added" : "changed"} ${minute(item.change.at)}`]),
     ...(item.is_current_version === false ? ["older version"] : []),
     ...(item.newer_source === undefined ? [] : [newerNote(item)]),
-    ...(item.freshness === undefined ? [] : ["not indexed yet"]),
+    ...(item.freshness === undefined ? [] : [item.index_failed === true ? "indexing failed" : "not indexed yet"]),
     ...(item.flags ?? []).map((flag) => (flag.type === "conflict" ? `conflicts with [${flag.citation_id}]` : flag.type.replace("_", " "))),
   ]
 }
