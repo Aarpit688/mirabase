@@ -46,6 +46,11 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise
     return Response.json({ data: [
       { host: "claude-code", name: "Claude Code", status: "connected", steps: [{ host: "claude-code", status: "connected" }] },
       { host: "cursor", name: "Cursor", status: "pending", steps: [{ host: "cursor", status: "pending", snippet: "{\"mcpServers\":{}}" }] },
+      { host: "windsurf", name: "Devin Desktop", status: "manual", steps: [
+        { host: "windsurf", status: "skipped", note: "Another file." },
+        { host: "windsurf", status: "manual", note: "Add the entry by hand.\nAdd this line:\n  export A_COPY=\"$A_KEY\"", snippet: "{\"by\":\"hand\"}" },
+      ] },
+      { host: "codex", name: "Codex", status: "pending", steps: [{ host: "codex", status: "would-write", change: "names B in place of A", note: "A is not passed on." }] },
     ] })
   }
   if (path === "/v2/whoami") return Response.json({ principal_id: "prn_owner", effective_capabilities: ["knowledge:read", "knowledge:write", "knowledge:manage", "memory:confirm"] })
@@ -183,6 +188,12 @@ test("the local edition lists /connections and draws it without one request to t
   assert.match(hosts?.textContent ?? "", /Claude Code\s*Configured/u)
   assert.match(hosts?.textContent ?? "", /Cursor\s*Not configured/u)
   assert.ok(hosts?.querySelector("details"), "a host that is not configured offers its snippet")
+  // The note says what the entry needs, such as a variable to set, so it stands above the entry it belongs to.
+  assert.match(hosts?.querySelector('li[data-status="manual"] details')?.textContent ?? "", /Add the entry by hand\.\nAdd this line:\n {2}export A_COPY="\$A_KEY".*\{"by":"hand"\}/su)
+  // An entry that is there but differs: what would change, and why, so "Not configured" is not a riddle.
+  const changed = [...(hosts?.querySelectorAll("li") ?? [])].find((item) => /^Codex/u.test(item.textContent ?? ""))
+  assert.match(changed?.querySelector("details summary")?.textContent ?? "", /entry that is there: names B in place of A$/u)
+  assert.equal(changed?.querySelector("details p")?.textContent, "A is not passed on.")
 })
 
 test("selecting the agent shows both Spaces with role and write mode, its key and the client it last used", async () => {

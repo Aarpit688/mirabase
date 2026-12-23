@@ -459,13 +459,14 @@ type stepView struct {
 	File    string `json:"file,omitempty"`
 	Target  string `json:"target,omitempty"`
 	Note    string `json:"note,omitempty"`
+	Change  string `json:"change,omitempty"`
 	Snippet string `json:"snippet,omitempty"`
 }
 
 func stepViews(steps []connect.Step) []stepView {
 	out := make([]stepView, 0, len(steps))
 	for _, st := range steps {
-		out = append(out, stepView{Host: st.Host, Status: st.Status, File: st.File, Target: st.Target, Note: st.Note, Snippet: st.Snippet})
+		out = append(out, stepView{Host: st.Host, Status: st.Status, File: st.File, Target: st.Target, Note: st.Note, Change: st.Change, Snippet: st.Snippet})
 	}
 	return out
 }

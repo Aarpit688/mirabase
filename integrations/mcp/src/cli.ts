@@ -6,7 +6,7 @@
  *                        [--api-url https://api.mirabase.io] [--name mirabase] [--key-env MIRABASE_API_KEY]
  *                        [--write-key] [--keep-existing] [--no-verify]
  *   mirabase-mcp links   [--auth oauth|key] [--tools …] [--api-url …] [--url …] [--name …] [--key-env …]
- *   mirabase-mcp write-configs <dir> [same options]
+ *   mirabase-mcp write-configs <dir> [same options] [--hosts a,b]
  *
  * In a terminal, `install` asks: which applications, sign in with OAuth or use an API key, the key (hidden, checked
  * with the server), and what to do with entries already there. With --yes, or without a terminal, it takes the flags;
@@ -20,7 +20,7 @@ import { createInterface } from "node:readline/promises";
 
 import { checkKey, describeKey, offersSignIn } from "./auth.js";
 import { apiBase, type Auth, AUTHS, HOSTS, type Host, installAssets, type McpLinkOptions, oauthInstallAssets, writeConfigs } from "./index.js";
-import { detectHosts, findHost, hostName, type InstallEnvironment, type InstallOptions, install, keyOnlyNote, OAUTH_HOSTS, OTHER_HOSTS_NOTE } from "./install.js";
+import { cursorKeyNote, detectHosts, findHost, hostName, type InstallEnvironment, type InstallOptions, install, keyOnlyNote, namedVariable, OAUTH_HOSTS, OTHER_HOSTS_NOTE } from "./install.js";
 import { closingLines, describeStep, interactiveInstall, type Prompter, type Runner, type SecretInput, secretKeys } from "./interactive.js";
 
 const USAGE = `Usage:
@@ -29,7 +29,7 @@ const USAGE = `Usage:
                        [--no-verify]
   mirabase-mcp links [--auth oauth|key] [--tools lean|full] [--api-url <url>] [--url <mcp url>] [--name <name>]
                      [--key-env <VAR>]
-  mirabase-mcp write-configs <dir> [same options as links, key only]
+  mirabase-mcp write-configs <dir> [--hosts <a,b>] [same options as links, key only]
 
 In a terminal, install asks which applications to connect and how they sign in. With --yes, or without a terminal,
 it uses the flags:
@@ -48,7 +48,9 @@ it uses the flags:
   --url <url>       The MCP URL to use instead of the one built from --api-url and --tools.
   --name <name>     The MCP server name in the configurations (default mirabase).
   --key-env <VAR>   The environment variable that holds the key (default MIRABASE_API_KEY). In a terminal, it also makes
-                    an API key the default answer to how the applications sign in.
+                    an API key the default answer to how the applications sign in. Cursor's Agents Window on macOS and
+                    Linux does not pass on a name that ends in _KEY, _TOKEN or _SECRET: without --key-env, Cursor's
+                    entry names MIRABASE_AUTH, and the installer prints the line that sets it.
   --write-configs <dir>  The earlier form of write-configs <dir>.
   --version         Print the version.
 Without --auth, the entries name the key's variable and nothing is sent over the network.
@@ -216,10 +218,10 @@ async function runInstall(parsed: Parsed): Promise<number> {
 
   const keyEnv = link.keyEnv ?? "MIRABASE_API_KEY";
   const keyValue = process.env[keyEnv] === "" ? undefined : process.env[keyEnv];
-  if (link.auth === undefined) {
-    console.log(`Sign-in method: the entries name ${keyEnv}. Choose with --auth oauth (sign in through the browser) or --auth key.\n`);
-  }
   const found = options.hosts ?? detectHosts(environment);
+  if (link.auth === undefined) {
+    console.log(`Sign-in method: the entries name ${namedVariable(found, link)}. Choose with --auth oauth (sign in through the browser) or --auth key.\n`);
+  }
   if (link.auth === "oauth" && found.length > 0 && found.every((host) => !OAUTH_HOSTS.includes(host))) {
     throw new Error(`${keyOnlyNote(found)} Use --auth key.`);
   }
@@ -292,8 +294,12 @@ async function main(args: readonly string[]): Promise<number> {
   const out = command === "write-configs" ? target : one(parsed, "--write-configs");
   if (command === "write-configs" || out !== undefined) {
     if (out === undefined) throw new Error("write-configs needs a directory.");
-    writeConfigs(out, linkOptions(parsed));
+    const options = linkOptions(parsed);
+    const hosts = parseHosts(parsed) ?? HOSTS;
+    writeConfigs(out, options, hosts);
     console.log(`wrote ${out}`);
+    const note = hosts.includes("cursor") ? cursorKeyNote(options) : undefined;
+    if (note !== undefined) console.error(note);
     return 0;
   }
   if (command === undefined || command === "links") {
@@ -301,6 +307,8 @@ async function main(args: readonly string[]): Promise<number> {
     console.log(JSON.stringify(options.auth === "oauth" ? oauthInstallAssets(options) : installAssets(options), null, 2));
     if (options.auth !== "oauth") {
       console.error("VS Code with a key: use vscode.config, in .mcp.json or ~/.copilot/mcp-config.json. Its default agent does not load the entry that vscode.link and vscode.command add to the user's mcp.json.");
+      const note = cursorKeyNote(options);
+      if (note !== undefined) console.error(note);
     }
     return 0;
   }

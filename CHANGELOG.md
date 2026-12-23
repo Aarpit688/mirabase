@@ -262,6 +262,16 @@ Template for each release. Keep the headings in this order and leave out the emp
   removes that line from an earlier entry and keeps your other settings in it. `install --host deepseek-harness` takes
   a key instead of skipping the client. The steps for Cursor, Claude and ChatGPT name their current pages, and the
   console's steps for every client that signs in say to tick Write, without which an agent can search but not save.
+- MCP installer and CLI (`mirabase connect`): Cursor's entry with an API key names `MIRABASE_AUTH`, a copy of
+  `MIRABASE_API_KEY`; the docs and the example use `AGENT_AUTH`, a copy of `AGENT_KEY`. Cursor's Agents Window on macOS
+  and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, so the server
+  answered `401`. Both tools print the line that sets the copy. To update an earlier entry, run either one again, set
+  `MIRABASE_AUTH`, and only then restart Cursor: without the variable, the server answers `401`. On Windows an earlier
+  entry keeps working as it is; run again there, the tools rename the variable too, so set `MIRABASE_AUTH` as a user
+  variable. A name that you give with `--key-env` is kept, with a warning. A `mirabase` entry in Cursor's file that does
+  not look like one from these tools, such as one that starts a command, is no longer replaced. The local console
+  (`mirabase web`) shows the tools' note above an entry to add by hand, and what the CLI would change in a Cursor entry
+  that is already there.
 - MCP installer: the comments above the next table in Codex's `config.toml` stay, and a `mirabase` table whose header
   has quotes or a comment is recognized. Before, those comments were deleted, and with such a header a second table of
   the same name was added, which is not valid TOML.

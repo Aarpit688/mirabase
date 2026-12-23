@@ -2008,6 +2008,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .ak-hosts li[data-status="connected"] .ak-host-name { font-weight: 500; }
 .ak-hosts details { flex-basis: 100%; }
 .ak-hosts summary { cursor: pointer; color: var(--muted); font-size: 0.75rem; }
+.ak-hosts details p { margin: 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .ak-spaces, .ak-keys, .ak-failures { display: flex; flex-direction: column; gap: 4px; }
 .ak-spaces li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .ak-spaces .badge { margin-left: 8px; }

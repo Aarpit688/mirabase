@@ -60,6 +60,26 @@ func (o object) get(key string) (json.RawMessage, bool) {
 	return nil, false
 }
 
+// child is the object at key, or nil when there is none.
+func (o object) child(key string) object {
+	raw, _ := o.get(key)
+	c, err := parseObject(raw)
+	if err != nil {
+		return nil
+	}
+	return c
+}
+
+// text is the string at key, or "" when there is none.
+func (o object) text(key string) string {
+	var s string
+	raw, _ := o.get(key)
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
+}
+
 func (o *object) set(key string, val json.RawMessage) {
 	for i, m := range *o {
 		if m.key == key {

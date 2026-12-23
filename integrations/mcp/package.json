@@ -47,7 +47,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsc -p tsconfig.build.json && vitest run",
-    "hosts": "node dist/cli.js write-configs hosts --key-env AGENT_KEY"
+    "hosts": "node dist/cli.js write-configs hosts --key-env AGENT_KEY && node dist/cli.js write-configs hosts --hosts cursor --key-env AGENT_AUTH"
   },
   "devDependencies": {
     "yaml": "2.9.1"

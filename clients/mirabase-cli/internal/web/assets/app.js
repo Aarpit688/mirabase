@@ -297,6 +297,7 @@
         );
         for (const step of ag.steps || []) {
           if (step.file) card.append(el("div", { class: "agent-file", text: step.target ? `${step.file} -> ${step.target}` : step.file }));
+          if (step.change) card.append(el("div", { class: "agent-note", text: `mirabase connect would change the entry that is there: ${step.change}` }));
           if (step.note) card.append(el("div", { class: "agent-note", text: step.note }));
         }
         card.append(el("div", { class: "controls-inline" }, button(agentButtonLabels[status], "btn btn-primary btn-small", () => connectAgent(ag.host))));
@@ -349,7 +350,7 @@
     }
     if (res.issue_err) parts.push(el("div", { class: "banner-error", text: `No key was issued. ${res.issue_err}` }));
     for (const step of res.steps || []) {
-      if (step.note) parts.push(el("div", { class: "muted", text: step.note }));
+      if (step.note) parts.push(el("div", { class: "muted agent-note", text: step.note }));
       if (step.snippet) {
         const pre = el("pre", { text: step.snippet });
         parts.push(pre, copyButton("Copy command", pre));

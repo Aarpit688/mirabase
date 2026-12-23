@@ -594,6 +594,7 @@ const en = {
   "agentKeys.hosts.skipped": "Not installed",
   "agentKeys.hosts.error": "Error",
   "agentKeys.hosts.snippet": "View configuration",
+  "agentKeys.hosts.change": "mirabase connect would change the entry that is there: {change}",
   "billing.available": "Available",
   "billing.purchased": "Purchased",
   "billing.grant": "Grant",

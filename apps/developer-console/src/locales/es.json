@@ -589,6 +589,7 @@
     "agentKeys.hosts.skipped": "No instalado",
     "agentKeys.hosts.error": "Error",
     "agentKeys.hosts.snippet": "Ver configuración",
+    "agentKeys.hosts.change": "mirabase connect cambiaría la entrada que ya existe: {change}",
     "billing.available": "Disponible",
     "billing.purchased": "Comprado",
     "billing.grant": "Bonificación",

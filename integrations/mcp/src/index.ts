@@ -46,6 +46,11 @@
  *   (docs.devin.ai/cli/extensibility/mcp/configuration).
  * - Codex sends the RFC 8707 resource by itself when it signs in (checked in the source of 0.136 to 0.179). With
  *   `oauth_resource` in the entry it sends it twice, and Mirabase Cloud refuses that sign-in, so the entry has none.
+ *
+ * Changed 2026-12-23:
+ * - Cursor's Agents Window on macOS and Linux does not pass a variable whose name ends in `_TOKEN`, `_KEY` or `_SECRET`
+ *   to MCP servers: `${env:MIRABASE_API_KEY}` is sent as it stands and the server answers 401. So Cursor's entry names
+ *   `MIRABASE_AUTH`. A fix is announced for Cursor 3.37 (forum.cursor.com/t/179948/9).
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -55,6 +60,8 @@ export const DEFAULT_API_URL = "https://api.mirabase.io";
 export const DEFAULT_MCP_URL = `${DEFAULT_API_URL}/mcp/lean`;
 export const FULL_MCP_URL = `${DEFAULT_API_URL}/mcp`;
 export const DEFAULT_KEY_ENV = "MIRABASE_API_KEY";
+/** The variable Cursor's entry names by default. It holds the same key, under a name that Cursor passes on. */
+export const CURSOR_KEY_ENV = "MIRABASE_AUTH";
 /** Pinned so a config keeps working the same way; check npm for newer releases. */
 export const MCP_REMOTE_VERSION = "0.16.6";
 
@@ -67,7 +74,7 @@ export interface McpLinkOptions {
   readonly tools?: "lean" | "full" | undefined;
   /** The server's name in the client. Default `mirabase`. */
   readonly name?: string | undefined;
-  /** The environment variable that holds the key. Default `MIRABASE_API_KEY`. */
+  /** The environment variable that holds the key. Default `MIRABASE_API_KEY`, and `MIRABASE_AUTH` in Cursor's entry. */
   readonly keyEnv?: string | undefined;
   /**
    * `"key"` (the default) sends an API key in the `Authorization` header; `"oauth"` writes the address alone, and the
@@ -130,9 +137,9 @@ function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:%+=,~@-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
-/** Cursor's `mcp.json` entry (also the payload of its install link). */
+/** Cursor's `mcp.json` entry (also the payload of its install link). Without `keyEnv` it names `CURSOR_KEY_ENV`. */
 export function cursorServer(options?: McpLinkOptions): { url: string; headers?: { Authorization: string } } {
-  const { url, keyEnv, oauth } = resolve(options);
+  const { url, keyEnv, oauth } = resolve({ ...options, keyEnv: options?.keyEnv ?? CURSOR_KEY_ENV });
   return oauth ? { url } : { url, headers: { Authorization: `Bearer \${env:${keyEnv}}` } };
 }
 
@@ -274,7 +281,7 @@ export function codexLoginArgs(options?: McpLinkOptions): string[] {
  * repository's `.devin/`. Its documentation names `${env:NAME}` in `headers` of this file only for its JetBrains plugin.
  */
 export function devinServer(options?: McpLinkOptions): { url: string; headers?: { Authorization: string } } {
-  return cursorServer(options);
+  return cursorServer({ ...options, keyEnv: options?.keyEnv ?? DEFAULT_KEY_ENV });
 }
 
 /** The same entry for the file older Windsurf versions read, `~/.codeium/windsurf/mcp_config.json`: `serverUrl`. */
@@ -418,10 +425,11 @@ export function hostFiles(options?: McpLinkOptions): Record<Host, Record<string,
   };
 }
 
-/** Writes every host's files under `dir/<host>/`. */
-export function writeConfigs(dir: string, options?: McpLinkOptions): void {
-  for (const [host, files] of Object.entries(hostFiles(options))) {
+/** Writes the files of every host, or of `hosts` only, under `dir/<host>/`. */
+export function writeConfigs(dir: string, options?: McpLinkOptions, hosts: readonly Host[] = HOSTS): void {
+  const all = hostFiles(options);
+  for (const host of hosts) {
     mkdirSync(join(dir, host), { recursive: true });
-    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, host, file), text);
+    for (const [file, text] of Object.entries(all[host])) writeFileSync(join(dir, host, file), text);
   }
 }

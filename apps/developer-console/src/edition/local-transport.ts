@@ -165,7 +165,7 @@ export type LocalAgentHost = {
   readonly host: string
   readonly name: string
   readonly status: "connected" | "pending" | "manual" | "skipped" | "error"
-  readonly steps: readonly { readonly host: string; readonly status: string; readonly file?: string; readonly note?: string; readonly snippet?: string }[]
+  readonly steps: readonly { readonly host: string; readonly status: string; readonly file?: string; readonly note?: string; readonly change?: string; readonly snippet?: string }[]
 }
 
 export const localPage: LocalPage = readLocalPage(

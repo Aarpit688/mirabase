@@ -41,6 +41,8 @@ type Step struct {
 	Target string
 	// Note is what is left for the person to do, or why nothing was written.
 	Note string
+	// Change is what this step does to an entry that is already there, for the plan. Only Cursor's step sets it.
+	Change string
 	// Snippet is, for Manual, the command to run or the entry to add.
 	Snippet string
 	// KeyInFile: the entry holds a key the person put in, so the host reads no variable.
@@ -320,8 +322,12 @@ func jsonStep(host, file, section string, entry json.RawMessage, o Options, note
 		}
 		return c
 	})
-	snippet := indented(object{{section, object{{serverName, entry}}.raw()}}.raw())
-	return apply(host, file, next, changed, ok && sectionOK, existed, snippet, note, o)
+	return apply(host, file, next, changed, ok && sectionOK, existed, jsonSnippet(section, entry), note, o)
+}
+
+// jsonSnippet is the entry as the person adds it by hand.
+func jsonSnippet(section string, entry json.RawMessage) string {
+	return indented(object{{section, object{{serverName, entry}}.raw()}}.raw())
 }
 
 // vscodeSteps writes the entry into file, which VS Code's default agent reads itself, filling in ${NAME}. From the
@@ -466,6 +472,99 @@ func claudeCodeUserStep(r resolved) Step {
 	}
 }
 
+// cursorHidden are the endings of the variable names that Cursor does not pass on, in any case.
+var cursorHidden = regexp.MustCompile(`(?i)_(?:TOKEN|KEY|SECRET)$`)
+
+// CursorHides reports whether Cursor does not pass this variable on. Its step's note then says what to do next.
+func CursorHides(variable string) bool { return cursorHidden.MatchString(variable) }
+
+// cursorCopy is the name for a copy of this variable that Cursor passes on.
+func cursorCopy(variable string) string {
+	if variable == DefaultKeyEnv {
+		return CursorKeyEnv
+	}
+	return cursorHidden.ReplaceAllString(variable, "_AUTH")
+}
+
+// cursorKeyNote is what the person sets so that Cursor finds the key in the variable from, when its entry names named:
+// the copy of a variable that Cursor does not pass on, or such a variable itself, because the person chose it. It is ""
+// when Cursor passes from on. The installer (integrations/mcp) says the same.
+func cursorKeyNote(from, named string) string {
+	ending := cursorHidden.FindString(from)
+	if ending == "" {
+		return ""
+	}
+	hidden := fmt.Sprintf("Cursor's Agents Window on macOS and Linux does not pass %s to MCP servers, because the name ends in %s: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/9", from, ending)
+	copied := cursorCopy(from)
+	add := fmt.Sprintf("this line to your shell profile, below the line that sets %s (on Windows, set %s as a user variable with the same value)", from, copied)
+	line := fmt.Sprintf(`  export %s="$%s"`, copied, from)
+	if named == from {
+		return fmt.Sprintf("%s\nUntil then, add %s:\n%s\nThen open a new shell and run this again with --key-env %s.", hidden, add, line, copied)
+	}
+	return fmt.Sprintf("Cursor reads the key from %s. Add %s:\n%s\nThen quit Cursor and open it again. Opened from the Dock or a menu, it does not see a variable that is set only in this shell.\n%s", copied, add, line, hidden)
+}
+
+// cursorVariable is an Authorization value that holds a variable and nothing else.
+var cursorVariable = regexp.MustCompile(`^Bearer \$\{env:(\w+)\}$`)
+
+// builtAddress is how every address built here, or by the installer, ends.
+var builtAddress = regexp.MustCompile(`/mcp(?:/(?:lean|full))?/?$`)
+
+const notOurs = "This file already has a mirabase entry that does not look like one written here, so it was left as it is. Replace it with the entry below, or add the entry below under another name."
+
+// cursorStep writes Cursor's entry into file. When the one that is there is for the same address and names a variable,
+// only that name changes and the person's settings in it stay: earlier versions named MIRABASE_API_KEY, which Cursor does
+// not pass on. An entry that does not look like one written here, such as one that starts a command, may be somebody
+// else's and stays as it is. about is what else there is to say about file.
+func cursorStep(file string, r resolved, o Options, about string) (Step, error) {
+	text, _, err := read(file)
+	if err != nil {
+		return Step{}, fmt.Errorf("%s: %w", file, err)
+	}
+	root, _ := parseObject([]byte(text))
+	servers := root.child("mcpServers")
+	_, there := servers.get(serverName)
+	current := servers.child(serverName)
+	sent := current.child("headers")
+	named := ""
+	if m := cursorVariable.FindStringSubmatch(sent.text("Authorization")); m != nil {
+		named = m[1]
+	}
+	// A name the person chose is written as it is, unless the entry already names its copy, as cursorKeyNote asks.
+	from := r.keyEnv
+	if copied := cursorCopy(from); o.KeyEnv == "" || named == copied {
+		r.keyEnv = copied
+	}
+	shown := cursorServer(r)
+	address := current.text("url")
+	entry, change := shown, ""
+	if named != "" && address == r.url {
+		sent.set("Authorization", encode(r.envHeaders().Authorization))
+		current.set("headers", sent.raw())
+		entry = current.raw()
+		if named != r.keyEnv {
+			change = fmt.Sprintf("names %s in place of %s", r.keyEnv, named)
+		}
+	} else if there {
+		change = "replaces the current entry"
+	}
+	var step Step
+	if there && address != r.url && !builtAddress.MatchString(address) {
+		step = Step{Host: "cursor", Status: Manual, File: file, Target: linkTarget(file), Note: notOurs}
+	} else if step, err = jsonStep("cursor", file, "mcpServers", entry, o, about); err != nil {
+		return Step{}, err
+	} else {
+		step.Change = change
+	}
+	if step.Status == Manual {
+		step.Snippet = jsonSnippet("mcpServers", shown)
+	}
+	if hint := cursorKeyNote(from, r.keyEnv); hint != "" {
+		step.Note = strings.TrimPrefix(step.Note+"\n"+hint, "\n")
+	}
+	return step, nil
+}
+
 // devinNote says what to do if Devin Desktop does not fill in the variable: its documentation does not say.
 func devinNote(r resolved, instead string) string {
 	return fmt.Sprintf("If the server answers 401, start Devin Desktop from a shell where %s is set. If that does not help, %s.", r.keyEnv, instead)
@@ -508,7 +607,7 @@ func (e Env) userSteps(r resolved, o Options) ([]Step, error) {
 	case "codex":
 		return one(codexStep(files[0], r, o, ""))
 	case "cursor":
-		return one(jsonStep(o.Host, files[0], "mcpServers", cursorServer(r), o, ""))
+		return one(cursorStep(files[0], r, o, ""))
 	case "windsurf":
 		// Every location that is there is written; with none, the first. An older Windsurf alone gets no folder of Devin
 		// Desktop's: on Windows that is the app's data folder, and with one there the app does not offer to copy the
@@ -560,8 +659,7 @@ func (e Env) projectSteps(r resolved, o Options) ([]Step, error) {
 		return one(codexStep(filepath.Join(e.Cwd, ".codex", "config.toml"), r, o,
 			"Codex reads a project's .codex/config.toml only in a project you have marked as trusted."))
 	case "cursor":
-		return one(jsonStep(o.Host, filepath.Join(e.Cwd, ".cursor", "mcp.json"), "mcpServers", cursorServer(r), o,
-			"Cursor keeps a repository's server off until you select Enable."))
+		return one(cursorStep(filepath.Join(e.Cwd, ".cursor", "mcp.json"), r, o, "Cursor keeps a repository's server off until you select Enable."))
 	case "windsurf":
 		return one(jsonStep(o.Host, filepath.Join(e.Cwd, ".devin", "mcp_config.json"), "mcpServers", cursorServer(r), o,
 			devinNote(r, "add the server to your own configuration instead (without --project)")))
@@ -588,7 +686,7 @@ func Connect(e Env, o Options) ([]Step, error) {
 	return e.userSteps(r, o)
 }
 
-// KeyEnv is the environment variable the entry names.
+// KeyEnv is the environment variable that holds the key. The entry names it, or for Cursor a copy of it (cursorStep).
 func KeyEnv(o Options) string {
 	if o.KeyEnv == "" {
 		return DefaultKeyEnv

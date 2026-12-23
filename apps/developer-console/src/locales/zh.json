@@ -589,6 +589,7 @@
     "agentKeys.hosts.skipped": "未安装",
     "agentKeys.hosts.error": "出错",
     "agentKeys.hosts.snippet": "查看配置",
+    "agentKeys.hosts.change": "已有配置项，mirabase connect 会修改它：{change}",
     "billing.purchases": "购买记录",
     "billing.col.price": "金额",
     "billing.col.receipt": "发票",

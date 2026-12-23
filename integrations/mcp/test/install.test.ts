@@ -32,6 +32,16 @@ const OLD_VSCODE_ENTRY = { type: "http", url: "https://api.mirabase.io/mcp/lean"
 const OLD_VSCODE_INPUT = { type: "promptString", id: "mirabase-api-key", description: "Mirabase API key", password: true };
 const VSCODE_ENTRY = { type: "http", url: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer ${MIRABASE_API_KEY}" } };
 
+/** Why Cursor does not see a variable, and what its step says by default; clients/mirabase-cli prints the same text. */
+const cursorHides = (name: string) =>
+  `Cursor's Agents Window on macOS and Linux does not pass ${name} to MCP servers, because the name ends in _KEY: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/9`;
+const CURSOR_NOTE = [
+  "Cursor reads the key from MIRABASE_AUTH. Add this line to your shell profile, below the line that sets MIRABASE_API_KEY (on Windows, set MIRABASE_AUTH as a user variable with the same value):",
+  '  export MIRABASE_AUTH="$MIRABASE_API_KEY"',
+  "Then quit Cursor and open it again. Opened from the Dock or a menu, it does not see a variable that is set only in this shell.",
+  cursorHides("MIRABASE_API_KEY"),
+].join("\n");
+
 describe("detection", () => {
   test("finds a host by its config file or folder, and nothing on an empty machine", () => {
     expect(detectHosts(environment)).toEqual([]);
@@ -82,7 +92,7 @@ describe("install", () => {
   test("dry run reports and writes nothing", () => {
     mkdirSync(file(".cursor"));
     const steps = install(environment, { dryRun: true });
-    expect(steps).toEqual([{ host: "cursor", status: "would-write", file: file(".cursor", "mcp.json") }]);
+    expect(steps).toEqual([{ host: "cursor", status: "would-write", file: file(".cursor", "mcp.json"), note: CURSOR_NOTE }]);
     expect(existsSync(file(".cursor", "mcp.json"))).toBe(false);
   });
 
@@ -96,7 +106,7 @@ describe("install", () => {
     expect(after.mcpServers.other).toEqual({ command: "x" });
     expect(after.mcpServers.mirabase).toEqual({
       url: "https://api.mirabase.io/mcp/lean",
-      headers: { Authorization: "Bearer ${env:MIRABASE_API_KEY}" },
+      headers: { Authorization: "Bearer ${env:MIRABASE_AUTH}" },
     });
     // The file's own indentation is kept.
     expect(readFileSync(path, "utf8")).toContain('\n    "mcpServers"');
@@ -122,6 +132,9 @@ describe("install", () => {
     const [step] = install(environment);
     expect(step).toMatchObject({ status: "manual", file: path });
     expect(step?.snippet).toContain('"mirabase"');
+    // The snippet names the same variable, so the person is told how to set it.
+    expect(step?.snippet).toContain("${env:MIRABASE_AUTH}");
+    expect(step?.note).toBe(`This file is not plain JSON (comments or a syntax error), so it was left as it is. Add the entry manually.\n${CURSOR_NOTE}`);
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 
@@ -463,6 +476,140 @@ describe("install", () => {
     expect(() => install(environment, { apiUrl: "http://api.example.com" })).toThrow(/https/u);
     expect(() => install(environment, { hosts: ["emacs" as "cursor"] })).toThrow(/Unknown host/u);
     expect(existsSync(file(".cursor", "mcp.json"))).toBe(false);
+  });
+});
+
+// Cursor's Agents Window on macOS and Linux does not pass a variable whose name ends in _TOKEN, _KEY or _SECRET to MCP
+// servers: `${env:MIRABASE_API_KEY}` went out as it stands, and the server answered 401.
+describe("the variable Cursor's entry names", () => {
+  const path = () => file(".cursor", "mcp.json");
+  const entry = (variable: string, url = "https://api.mirabase.io/mcp/lean") => ({ url, headers: { Authorization: `Bearer \${env:${variable}}` } });
+  const servers = () => json(path()).mcpServers as Record<string, unknown>;
+
+  test("an entry an earlier version wrote: only the variable's name changes, and nobody else's entry", () => {
+    const others = { work: entry("MIRABASE_API_KEY", "https://work.example/mcp"), "mirabase-dev": entry("MIRABASE_API_KEY") };
+    // The person's own settings, and another header.
+    const mine = { type: "http", ...entry("MIRABASE_API_KEY"), disabled: false };
+    const before = `${JSON.stringify({ mcpServers: { work: others.work, mirabase: { ...mine, headers: { "X-Team": "a", ...mine.headers } }, "mirabase-dev": others["mirabase-dev"] } }, null, 2)}\n`;
+    seed(path(), before);
+    const change = "names MIRABASE_AUTH in place of MIRABASE_API_KEY";
+    expect(install(environment, { dryRun: true })).toEqual([{ host: "cursor", status: "would-write", file: path(), existing: true, change, note: CURSOR_NOTE }]);
+    expect(install(environment)[0]).toMatchObject({ status: "written", existing: true, change });
+    expect(servers()).toEqual({ ...others, mirabase: { ...mine, headers: { "X-Team": "a", Authorization: "Bearer ${env:MIRABASE_AUTH}" } } });
+    // One line of the file differs.
+    const changed = readFileSync(path(), "utf8").split("\n").filter((line, index) => line !== before.split("\n")[index]);
+    expect(changed.map((line) => line.trim())).toEqual(['"Authorization": "Bearer ${env:MIRABASE_AUTH}"']);
+    expect(readFileSync(`${path()}.mirabase-backup`, "utf8")).toBe(before);
+    // Again: nothing to change, and the hint stays, since the entry does not say whether the variable is set.
+    expect(install(environment)).toEqual([{ host: "cursor", status: "unchanged", file: path(), note: CURSOR_NOTE }]);
+  });
+
+  test("a name the person chose stays, with a warning; its copy is taken when asked for, and then stays too", () => {
+    mkdirSync(file(".cursor"));
+    const [warned] = install(environment, { keyEnv: "AGENT_KEY" });
+    expect(warned?.note).toBe(
+      `${cursorHides("AGENT_KEY")}\nUntil then, add this line to your shell profile, below the line that sets AGENT_KEY (on Windows, set AGENT_AUTH as a user variable with the same value):\n  export AGENT_AUTH="$AGENT_KEY"\nThen open a new shell and run this again with --hosts cursor --key-env AGENT_AUTH.`,
+    );
+    expect(servers()).toEqual({ mirabase: entry("AGENT_KEY") });
+    // The usual variable, given by name, is a choice too.
+    expect(install(environment, { keyEnv: "MIRABASE_API_KEY", dryRun: true })[0]).toMatchObject({ change: "names MIRABASE_API_KEY in place of AGENT_KEY" });
+    expect(install(environment, { keyEnv: "MIRABASE_API_KEY", dryRun: true })[0]?.note).toContain(`\n  export MIRABASE_AUTH="$MIRABASE_API_KEY"\nThen open a new shell and run this again with --hosts cursor --key-env MIRABASE_AUTH.`);
+
+    expect(install(environment, { hosts: ["cursor"], keyEnv: "AGENT_AUTH" })).toEqual([
+      { host: "cursor", status: "written", file: path(), existing: true, change: "names AGENT_AUTH in place of AGENT_KEY" },
+    ]);
+    // The command for every application, once more: Cursor's entry keeps the copy.
+    const [again] = install(environment, { keyEnv: "AGENT_KEY" });
+    expect(again?.status).toBe("unchanged");
+    expect(again?.note).toBe(CURSOR_NOTE.replaceAll("MIRABASE_API_KEY", "AGENT_KEY").replaceAll("MIRABASE_AUTH", "AGENT_AUTH"));
+    install(environment, { keyEnv: "AGENT_KEY", tools: "full" });
+    expect(servers()).toEqual({ mirabase: entry("AGENT_AUTH", "https://api.mirabase.io/mcp") });
+  });
+
+  test.each([
+    ["CURSOR_TOKEN", "_TOKEN", "CURSOR_AUTH"],
+    ["TEAM_SECRET", "_SECRET", "TEAM_AUTH"],
+  ])("%s gets the warning for %s", (keyEnv, ending, copy) => {
+    const [step] = install(environment, { hosts: ["cursor"], keyEnv, dryRun: true });
+    expect(step?.note).toContain(`does not pass ${keyEnv} to MCP servers, because the name ends in ${ending}`);
+    expect(step?.note).toContain(`  export ${copy}="$${keyEnv}"`);
+  });
+
+  test("a name Cursor passes on gets no warning", () => {
+    for (const keyEnv of ["AGENT_AUTH", "MONKEY", "KEY", "TOKEN_FILE", "MIRABASE_KEY_2"]) {
+      expect(install(environment, { hosts: ["cursor"], keyEnv, dryRun: true })[0]?.note, keyEnv).toBeUndefined();
+    }
+  });
+
+  test("an entry of the same name that does not look like ours stays as it is; one for another Mirabase address is replaced", () => {
+    const theirs = "This file already has a mirabase entry that does not look like one written here, so it was left as it is. Replace it with the entry below, or add the entry below under another name.";
+    for (const other of [
+      { command: "node", args: ["server.js"], env: { KEY: "a" } },
+      { url: "https://mcp.example/mirabase", headers: { Authorization: "Bearer ${env:MIRABASE_API_KEY}" } },
+      "off",
+    ]) {
+      const before = JSON.stringify({ mcpServers: { mirabase: other } });
+      seed(path(), before);
+      const snippet = JSON.stringify({ mcpServers: { mirabase: entry("MIRABASE_AUTH") } }, null, 2);
+      expect(install(environment)).toEqual([{ host: "cursor", status: "manual", file: path(), snippet, note: `${theirs}\n${CURSOR_NOTE}` }]);
+      // The snippet never carries the key itself; with sign-in there is no variable to set.
+      expect(JSON.stringify(install(environment, { key: "mb_test_local_only" }))).not.toContain("mb_test_local_only");
+      expect(install(environment, { auth: "oauth" })[0]).toMatchObject({ status: "manual", note: theirs, next: expect.stringContaining("Sign In") });
+      expect(install(environment, { existing: "keep" })[0]).toMatchObject({ status: "skipped", existing: true });
+      expect(readFileSync(path(), "utf8")).toBe(before);
+      expect(existsSync(`${path()}.mirabase-backup`)).toBe(false);
+    }
+    // From Mirabase Cloud to a server of one's own, and back; also from an address given with --url.
+    for (const url of ["https://api.mirabase.io/mcp", "http://127.0.0.1:4010/mcp/lean", "https://api.mirabase.io/mcp/full"]) {
+      seed(path(), JSON.stringify({ mcpServers: { mirabase: { url } } }));
+      expect(install(environment)[0]).toMatchObject({ status: "written", existing: true });
+      expect(servers()).toEqual({ mirabase: entry("MIRABASE_AUTH") });
+    }
+    const url = "https://gateway.example/memory";
+    seed(path(), JSON.stringify({ mcpServers: { mirabase: entry("MIRABASE_API_KEY", url) } }));
+    expect(install(environment, { url })[0]).toMatchObject({ status: "written", change: "names MIRABASE_AUTH in place of MIRABASE_API_KEY" });
+  });
+
+  test("existing: keep leaves an entry as it is, and says so when Cursor does not see its variable", () => {
+    const kept = "An entry with this name is already there; it was kept as it is.";
+    for (const [variable, note] of [
+      ["MIRABASE_API_KEY", `${kept}\n${cursorHides("MIRABASE_API_KEY")}`],
+      ["WORK_AUTH", kept],
+    ] as const) {
+      const before = JSON.stringify({ mcpServers: { mirabase: entry(variable) } });
+      seed(path(), before);
+      expect(install(environment, { existing: "keep" })).toEqual([{ host: "cursor", status: "skipped", file: path(), existing: true, note }]);
+      expect(readFileSync(path(), "utf8")).toBe(before);
+    }
+  });
+
+  // `--key-env` takes capitals only, so such a name comes from an entry written by hand.
+  test("the ending counts in any case, in an entry written by hand", () => {
+    expect(() => install(environment, { hosts: ["cursor"], keyEnv: "agent_key", dryRun: true })).toThrow("Not an environment variable name");
+    for (const [variable, ending] of [["agent_key", "_key"], ["cursor_token", "_token"], ["Team_Secret", "_Secret"], ["agent_auth", undefined], ["monkey", undefined]] as const) {
+      seed(path(), JSON.stringify({ mcpServers: { mirabase: entry(variable) } }));
+      const note = install(environment, { existing: "keep" })[0]?.note ?? "";
+      if (ending === undefined) expect(note, variable).not.toContain("does not pass");
+      else expect(note).toContain(`does not pass ${variable} to MCP servers, because the name ends in ${ending}:`);
+      expect(install(environment)[0]).toMatchObject({ status: "written", change: `names MIRABASE_AUTH in place of ${variable}`, note: CURSOR_NOTE });
+      expect(servers()).toEqual({ mirabase: entry("MIRABASE_AUTH") });
+    }
+  });
+
+  test("--project: the repository's file gets the same entry and hint", () => {
+    const shared = join(cwd, ".cursor", "mcp.json");
+    seed(shared, JSON.stringify({ mcpServers: { mirabase: entry("MIRABASE_API_KEY") } }));
+    const [step] = install(environment, { project: true, hosts: ["cursor"] });
+    expect(step).toMatchObject({ status: "written", file: shared, change: "names MIRABASE_AUTH in place of MIRABASE_API_KEY" });
+    expect(step?.note).toBe(`Cursor keeps a repository's server off until you select Enable.\n${CURSOR_NOTE}`);
+    expect(json(shared)).toEqual({ mcpServers: { mirabase: entry("MIRABASE_AUTH") } });
+  });
+
+  test("sign-in, or the key itself in the file, needs no variable and gets no hint", () => {
+    expect(install(environment, { hosts: ["cursor"], auth: "oauth", dryRun: true })[0]?.note).toBeUndefined();
+    seed(path(), JSON.stringify({ mcpServers: { mirabase: entry("MIRABASE_API_KEY") } }));
+    expect(install(environment, { key: "mb_test_local_only" })).toEqual([{ host: "cursor", status: "written", file: path(), existing: true }]);
+    expect(servers()).toEqual({ mirabase: { url: "https://api.mirabase.io/mcp/lean", headers: { Authorization: "Bearer mb_test_local_only" } } });
   });
 });
 

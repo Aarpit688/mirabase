@@ -220,7 +220,7 @@ textarea:disabled { opacity: 0.5; }
 .agent-head { display: flex; justify-content: space-between; align-items: center; }
 .agent-title { font-weight: 600; font-size: 14px; }
 .agent-file { font-family: var(--mono); font-size: 11px; color: var(--muted); word-break: break-all; }
-.agent-note { font-size: 12px; color: var(--muted); }
+.agent-note { font-size: 12px; color: var(--muted); white-space: pre-wrap; }
 
 .pill {
   font-size: 11px;

@@ -915,7 +915,8 @@ Load the key in a new shell, then add the server to your client:
   codex mcp add mirabase --url "\$MIRABASE_API_URL/mcp" --bearer-token-env-var AGENT_KEY
   npx @mirabase/mcp install --api-url "\$MIRABASE_API_URL" --key-env AGENT_KEY --tools full   # every client on this machine
 
-The client lists Mirabase after it restarts. docs/mcp.md has the steps for other clients and the official skills.
+The client lists Mirabase after it restarts. docs/mcp.md has the steps for other clients (Cursor needs its key under
+a second name) and the official skills.
 OUT
 }
 

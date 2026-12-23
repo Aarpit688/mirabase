@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -168,6 +170,35 @@ func TestAgentsScanReturnsAllHosts(t *testing.T) {
 			t.Fatalf("host %s returned error: %+v", item.Host, item.Steps)
 		}
 	}
+}
+
+// An entry that an earlier version wrote for Cursor is not the one written now: the page gets the reason with the status.
+func TestAgentsScanSaysWhatWouldChange(t *testing.T) {
+	srv := newTestServer(t, api.New("http://127.0.0.1:4010", ""))
+	file := filepath.Join(srv.effectiveEnv().Home, ".cursor", "mcp.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entry := `{"mcpServers": {"mirabase": {"url": "http://127.0.0.1:4010/mcp/lean", "headers": {"Authorization": "Bearer ${env:MIRABASE_API_KEY}"}}}}`
+	if err := os.WriteFile(file, []byte(entry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var resp struct {
+		Data []agentStatusItem `json:"data"`
+	}
+	if err := json.Unmarshal(request(srv, http.MethodGet, "/api/agents", "", nil).Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range resp.Data {
+		if item.Host != "cursor" {
+			continue
+		}
+		if item.Status != "pending" || len(item.Steps) != 1 || item.Steps[0].Change != "names MIRABASE_AUTH in place of MIRABASE_API_KEY" || !strings.Contains(item.Steps[0].Note, "does not pass MIRABASE_API_KEY") {
+			t.Fatalf("%+v", item)
+		}
+		return
+	}
+	t.Fatal("no Cursor in the list")
 }
 
 func TestRequestsFromElsewhereAreRefused(t *testing.T) {

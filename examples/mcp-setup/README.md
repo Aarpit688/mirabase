@@ -21,13 +21,17 @@ its own key", has the same steps by hand.
 | File | For | Key |
 | --- | --- | --- |
 | `.mcp.json` | Claude Code and VS Code (1.142 or newer) in this folder | `${AGENT_KEY}` from your environment |
-| `.cursor/mcp.json` | Cursor in this folder | `${env:AGENT_KEY}` |
+| `.cursor/mcp.json` | Cursor in this folder | `${env:AGENT_AUTH}`, a copy of `AGENT_KEY` (see below) |
 
 and prints the `claude mcp add ... --scope user` command, the Cursor install link and the Claude Desktop config (all
 from `@mirabase/mcp`; the hosted versions are in `integrations/mcp/hosts/`).
 
 Then, in Claude Code: `export AGENT_KEY=...` (or `. ~/.config/mirabase/agent.env`), run `claude` in this folder, approve the `mirabase` server, and
 try a prompt from [prompts.md](prompts.md).
+
+For Cursor, also add `export AGENT_AUTH="$AGENT_KEY"` to your shell profile, below the line that sets `AGENT_KEY`. Cursor's
+Agents Window on macOS and Linux does not pass a variable whose name ends in `_KEY` to MCP servers
+([docs/mcp.md](../../docs/mcp.md#cursor)).
 
 `pnpm smoke` talks to the server the way a client does: `initialize`, `tools/list`, `mira.files.write`,
 `mira.files.read` (and a REST `HEAD` that must see the same version), and `mira.answer`, which must cite the file

@@ -30,6 +30,7 @@ A self-hosted engine has no sign-in, so the entry carries the agent's key as a v
 ```bash
 ./scripts/self-host.sh agent --starter --name cursor
 . ~/.config/mirabase/agent-cursor.env
+export AGENT_AUTH="$AGENT_KEY"
 cursor <your project>
 ```
 
@@ -38,11 +39,13 @@ cursor <your project>
   "mcpServers": {
     "mirabase": {
       "url": "http://127.0.0.1:4010/mcp",
-      "headers": { "Authorization": "Bearer ${env:AGENT_KEY}" }
+      "headers": { "Authorization": "Bearer ${env:AGENT_AUTH}" }
     }
   }
 }
 ```
+
+The entry names a copy of `AGENT_KEY` because Cursor's Agents Window on macOS and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, and the server then answers `401` ([Cursor's answer](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/7)). From the version that has the fix, `AGENT_KEY` works again: Cursor [announced it for 3.37](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/9), and we have not seen it yet.
 
 `${env:NAME}` is Cursor's syntax. The file names the variable and never holds the key, so `.cursor/mcp.json` can be committed. Cursor keeps a server from a repository's `.cursor/mcp.json` off until you select Enable.
 
@@ -59,7 +62,8 @@ On the Customize page, MCPs shows `mirabase` with its number of tools; "Needs Au
 
 ## Common mistakes
 
-- **A variable set in one terminal only.** On macOS and Linux, Cursor reads what your shell profile exports, also when you open it from the Dock or a menu. A variable that you set in one terminal reaches Cursor only when you start it there. Without it, the header is empty and the server answers `401`. On Windows, set a user variable.
+- **A variable set in one terminal only.** On macOS and Linux, Cursor reads what your shell profile exports, also when you open it from the Dock or a menu: for that, add the lines `. ~/.config/mirabase/agent-cursor.env` and `export AGENT_AUTH="$AGENT_KEY"` to the profile. A variable that you set in one terminal reaches Cursor only when you start it there. Without the variable, the server answers `401`. On Windows, set a user variable named `AGENT_AUTH` to the agent's key.
+- **An entry with `${env:AGENT_KEY}`.** This page used to show one. Change the name to `AGENT_AUTH`, as above.
 - **Overwriting the file.** `mcp.json` holds all your servers. Merge the entry.
 - **Expecting automatic saving.** Cursor runs no Mirabase hooks. It saves when you ask, or when your project rules tell it to.
 
