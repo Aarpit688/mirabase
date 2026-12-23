@@ -23,7 +23,7 @@ The terms used in the API, the SDKs, MCP and these docs. API names are in `code`
 | Dense search | Search that compares embeddings, so it finds passages with similar meaning even when the words differ. |
 | Diff | The difference between two versions of a file, or between a branch and main. |
 | Distillation | The background step that extracts memories from files and conversations. Needs an LLM. |
-| Dreaming | Optional memory consolidation that proposes merges and corrections for review. `MIRABASE_MEMORY_DREAMING`, on in a self-hosted install as on Mirabase Cloud; it makes no model call unless `MIRABASE_MEMORY_DREAM_D4` is also on. |
+| Dreaming | Optional consolidation of memories extracted from files and conversations: it checks their quotes and reports unused ones. `MIRABASE_MEMORY_DREAMING`, on in a self-hosted install as on Mirabase Cloud. Only its model-judged stage (`MIRABASE_MEMORY_DREAM_D4`, off by default) calls a model and proposes merges and corrections for review. |
 | Embedding | A list of numbers that represents the meaning of a passage. Computed by an embedding model. |
 | Entry | The record behind every file, text, URL or conversation you store. It has versions and processing state. A file is an entry with a path. |
 | Erase | Removing a memory's text for good (`DELETE /v2/memories/{memory_id}?mode=erase`). Nothing restores it. |

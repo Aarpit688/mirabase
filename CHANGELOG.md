@@ -215,6 +215,14 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- All-in-one image: PostgreSQL is told to stop in time when the engine or the model server is slow or stuck. The stop
+  waited for both without a limit, so on an overloaded machine `docker stop` could reach its 10 seconds first (exit
+  code 137, and PostgreSQL crash recovery at the next start). The engine now gets its drain time plus 3 seconds, 5 in
+  this image, and the model server no longer comes before PostgreSQL. A stop while the embedding model is being loaded
+  for the first time no longer waits for that to finish. The smoke test stops a container whose engine is frozen.
+- Documentation: memory dreaming proposes merges and corrections only with its model-judged stage, which is off by
+  default, and never compares memories written with `POST /v2/memories`. The API and configuration pages, the
+  glossary and the AWS template said that dreaming itself proposes them.
 - A text file that was found right after the write no longer disappears from search when indexing it then fails for a
   reason outside the text: the embedding service did not answer, was over its limit or refused the deployment's request,
   the worker stopped (out of memory, for one), or the search index or file store did not answer. The latest version stays

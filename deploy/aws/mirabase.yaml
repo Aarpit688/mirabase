@@ -184,8 +184,9 @@ Parameters:
     Default: "on"
     AllowedValues: ["on", "off"]
     Description: >-
-      Memory dreaming: background consolidation that proposes merges and corrections for review. On, as Mirabase Cloud
-      runs it; no model call (its model-judged stage, MIRABASE_MEMORY_DREAM_D4, stays off).
+      Memory dreaming: background consolidation that checks the quotes of extracted memories and reports unused ones. On,
+      as Mirabase Cloud runs it; no model call (its model-judged stage, MIRABASE_MEMORY_DREAM_D4, which proposes merges
+      and corrections, stays off).
   DbInstanceClass:
     Type: String
     Default: db.t4g.medium
