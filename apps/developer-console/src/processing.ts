@@ -384,7 +384,7 @@ export function waitText(t: Translate, seconds: number | undefined): string {
 
 /**
  * The state of a file as the console names it, everywhere: the Files row, the filter chips, the file card, the
- * progress legend, Overview, the setup dialog, Quickstart and Knowledge. `parsing` is also the merged cell when queued
+ * progress legend, Home, the setup dialog, Quickstart and Knowledge. `parsing` is also the merged cell when queued
  * and parsing cannot be told apart; `searchable` covers memories still being extracted (the file card adds that as a
  * sub-stage).
  */
@@ -449,12 +449,13 @@ const RETRYABLE_FAILURES: ReadonlySet<string> = new Set(["extraction_timeout", "
 const FINAL_FAILURES: ReadonlySet<string> = new Set(["document_too_large", "upload_type_mismatch", "unsupported_input", "no_chunks", "url_no_readable_content"])
 
 /**
- * What a failed file can still do, said above the reason. `searchable` is the version's write status; without it (the
- * list, an older deployment) the sentence claims no more than is known.
+ * What a file whose indexing failed can still do, said before the reason. `searchable` is the failed
+ * version's write status; without it (it is still being read, or an older deployment) the sentence claims less. Nothing for a
+ * file that failed another way: "Failed" and the reason say it all.
  */
-export function failureLead(code: string | undefined, searchable?: boolean): "detail.failed" | "detail.indexFailed" | "detail.indexFailedWords" {
-  if (searchable === true) return "detail.indexFailedWords"
-  return code !== undefined && INDEX_FAILURES.includes(code) && searchable === undefined ? "detail.indexFailed" : "detail.failed"
+export function failureLead(code: string | undefined, searchable?: boolean): "detail.indexFailed" | "detail.indexFailedWords" | undefined {
+  if (code === undefined || !INDEX_FAILURES.includes(code)) return undefined
+  return searchable === true ? "detail.indexFailedWords" : "detail.indexFailed"
 }
 
 /** Whether reprocessing can help a failure with this code: yes for transient, unknown and internal codes. */

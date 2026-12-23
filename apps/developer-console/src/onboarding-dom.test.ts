@@ -26,7 +26,7 @@ let server: ViteDevServer
 let createRoot: typeof import("react-dom/client").createRoot
 let i18n: I18n
 let progress: typeof import("./progress.tsx")
-let writes: typeof import("./file-writes.tsx")
+let dropModule: typeof import("./shell/drop.ts")
 let empty: typeof import("./modules/kit/GetStartedEmpty.tsx")
 
 before(async () => {
@@ -35,7 +35,7 @@ before(async () => {
   i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
   progress = await server.ssrLoadModule("/src/progress.tsx") as typeof import("./progress.tsx")
   empty = await server.ssrLoadModule("/src/modules/kit/GetStartedEmpty.tsx") as typeof import("./modules/kit/GetStartedEmpty.tsx")
-  writes = await server.ssrLoadModule("/src/file-writes.tsx") as typeof import("./file-writes.tsx")
+  dropModule = await server.ssrLoadModule("/src/shell/drop.ts") as typeof import("./shell/drop.ts")
 })
 after(async () => {
   await server.close()
@@ -127,7 +127,7 @@ test("without awaitingFirst an empty, settled Space is read once", async () => {
 })
 
 function DropArea({ enabled, refused }: { readonly enabled: boolean; readonly refused?: () => void }) {
-  const drop = writes.useDropZone(enabled, "/", () => undefined, refused)
+  const drop = dropModule.useDropZone(enabled, "/", () => undefined, refused)
   return createElement("div", { id: "area", ...drop.handlers })
 }
 function drag(type: "dragover" | "drop", types: readonly string[]): Event {

@@ -99,10 +99,11 @@ test("reprocessing is offered where a second try can help", () => {
 
 test("a failed file says what still works: found by its words, unknown, or not at all", () => {
   assert.equal(failureLead("embedding_unavailable", true), "detail.indexFailedWords")
-  assert.equal(failureLead("embedding_unavailable", false), "detail.failed")
+  assert.equal(failureLead("embedding_unavailable", false), "detail.indexFailed")
   assert.equal(failureLead("indexing_interrupted"), "detail.indexFailed")
-  assert.equal(failureLead("no_chunks"), "detail.failed")
-  assert.equal(failureLead(undefined), "detail.failed")
+  assert.equal(failureLead("no_chunks"), undefined)
+  assert.equal(failureLead("no_chunks", true), undefined)
+  assert.equal(failureLead(undefined), undefined)
   assert.match(failureReasonText("embedding_unavailable", "en"), /embedding service/u)
 })
 

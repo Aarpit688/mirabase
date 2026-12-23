@@ -1,0 +1,28 @@
+/* The memory graph: a canvas that fills its pane (drawn in graph-scene.ts, colours read from these tokens), with
+   its controls bottom left and its legend bottom right. */
+.x-graph { position: relative; container-type: inline-size; min-width: 0; min-height: 0; height: 100%; }
+.x-graph-stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; -webkit-user-select: none; }
+.x-graph-stage canvas { display: block; cursor: grab; }
+.x-graph-stage[data-over="true"] canvas { cursor: pointer; }
+.x-graph-stage[data-drag="true"] canvas { cursor: grabbing; }
+.x-graph-stage canvas:focus-visible { outline: 2px solid var(--accent-fill, var(--accent)); outline-offset: -2px; }
+.x-graph-wait, .x-graph-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; background: var(--bg); color: var(--muted); font-size: 13px; }
+.x-graph-wait > .skeleton { position: absolute; inset: 0; }
+.x-graph-tools { position: absolute; bottom: 12px; left: 12px; display: flex; gap: 4px; }
+.x-graph-tools .x-button { height: 24px; min-width: 24px; padding: 0 8px; background: var(--bg); font-size: 11.5px; }
+.x-graph-tools .x-button:focus-visible { outline: 2px solid var(--accent-fill, var(--accent)); outline-offset: -2px; }
+.x-graph-legend { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 12px; margin: 0; padding: 4px 6px; background: var(--bg); color: var(--muted); font-size: 11.5px; list-style: none; }
+.x-graph-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.x-graph-legend i { box-sizing: border-box; width: 7px; height: 7px; }
+.x-graph-legend i[data-mark="memory"] { background: var(--ink); }
+.x-graph-legend i[data-mark="review"] { background: var(--accent); }
+.x-graph-legend i[data-mark="file"] { border: 1px solid var(--ink); }
+/* Controls and legend would meet in a narrow pane: the legend goes to the top. */
+@container (max-width: 440px) { .x-graph-legend { top: 12px; bottom: auto; } }
+@media (pointer: coarse) { .x-graph-tools .x-button { min-width: 44px; min-height: 44px; } }
+@media (forced-colors: active) {
+  .x-graph-legend i { forced-color-adjust: none; }
+  .x-graph-legend i[data-mark="memory"] { background: CanvasText; }
+  .x-graph-legend i[data-mark="review"] { background: Highlight; }
+  .x-graph-legend i[data-mark="file"] { border-color: CanvasText; }
+}

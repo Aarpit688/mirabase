@@ -2,7 +2,7 @@
  * Reading a file in the console, read-only: which way a file is shown (decided from the list's type and name, before
  * any request), how much of it may be read, and the reads behind the preview (`GET /v2/entries/{id}/content` with
  * `view=raw`, a `view=text` window, `view=table` and `view=recognized`, and `GET /v2/entries/{id}/diff`). The page is
- * `file-preview.tsx`.
+ * `pages/files/ContentTab.tsx`.
  *
  * Bytes become a Blob only for the types in `blobTypeOf`: bitmaps, the audio and video the browsers play, and PDF. SVG,
  * HTML and XML never do: opened at the top level, such a blob would run its scripts as the console.

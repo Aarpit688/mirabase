@@ -73,19 +73,6 @@ button.onboard-head:active { background: var(--sunken); }
 .try-lines li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px dashed var(--line-strong); }
 .try-lines q { min-width: 0; overflow-wrap: anywhere; quotes: none; }
 
-/* Ask your Space. */
-.ask-form { display: flex; gap: 8px; }
-.ask > .ask-form { margin-top: 12px; }
-.ask-input { flex: 1; min-width: 0; }
-.ask-suggest { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.ask-suggest .button { max-width: 100%; padding-block: 6px; white-space: normal; text-align: left; }
-.ask-result { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.ask-sources { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-/* A source is named by its path, a memory by its own text: at most three lines of it, inside the answer's width. */
-.ask-sources li { min-width: 0; max-width: 100%; }
-.ask-source { display: -webkit-box; overflow: hidden; white-space: normal; overflow-wrap: anywhere; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.ask-passage { margin: 0; padding: 8px 12px; border-left: 2px solid var(--line-strong); }
-
 /* "Select an agent": a tile per host, then the chosen host's card. */
 .connect-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
 .connect-tile { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px dashed var(--line-strong); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }

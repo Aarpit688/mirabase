@@ -70,7 +70,7 @@
 .ml-events { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 .ml-event-kind { margin-right: 6px; color: var(--muted); font: 400 0.6875rem/1.4 var(--mono); text-transform: uppercase; }
 
-.ml-down-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0 8px; }
+.ml-down-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 12px 0 8px; }
 .ml-down-counts div { padding: 8px 10px; border: 1px dashed var(--line-strong); }
 .ml-down-counts dt { display: flex; align-items: center; color: var(--muted); font: 400 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
 .ml-down-counts dd { margin: 4px 0 0; font-size: 1.125rem; }
@@ -142,57 +142,19 @@
 .cx-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .cx-rules ul, .cx-sources ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 .cx-rules li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.cx-code { color: var(--muted); font-size: 0.6875rem; }
 .cx-sources li { display: grid; grid-template-columns: 84px 64px minmax(0, 1fr); align-items: center; gap: 2px 8px; }
-.cx-sources .cx-code { grid-column: 3; }
 .cx-source-name { font: 500 0.6875rem/1 var(--mono); text-transform: uppercase; }
 .cx-source-bar { height: 8px; border: 1px solid var(--line-strong); }
 .cx-source-bar span { display: block; height: 100%; background: var(--ink); }
 
 /* ---- file history ---- */
 .fh { margin-top: 16px; }
-.fh-title { display: flex; justify-content: space-between; margin-bottom: 8px; }
 .fh { margin-top: 12px; }
-.fh-steps { position: relative; margin: 0; padding: 0; list-style: none; }
-.fh-steps > li { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; padding-bottom: 10px; }
-.fh-steps > li:not(:last-child)::before { content: ""; position: absolute; left: 7px; top: 14px; bottom: 0; border-left: 1px dashed var(--line-strong); }
-.fh-node { display: inline-block; width: 11px; height: 11px; margin: 4px 2px 0; border: 1px solid var(--ink); background: var(--bg); }
-.fh-node[data-write="patch"] { border-radius: 50%; background: linear-gradient(90deg, var(--ink) 50%, var(--bg) 50%); }
-.fh-node[data-write="rewrite"] { background: var(--ink); }
-.fh-node[data-write="create"] { border-radius: 50%; }
-.fh-node[data-write="revert"] { transform: rotate(45deg); }
-.fh-body p { margin: 0 0 2px; }
-.fh-head {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; padding: 0; border: 0; background: none;
-  color: var(--ink); font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer;
-}
-.fh-head:disabled { cursor: default; }
-.fh-head:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
-.fh-head[aria-expanded="true"] .fh-op { text-decoration: underline; text-underline-offset: 3px; }
-/* Who wrote the version: always shown under its head, never folded away. */
-.fh-by { display: block; margin-top: 1px; overflow-wrap: anywhere; }
-.fh-detail { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; }
-.fh-detail[hidden] { display: none; }
 .cx-tokens abbr { text-decoration: none; cursor: help; }
-.fh-op { font-weight: 500; }
-.fh-change { display: inline-flex; align-items: center; gap: 8px; }
-.fh-change-bar { width: 96px; height: 6px; border: 1px solid var(--line-strong); }
-.fh-change-bar span { display: block; height: 100%; background: var(--ink); }
-.fh-legend { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
-.fh-legend li { display: flex; align-items: center; gap: 6px; }
-.fh-legend .fh-node { margin: 0; }
 
 .rc { margin: 4px 0 12px; }
 /* The section title draws the rule above the list. */
 .rc .section-title { margin-top: 0; }
-.rc .section-title + .rc-list { border-top: 0; }
-.rc-list { display: flex; gap: 0; margin: 0; padding: 0; list-style: none; border-top: 1px dashed var(--line-strong); border-bottom: 1px dashed var(--line-strong); overflow-x: auto; scrollbar-width: thin; }
-.rc-list li { flex: 1 0 160px; min-width: 0; }
-.rc-list li + li { border-left: 1px dashed var(--line); }
-.rc-item { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.rc-kind { color: var(--muted); font: 500 0.625rem/1.2 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
-.rc-name { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
-@media (hover: hover) { .rc-item:hover .rc-name { color: var(--accent); } }
 
 /* ---- knowledge relations ---- */
 .lx-title-row.kr-head { justify-content: space-between; align-items: center; margin-top: 0; }
@@ -235,7 +197,6 @@
 .kr-path { font-family: var(--mono); font-size: 0.75rem; }
 .kr-rel-line { display: inline-flex; align-items: center; gap: 6px; }
 .kr-quotes { margin: 6px 0 0; padding-left: 16px; font-size: 0.8125rem; }
-.kr-hint { margin: 6px 0 0; }
 @media (min-width: 641px) { .kr-list > li:not([data-selected]) { display: none; } }
 
 /* ---- narrow screens: lists instead of graphs ---- */
@@ -254,14 +215,10 @@
   .cx-items li::after { content: ""; flex-basis: 100%; order: 3; }
   .cx-items .kn-tag { margin-left: 38px; }
   /* The legend explains the graph: it goes with it. */
-  .kr-graph, .kr-hint, .kr-legend { display: none; }
-  .rc-list { flex-direction: column; overflow: visible; }
-  /* 竖排时 160px 的 flex-basis 变成了高度，每格下面空出一大块（站点检查 P1）。 */
-  .rc-list li { flex: 0 0 auto; }
-  .rc-list li + li { border-left: 0; border-top: 1px dashed var(--line); }
+  .kr-graph, .kr-legend { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ml-state, .rc-item .rc-name, .cx-items li { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; }
+  .ml-state, .cx-items li { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; }
 }
 
 /* Click-to-expand details (owner 2026-12-04: fewer words on screen, details on click). */

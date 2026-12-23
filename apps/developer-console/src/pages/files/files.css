@@ -1,0 +1,167 @@
+/*
+ * Files (`pages/Files.tsx`, `pages/files/`): the list in its three views, the file inspector's tabs and the upload
+ * dock. Tokens of styles.css only; square corners, dashed separators, solid backgrounds, no transparency on text.
+ * The shared parts (`x/x.css`) draw the bars, the list and the inspector's frame.
+ */
+
+/* ---- bars ---- */
+.x-f-barreason { max-width: 320px; }
+.x-f-narrow { display: none; }
+.x-f-trashlink, .x-f-back { flex: none; font-size: 12px; white-space: nowrap; }
+.x-f-trashlink { display: inline-flex; align-items: center; gap: 6px; }
+.x-chip > .x-mono { font-size: 11px; }
+
+/* ---- list ---- */
+.x-f-list { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+.x-f-list > .x-list { flex: 1 1 auto; }
+.x-f-list[data-over="here"] { outline: 1px dashed var(--accent); outline-offset: -4px; }
+.x-f-list tr[data-drop-over="true"] { background: var(--accent-wash); outline: 1px dashed var(--accent); outline-offset: -1px; }
+.x-f-bad { color: var(--danger); }
+/* The folder of a file in the flat list gives way to the name: a long path is cut, the name is not. */
+.x-f-list .x-row-after.x-f-where { flex: 0 100 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x-f-list .x-cell-name > .x-row-link { flex: 0 1 auto; }
+.x-f-held { color: var(--muted); }
+.x-f-bad + .x-f-held::before { content: " · "; }
+/* The row of what has no folder is not a record: nothing to tick. */
+.x-f-list tr[data-row="loose:"] .x-cell-check > * { visibility: hidden; }
+.x-f-lab { display: block; margin: 0 0 10px; }
+.x-f-drophint { color: var(--muted); font-size: 12px; }
+.x-f-list .x-stage-label { color: var(--accent); }
+.x-f-list .x-stage[data-state="ready"] .x-stage-label { color: inherit; }
+
+/* ---- the one-field form: in the bar (Move, New folder) and over a tab (Rename, Move) ---- */
+.x-f-formbar { height: auto; min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
+.x-f-form { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; font-size: 12px; }
+.x-f-form > label { flex: none; color: var(--muted); }
+.x-f-form > input, .x-f-dock-target > input { flex: 1 1 160px; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg); color: var(--ink); font-size: 12px; }
+.x-f-form > input:focus-visible, .x-f-dock-target > input:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
+.x-f-form > input[aria-invalid="true"], .x-f-dock-target > input[aria-invalid="true"] { border-color: var(--danger); }
+.x-f-problem { flex: 1 0 100%; color: var(--danger); font-size: 12px; line-height: 1.4; }
+.x-f-formbox { margin: 0 0 14px; padding: 10px 12px; border: 1px dashed var(--line-strong); }
+
+/* ---- inspector: meta, notes ---- */
+.x-f-ink { color: var(--ink); }
+.x-f-sep { flex: none; width: 2px; height: 2px; background: var(--muted); }
+.x-f-metaline { display: flex; flex: 1 1 100%; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
+.x-f-metaline > * { flex: none; }
+.x-f-metaline > .x-f-metawho { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.x-f-readonly { flex: 1 0 100%; }
+.x-f-note { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.x-f-note:last-child { margin-bottom: 0; }
+.x-f-failed { display: flex; align-items: baseline; gap: 8px; margin: 0 0 14px; padding: 8px 10px; background: var(--danger-wash); color: var(--ink); font-size: 12.5px; line-height: 1.45; }
+.x-f-more { display: flex; align-items: center; gap: 12px; margin: 10px 0 0; font-size: 12px; }
+.x-f-skel { display: grid; gap: 10px; }
+.x-f-editor { display: flex; flex-direction: column; min-height: 100%; }
+.x-f-editor > .editor { flex: 1 1 auto; }
+.x-f-editor .editor-text { flex: 1 1 auto; min-height: 320px; }
+.x-f-editor .editor-field { display: flex; flex: 1 1 auto; flex-direction: column; }
+
+/* ---- Content ---- */
+.x-f-contentbar { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; }
+.x-f-versions .x-button { height: 26px; padding: 0 8px; border-color: var(--x-hair); color: var(--muted); font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.x-f-versions .x-button:disabled { color: var(--tone-3); }
+.x-f-versions .x-button[aria-expanded="true"] { border-color: var(--ink); color: var(--ink); }
+.x-f-text, .x-f-run { margin: 0; color: var(--ink); font: 400 12px/1.6 var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.x-f-text { max-height: none; padding: 0; border: 0; background: none; }
+.x-f-text:focus-visible, .x-f-diff:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+.x-f-src[data-marked="true"] { padding-left: 30px; }
+.x-f-line { position: relative; }
+.x-f-line::before { content: ""; position: absolute; top: 8px; left: -10px; width: 4px; height: 4px; background: var(--accent); }
+.x-f-ln { position: absolute; top: 0; left: -44px; width: 30px; height: 19px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); font: 400 10px/19px var(--mono); text-align: right; cursor: pointer; }
+.x-f-ln[aria-expanded="true"] { color: var(--accent); }
+.x-f-ln:focus-visible { outline: 1px solid var(--ink); }
+.x-f-src mark, .x-f-md mark { background: none; color: inherit; text-decoration: underline dashed var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.x-f-marknote { display: grid; gap: 4px; margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--line-strong); background: var(--bg); font: 400 12.5px/1.45 var(--font); white-space: normal; }
+.x-f-marknote-head { display: flex; align-items: baseline; gap: 6px; }
+.x-f-marknote-text { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.x-f-marknote-foot { display: flex; align-items: baseline; gap: 10px; font-size: 12px; }
+.x-f-marknote-foot > .x-muted { flex: 1 1 auto; min-width: 0; }
+.x-f-marknote-foot > .x-link { flex: none; white-space: nowrap; }
+.x-f-md { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.x-f-md h1 { margin: 0 0 4px; font: 600 16px/1.3 var(--font); letter-spacing: -0.02em; }
+.x-f-md h2, .x-f-md h3, .x-f-md h4 { margin: 14px 0 4px; padding: 0; border: 0; font: 600 13px/1.3 var(--font); }
+.x-f-md p, .x-f-md ul, .x-f-md ol { margin: 0 0 6px; }
+.x-f-md table { width: 100%; margin: 6px 0 10px; border-collapse: collapse; font-size: 12px; }
+.x-f-md th { padding: 4px 8px 4px 0; border: 0; border-bottom: 1px dashed var(--line-strong); background: none; color: var(--muted); font-size: 10px; text-align: left; }
+.x-f-md td { padding: 4px 8px 4px 0; border: 0; border-bottom: 1px dashed var(--x-hair); vertical-align: baseline; }
+.x-f-md pre { overflow-x: auto; }
+.x-f-table .table-grid { max-height: 60vh; }
+/* Words and numbers stay whole: a wide table scrolls sideways inside its box. */
+.x-f-table .table-grid th, .x-f-table .table-grid td { overflow-wrap: normal; }
+.x-f-table .table-grid th:not(.table-grid-index), .x-f-table .table-grid td:not(.table-grid-index) { min-width: 14ch; }
+.x-f-contentbar .x-seg > button { font-family: inherit; letter-spacing: 0; text-transform: none; }
+.x-f-media { display: flex; justify-content: center; margin: 0 0 12px; background: var(--sunken); }
+.x-f-media img, .x-f-media video { display: block; max-width: 100%; max-height: 60vh; }
+.x-f-media audio { width: 100%; }
+.x-f-frame { display: block; width: 100%; height: 62vh; border: 1px solid var(--x-hair); background: var(--sunken); }
+.x-f-office { min-height: 320px; }
+.x-f-diff { margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 400 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.x-f-diff > span { display: block; padding: 0 6px; }
+.x-f-diff > span[data-line="added"] { background: var(--accent-wash); }
+.x-f-diff > span[data-line="removed"] { background: var(--danger-wash); color: var(--danger); }
+.x-f-diff > span[data-line="hunk"] { margin-top: 8px; color: var(--muted); }
+
+/* ---- Learned, Used by: rows that open a record ---- */
+.x-f-summary { margin: 0 0 14px; font-size: 13px; line-height: 1.55; }
+.x-f-rows { margin: 0; padding: 0; list-style: none; }
+.x-f-row { display: flex; align-items: baseline; gap: 10px; min-height: 30px; padding: 6px 0; border-bottom: 1px dashed var(--x-hair); color: var(--ink); font-size: 12.5px; line-height: 1.45; text-decoration: none; outline-offset: -1px; }
+.x-f-row-tag { flex: none; width: 84px; }
+.x-f-row-state { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.x-f-row > .x-icon { align-self: center; color: var(--muted); }
+.x-f-row-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.x-f-row[data-state="replaced"] .x-f-row-text, .x-f-row[data-state="rejected"] .x-f-row-text { color: var(--muted); }
+.x-f-row-count { flex: none; color: var(--muted); }
+.x-f-row-time { flex: none; width: 76px; color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
+.x-f-noread { margin-top: 18px; }
+.x-f-seccount { color: var(--muted); font: 400 10.5px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+@media (hover: hover) and (pointer: fine) { a.x-f-row:hover { background: var(--wash); } }
+
+/* ---- History ---- */
+.x-f-versions-list { margin: 0 0 4px; padding: 0; list-style: none; }
+.x-f-version { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px dashed var(--x-hair); font-size: 12.5px; }
+.x-f-version-n { color: var(--muted); font-size: 11px; }
+.x-f-version[aria-current="true"] .x-f-version-n { color: var(--ink); font-weight: 500; }
+.x-f-version-what { display: grid; gap: 1px; min-width: 0; }
+.x-f-version-what > .x-muted { font-size: 12px; overflow-wrap: anywhere; }
+.x-f-version-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; font-size: 12px; }
+.x-f-kvrow { display: contents; }
+
+/* ---- upload dock ---- */
+.x-f-dock { position: fixed; z-index: 40; right: 16px; bottom: 16px; display: flex; flex-direction: column; width: 320px; max-width: calc(100vw - 32px); max-height: min(420px, calc(100dvh - 96px)); border: 1px solid var(--ink); background: var(--bg); color: var(--ink); font-size: 12.5px; line-height: 1.45; }
+.x-f-dock-head { display: flex; flex: none; align-items: center; gap: 2px; height: 36px; padding: 0 4px 0 12px; }
+.x-f-dock-title { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.x-f-dock-target { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; border-top: 1px dashed var(--line-strong); font-size: 12px; }
+.x-f-dock-target > label { flex: none; color: var(--muted); }
+.x-f-dock-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow-y: auto; border-top: 1px dashed var(--line-strong); list-style: none; }
+.x-f-dock-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 28px; gap: 0 8px; align-items: center; min-height: 44px; padding: 5px 4px 5px 12px; border-bottom: 1px dashed var(--x-hair); }
+.x-f-dock-row:last-child { border-bottom: 0; }
+.x-f-dock-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x-f-dock-state { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.x-f-dock-row[data-state="sending"] .x-f-dock-state { color: var(--accent); }
+.x-f-dock-row > .x-icon-button { grid-area: 1 / 3 / 3 / 4; }
+.x-f-dock-path { grid-column: 1 / 3; min-width: 0; overflow: hidden; color: var(--muted); font-size: 10.5px; white-space: nowrap; text-overflow: ellipsis; }
+.x-f-dock-row > .x-f-problem { grid-column: 1 / 3; }
+
+/* ---- narrow ---- */
+@media (max-width: 1100px) { .x-f-barreason { display: none; } }
+@media (max-width: 767px) {
+  .x-f-wide { display: none; }
+  .x-f-narrow { display: inline; }
+  .x-f-versions .x-button { height: 32px; font-size: 13px; }
+  /* A phone has no room for the folder beside the name; a folder's name is set like a file's. */
+  .x-f-list .x-row-after.x-f-where { display: none; }
+  .x-f-list .x-list tbody tr[aria-expanded] td.x-cell-name { font: 500 14.5px/1.25 var(--font); }
+  .x-f-list .x-list tbody tr[aria-expanded] td[data-phone="line"] { font-family: inherit; }
+  .x-f-dock { right: 8px; bottom: calc(8px + var(--x-bottom, 0px)); left: 8px; width: auto; max-width: none; }
+  .x-f-version { grid-template-columns: 30px minmax(0, 1fr); }
+  .x-f-version-acts { grid-column: 2; justify-content: flex-start; }
+  .x-f-frame { height: 70vh; }
+}
+@media (pointer: coarse) {
+  .x-f-versions .x-button { min-height: 44px; }
+  .x-f-form > input, .x-f-dock-target > input { height: 44px; font-size: 16px; }
+  .x-f-row { min-height: 44px; align-items: center; }
+  .x-f-ln { top: -12px; left: -56px; width: 44px; height: 44px; line-height: 44px; }
+  .x-f-src[data-marked="true"] { padding-left: 34px; }
+  .x-f-dock-row { grid-template-columns: minmax(0, 1fr) auto 44px; }
+}

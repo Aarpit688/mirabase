@@ -157,9 +157,6 @@ export type LocalStatus = {
   readonly cli_version?: string
 }
 
-// The agent-keys recipe is shared with the API's own route: its types live with the connect flow's model.
-export { AGENT_ROLES, type AgentKeyRequest, type AgentRole, type IssuedAgentKey } from "../connect-agent.ts"
-
 /** One host of `GET /api/agents`: an agent application on this computer and whether it is configured for this engine. */
 export type LocalAgentHost = {
   readonly host: string

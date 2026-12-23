@@ -7,7 +7,7 @@ import {
   addSample, enrichmentNote, estimateEta, factsOf, fromEntries, fromSpaceSummary, pendingNote, processingComplete, processingStatus,
   type Counts, type ProcessingSummary,
 } from "./processing.ts"
-import { appendUnique, mergeEntries, type Entry } from "./space-data.ts"
+import { appendUnique, EMPTY_SNAPSHOT, listOf, mergeEntries, withList, type Entry, type Memory, type Snapshot } from "./space-data.ts"
 import { addTallies, atLeast, exactly, tallyOf, tallyText } from "./tally.ts"
 
 // 让人以为一个 Space 只能放 300 个文件。这里钉住：每句话随状态变，每个数要么是总数要么写成“下限+”。
@@ -189,13 +189,95 @@ test("memories: the board reads one page (100), never a page only to count them;
   assert.equal(zh("list.batch", { n: batchSize("memories") }), "列表一次加载 100 个，可继续加载。")
 })
 
-test("服务端搜索：带 q 和 state 打 /v2/entries，记忆带 q 打 /v2/memories，都按 100 一页", async () => {
+test("服务端搜索：带 q 和 state 打 /v2/entries，记忆带 q 打 /v2/memories 的每份列表，都按 100 一页", async () => {
   const { api, urls } = pagedBackend(450)
   const found = await api.findEntries("spc", { q: "f44", state: "failed" })
   assert.ok(urls.at(-1)?.startsWith("/v2/entries?space_id=spc&limit=100&q=f44&state=failed"))
   assert.ok(found.data.length > 0)
   await api.findMemories("spc", "50% done")
-  assert.equal(urls.at(-1), "/v2/memories?space_id=spc&limit=100&q=50%25%20done")
+  assert.deepEqual(urls.slice(-3), [
+    "/v2/memories?space_id=spc&limit=100&q=50%25%20done",
+    "/v2/memories?space_id=spc&limit=100&status=superseded&q=50%25%20done",
+    "/v2/memories?space_id=spc&limit=100&status=rejected&q=50%25%20done",
+  ])
+})
+
+test("memories: the history lists are read only where asked for, one page each, and a search pages each list on its own", async () => {
+  const sizes: Readonly<Record<string, number>> = { default: 40, superseded: 130, rejected: 100 }
+  const urls: string[] = []
+  const api = createApi("https://api.test", async (input) => {
+    const url = new URL(String(input))
+    urls.push(`${url.pathname}${url.search}`)
+    if (url.pathname !== "/v2/memories") return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    const list = url.searchParams.get("status") ?? "default"
+    const from = Number(url.searchParams.get("cursor") ?? "0")
+    const size = sizes[list] ?? 0
+    const data = Array.from({ length: Math.min(100, size - from) }, (_, at) => ({ id: `${list}_${String(from + at)}`, status: list }))
+    return new Response(JSON.stringify({ data, ...(from + 100 < size ? { next_cursor: String(from + 100) } : {}) }), { status: 200 })
+  })
+  const plain = await api.snapshot("spc")
+  assert.equal(plain.superseded, undefined, "not asked for is not the same as none")
+  assert.equal(urls.filter((url) => url.startsWith("/v2/memories")).length, 1)
+  const full = await api.snapshot("spc", { history: true })
+  assert.deepEqual([full.memories.length, full.superseded?.length, full.rejected?.length], [40, 100, 100])
+  assert.deepEqual(full.more, { superseded: "100" })
+  const rest = await api.more("superseded", "spc", full.more.superseded!)
+  assert.deepEqual([rest.items.length, rest.next], [30, undefined])
+  assert.equal(urls.at(-1), "/v2/memories?space_id=spc&limit=100&status=superseded&cursor=100")
+
+  const first = await api.findMemories("spc", "x")
+  assert.equal(first.data.length, 240)
+  const before = urls.length
+  const second = await api.findMemories("spc", "x", first.next_cursor)
+  assert.deepEqual(urls.slice(before), ["/v2/memories?space_id=spc&limit=100&status=superseded&q=x&cursor=100"], "a list read to its end is not asked again")
+  assert.deepEqual([second.data.length, second.next_cursor], [30, undefined])
+})
+
+test("memories: a history list that fails is named and left out; the snapshot and the search keep what the others answered", async () => {
+  let failing = new Set(["superseded"])
+  const urls: string[] = []
+  const api = createApi("https://api.test", async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname !== "/v2/memories") return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    urls.push(url.search)
+    const list = url.searchParams.get("status") ?? "default"
+    if (failing.has(list)) return new Response(JSON.stringify({ error: { code: "bad_gateway", message: "unexpected response" } }), { status: 502 })
+    return new Response(JSON.stringify({ data: [{ id: `${list}_${url.searchParams.get("cursor") ?? "0"}`, status: list }], ...(list === "default" && !url.searchParams.has("cursor") ? { next_cursor: "1" } : {}) }), { status: 200 })
+  })
+  const snapshot = await api.snapshot("spc", { history: true })
+  assert.deepEqual([snapshot.memories.length, snapshot.superseded, snapshot.rejected?.length, snapshot.unread], [1, undefined, 1, ["superseded"]])
+
+  const first = await api.findMemories("spc", "x")
+  assert.deepEqual([first.data.map((memory) => memory.id), first.unread], [["default_0", "rejected_0"], ["superseded"]])
+  assert.deepEqual(JSON.parse(first.next_cursor ?? "{}"), { memories: "1", superseded: "" }, "the list that failed is asked again from its start")
+  failing = new Set()
+  const before = urls.length
+  const second = await api.findMemories("spc", "x", first.next_cursor)
+  assert.deepEqual(urls.slice(before), ["?space_id=spc&limit=100&q=x&cursor=1", "?space_id=spc&limit=100&status=superseded&q=x"])
+  assert.deepEqual([second.data.map((memory) => memory.id), second.unread, second.next_cursor], [["default_1", "superseded_0"], undefined, undefined])
+
+  // No list answers: the search fails, and so does a snapshot whose default list fails.
+  failing = new Set(["default", "superseded", "rejected"])
+  await assert.rejects(api.findMemories("spc", "x"))
+  await assert.rejects(api.snapshot("spc", { history: true }))
+})
+
+test("memories: a read changes the one list it read: its rows, its cursor and whether it is unread; the others stay", () => {
+  const memory = (id: string) => ({ id }) as Memory
+  const held: Snapshot = { ...EMPTY_SNAPSHOT, memories: [memory("a")], rejected: [memory("r")], unread: ["rejected"], more: { entries: "e", memories: "m" }, truncated: true }
+  assert.deepEqual(listOf(held, "memories"), { items: [memory("a")], next: "m", failed: false })
+  assert.deepEqual(listOf(held, "rejected"), { items: [memory("r")], failed: true })
+  assert.deepEqual(listOf(held, "superseded"), { failed: false }, "never read")
+  // Read to its end: the rows are replaced, the cursor goes, and it is no longer unread.
+  const read = withList(withList(held, "rejected", { items: [memory("r2")], failed: false }), "memories", { items: [memory("b")], failed: false })
+  assert.deepEqual(read, { ...EMPTY_SNAPSHOT, memories: [memory("b")], rejected: [memory("r2")], more: { entries: "e" }, truncated: true })
+  // A failed read keeps what was held and says so; a list never read stays absent.
+  const failed = withList(withList(read, "memories", { ...listOf(read, "memories"), failed: true }), "superseded", { ...listOf(read, "superseded"), failed: true })
+  assert.deepEqual([failed.memories, failed.superseded, failed.unread, "superseded" in failed], [[memory("b")], undefined, ["memories", "superseded"], false])
+  // A list is put back as another snapshot has it, and the last cursor gone means nothing is truncated.
+  const back = withList({ ...read, more: {}, truncated: false }, "rejected", listOf(held, "rejected"))
+  assert.deepEqual([back.rejected, back.unread, back.truncated], [[memory("r")], ["rejected"], false])
+  assert.equal(withList(held, "superseded", { items: [], next: "s", failed: false }).more.superseded, "s")
 })
 
 test("轮询读到的最前面几页整段换掉，更早加载的接在后面；读到了末尾就以它为准", () => {

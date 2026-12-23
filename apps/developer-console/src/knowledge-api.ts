@@ -244,9 +244,19 @@ export type AggregateRequest = {
 
 // ---- dossier: GET /v2/entries/{entry_id}/dossier ----
 
+/**
+ * A version that was written as a proposal (an agent that writes in proposal mode), with the state of that proposal in
+ * the words of `GET /v2/proposals`. Such a version is never the current one and is never restored: an approved
+ * proposal makes a new current version of its own, and its first version stays in the list as `approved`. Only the
+ * Space owner and the agent that wrote it are sent these versions.
+ */
+export type VersionProposal = { readonly id: string; readonly status: ProposalStatus }
+
 export type DossierVersion = {
   readonly version_id: string
   readonly written_at: string
+  /** Present when the version was written as a proposal (`VersionProposal`). */
+  readonly proposal?: VersionProposal
   /**
    * Proposed, not in the API yet: how this version was written. `patch` is `PATCH files`
    * (find-and-replace edits), `rewrite` a whole new body. The Files page's version timeline draws it only when present.
@@ -304,7 +314,7 @@ export type ListedVersion = {
   /** Who wrote it, where the engine records writers; `null` for a version written before it did. */
   readonly written_by?: VersionWrittenBy | null
   /** Only on a version written as a proposed change, which is never the file's current version. */
-  readonly proposal?: { readonly id: string; readonly status: ProposalStatus }
+  readonly proposal?: VersionProposal
 }
 
 export type DossierProcessor = {
@@ -344,6 +354,9 @@ export type DossierRelation = {
 }
 
 export type DossierUsageGroup = {
+  /** The reader's principal and key: only to an admin, or to the caller for its own reads. */
+  readonly principal_id?: string
+  readonly key_id?: string
   readonly key_name?: string
   readonly client?: string
   readonly client_name?: string
@@ -636,14 +649,15 @@ export function knowledgeApi(api: Pick<Api, "baseUrl" | "fetch">) {
     table: (id: string) => call<TableDetail>(`/v2/knowledge/items/${encodeURIComponent(id)}`),
     dossier: (entryId: string) => call<Dossier>(`/v2/entries/${encodeURIComponent(entryId)}/dossier`),
     /** One file's versions, newest first (`GET /v2/entries/{id}/versions`): the history where the dossier is not available. */
-    versions: (entryId: string) => call<{ readonly data: readonly ListedVersion[]; readonly next_cursor?: string }>(
-      `/v2/entries/${encodeURIComponent(entryId)}/versions?limit=${String(PAGE_LIMIT)}`),
+    versions: (entryId: string, cursor?: string) => call<{ readonly data: readonly ListedVersion[]; readonly next_cursor?: string }>(
+      `/v2/entries/${encodeURIComponent(entryId)}/versions?limit=${String(PAGE_LIMIT)}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),
     processing: (spaceId: string) => call<SpaceProcessing>(`${space(spaceId)}/processing`),
     failed: (spaceId: string, cursor?: string) => call<{ readonly data: readonly FailedSource[]; readonly next_cursor?: string }>(
       `/v2/entries?space_id=${encodeURIComponent(spaceId)}&state=failed&limit=${String(PAGE_LIMIT)}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),
     inspect: (request: InspectRequest) => call<ContextPack>("/v2/retrieval/context", { method: "POST", body: inspectBody(request) }),
     /** The memories distilled from one source (`GET /v2/memories?entry_id=`, session-readable). */
-    memoriesOf: (entryId: string) => call<{ readonly data: readonly Memory[]; readonly next_cursor?: string }>(`/v2/memories?entry_id=${encodeURIComponent(entryId)}&limit=${String(PAGE_LIMIT)}`),
+    memoriesOf: (entryId: string, cursor?: string) => call<{ readonly data: readonly Memory[]; readonly next_cursor?: string }>(
+      `/v2/memories?entry_id=${encodeURIComponent(entryId)}&limit=${String(PAGE_LIMIT)}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),
     /** `memory_profile`: the standing memories about the person a Space is about, in sections. */
     profile: (spaceId: string) => call<Profile>(`${space(spaceId)}/profile`),
     /** `memory_linking`: the memories one memory replaced, was merged from, or shares a quote with. One hop. */
@@ -653,8 +667,8 @@ export function knowledgeApi(api: Pick<Api, "baseUrl" | "fetch">) {
      * read. Today only conversation batches register entities; documents add none.
      */
     entities: (spaceId: string, limit = 20) => call<EntityPage>(`${space(spaceId)}/knowledge/entities?limit=${String(limit)}`),
-    entity: (entityId: string, spaceId: string) =>
-      call<EntityDetail>(`/v2/knowledge/entities/${encodeURIComponent(entityId)}?space_id=${encodeURIComponent(spaceId)}&limit=20`),
+    entity: (entityId: string, spaceId: string, cursor?: string) =>
+      call<EntityDetail>(`/v2/knowledge/entities/${encodeURIComponent(entityId)}?space_id=${encodeURIComponent(spaceId)}&limit=20${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),
     /** `experience`: task records are files under `/.mirabase/tasks/<yyyy-mm>/`; listed like any Entry, by path. */
     tasks: (spaceId: string, cursor?: string) => call<{ readonly data: readonly Entry[]; readonly next_cursor?: string }>(
       `/v2/entries?space_id=${encodeURIComponent(spaceId)}&q=${encodeURIComponent(TASKS_PATH)}&limit=${String(PAGE_LIMIT)}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),

@@ -8,6 +8,15 @@ import test from "node:test"
 import { MESSAGES, translator, type MessageKey } from "./i18n.ts"
 import { LAYER_STRINGS } from "./layers/strings.ts"
 import { OBSERVE_STRINGS } from "./observe/strings.ts"
+import { GRAPH_STRINGS } from "./graph-strings.ts"
+import { FILES_STRINGS } from "./pages/files/strings.ts"
+import { HOME_STRINGS } from "./pages/home/strings.ts"
+import { KNOWLEDGE_STRINGS } from "./pages/knowledge/strings.ts"
+import { MEMORY_STRINGS } from "./pages/memory/strings.ts"
+import { PALETTE_STRINGS } from "./shell/palette.strings.ts"
+import { FRAME_STRINGS } from "./shell/strings.ts"
+import { stringsProblems } from "./x/strings-check.ts"
+import { X_STRINGS } from "./x/strings.ts"
 import { FILE_STATE_LABEL, FILE_STATES } from "./processing.ts"
 
 const source = readFileSync(new URL("./i18n.ts", import.meta.url), "utf8")
@@ -75,7 +84,7 @@ test("one name per processing state, in every place that names one", () => {
 })
 
 test("access, keys and agents: one word each", () => {
-  for (const key of ["keys.access", "connections.access", "module.access.title", "local.agent.access"] as const) assert.equal(t.zh(key), "访问范围", key)
+  for (const key of ["keys.access", "connections.access", "local.agent.access"] as const) assert.equal(t.zh(key), "访问范围", key)
   assert.equal(t.en("access.writeMode.proposal"), "Writes need review")
   assert.equal(t.zh("access.writeMode.proposal"), "写入需审核")
   assert.equal(t.en("access.writeMode.direct"), "Writes apply directly")
@@ -134,16 +143,9 @@ test("agents are never apps, capabilities are never raw codes, and the two langu
   assert.match(t.zh("route.limited.keyBody"), /“管理 Space”能力/u)
   assert.equal(t.en("agentKeys.keyScoped", { tags: "a" }), "Metadata scope: a")
   assert.equal(t.zh("agentKeys.keyScoped", { tags: "a" }), "元数据范围：a")
-  assert.doesNotMatch(t.zh("quickstart.step1.body") + t.zh("detail.olderServed"), /检索|权限/u)
-  assert.equal(t.en("tasks.empty.setup"), "Install the Claude Code plugin")
-  assert.equal(t.en("billing.plan.confirm"), "Confirm plan change")
-  assert.deepEqual(["billing.plan.state.on_hold", "billing.plan.state.expired", "billing.plan.state.failed"].map((key) => t.en(key as MessageKey)), ["Payment failed", "Expired", "Activation failed"])
-  assert.deepEqual(["billing.plan.state.on_hold", "billing.plan.state.expired", "billing.plan.state.failed"].map((key) => t.zh(key as MessageKey)), ["扣款失败", "已过期", "开通失败"])
-  assert.match(t.en("billing.plan.validity", { grantDays: 30, days: 120 }), /before Dec 15, 2026/u)
-  assert.match(t.zh("billing.plan.validity", { grantDays: 30, days: 120 }), /2026年12月15日前/u)
+  assert.doesNotMatch(t.zh("quickstart.step1.body"), /检索|权限/u)
   assert.equal(t.zh("consent.title", { name: "Claude" }), "将 Claude 连接到 Mirabase")
   assert.equal(t.zh("kn.dossier.title"), "来源详情")
-  assert.equal(t.en("activity.memory.candidate"), "Candidate")
   assert.equal(t.en("kn.skip.other"), "reason not recorded")
   // Team roles are Owner, Admin and Member; "the owner" of a Space or key stays lower case elsewhere.
   for (const key of ["usage.totalsHidden", "billing.denied", "team.stepDown", "team.managedByOwner", "team.removeConsequence", "team.removed"] as const) {
@@ -155,7 +157,6 @@ test("agents are never apps, capabilities are never raw codes, and the two langu
 test("wording in the layer and request-log tables", () => {
   const layer = LAYER_STRINGS
   const observe = OBSERVE_STRINGS
-  assert.equal(layer.en["ml.forgotten.restricted"], "Forgotten memories are visible to team Owners.")
   assert.equal(layer.en["ml.proposals.docs"], "Read about memory proposals")
   assert.equal(layer.zh["cx.src.agent_profile"], "Agent 画像")
   assert.equal(layer.zh["cx.val.coding"], "编程")
@@ -186,4 +187,66 @@ test("context retrievals are never called context requests; the local limited no
   for (const language of ["en", "zh"] as const) assert.doesNotMatch(t[language]("keys.adminOnly.local"), /knowledge:manage/u)
   assert.match(t.en("keys.adminOnly.local"), /the Manage Spaces capability/u)
   assert.match(t.zh("keys.adminOnly.local"), /“管理 Space”能力/u)
+})
+
+// ---- The tables of the pages, the frame and the shared parts ----
+
+type Tables = Readonly<Record<"en" | "zh" | "es", Readonly<Record<string, string>>>>
+const PAGE_TABLES: Readonly<Record<string, Tables>> = {
+  files: FILES_STRINGS, frame: FRAME_STRINGS, graph: GRAPH_STRINGS, home: HOME_STRINGS, knowledge: KNOWLEDGE_STRINGS,
+  memory: MEMORY_STRINGS, palette: PALETTE_STRINGS, shared: X_STRINGS, layers: LAYER_STRINGS, observe: OBSERVE_STRINGS,
+}
+
+/** 已撤销 is what an undo says here; no access is revoked in these texts. */
+const UNDONE: readonly string[] = ["frame.held.undone", "layers.ml.down.runUndone", "layers.ml.down.undone", "memory.fg.undone"]
+
+/** Memories are 提炼 (记忆提炼); facts and what a file holds are 提取. These texts of the big table are about memories. */
+const DISTILLED: readonly string[] = [
+  "page.memory.purpose", "billing.op.memory_extraction", "usage.operation.distill", "status.candidate.hint", "proc.sub.memories",
+  "process.enriching", "progress.enriching", "progress.memoryEta", "progress.memoryEtaSoon", "progress.help.searchable",
+].map((key) => `main.${key}`)
+
+/** One word where there were two. These hold in the big table and in the steps that connect a client as well. */
+const PAIRS: readonly { readonly lang: "zh" | "es"; readonly term: RegExp; readonly allow?: readonly string[]; readonly why: string }[] = [
+  { lang: "zh", term: /种类/u, why: "a kind is 类型" },
+  { lang: "zh", term: /更改时间/u, why: "修改时间" },
+  { lang: "zh", term: /移入废纸篓/u, why: "移到废纸篓" },
+  { lang: "zh", term: /[的份个条]提议/u, why: "a proposal is 提案; 提议 is the verb" },
+  { lang: "zh", term: /退役/u, why: "a memory is 取代, 否决 or 遗忘" },
+  { lang: "zh", term: /提炼/u, allow: DISTILLED, why: "what comes from a file is 提取" },
+  { lang: "zh", term: /(?<!已)就绪(?!后)/u, why: "the state is 已就绪" },
+  { lang: "zh", term: /取代为/u, why: "取代它的记忆, 取代它的文件" },
+  { lang: "zh", term: /佐证/u, why: "支持" },
+  { lang: "zh", term: /确认或拒绝/u, why: "a memory is 确认 or 否决" },
+  { lang: "es", term: /API keys?\b/u, why: "clave de API" },
+  { lang: "es", term: /aprendizaje/iu, why: "nothing extracted is Sin extraer" },
+  { lang: "es", term: /definitiv/iu, why: "de forma permanente" },
+  { lang: "es", term: /persona propietaria/iu, why: "propietario" },
+  { lang: "es", term: /(?<!(?:que|te|los|lo) )\b(?:Defina|Elija|Ejecute|Permita|Seleccione|Introduzca|Pulse|Haga|usted)\b/iu, why: "the console says tú" },
+  { lang: "es", term: /Procedencia|Procede de/u, why: "a source is Origen" },
+  { lang: "es", term: /Volver a procesar/u, why: "Reprocesar" },
+  { lang: "es", term: /\b(?:Archivo|Space) nuevo\b/u, why: "Nuevo archivo, Nuevo Space" },
+]
+
+test("every table of the pages holds the same keys and variables in the three languages", () => {
+  for (const [name, tables] of Object.entries(PAGE_TABLES)) assert.deepEqual(stringsProblems(tables), [], name)
+})
+
+test("the rules of the big table hold in the tables of the pages", () => {
+  const hits = Object.entries(PAGE_TABLES).flatMap(([name, tables]) => NEVER.flatMap((rule) => (
+    Object.entries(tables[rule.lang]).filter(([key, value]) => rule.term.test(value) && !UNDONE.includes(`${name}.${key}`)).map(([key, value]) => `${name}.${key} ${rule.lang}: ${value} (${rule.why})`)
+  )))
+  assert.deepEqual(hits, [])
+})
+
+test("one word for one thing, in Chinese and Spanish", () => {
+  // The steps of the clients are data, not a table: their texts are read off the source, by line.
+  const steps = readFileSync(new URL("./connect-clients.ts", import.meta.url), "utf8")
+  const stepsIn = (lang: "zh" | "es") => Object.fromEntries([...steps.matchAll(new RegExp(`\\b${lang}: ("(?:[^"\\\\]|\\\\.)*"|\`[^\`]*\`)`, "gu"))].map((match) => [`at ${String(match.index)}`, match[1] ?? ""]))
+  assert.ok(Object.keys(stepsIn("es")).length > 20)
+  const tables: Readonly<Record<string, Pick<Tables, "zh" | "es">>> = { ...PAGE_TABLES, main: { zh: MESSAGES.zh, es: MESSAGES.es }, clients: { zh: stepsIn("zh"), es: stepsIn("es") } }
+  const hits = Object.entries(tables).flatMap(([name, table]) => PAIRS.flatMap((rule) => (
+    Object.entries(table[rule.lang]).filter(([key, value]) => rule.term.test(value) && rule.allow?.includes(`${name}.${key}`) !== true).map(([key, value]) => `${name}.${key} ${rule.lang}: ${value} (${rule.why})`)
+  )))
+  assert.deepEqual(hits, [])
 })

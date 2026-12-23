@@ -3,12 +3,4 @@
   (`main.tsx`), so a module's rules come after the shared ones they refine. A new module adds its file here.
 */
 @import "./kit/frame.css";
-@import "./layout.css";
-@import "./chain/chain.css";
 @import "./checklist/checklist.css";
-@import "./first-run/first-run.css";
-@import "./since/since.css";
-@import "./activity/activity.css";
-@import "./empty-space/empty-space.css";
-@import "./graph/graph.css";
-@import "./overview/overview.css";

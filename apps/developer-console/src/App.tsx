@@ -3,33 +3,37 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { edition } from "#edition"
 import { isAwaitingApproval, managesTeam } from "./api.ts"
 import type { ShellProps } from "./edition/types.ts"
-import { htmlLang, initialLanguage, languageReady, languageSwitcher, LanguageContext, loadLanguage, rememberLanguage, translator, useI18n, type Language } from "./i18n.ts"
-import { navigateTo, revealCurrent, watchHistory } from "./nav.ts"
-import { knownRoute, routeEntry, routeShown, ROUTES, WIDE, type RoutePath } from "./routes.ts"
+import { htmlLang, initialLanguage, languageReady, languageSwitcher, LanguageContext, loadLanguage, rememberLanguage, stringsOf, translator, useI18n, type Language } from "./i18n.ts"
+import { navigateTo, watchHistory } from "./nav.ts"
+import { knownRoute, pageKey, pageTurn, redirectOf, routeEntry, routeShown, ROUTES, type PageTurn, type RoutePath } from "./routes.ts"
 import { prefetchFeatures, prefetchMcpSignIn, useFeatures } from "./features.ts"
 import { useOpenReviewsLoader } from "./review-count.ts"
-import { bindSpaceStore, loadSpaces, spaceStoreOwner } from "./space-store.ts"
-import { PageHeader, PagePending, Rich, StateBlock, Topbar, usePageTitle } from "./ui.tsx"
+import { bindSpaceStore, loadSpaces, spaceStoreOwner, useSpaces } from "./space-store.ts"
+import { PageHeader, PagePending, Rich, StateBlock, usePageTitle } from "./ui.tsx"
 import { useVisitKeeper } from "./visit.ts"
 import { NextLink } from "./modules/kit/AppLink.tsx"
 import { PageBoundary } from "./page-boundary.tsx"
-import { CommandPalette } from "./shell/CommandPalette.tsx"
-import { NAV_TOGGLE_ID, Sidebar, SIDEBAR_ID, useNavShell } from "./shell/Sidebar.tsx"
+import { Frame } from "./shell/Frame.tsx"
+import { forgetWork, signOutWith } from "./shell/sign-out.ts"
+import { bindStore } from "./shell/store.ts"
+import { FRAME_STRINGS } from "./shell/strings.ts"
+import { adoptSpaceParam, followLink, useCurrentSpace, watchRedirects } from "./x/open.ts"
+import type { PageProps } from "./x/types.ts"
 
 // Every page is its own chunk, read when it is first opened: the first screen (sign-in, or the page the address names)
 // does not wait for the graph, the Markdown renderer or the pages it does not show. `scripts/bundle-budget.mjs` keeps
 // the script the first screen needs under its budget. A chunk that cannot be read (a tab opened before an update, a
 // dropped connection) shows `PageBoundary` instead of a blank console.
-const DataView = lazy(() => import("./pages/DataView.tsx").then((module) => ({ default: module.DataView })))
+const Home = lazy(() => import("./pages/Home.tsx").then((module) => ({ default: module.Home })))
+const Files = lazy(() => import("./pages/Files.tsx").then((module) => ({ default: module.Files })))
+const Memory = lazy(() => import("./pages/Memory.tsx").then((module) => ({ default: module.Memory })))
 const Keys = lazy(() => import("./pages/Keys.tsx").then((module) => ({ default: module.Keys })))
 const Knowledge = lazy(() => import("./pages/Knowledge.tsx").then((module) => ({ default: module.Knowledge })))
 const Logs = lazy(() => import("./pages/Logs.tsx").then((module) => ({ default: module.Logs })))
 const Reviews = lazy(() => import("./pages/Reviews.tsx").then((module) => ({ default: module.Reviews })))
-const Overview = lazy(() => import("./pages/Overview.tsx").then((module) => ({ default: module.Overview })))
 const Context = lazy(() => import("./pages/Context.tsx").then((module) => ({ default: module.Context })))
 const Quickstart = lazy(() => import("./pages/Quickstart.tsx").then((module) => ({ default: module.Quickstart })))
 const Spaces = lazy(() => import("./pages/Spaces.tsx").then((module) => ({ default: module.Spaces })))
-const Tasks = lazy(() => import("./pages/Tasks.tsx").then((module) => ({ default: module.Tasks })))
 const Usage = lazy(() => import("./pages/Usage.tsx").then((module) => ({ default: module.Usage })))
 // The Source chain drawer holds the pages, so it is read with the first page, beside it.
 const ChainHost = lazy(() => import("./pages/SourceChain.tsx").then((module) => ({ default: module.ChainHost })))
@@ -54,6 +58,12 @@ const api = edition.createApi(() => { sessionLost() })
 void prefetchFeatures(api)
 void prefetchMcpSignIn(api)
 
+// An old address is rewritten before the first render, so no page ever reads it (`redirectOf` in `routes.ts`).
+if (typeof location !== "undefined") {
+  const moved = redirectOf(new URL(location.href))
+  if (moved !== undefined) history.replaceState(history.state, "", moved)
+}
+
 /** The page the address opens; `undefined` for an address the console has no page for. */
 function currentRoute(): RoutePath | undefined {
   return knownRoute(location.pathname)
@@ -62,16 +72,18 @@ function currentRoute(): RoutePath | undefined {
 function useRoute(): readonly [RoutePath | undefined, (path: RoutePath) => void] {
   const [route, setRoute] = useState<RoutePath | undefined>(currentRoute)
   useEffect(() => {
-    // Registered first, so the browser's Back and Forward are asked before the route (or any page) hears of them.
+    // Registered first: an old address is rewritten (`redirectOf`), then the browser's Back and Forward are asked
+    // (`watchHistory`), before the route or any page hears of the move.
+    const stopRedirects = watchRedirects()
     const stop = watchHistory()
     const sync = () => { setRoute(currentRoute()) }
+    sync()
     addEventListener("popstate", sync)
-    return () => { stop(); removeEventListener("popstate", sync) }
+    return () => { stop(); stopRedirects(); removeEventListener("popstate", sync) }
   }, [])
   // The link to the page you are already on goes through too: its address loses the parameters and the page follows.
-  const go = useCallback((path: RoutePath) => {
-    if (navigateTo(path)) scrollTo(0, 0)
-  }, [])
+  // Through `followLink`: unsaved text in an open record is asked about first, like every other way out.
+  const go = useCallback((path: RoutePath) => { followLink(path) }, [])
   return [route, go]
 }
 
@@ -107,15 +119,11 @@ export function BlockedPage({ state, label, route, team }: {
     : state.kind === "limited" ? (team === undefined || team === "" ? t("route.limited.bodyTeam") : t("route.limited.body", { team })) : undefined
   return (
     <>
+      {/* Inside the frame the title stands in the page bar (`PageHeader`), like every page's. */}
       {!notFound && route !== undefined
         ? <PageHeader route={route} title={label} />
-        : (
-          <header className="page-header">
-            <div className="page-heading"><h1>{notFound || label === undefined ? t("route.notFound.title") : label}</h1></div>
-            <div className="page-actions" />
-          </header>
-        )}
-      <StateBlock tone={notFound ? "empty" : "limited"} title={t(notFound ? "route.notFound.body" : own?.title ?? state.title)} action={<NextLink href="/">{t("route.goOverview")}</NextLink>}>
+        : <PageHeader title={notFound || label === undefined ? t("route.notFound.title") : label} />}
+      <StateBlock tone={notFound ? "empty" : "limited"} title={t(notFound ? "route.notFound.body" : own?.title ?? state.title)} action={<NextLink href="/">{t("route.goHome")}</NextLink>}>
         {body}
       </StateBlock>
     </>
@@ -128,105 +136,85 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   // One list of Spaces for every page, read as soon as the shell is drawn.
   // The first sign-in binds before any page reads the store; a later account change binds after the render.
   const account = `${session.tenant_id}:${session.principal_id}`
-  if (spaceStoreOwner() === "") bindSpaceStore(account)
-  useLayoutEffect(() => { bindSpaceStore(account) }, [account])
+  if (spaceStoreOwner() === "") {
+    bindSpaceStore(account)
+    bindStore(account)
+    // The Space the address names is the one the first read is of.
+    adoptSpaceParam(current)
+  }
+  useLayoutEffect(() => {
+    // Another account in the same tab: decisions, uploads and counts of the last one are not this one's.
+    if (spaceStoreOwner() !== account) forgetWork()
+    bindSpaceStore(account)
+    bindStore(account)
+  }, [account])
   useEffect(() => { loadSpaces(api).catch(() => undefined) }, [account])
-  // When this person was last here, for the Overview's "since your last visit" (`visit.ts`).
+  // When this person was last here, for Home's "last visit" (`visit.ts`).
   useVisitKeeper(session.principal_id)
   // Which pages this session sees is the edition's call (role, billing, connected apps: `edition/hosted.tsx`; what the
   // key may manage: `edition/local.tsx`).
   const pageFilter = edition.usePageFilter(api, session)
-  // 可选功能（任务记录）读握手文档的 `features`；读到之前那一页不出现，读到之后才出现，不会出现了又消失。
+  // The optional features of the deployment (`features.ts`); `undefined` until the handshake document is read.
   const features = useFeatures(api)
   const visible = (path: string) => edition.hasRoute(path) && pageFilter(path, "listed") && routeShown(path, features)
   const routes = ROUTES.filter((item) => visible(item.path))
   // The sidebar's count of open proposals: read once the Spaces are known, only where Reviews is listed.
   useOpenReviewsLoader(api, visible("/reviews"))
-  const waiting = current === "/tasks" && features === undefined
   // A known page this session may not open, and an address with no page, are shown as such on their own address: the
-  // address stays, the sidebar marks nothing, and the page says why (never Overview in its place).
+  // address stays, the sidebar marks nothing, and the page says why (never Home in its place).
   const allowed = current !== undefined
-    && (visible(current) || (edition.hasRoute(current) && (waiting || (pageFilter(current, "open") && routeShown(current, features)))))
+    && (visible(current) || (edition.hasRoute(current) && pageFilter(current, "open") && routeShown(current, features)))
   const route: RoutePath | undefined = allowed ? current : undefined
   const blocked = blockedState(current, allowed, features)
   const label = route === undefined ? undefined : t(edition.navLabels?.[route] ?? routeEntry(route).label)
   usePageTitle(blocked === undefined ? label : blocked.kind === "notFound" ? t("route.notFound.title") : t(current === undefined ? "route.notFound.title" : edition.navLabels?.[current] ?? routeEntry(current).label))
-  const nav = useRef<HTMLElement>(null)
   // 页面里的链接（请求日志里的“在测试台中打开”）带查询串，走这一条：地址栏换掉，再让路由按 popstate 同步。
   const navigate = useCallback((path: string) => {
     if (navigateTo(path)) scrollTo(0, 0)
   }, [])
-  // 窄屏上导航只露出前几项：进来时、换页后，把当前页那一项滑到看得见的地方。
-  useLayoutEffect(() => { if (nav.current !== null) revealCurrent(nav.current) }, [route, language])
-  const pageKey = route ?? `blocked:${location.pathname}`
-  // 侧栏：手机上是一行，iPad 竖放是抽屉，更宽时是左边一栏、可以收起（`shell/sidebar.ts`）。
-  const shell = useNavShell(pageKey)
-  const [paletteOpen, setPaletteOpen] = useState(false)
-  const closePalette = useCallback(() => { setPaletteOpen(false) }, [])
-  const openPalette = useCallback(() => { setPaletteOpen(true) }, [])
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey) return
-      const mod = shell.apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-      if (!mod) return
-      event.preventDefault()
-      setPaletteOpen((open) => !open)
-    }
-    addEventListener("keydown", onKeyDown)
-    return () => { removeEventListener("keydown", onKeyDown) }
-  }, [shell.apple])
+  // The Space in view: `?space=` on the five Space pages, kept the same as the Space store (`x/open.ts`).
+  const space = useCurrentSpace(api, route)
+  // The page is drawn again for another page and, on a Space page, for another Space; a change of parameters keeps it.
+  const turn = useRef<PageTurn | undefined>(undefined)
+  turn.current = pageTurn(turn.current, route ?? `blocked:${location.pathname}`, space?.id)
+  const key = pageKey(turn.current)
+  // Sign-out takes what this browser kept for the account with it (`shell/store.ts`).
+  const signOut = useCallback(() => {
+    void signOutWith(onSignOut, (files) => confirm(stringsOf(FRAME_STRINGS)(language)("account.signOut.uploads", { n: files })))
+  }, [onSignOut, language])
+  const known = useSpaces(api).spaces
+  const page: PageProps = { api, session, space, spaces: known === undefined ? "reading" : known.length === 0 ? "none" : "ready", features }
   return (
-    <div className="app">
-      <a href="#main" className="skip">{t("nav.skip")}</a>
-      <Topbar
-        nav={shell.expanded === undefined ? undefined : { expanded: shell.expanded, controls: SIDEBAR_ID, id: NAV_TOGGLE_ID, apple: shell.apple, onToggle: shell.toggle }}
-        command={{ apple: shell.apple, onOpen: openPalette }}
-      />
-      <div className="layout" data-nav={shell.mode} data-drawer={shell.drawer} data-collapsed={shell.mode === "docked" && shell.collapsed ? "true" : undefined}>
-        <Sidebar shell={shell} routes={routes} route={route} go={go} session={session} onSignOut={onSignOut} navRef={nav} />
-        {shell.mode === "drawer" && shell.open && <div className="nav-scrim" aria-hidden="true" onClick={shell.dismiss} />}
-        <main className={route !== undefined && WIDE.has(route) ? "content content-wide" : "content"} id="main" tabIndex={-1} inert={shell.mode === "drawer" && shell.open}>
-          {/* 换页时整块淡入一次；key 让它跟着路由重新进场。来源链抽屉在页里打开，换页时关上。 */}
-          <PageBoundary>
-          <Suspense fallback={<div className="page"><PagePending /></div>}>
-          <ChainHost api={api} resetKey={pageKey}>
-          <div className="page" key={pageKey}>
-            {isAwaitingApproval(session) && <p className="note note-warning" role="status">{t("approval.pending")}</p>}
-            <PageBoundary>
-            <Suspense fallback={<PagePending />}>
-              {route === "/" && <Overview api={api} session={session} demo={edition.demo} features={features} />}
-              {(route === "/files" || route === "/memory") && <DataView api={api} session={session} lens={route === "/files" ? "files" : "memory"} />}
-              {route === "/keys" && <Keys api={api} session={session} />}
-              {route === "/spaces" && <Spaces api={api} session={session} />}
-              {route === "/reviews" && <Reviews api={api} session={session} />}
-              {route === "/context" && <Context api={api} session={session} />}
-              {route === "/logs" && <Logs api={api} session={session} navigate={navigate} />}
-              {route === "/quickstart" && <Quickstart api={api} session={session} />}
-              {route === "/knowledge" && <Knowledge api={api} session={session} />}
-              {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
-              {/* Tasks waits for the feature list (`routeShown`): the page appears once the list says so, never before. */}
-              {route === "/tasks" && routeShown(route, features) && <Tasks api={api} session={session} />}
-              {route !== undefined && <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={onSignOut} onSession={onSession} onClosed={onClosed} />}
-            </Suspense>
-            </PageBoundary>
-            {blocked !== undefined && <BlockedPage state={blocked} label={current === undefined ? undefined : t(edition.navLabels?.[current] ?? routeEntry(current).label)} route={current} team={session.team_name} />}
-          </div>
-          </ChainHost>
-          </Suspense>
-          </PageBoundary>
-        </main>
+    // Another account is another console: no page, count or filter of the last one is kept in a component.
+    <Frame key={account} api={api} features={features} routes={routes} route={route} pageKey={key} go={go} session={session} space={space} onSignOut={signOut}>
+      {/* 换页时整块淡入一次；key 让它跟着路由重新进场。来源链抽屉在页里打开，换页时关上。 */}
+      <PageBoundary>
+      <Suspense fallback={<div className="page"><PagePending /></div>}>
+      <ChainHost api={api} resetKey={key}>
+      <div className="page" key={key}>
+        {isAwaitingApproval(session) && <p className="note note-warning" role="status">{t("approval.pending")}</p>}
+        <PageBoundary>
+        <Suspense fallback={<PagePending />}>
+          {route === "/" && <Home {...page} demo={edition.demo} />}
+          {route === "/files" && <Files {...page} />}
+          {route === "/knowledge" && <Knowledge {...page} />}
+          {route === "/memory" && <Memory {...page} />}
+          {route === "/context" && <Context api={api} session={session} />}
+          {route === "/keys" && <Keys api={api} session={session} />}
+          {route === "/spaces" && <Spaces api={api} session={session} />}
+          {route === "/reviews" && <Reviews api={api} session={session} />}
+          {route === "/logs" && <Logs api={api} session={session} navigate={navigate} />}
+          {route === "/quickstart" && <Quickstart api={api} session={session} />}
+          {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
+          {route !== undefined && <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={signOut} onSession={onSession} onClosed={onClosed} />}
+        </Suspense>
+        </PageBoundary>
+        {blocked !== undefined && <BlockedPage state={blocked} label={current === undefined ? undefined : t(edition.navLabels?.[current] ?? routeEntry(current).label)} route={current} team={session.team_name} />}
       </div>
-      <CommandPalette
-        open={paletteOpen}
-        onClose={closePalette}
-        routes={routes}
-        current={route}
-        go={go}
-        apple={shell.apple}
-        canToggleSidebar={shell.expanded !== undefined}
-        onToggleSidebar={shell.toggle}
-      />
-    </div>
+      </ChainHost>
+      </Suspense>
+      </PageBoundary>
+    </Frame>
   )
 }
 

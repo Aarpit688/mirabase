@@ -1,0 +1,299 @@
+/*
+ * The frame (`shell/Frame.tsx`): sidebar, rail, phone bars, page bar, the box of main (`x-main`), the popovers of
+ * the Space switcher, Help and the account, and where notices stand.
+ *
+ * By width, with the same numbers as `shell/sidebar.ts`:
+ *   >= 1440     sidebar 224 px
+ *   768 – 1439  rail 56 px: an icon over a short label (`data-short`)
+ *   < 768       a top row 48 px and a bottom bar 56 px plus the safe area; the page bar is the page head (56 px)
+ *
+ * `--x-side`, `--x-bar` and `--x-bottom` say how much of the window the frame takes on the left, at the head of main
+ * and at the bottom; what is fixed to the window (notices, the upload dock) stands clear of them.
+ */
+.x-app {
+  --x-side: 224px; --x-bar: 48px; --x-bottom: 0px;
+  display: grid; grid-template-columns: var(--x-side) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  height: 100dvh; overflow: hidden; background: var(--bg); color: var(--ink);
+}
+@media (max-width: 1439.98px) { .x-app { --x-side: 56px; } }
+@media (max-width: 767.98px) {
+  .x-app {
+    --x-side: 0px; --x-bar: 56px; --x-bottom: calc(56px + env(safe-area-inset-bottom));
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr) var(--x-bottom);
+  }
+}
+
+.x-side { grid-column: 1; grid-row: 1; }
+.x-main { grid-column: 2; grid-row: 1; }
+.x-frame-bar { background: var(--bg); }
+@media (max-width: 767.98px) {
+  .x-phone-top { grid-column: 1; grid-row: 1; }
+  .x-main { grid-column: 1; grid-row: 2; }
+  .x-phone-nav { grid-column: 1; grid-row: 3; }
+}
+
+/* ---- Main: the page's box. A page of the shared parts (`x-page`) fills it; a page of today scrolls inside it ---- */
+.x-main {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; max-width: none; padding: 0; overflow: hidden;
+  outline: none; container-type: inline-size; container-name: main;
+}
+.x-main > .page { flex: 1 1 auto; min-height: 0; padding: 24px var(--gutter) 64px; overflow: auto; overscroll-behavior: contain; }
+.x-main > .page:has(> .x-page) { gap: 0; padding: 0; overflow: hidden; }
+.x-main[data-measure="text"] > .page > * { width: 100%; max-width: 880px; }
+@media (max-width: 767.98px) {
+  .x-main > .page { padding: 16px calc(16px + env(safe-area-inset-right)) 48px calc(16px + env(safe-area-inset-left)); }
+  .x-main > .page:has(> .x-page) { padding: 0; }
+}
+
+/* ---- Pieces shared by the sidebar, the rail and the phone ---- */
+.x-nav-icon { display: block; flex: none; }
+.x-swatch { display: grid; flex: none; place-items: center; width: 18px; height: 18px; background: var(--ink); color: var(--bg); font: 600 10px/1 var(--mono); text-transform: uppercase; }
+.x-swatch[data-outline="true"] { border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font-weight: 500; }
+.x-key { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--x-hair); color: var(--muted); font: 500 10.5px/1 var(--mono); letter-spacing: 0; white-space: nowrap; }
+.x-side-label { flex: none; margin: 18px 20px 6px; color: var(--muted); font: 500 10.5px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+.x-side-label::before { content: "/ "; }
+
+/* ---- Sidebar, 224 px ---- */
+.x-side { position: relative; z-index: 20; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px dashed var(--line-strong); background: var(--bg); }
+.x-brand { display: flex; flex: none; align-items: center; gap: 8px; height: 48px; padding: 0 16px; color: var(--ink); text-decoration: none; }
+.x-brand-word { display: block; width: auto; height: 13px; filter: var(--logo-filter); }
+.x-brand-tag { padding: 3px 4px 2px; background: var(--ink); color: var(--bg); font: 600 8px/1 var(--mono); letter-spacing: 0.12em; }
+.x-brand-mark { display: block; }
+.x-brand:focus-visible, .x-find:focus-visible, .x-space-button:focus-visible, .x-nav-link:focus-visible, .x-acct-button:focus-visible, .x-phone-button:focus-visible, .x-pop-row:focus-visible, .x-choice > button:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -2px; }
+
+.x-find {
+  display: flex; flex: none; align-items: center; gap: 8px; height: 32px; margin: 2px 12px 0; padding: 0 6px 0 8px;
+  border: 0; border-radius: 0; background: var(--chip); color: var(--muted); font: 400 13px/1 var(--font); text-align: left; cursor: pointer;
+}
+.x-find > .x-nav-text { flex: 1 1 auto; min-width: 0; }
+.x-find:disabled { cursor: default; }
+.x-side-label + .x-side-switcher { flex: none; margin: 0 12px 8px; min-height: 32px; }
+
+.x-space { position: relative; min-width: 0; }
+.x-space-button {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px 0 6px;
+  border: 1px solid var(--line-strong); border-radius: 0; background: transparent; color: var(--ink);
+  font: 500 13px/1 var(--font); text-align: left; cursor: pointer;
+}
+.x-space-button[aria-expanded="true"] { border-color: var(--ink); }
+.x-space-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-space-button > .x-nav-icon, .x-acct-button > .x-nav-icon { color: var(--muted); }
+
+.x-nav { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0 12px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.x-nav-group { display: flex; flex: none; flex-direction: column; gap: 1px; }
+.x-nav-group > .x-side-label { margin-inline: 8px; }
+.x-nav-link {
+  position: relative; display: flex; flex: none; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px;
+  border: 0; border-radius: 0; background: none; color: var(--muted); text-decoration: none; text-align: left; cursor: pointer;
+  font: 500 11.5px/1 var(--mono); letter-spacing: 0.035em; text-transform: uppercase; white-space: nowrap;
+}
+.x-nav-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.x-nav-link[aria-current="page"] { color: var(--ink); outline: 1px solid var(--ink); outline-offset: -1px; }
+/* The current page takes the focus ring like any other link: its own outline is the same property. */
+.x-nav-link[aria-current="page"]:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -2px; }
+.x-nav-link[aria-expanded="true"] { background: var(--chip); color: var(--ink); }
+.x-nav-link:active { background: var(--chip); }
+/* The count stands at the row's right end and the label at its left: a number that arrives moves nothing. */
+.x-nav-slot { display: flex; flex: none; align-items: center; justify-content: flex-end; }
+.x-nav-slot:empty { display: none; }
+.x-nav-key { color: var(--muted); font: 500 10.5px/1 var(--mono); }
+.x-side .sidebar-count, .x-phone-nav .sidebar-count, .x-phone-sheet .sidebar-count, .x-need {
+  display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 0; border: 0;
+  color: var(--ink); font: 500 10.5px/1 var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.sidebar-count[data-tone]::before, .x-need::before { content: ""; flex: none; width: 5px; height: 5px; background: var(--accent); }
+.sidebar-count[data-tone="bad"]::before, .x-need[data-tone="bad"]::before { background: var(--danger); }
+
+.x-side-foot { display: flex; flex: none; flex-direction: column; gap: 1px; margin-top: 0; padding: 8px 12px 12px; }
+.x-help, .x-acct { position: relative; }
+.x-acct { margin-top: 6px; border-top: 1px dashed var(--line-strong); }
+.x-acct-button {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; margin-top: 2px; padding: 0 8px 0 6px;
+  border: 0; border-radius: 0; background: none; color: var(--muted); font: 400 12px/1 var(--font); text-align: left; cursor: pointer;
+}
+.x-acct-button[aria-expanded="true"] { background: var(--chip); color: var(--ink); }
+.x-acct-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (hover: hover) and (pointer: fine) {
+  .x-nav-link:hover, .x-acct-button:hover, .x-find:hover { color: var(--ink); }
+  .x-find:hover:not(:disabled) { background: var(--chip-hover); }
+  .x-space-button:hover { border-color: var(--ink); }
+  .x-pop-row:hover, .x-space-option:hover { background: var(--chip); }
+  .x-choice > button:hover { color: var(--ink); }
+  .x-phone-button:hover { color: var(--ink); }
+}
+
+/* ---- Rail, 56 px: an icon over a short label. The link's text stays its full label, read by a screen reader ---- */
+.x-side[data-mode="rail"] { --rail-row: 46px; --rail-mark: -5px; }
+/* A laptop's window is 700 to 800 px high: the rows close up, so that every page is in view without scrolling the rail. */
+@media (max-height: 830px) { .x-side[data-mode="rail"] { --rail-row: 42px; --rail-mark: -3px; } }
+@media (max-height: 760px) { .x-side[data-mode="rail"] { --rail-row: 40px; --rail-mark: -1px; } }
+.x-side[data-mode="rail"] .x-brand { justify-content: center; padding: 0; }
+.x-side[data-mode="rail"] .x-find,
+.x-side[data-mode="rail"] .x-nav-link,
+.x-side[data-mode="rail"] .x-space-button,
+.x-side[data-mode="rail"] .x-acct-button {
+  flex-direction: column; justify-content: center; gap: 5px; width: 100%; height: var(--rail-row); margin: 0; padding: 0;
+  border: 0; background: none; color: var(--muted); font: 500 8.5px/1 var(--mono); letter-spacing: 0.02em; text-transform: uppercase;
+}
+.x-side[data-mode="rail"] :is(.x-find, .x-nav-link, .x-space-button, .x-acct-button)::after {
+  content: attr(data-short); max-width: 52px; overflow: hidden; white-space: nowrap;
+}
+.x-side[data-mode="rail"] :is(.x-find, .x-nav-link, .x-space-button, .x-acct-button) > :is(.x-nav-text, .x-space-name, .x-acct-name, .x-key),
+.x-side[data-mode="rail"] .x-nav-key,
+.x-side[data-mode="rail"] :is(.x-space-button, .x-acct-button) > .x-nav-icon {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:lang(zh) .x-side[data-mode="rail"] :is(.x-find, .x-nav-link, .x-space-button, .x-acct-button), :lang(zh) .x-phone-nav .x-nav-link { font-size: 10px; letter-spacing: 0; }
+.x-side[data-mode="rail"] .x-side-label { width: 24px; height: 0; margin: 6px auto; border-top: 1px dashed var(--line-strong); overflow: hidden; font-size: 0; }
+.x-side[data-mode="rail"] .x-side-label::before { content: none; }
+/* The rule that stands for `/ SPACE` is under the switcher: Search and the Space, then the pages. */
+.x-side[data-mode="rail"] > .x-side-label { display: none; }
+.x-side[data-mode="rail"] .x-side-label + .x-side-switcher { margin: 0; min-height: var(--rail-row); }
+.x-side[data-mode="rail"] .x-side-switcher::after { content: ""; display: block; width: 24px; margin: 6px auto; border-top: 1px dashed var(--line-strong); }
+.x-side[data-mode="rail"] .x-swatch { width: 16px; height: 16px; font-size: 9.5px; }
+.x-side[data-mode="rail"] .x-space-button { color: var(--ink); }
+.x-side[data-mode="rail"] :is(.x-space-button, .x-acct-button, .x-nav-link)[aria-expanded="true"] { color: var(--ink); background: var(--chip); }
+.x-side[data-mode="rail"] .x-nav { padding: 0; scrollbar-width: none; }
+.x-side[data-mode="rail"] .x-nav-group { gap: 0; }
+.x-side[data-mode="rail"] .x-nav-link[aria-current="page"] { color: var(--ink); outline-offset: var(--rail-mark); }
+.x-side[data-mode="rail"] .x-nav-link[aria-current="page"]:focus-visible { outline-offset: -2px; }
+.x-side[data-mode="rail"] .x-nav-slot { position: absolute; top: 9px; right: 13px; min-width: 0; }
+.x-side[data-mode="rail"] .x-nav-slot .sidebar-count { gap: 0; font-size: 0; }
+.x-side[data-mode="rail"] .x-side-foot { padding: 0 0 6px; gap: 0; }
+.x-side[data-mode="rail"] .x-acct { margin-top: 0; border-top: 0; }
+.x-side[data-mode="rail"] .x-acct-button { margin-top: 0; }
+
+/* ---- Popovers: the Space switcher, Help, the account menu ---- */
+.x-pop {
+  position: absolute; z-index: 60; display: flex; flex-direction: column; width: 280px; max-width: calc(100vw - 24px);
+  max-height: min(560px, calc(100dvh - 24px)); border: 1px solid var(--ink); background: var(--bg); color: var(--ink);
+  font: 400 13px/1.4 var(--font); overflow-y: auto; overscroll-behavior: contain;
+}
+.x-pop[hidden] { display: none; }
+.x-pop:focus { outline: 0; }
+.x-space-pop { top: calc(100% + 4px); left: 0; }
+.x-help-pop, .x-acct-pop { bottom: calc(100% + 4px); left: 0; }
+.x-help-pop { width: 340px; }
+.x-side[data-mode="rail"] .x-space-pop { top: 0; left: calc(100% + 4px); }
+.x-side[data-mode="rail"] :is(.x-help-pop, .x-acct-pop) { bottom: 0; left: calc(100% + 4px); }
+/* The rail's Help stands two rows above the foot: its popover is pinned to the window's bottom instead. */
+.x-side[data-mode="rail"] .x-help-pop { position: fixed; bottom: 8px; left: 60px; }
+
+.x-pop-row {
+  display: flex; flex: none; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 12px;
+  border: 0; border-radius: 0; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+}
+.x-pop-row > .x-nav-icon { color: var(--muted); }
+.x-pop-row-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-pop-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 40px; padding: 6px 12px; }
+.x-pop-label { margin: 0; color: var(--muted); font: 500 10.5px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+.x-pop-note { flex: none; margin: 0; padding: 8px 12px; color: var(--muted); font-size: 12.5px; }
+.x-pop-foot { display: flex; flex: none; flex-direction: column; padding: 4px 0; border-top: 1px dashed var(--line-strong); }
+
+/* A segmented choice inside a popover: the one in force is outlined (it is a state, not an action). */
+.x-choice { display: inline-flex; flex: none; }
+.x-choice > button {
+  height: 26px; padding: 0 8px; border: 1px solid var(--x-hair); border-radius: 0; background: none; color: var(--muted);
+  font: 500 10.5px/1 var(--mono); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; cursor: pointer;
+}
+.x-choice > button + button { margin-left: -1px; }
+.x-choice > button[aria-checked="true"] { position: relative; z-index: 1; border-color: var(--ink); color: var(--ink); }
+.x-choice > button:lang(zh) { letter-spacing: 0; font-size: 11.5px; }
+
+.x-space-find { display: flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px dashed var(--line-strong); color: var(--muted); }
+.x-space-find input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); font: 400 13px/1 var(--font); outline: none; }
+/* The field is the popover's first row: its focus is shown on the row's rule, not as a box inside the box. */
+.x-space-find input:focus, .x-space-find input:focus-visible { border: 0; outline: 0; box-shadow: none; }
+.x-space-find:focus-within { border-bottom: 1px solid var(--accent-fill); color: var(--ink); }
+.x-space-list { flex: 0 1 auto; min-height: 0; max-height: 272px; margin: 0; padding: 4px 0; overflow-y: auto; list-style: none; }
+.x-space-list:empty { display: none; }
+.x-space-option { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; color: var(--ink); text-decoration: none; }
+.x-space-option[aria-selected="true"] { background: var(--chip); }
+.x-space-option[aria-current="true"] { outline: 1px solid var(--ink); outline-offset: -3px; }
+.x-space-option .x-swatch { width: 16px; height: 16px; font-size: 9.5px; }
+.x-space-form { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px 8px; }
+.x-pop .x-space-form input { flex: 1 1 100%; min-width: 0; height: 30px; min-height: 0; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg); color: var(--ink); font: 400 13px/1 var(--font); box-shadow: none; }
+.x-pop .x-space-form input:focus-visible { border-color: var(--ink); outline: 2px solid var(--accent-fill); outline-offset: -1px; }
+.x-pop .x-space-form input[aria-invalid="true"] { border-color: var(--danger); }
+.x-space-problem { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 12.5px; }
+
+.x-acct-who { flex: none; padding: 10px 12px; border-bottom: 1px dashed var(--line-strong); color: var(--muted); font-size: 12.5px; }
+.x-acct-who p { margin: 0; overflow-wrap: anywhere; }
+.x-acct-who .x-acct-mail { color: var(--ink); }
+.x-acct-pop > .x-pop-row:first-of-type { margin-top: 4px; border-top: 0; }
+.x-acct-pop > .x-pop-row:last-child { margin-bottom: 4px; }
+
+.x-help-pop > .x-pop-row:first-child { margin-top: 4px; }
+.x-help-keys { flex: none; margin-top: 4px; border-top: 1px dashed var(--line-strong); }
+.x-keymap { margin: 0; padding: 0 12px 8px; }
+.x-keymap-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 26px; padding: 3px 0; }
+.x-keymap-row dt { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 3px; order: 2; max-width: 50%; justify-content: flex-end; }
+.x-keymap-row dd { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 12.5px; }
+.x-keymap-row[data-off="true"] dd, .x-keymap-row[data-off="true"] .x-key { color: var(--tone-2); text-decoration: line-through; }
+.x-keymap-then { color: var(--muted); font: 400 10.5px/1 var(--mono); }
+.x-help-version { flex: none; padding: 8px 12px; border-top: 1px dashed var(--line-strong); color: var(--muted); }
+.x-help-version:empty { display: none; }
+.x-help-version p { margin: 0; padding: 0; color: var(--muted); font: 400 11px/1.4 var(--mono); white-space: normal; }
+
+/* ---- Notices and what else is fixed to the window stand clear of the frame ---- */
+.x-app .x-notices { left: calc(var(--x-side) + 20px); bottom: calc(var(--x-bottom) + 16px); max-width: calc(100vw - var(--x-side) - 40px); }
+.x-notice-text { min-width: 0; overflow-wrap: anywhere; }
+.x-notice { padding-block: 4px; }
+
+/* ---- Phone: top row, bottom bar, menu sheet ---- */
+.x-phone-top { display: flex; align-items: center; min-width: 0; height: 48px; padding: 0 calc(4px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); border-bottom: 1px dashed var(--line-strong); background: var(--bg); }
+.x-phone-top .x-space { flex: 0 1 auto; max-width: calc(100% - 96px); }
+/* Drawn 32 px high; the area that takes the finger is the row's 44. */
+.x-phone-top .x-space-button { position: relative; width: auto; max-width: 100%; height: 32px; min-height: 32px; font-size: 14px; }
+.x-phone-top .x-space-button::before { content: ""; position: absolute; inset: -7px -1px; }
+.x-phone-top .x-space-pop { position: fixed; top: 48px; right: 0; left: 0; width: auto; max-width: none; max-height: calc(100dvh - 48px); border-width: 0 0 1px; }
+.x-phone-button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); cursor: pointer; }
+.x-phone-button:disabled { color: var(--muted); cursor: default; }
+
+.x-phone-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; min-width: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--ink); background: var(--bg); }
+.x-phone-nav .x-nav-link { flex-direction: column; justify-content: center; gap: 6px; height: 55px; padding: 0; color: var(--muted); font: 500 9.5px/1 var(--mono); letter-spacing: 0.02em; }
+.x-phone-nav .x-nav-link::after { content: attr(data-short); max-width: 100%; overflow: hidden; white-space: nowrap; }
+.x-phone-nav .x-nav-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+.x-phone-nav .x-nav-icon { width: 16px; height: 16px; }
+.x-phone-nav .x-nav-link[aria-current="page"] { outline: 0; color: var(--ink); }
+.x-phone-nav .x-nav-link[aria-current="page"]:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -2px; }
+.x-phone-nav .x-nav-link[aria-current="page"] .x-nav-icon { outline: 1px solid var(--ink); outline-offset: 4px; }
+.x-phone-nav .x-nav-slot { position: absolute; top: 8px; left: calc(50% + 12px); min-width: 0; }
+.x-phone-nav .sidebar-count { gap: 0; font-size: 0; }
+
+.x-phone-sheet { position: fixed; z-index: 70; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+.x-phone-sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; height: 48px; padding: 0 calc(4px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); border-bottom: 1px dashed var(--line-strong); }
+.x-phone-sheet-head h2 { margin: 0; font: 500 15px/1.2 var(--font); letter-spacing: -0.02em; }
+.x-phone-sheet-body { flex: 1 1 auto; min-height: 0; padding: 8px calc(4px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain; }
+.x-phone-pages { margin: 0; padding: 0; list-style: none; }
+.x-phone-sheet .x-nav-link { height: 44px; padding: 0 12px; font-size: 12px; }
+.x-phone-section { margin-top: 8px; padding-top: 4px; border-top: 1px dashed var(--line-strong); }
+.x-phone-section > .x-side-label { margin: 14px 12px 6px; }
+.x-phone-section .x-acct-who { border-bottom: 0; padding-block: 6px; }
+.x-phone-section .x-help-keys { border-top: 0; }
+
+/* ---- The frame while the session is read (`FrameGhost`): the same boxes, empty ---- */
+.x-app[data-ghost="true"] .x-side > * { visibility: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .x-nav-link, .x-find, .x-acct-button, .x-space-button, .x-pop-row, .x-choice > button { transition: color 120ms var(--ease), background-color 120ms var(--ease), border-color 120ms var(--ease); }
+}
+
+/* ---- Touch: every target 44 px. A finger has no keyboard: the key map and the key hints are not drawn ---- */
+@media (pointer: coarse) {
+  .x-find, .x-space-button, .x-acct-button, .x-nav-link, .x-pop-row, .x-space-option, .x-choice > button { min-height: 44px; }
+  .x-side:not([data-mode="rail"]) .x-nav-link, .x-find, .x-space-button { height: 44px; }
+  .x-side[data-mode="rail"] :is(.x-find, .x-nav-link, .x-space-button, .x-acct-button) { height: 48px; }
+  .x-choice > button { min-width: 44px; height: 44px; padding: 0 12px; }
+  .x-space-find, .x-pop .x-space-form input { height: 44px; }
+  .x-key, .x-nav-key, .x-help-keys { display: none; }
+  .x-phone-nav .x-nav-link { height: 55px; }
+  .x-phone-top .x-space-button { height: 32px; min-height: 32px; }
+}
+
+/* ---- On paper: the page alone, as long as it is ---- */
+@media print {
+  .x-app, .x-main, .x-main > .page, .x-main > .page:has(> .x-page) { display: block; height: auto; overflow: visible; }
+  .x-app > :not(.x-main), .x-main:has(.x-inspector) > .x-frame-bar { display: none; }
+}

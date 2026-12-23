@@ -381,3 +381,22 @@ export function TopicCloudSection({ topics, more, note, list, facts }: {
     </div>
   )
 }
+
+/**
+ * The map alone, for the Knowledge page's Map view: no switch, no list and no card of its own. Pressing a region tells
+ * the page (`onSelect`), which keeps the choice in the address (`topic=`) and lists the topic's facts itself. Where the
+ * element has no width to draw in (no layout), nothing is drawn: the page's topic list says the same.
+ */
+export function TopicMap({ topics, selected, onSelect }: {
+  readonly topics: readonly KnowledgeTopic[]
+  readonly selected: string | undefined
+  readonly onSelect: (id: string | undefined) => void
+}) {
+  const [measure, width] = useWidth()
+  return (
+    <div className="kc kc-alone" ref={measure}>
+      {width === undefined && <TopicCloudSkeleton />}
+      {width !== undefined && width > 0 && <TopicCloud topics={topics} selected={topics.some((topic) => topic.id === selected) ? selected : undefined} onSelect={onSelect} width={width} />}
+    </div>
+  )
+}

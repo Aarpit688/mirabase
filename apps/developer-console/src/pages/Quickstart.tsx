@@ -12,6 +12,7 @@ import { useProcessing, type ProcessingSource } from "../progress.tsx"
 import { SpacePicker } from "../picker.tsx"
 import { quickstartSteps } from "../snippets.ts"
 import { setCurrentSpace, useSpaces } from "../space-store.ts"
+import { parseConnectClient } from "../connect-clients.ts"
 import { CodeBlock, CopyButton, docsUrl, ErrorNote, PageHeader, PagePending, formatDateTime, StatusLabel, useErrorText } from "../ui.tsx"
 import { useContextRequests } from "../modules/chain/chain-data.ts"
 import { ProcessingSummaryLine, useAgentConnected } from "../modules/checklist/Checklist.tsx"
@@ -84,7 +85,9 @@ export function Quickstart({ api, session }: { readonly api: Api; readonly sessi
   const next = nextLinks(language)
   const errorText = useErrorText()
   const manages = managesTeam(session)
-  // The same Space list as the sidebar and the Overview: a browser that read it draws at once.
+  // A connect intent that names an AI tool (`?connect=<tool>`, where Home sends `/?start=<tool>`): the flow opens on it.
+  const [intent] = useState(() => parseConnectClient(typeof location === "undefined" ? null : new URLSearchParams(location.search).get("connect")))
+  // The same Space list as the sidebar and Home: a browser that read it draws at once.
   const shared = useSpaces(api)
   const spacesKnown = shared.spaces !== undefined || shared.error !== undefined
   const signIn = useMcpSignIn(api)
@@ -98,7 +101,7 @@ export function Quickstart({ api, session }: { readonly api: Api; readonly sessi
   const source = useMemo((): ProcessingSource => ({ space, snapshot: NO_ENTRIES, mergeEntries: IGNORE }), [space])
   const processing = useProcessing(api, source)
   const liveKeys = keys === undefined ? 0 : keys.filter((key) => key.revoked_at === undefined).length
-  // The same rule as the Overview checklist: a milestone, or what the account visibly holds.
+  // The same rule as the checklist on Home: a milestone, or what the account visibly holds.
   const requests = useContextRequests(api, manages, tick)
   const agentConnected = useAgentConnected(api, manages && edition.hasRoute("/connections"), tick)
   const progress = progressOf({
@@ -193,7 +196,7 @@ export function Quickstart({ api, session }: { readonly api: Api; readonly sessi
             )}
           <Step step="agent" done={progress.agent}>
             {/* "Connect an agent": the client, then OAuth or a key for this agent alone, then the steps. */}
-            <edition.AgentConnect api={api} session={session} allowKey={!edition.demo && (edition.name === "hosted" || manages)} heading={false} />
+            <edition.AgentConnect api={api} session={session} allowKey={!edition.demo && (edition.name === "hosted" || manages)} heading={false} initialClient={intent} />
             {edition.hasRoute("/connections") && <NextLink href="/connections">{t("onboard.link.agent")}</NextLink>}
           </Step>
         </ol>

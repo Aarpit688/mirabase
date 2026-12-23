@@ -10,6 +10,7 @@
  * | `formatTimestamp` | tooltips, detail panels               | Dec 17, 2026, 13:03:35 GMT+8    | 2026年12月17日 13:03:35 GMT+8 |
  * | `formatLogTime`   | request log rows                      | 13:03:35 today, else Dec 16, 21:56:44 |                       |
  * | `formatAge`       | relative ages written in full         | 3 minutes ago (after 60 days: the date) |                     |
+ * | `ageText`         | every list, feed and palette row      | now, 5 min, 2 h, Yesterday, Fri, Dec 3 | 刚刚, 5 分钟前, 昨天, 周五 |
  * | `formatUtcDay`    | UTC day keys (`2026-12-17`)           | Dec 17                          | 12月17日                    |
  * | `formatMonth`     | months (`2026-12`)                    | December 2026                   | 2026年12月                  |
  *
@@ -87,6 +88,38 @@ export function formatAge(value: DateLike, language: Language, t: Translate, now
   const days = Math.floor(elapsed / DAY)
   if (days > AGE_DAYS_MAX) return formatDate(date, language)
   return t("time.days", { n: days })
+}
+
+/** The words of `ageText`. The dates and weekdays are the locale's own. */
+export const AGE_WORDS: Readonly<Record<Language, { readonly now: string; readonly minutes: string; readonly hours: string; readonly yesterday: string }>> = {
+  en: { now: "now", minutes: "{n} min", hours: "{n} h", yesterday: "Yesterday" },
+  zh: { now: "刚刚", minutes: "{n} 分钟前", hours: "{n} 小时前", yesterday: "昨天" },
+  es: { now: "ahora", minutes: "hace {n} min", hours: "hace {n} h", yesterday: "ayer" },
+}
+
+/** A date's local calendar day as a number: two dates are `n` calendar days apart. */
+function dayNumber(date: Date): number {
+  return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY)
+}
+
+/**
+ * How long ago, short enough for a list column, the same in every list, feed and palette row: `now`, `5 min`, `2 h`
+ * (today, or under 12 hours), `Yesterday`, the weekday within a week (`Fri`), then the date (`Dec 3`), with its year
+ * when that is not this year (`Dec 3, 2025`). A time that cannot be read is `""`; one ahead of the clock is `now`.
+ */
+export function ageText(at: DateLike | undefined, language: Language, now: Date = new Date()): string {
+  if (at === undefined) return ""
+  const date = toDate(at)
+  if (Number.isNaN(date.getTime())) return ""
+  const words = AGE_WORDS[language]
+  const elapsed = now.getTime() - date.getTime()
+  if (elapsed < MINUTE) return words.now
+  if (elapsed < HOUR) return words.minutes.replace("{n}", String(Math.floor(elapsed / MINUTE)))
+  const days = dayNumber(now) - dayNumber(date)
+  if (days <= 0 || elapsed < 12 * HOUR) return words.hours.replace("{n}", String(Math.floor(elapsed / HOUR)))
+  if (days === 1) return words.yesterday
+  if (days < 7) return date.toLocaleDateString(localeOf(language), { weekday: "short" })
+  return formatShortDate(date, language, now)
 }
 
 /** A UTC day key (`2026-12-17`) as "Dec 17" / "12月17日", read in UTC so the day does not shift with the zone. */

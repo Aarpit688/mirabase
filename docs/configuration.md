@@ -410,8 +410,8 @@ line that names a layer is never changed, whatever its value, and a line you com
 
 `GET /.well-known/mirabase` lists what a deployment runs in `features` (`experience`, `key_reveal`, `knowledge_map`,
 `knowledge_topics`, `memory_dreaming`, `memory_linking`, `memory_profile`); the console reads that list to decide which
-pages and panels to show. The Tasks page is listed only when task records are on; the Knowledge page is always listed
-and, with the layer off, names the setting to change.
+pages and panels to show. Task records have no page of their own: they are files in `/.mirabase/tasks/`. The Knowledge
+page is always listed and, with the layer off, names the setting to change.
 
 ## Processes
 

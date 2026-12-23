@@ -1,16 +1,17 @@
 /**
- * What each Space holds, for the Spaces table: how many files (`GET /v2/spaces/{id}/processing`, the same summary the
- * Overview reads) and how much storage (`GET /v2/usage`, the per-Space figures the Usage page shows). Both are read
+ * What each Space holds, for the Spaces table: how many files (counted as the Files page counts them,
+ * `item-count.ts`) and how much storage (`GET /v2/usage`, the per-Space figures the Usage page shows). Both are read
  * once per list; a figure that cannot be read stays unknown and is drawn as a dash, never as zero.
  */
 import { useEffect, useState } from "react"
 
 import type { Api, UsagePage } from "./api.ts"
-import { fromSpaceSummary, total } from "./processing.ts"
+import { readItemCounts } from "./item-count.ts"
+import type { Tally } from "./tally.ts"
 
 export type SpaceFigures = {
-  /** Files in the Space; `undefined` when the summary could not be read. */
-  readonly files?: number
+  /** Files in the Space, a lower bound when the list was not read to its end; `undefined` when it could not be read. */
+  readonly files?: Tally
   /** Bytes stored for the Space; `undefined` when usage could not be read. */
   readonly storageBytes?: number
 }
@@ -59,14 +60,13 @@ export function storageOf(read: StorageRead | undefined, spaceId: string): numbe
   return read.bySpace.get(spaceId) ?? (read.complete ? 0 : undefined)
 }
 
-async function readFiles(api: Pick<Api, "spaceProcessing">, spaceIds: readonly string[], signal: { readonly stopped: boolean }): Promise<ReadonlyMap<string, number>> {
-  const found = new Map<string, number>()
+async function readFiles(api: Pick<Api, "more">, spaceIds: readonly string[], signal: { readonly stopped: boolean }): Promise<ReadonlyMap<string, Tally>> {
+  const found = new Map<string, Tally>()
   const queue = spaceIds.slice(0, FILE_COUNT_SPACES)
   const worker = async () => {
     for (let id = queue.shift(); id !== undefined && !signal.stopped; id = queue.shift()) {
       try {
-        const summary = fromSpaceSummary(await api.spaceProcessing(id))
-        if (summary !== undefined) found.set(id, total(summary.counts))
+        found.set(id, (await readItemCounts(api, id)).items)
       } catch { /* Unknown: the cell shows a dash. */ }
     }
   }
@@ -78,7 +78,7 @@ async function readFiles(api: Pick<Api, "spaceProcessing">, spaceIds: readonly s
  * The figures of these Spaces, read again when the list of ids changes. `undefined` while they are read, so the cells
  * hold their place instead of showing a dash that turns into a number.
  */
-export function useSpaceFigures(api: Pick<Api, "usage" | "spaceProcessing">, spaceIds: readonly string[]): ReadonlyMap<string, SpaceFigures> | undefined {
+export function useSpaceFigures(api: Pick<Api, "usage" | "more">, spaceIds: readonly string[]): ReadonlyMap<string, SpaceFigures> | undefined {
   const key = spaceIds.join(",")
   const [figures, setFigures] = useState<{ readonly key: string; readonly map: ReadonlyMap<string, SpaceFigures> } | undefined>(undefined)
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { leaveBlocked } from "./unsaved.ts"
+import { leaveBlocked, mayLeave } from "./unsaved.ts"
 
 /**
  * 窄屏上导航是横着滑的一行。当前页那一项要看得见：算出把它放到正中时这一行该滑到哪里。
@@ -29,6 +29,8 @@ let accepted: { path: string; full: string; index: number | undefined } = { path
 let announcing = false
 /** Set while the console steps back to the accepted entry after a refusal: that step's `popstate` is its own. */
 let restoring = false
+/** Set while the console repeats a step the person confirmed after `Keep editing | Discard`: that step is let through. */
+let passing = false
 
 function indexOf(state: unknown): number | undefined {
   const index = (state as { idx?: unknown } | null)?.idx
@@ -64,6 +66,7 @@ export function watchHistory(): () => void {
   if (history.state === null) history.replaceState({ idx: 0 }, "", `${location.pathname}${location.search}${location.hash}`)
   acceptAddress()
   restoring = false
+  passing = false
   const onPop = (event: Event) => {
     if (announcing) return
     if (restoring) {
@@ -71,13 +74,21 @@ export function watchHistory(): () => void {
       event.stopImmediatePropagation()
       return
     }
-    if (location.pathname !== accepted.path && leaveBlocked()) {
+    if (passing) {
+      passing = false
+      acceptAddress()
+      return
+    }
+    const here = indexOf(history.state)
+    const moved = accepted.index !== undefined && here !== undefined ? here - accepted.index : 0
+    // Text typed in an open record (`useMayLeave`) is asked about in the page; on Discard the same step is taken again.
+    const again = moved === 0 ? undefined : () => { passing = true; history.go(moved) }
+    if ((location.pathname !== accepted.path && leaveBlocked()) || (`${location.pathname}${location.search}` !== accepted.full && !mayLeave(again))) {
       event.stopImmediatePropagation()
-      const here = indexOf(history.state)
       // Step back over exactly the entries the browser moved, so Back and Forward still point where they did.
-      if (accepted.index !== undefined && here !== undefined && here !== accepted.index) {
+      if (moved !== 0) {
         restoring = true
-        history.go(accepted.index - here)
+        history.go(-moved)
       } else {
         pushAddress(accepted.full)
       }
@@ -95,7 +106,10 @@ export function watchHistory(): () => void {
  * 东西，也就不问。返回 false 表示用户留在了原处。
  */
 export function navigateTo(href: string): boolean {
-  if (new URL(href, location.href).pathname !== location.pathname && leaveBlocked()) return false
+  if (new URL(href, location.href).pathname !== location.pathname) {
+    // Text typed in an open record is asked about in the page (`mayLeave`); uploads still going by the browser.
+    if (!mayLeave(() => { navigateTo(href) }) || leaveBlocked()) return false
+  }
   pushAddress(href)
   announceNavigation()
   return true

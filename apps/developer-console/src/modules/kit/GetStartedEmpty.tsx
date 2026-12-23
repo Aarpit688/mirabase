@@ -7,7 +7,7 @@ import { NextLink } from "./AppLink.tsx"
 /**
  * The one state every page shows for a Space with nothing in it (Files, Knowledge, Memory, Context, Tasks, Request logs),
  * drawn as the console's state block: what is the case on this page (`title`, for example "No files in this Space"), an
- * optional `lead`, how content gets in, and one next step, the same on every page: the first-run block of the Overview
+ * optional `lead`, how content gets in, and one next step, the same on every page: the first-run block of Home
  * (`/?start=add`), where content is added and asked about. A person who opens the empty pages one after another is sent
  * to one place, not to a key form here and a set of commands there.
  *

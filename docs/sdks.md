@@ -106,13 +106,12 @@ In the checkout of a one-machine stack no variable is needed. `./scripts/self-ho
 
 | Page | What it shows |
 |---|---|
-| Overview | What is stored and connected in a Space: files, searchable sources, memories, context requests. In an empty Space it is where you start: write a memory or upload files and ask a question about them, or copy one prompt that connects an agent. When you come back, it lists what agents did and which files and memories were added since your last visit |
+| Home | Ask a question of a Space and get the answer with its sources. Below it, what needs you (memories to review, failed files, keys about to expire, agents whose requests fail) and what changed since your last visit. In an empty Space, three steps: add content, ask a question, connect an agent |
 | Quickstart | Create a key, then write, read and search a file with commands that carry your engine's address |
-| Files | The tree of a Space, each file's processing state, versions and differences, the memories made from it, trash |
+| Files | The tree of a Space, each file's processing state, versions and differences, the memories made from it, trash. Task records written by agents are in the folder `/.mirabase/tasks/` (needs `MIRABASE_EXPERIENCE=on`) |
 | Knowledge | Facts, tables and topics extracted from the files of a Space, each with its source. Needs the knowledge layer (`MIRABASE_KNOWLEDGE_MAP=on`, see [Configuration](configuration.md)); with the layer off, the page names the setting |
 | Memory | Memories with the file each came from, their history, and what was forgotten on request |
 | Context | What an agent receives for a question, and plain retrieval |
-| Tasks | Task records written by agents. Listed only when the engine has them (`MIRABASE_EXPERIENCE=on`) |
 | API keys | Keys of the tenant: what each may do, the Spaces and metadata scope it is limited to, when it was last used |
 | Connected agents | Every agent that has an API key, by Space: a diagram of the engine, its Spaces and the agents that reach each one, and a table of the agents by Space. Select an agent for its Spaces with role and write mode, its keys, the client it last used. Set an agent read-only, require review of its writes, add or remove a Space, disconnect it. **Connect an agent** issues a key for a new agent, limited to the Spaces you select, with the prompt to paste into the agent ([Connected agents](mcp.md#see-and-change-what-an-agent-reaches)) |
 | Spaces | Create, rename and delete Spaces; **Manage access** sets each member's role, write mode and folders ([Members, Space access and reviews](access-and-reviews.md)) |

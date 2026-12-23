@@ -5,9 +5,10 @@ import type { Root } from "react-dom/client"
 import { Window } from "happy-dom"
 import { createServer, type ViteDevServer } from "vite"
 
-// The language choice: the globe in the top bar and on the sign-in frame opens a menu of English, 中文 and Español,
-// each in its own language, the current one checked; the keyboard works it as a menu button. The command palette has
-// one row per language. Same environment as `unsaved-dom.test.ts`.
+// The language choice. Signed in, it is in the account menu at the foot of the sidebar (shell/AccountMenu.tsx), beside
+// the theme: English, 中文 and Español, each in its own language, the current one checked, worked with the arrow keys.
+// Before sign-in, the globe of the sign-in frame opens the same three as a menu button. (The palette's language rows
+// are tested with the palette.) Same environment as `unsaved-dom.test.ts`.
 
 type I18n = typeof import("./i18n.ts")
 type Language = import("./i18n.ts").Language
@@ -30,14 +31,16 @@ let server: ViteDevServer
 let createRoot: typeof import("react-dom/client").createRoot
 let i18n: I18n
 let ui: Ui
-let palette: typeof import("./shell/CommandPalette.tsx")
+let account: typeof import("./shell/AccountMenu.tsx")
+let scheme: typeof import("./color-scheme.ts")
 
 before(async () => {
   ;({ createRoot } = await import("react-dom/client"))
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "silent", optimizeDeps: { noDiscovery: true }, cacheDir: "node_modules/.vite/test-language-menu-dom" })
   i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
   ui = await server.ssrLoadModule("/src/ui.tsx") as Ui
-  palette = await server.ssrLoadModule("/src/shell/CommandPalette.tsx") as typeof import("./shell/CommandPalette.tsx")
+  account = await server.ssrLoadModule("/src/shell/AccountMenu.tsx") as typeof import("./shell/AccountMenu.tsx")
+  scheme = await server.ssrLoadModule("/src/color-scheme.ts") as typeof import("./color-scheme.ts")
 })
 after(async () => {
   await server.close()
@@ -71,6 +74,7 @@ async function mount(start: Language, node: ReactNode, chosen: Language[] = []):
   return host
 }
 
+const signIn = () => createElement(ui.AuthFrame, { children: createElement("p", null, "Sign in") })
 const globe = (host: HTMLElement) => host.querySelector(".topbar-language") as unknown as HTMLButtonElement
 const items = (host: HTMLElement) => [...host.querySelectorAll('[role="menuitemradio"]')] as unknown as HTMLButtonElement[]
 async function key(target: HTMLElement, name: string): Promise<void> {
@@ -78,7 +82,7 @@ async function key(target: HTMLElement, name: string): Promise<void> {
 }
 
 test("the globe opens a menu of the three languages, each in its own language, the current one checked", async () => {
-  const host = await mount("zh", createElement(ui.Topbar))
+  const host = await mount("zh", signIn())
   const button = globe(host)
   assert.equal(button.getAttribute("aria-label"), "语言")
   assert.equal(button.getAttribute("aria-haspopup"), "menu")
@@ -97,7 +101,7 @@ test("the globe opens a menu of the three languages, each in its own language, t
 
 test("choosing a language switches the console and closes the menu; the current one changes nothing", async () => {
   const chosen: Language[] = []
-  const host = await mount("en", createElement(ui.Topbar), chosen)
+  const host = await mount("en", signIn(), chosen)
   const english = globe(host).getAttribute("aria-label")
   await act(async () => { globe(host).click() })
   await act(async () => { items(host)[0]?.click() })
@@ -117,7 +121,7 @@ test("a language whose messages are still to be read: one press closes the menu,
   i18n.forgetLanguage("es")
   reader = (language) => new Promise<boolean>((resolve) => { arrive = (ready) => { void (ready ? i18n.loadLanguage(language) : Promise.resolve(false)).then(resolve) } })
   try {
-    const host = await mount("en", createElement(ui.Topbar), chosen)
+    const host = await mount("en", signIn(), chosen)
     const english = globe(host).getAttribute("aria-label")
     await act(async () => { globe(host).click() })
     await act(async () => { items(host)[2]?.click() })
@@ -145,7 +149,7 @@ test("choosing the current language again takes back a choice whose messages are
   i18n.forgetLanguage("es")
   reader = (language) => new Promise<boolean>((resolve) => { arrive = (ready) => { void (ready ? i18n.loadLanguage(language) : Promise.resolve(false)).then(resolve) } })
   try {
-    const host = await mount("en", createElement(ui.Topbar), chosen)
+    const host = await mount("en", signIn(), chosen)
     const english = globe(host).getAttribute("aria-label")
     await act(async () => { globe(host).click() })
     await act(async () => { items(host)[2]?.click() })
@@ -164,7 +168,7 @@ test("choosing the current language again takes back a choice whose messages are
 
 test("the keyboard: arrows open and move (wrapping), Home and End jump, the focused language chooses, Escape closes", async () => {
   const chosen: Language[] = []
-  const host = await mount("en", createElement(ui.Topbar), chosen)
+  const host = await mount("en", signIn(), chosen)
   const button = globe(host)
   await key(button, "ArrowUp")
   assert.equal(document.activeElement, items(host)[2], "the up arrow opens on the last language")
@@ -191,7 +195,7 @@ test("the keyboard: arrows open and move (wrapping), Home and End jump, the focu
 })
 
 test("a press outside the menu closes it", async () => {
-  const host = await mount("en", createElement(ui.Topbar))
+  const host = await mount("en", signIn())
   await act(async () => { globe(host).click() })
   assert.equal(items(host).length, 3)
   await act(async () => { document.getElementById("outside")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })) })
@@ -204,36 +208,100 @@ test("the sign-in frame offers the same language menu", async () => {
   assert.deepEqual(items(host).map((item) => item.getAttribute("aria-checked")), ["false", "false", "true"])
 })
 
-test("links out in Spanish: mirabase.io's Spanish home page; the docs and the blog, which have no Spanish, in English", async () => {
-  const bar = await mount("es", createElement(ui.Topbar))
-  assert.equal(bar.querySelector(".topbar-website")?.getAttribute("href"), "https://mirabase.io/es")
-  assert.equal(bar.querySelector(".topbar-docs")?.getAttribute("href"), "https://mirabase.io/developers")
+test("links out in Spanish: mirabase.io's Spanish home page; the docs and the blog, which have no Spanish, in English", () => {
+  assert.equal(ui.siteUrl("es"), "https://mirabase.io/es")
+  assert.equal(ui.docsUrl("es", ""), ui.docsUrl("en", ""))
   assert.equal(ui.blogUrl("es"), "https://mirabase.io/blog")
   assert.equal(ui.blogUrl("zh"), "https://mirabase.io/zh/blog")
   assert.equal(ui.siteUrl("zh"), "https://mirabase.io/zh")
   assert.equal(ui.siteUrl("en"), "https://mirabase.io/")
 })
 
-test("the command palette has one row per language, found by language, idioma or 语言, the current one marked", async () => {
-  const CommandPalette = palette.CommandPalette as ComponentType<Record<string, unknown>>
+// ---- The account menu ----
+
+const SESSION = { account_id: "acc_1", tenant_id: "ten_1", principal_id: "prn_1", role: "owner", team_name: "Fernway", email: "lin@example.test", providers: [], current_terms_version: "1", terms_accepted: true, created_at: "2026-12-01T00:00:00Z" }
+const accountMenu = (signedOut: string[] = []) => createElement(account.AccountMenu as ComponentType<Record<string, unknown>>, { session: SESSION, mode: "wide", onSignOut: () => { signedOut.push("out") } })
+const accountButton = (host: HTMLElement) => host.querySelector(".x-acct-button") as unknown as HTMLButtonElement
+const radios = (host: HTMLElement, group: "theme" | "language") => ([...host.querySelectorAll('[role="menuitemradio"]')] as unknown as HTMLButtonElement[]).filter((item) => (item.getAttribute("data-theme-choice") !== null) === (group === "theme"))
+
+test("the account menu names the account and offers the theme and the three languages, each in its own language", async () => {
+  const host = await mount("zh", accountMenu())
+  const button = accountButton(host)
+  assert.equal(button.getAttribute("aria-label"), "账号: lin@example.test")
+  assert.equal(button.getAttribute("aria-haspopup"), "menu")
+  assert.equal(button.getAttribute("aria-expanded"), "false")
+  assert.equal(host.querySelector('[role="menu"]'), null, "closed until the button is pressed")
+  await act(async () => { button.click() })
+  const menu = host.querySelector('[role="menu"]') as unknown as HTMLElement
+  assert.equal(button.getAttribute("aria-controls"), menu.getAttribute("id"))
+  assert.match(menu.textContent ?? "", /Fernway · 所有者/u)
+  assert.deepEqual(radios(host, "language").map((item) => [item.textContent, item.getAttribute("lang"), item.getAttribute("aria-checked")]), [
+    ["English", "en", "false"], ["中文", "zh-CN", "true"], ["Español", "es", "false"],
+  ])
+  assert.deepEqual(radios(host, "theme").map((item) => item.textContent), ["浅色", "深色", "跟随系统"])
+})
+
+test("choosing a language in the account menu switches the console, closes the menu and gives the focus back", async () => {
   const chosen: Language[] = []
-  const props = { open: true, onClose: () => undefined, routes: [], current: undefined, go: () => undefined, apple: false, canToggleSidebar: false, onToggleSidebar: () => undefined }
-  const host = await mount("zh", createElement(CommandPalette, props), chosen)
-  const input = host.querySelector(".cmd-input") as unknown as HTMLInputElement
-  const rows = () => [...host.querySelectorAll(".cmd-item")].map((row) => ({ label: row.querySelector(".cmd-label")?.textContent, lang: row.querySelector(".cmd-label")?.getAttribute("lang"), current: row.querySelector(".cmd-current") !== null }))
-  for (const word of ["language", "idioma", "语言"]) {
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set
-      setter?.call(input, word)
-      input.dispatchEvent(new Event("input", { bubbles: true }))
-    })
-    assert.deepEqual(rows(), [
-      { label: "English", lang: "en", current: false },
-      { label: "中文", lang: "zh-CN", current: true },
-      { label: "Español", lang: "es", current: false },
-    ], word)
-  }
-  const spanish = [...host.querySelectorAll(".cmd-item")].find((row) => row.querySelector(".cmd-label")?.textContent === "Español") as unknown as HTMLButtonElement
-  await act(async () => { spanish.click() })
+  const host = await mount("en", accountMenu(), chosen)
+  await act(async () => { accountButton(host).click() })
+  await act(async () => { radios(host, "language")[2]?.click() })
   assert.deepEqual(chosen, ["es"])
+  assert.equal(host.querySelector('[role="menu"]'), null)
+  assert.ok(document.activeElement === accountButton(host), "focus goes back to the account button")
+  assert.equal(accountButton(host).getAttribute("aria-label"), "Cuenta: lin@example.test")
+  await act(async () => { accountButton(host).click() })
+  assert.deepEqual(radios(host, "language").map((item) => item.getAttribute("aria-checked")), ["false", "false", "true"])
+})
+
+test("the theme in the account menu: Light, Dark or System, applied at once and kept; the menu stays open", async () => {
+  localStorage.removeItem(scheme.THEME_STORAGE_KEY)
+  delete document.documentElement.dataset["theme"]
+  const host = await mount("en", accountMenu())
+  await act(async () => { accountButton(host).click() })
+  const theme = () => radios(host, "theme")
+  assert.deepEqual(theme().map((item) => item.getAttribute("aria-checked")), ["false", "true", "false"], "dark when nothing is stored")
+  assert.ok(document.activeElement === theme()[1], "the focus starts on the theme in force")
+  await act(async () => { theme()[0]?.click() })
+  assert.equal(document.documentElement.dataset["theme"], "light")
+  assert.equal(localStorage.getItem(scheme.THEME_STORAGE_KEY), "light")
+  assert.deepEqual(theme().map((item) => item.getAttribute("aria-checked")), ["true", "false", "false"])
+  assert.ok(host.querySelector('[role="menu"]'), "a theme does not close the menu")
+  await act(async () => { theme()[2]?.click() })
+  assert.equal(localStorage.getItem(scheme.THEME_STORAGE_KEY), "system")
+  assert.equal(scheme.readThemeChoice(), "system")
+  assert.equal(document.documentElement.dataset["theme"], scheme.systemThemeNow())
+  assert.deepEqual(theme().map((item) => item.getAttribute("aria-checked")), ["false", "false", "true"])
+  await act(async () => { theme()[1]?.click() })
+  assert.equal(localStorage.getItem(scheme.THEME_STORAGE_KEY), "dark")
+})
+
+test("the account menu by keyboard: the arrow opens it, arrows move through every choice and wrap, Escape closes", async () => {
+  const signedOut: string[] = []
+  const host = await mount("en", accountMenu(signedOut))
+  const button = accountButton(host)
+  await key(button, "ArrowUp")
+  const all = [...host.querySelectorAll('[role="menuitemradio"], [role="menuitem"]')] as unknown as HTMLElement[]
+  assert.ok(all.length >= 6, "three themes and three languages at least")
+  const at = () => all.indexOf(document.activeElement as unknown as HTMLElement)
+  const start = at()
+  assert.ok(start >= 0, "the focus is inside the menu")
+  await key(all[start] as HTMLElement, "ArrowDown")
+  assert.equal(at(), (start + 1) % all.length)
+  await key(document.activeElement as unknown as HTMLElement, "End")
+  assert.equal(at(), all.length - 1)
+  await key(document.activeElement as unknown as HTMLElement, "ArrowDown")
+  assert.equal(at(), 0, "down from the last wraps to the first")
+  await key(document.activeElement as unknown as HTMLElement, "Escape")
+  assert.equal(host.querySelector('[role="menu"]'), null)
+  assert.ok(document.activeElement === button)
+  assert.deepEqual(signedOut, [])
+})
+
+test("a press outside the account menu closes it", async () => {
+  const host = await mount("en", accountMenu())
+  await act(async () => { accountButton(host).click() })
+  assert.ok(host.querySelector('[role="menu"]'))
+  await act(async () => { document.getElementById("outside")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })) })
+  assert.equal(host.querySelector('[role="menu"]'), null)
 })

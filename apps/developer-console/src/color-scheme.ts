@@ -9,26 +9,78 @@ export function readTheme(): ConsoleTheme {
     if (attr === "light" || attr === "dark") return attr
   }
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark"
+    const stored = typeof localStorage === "undefined" ? null : localStorage.getItem(THEME_STORAGE_KEY)
+    return stored === "system" ? systemTheme() : stored === "light" ? "light" : "dark"
   } catch {
     return "dark"
   }
 }
 
-export function applyTheme(theme: ConsoleTheme): void {
-  if (typeof document !== "undefined") {
-    document.documentElement.dataset.theme = theme
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta !== null) meta.setAttribute("content", theme === "light" ? "#f4f4f1" : "#111112")
-  }
+/** Draws a theme: the attribute the style sheet reads and the browser's bar colour. */
+function paint(theme: ConsoleTheme): void {
+  if (typeof document === "undefined") return
+  document.documentElement.dataset.theme = theme
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta !== null) meta.setAttribute("content", theme === "light" ? "#f4f4f1" : "#111112")
+}
+
+function store(value: ThemeChoice): void {
   try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(THEME_STORAGE_KEY, theme)
+    if (typeof localStorage !== "undefined") localStorage.setItem(THEME_STORAGE_KEY, value)
   } catch {
     // Storage unavailable; keep theme for this session.
   }
-  if (typeof window !== "undefined" && typeof Event === "function") {
-    window.dispatchEvent(new Event(THEME_CHANGE_EVENT))
+}
+
+function announce(): void {
+  if (typeof window !== "undefined" && typeof Event === "function") window.dispatchEvent(new Event(THEME_CHANGE_EVENT))
+}
+
+export function applyTheme(theme: ConsoleTheme): void {
+  paint(theme)
+  store(theme)
+  announce()
+}
+
+/**
+ * What the account menu offers: a theme, or the system's. `system` is stored as such and follows the system setting;
+ * with nothing stored the console stays dark, as before.
+ */
+export type ThemeChoice = ConsoleTheme | "system"
+
+function systemTheme(): ConsoleTheme {
+  try {
+    return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
+  } catch {
+    return "dark"
   }
+}
+
+/** The stored choice; `dark` when nothing is stored. */
+export function readThemeChoice(): ThemeChoice {
+  try {
+    const stored = typeof localStorage === "undefined" ? null : localStorage.getItem(THEME_STORAGE_KEY)
+    return stored === "light" || stored === "system" ? stored : "dark"
+  } catch {
+    return "dark"
+  }
+}
+
+/**
+ * Applies a choice and stores it. `system` draws the system's theme now; call it again when the system setting
+ * changes (`onColorSchemeChange`) while `readThemeChoice()` is `system`.
+ */
+export function chooseTheme(choice: ThemeChoice): void {
+  if (choice !== "system") { applyTheme(choice); return }
+  // Stored before the change is announced: a listener that reads the choice must find `system`, not the theme drawn.
+  paint(systemTheme())
+  store("system")
+  announce()
+}
+
+/** The theme the system asks for now: what `system` draws. */
+export function systemThemeNow(): ConsoleTheme {
+  return systemTheme()
 }
 
 export function toggleTheme(): ConsoleTheme {

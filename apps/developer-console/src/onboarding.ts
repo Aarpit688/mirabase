@@ -1,5 +1,5 @@
 /**
- * The one onboarding sequence: four steps with the same names and order on the Overview checklist, in the
+ * The one onboarding sequence: four steps with the same names and order in the checklist on Home, in the
  * setup dialog and as the Quickstart headings. Users never tick a step themselves: a step is done when the server
  * recorded its milestone (`GET /v2/onboarding`) OR when the account visibly did it already (a live key, files in the
  * Space, context retrievals, a connected agent). The second half matters for accounts that wrote files before the
@@ -237,7 +237,7 @@ export function startStepOf(wanted: string, next: GuideStep | undefined): GuideS
 }
 
 /**
- * What opening a step of the guide does on the Overview, from the checklist or from an empty page (`/?start=<step>`).
+ * What opening a step of the guide does on Home, from the checklist or from an empty page (`/?start=<step>`).
  * Adding content and connecting an agent both open the first-run block (`modules/first-run/`) on their tab; asking goes to
  * the question box once there is something to ask about. A console that cannot add content itself opens its setup
  * dialog's write step when it has one (`dialogWrite`: the first file is written with a key there), else the agent's tab.

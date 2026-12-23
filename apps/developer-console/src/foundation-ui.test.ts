@@ -124,7 +124,7 @@ test("an address the session cannot open says why, on its own address, with a wa
   assert.deepEqual(blockedState("/keys", false, features, () => true), { kind: "limited", title: "route.limited.title" })
   assert.deepEqual(blockedState("/billing", false, features, (path) => path !== "/billing"), { kind: "unavailable", title: "route.billing.title" })
   assert.deepEqual(blockedState("/reviews", false, features, (path) => path !== "/reviews"), { kind: "unavailable", title: "route.reviews.title" })
-  assert.deepEqual(blockedState("/tasks", false, features, () => true), { kind: "unavailable", title: "route.unavailable.title" })
+  assert.deepEqual(blockedState("/processing", false, features, (path) => path !== "/processing"), { kind: "unavailable", title: "route.unavailable.title" })
   const limited = render("en", createElement(BlockedPage, { state: { kind: "limited", title: "route.limited.title" }, label: "API keys", route: "/keys", team: "Acme" }))
   assert.match(limited, /<h1>API keys<\/h1>/u)
   // The page's own header: the same purpose line and docs link as when the page opens.
@@ -137,7 +137,7 @@ test("an address the session cannot open says why, on its own address, with a wa
     assert.match(limited, /This page is available to team Owners and Admins\./u)
     assert.match(limited, /Ask an Owner or Admin of Acme for access\./u)
   }
-  assert.match(limited, /href="\/"[^>]*>Go to Overview<span aria-hidden="true"> →<\/span><\/a>/u)
+  assert.match(limited, /href="\/"[^>]*>Go to Home<span aria-hidden="true"> →<\/span><\/a>/u)
   const missing = render("en", createElement(BlockedPage, { state: { kind: "notFound", title: "route.notFound.title" } }))
   assert.match(missing, /<h1>Page not found<\/h1>/u)
   assert.match(missing, /This address does not match a console page\./u)

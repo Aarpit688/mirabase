@@ -145,7 +145,8 @@ export function Inspect({ client, spaceId, onTest }: {
   readonly onTest?: ((request: InspectRequest) => void) | undefined
 }) {
   const { t } = useI18n()
-  const [question, setQuestion] = useState("")
+  // `?q=` (the palette's "Compile context for …") fills the field; nothing is sent until the person runs it.
+  const [question, setQuestion] = useState(() => (typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("q") ?? ""))
   const [tier, setTier] = useState<InspectTier>("standard")
   const [budget, setBudget] = useState("")
   const [pack, setPack] = useState<ContextPack | undefined>(undefined)

@@ -6,10 +6,10 @@ import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges,
 import { RELATION_ROW, relationCounts, relationGraph, relationRow } from "./layers/knowledge-relations.ts"
 import {
   axisTicks, DECAY_STYLE, decayOf, endedAt, extentOf, hasServing, laneOrder, LIFE_GLYPH, LIFE_STATES, LIFE_SWATCH, lifeColor, lifeCounts, lifeEvents,
-  laneEnd, lifeStateOf, maskSecrets, positionOf, ticksOf, valueChains,
+  laneEnd, lifeStateOf, listsRead, maskSecrets, positionOf, STATE_LISTS, stateTally, ticksOf, valueChains,
 } from "./layers/memory-life.ts"
 import { LAYER_STRINGS } from "./layers/strings.ts"
-import type { Entry, Memory } from "./space-data.ts"
+import { EMPTY_SNAPSHOT, linkReplacements, withHistory, type Entry, type Memory } from "./space-data.ts"
 
 const NOW = Date.parse("2026-12-04T00:00:00Z")
 const daysAgo = (days: number): string => new Date(NOW - days * 86_400_000).toISOString()
@@ -27,6 +27,8 @@ test("a memory's state follows what the service recorded, forgotten and closed f
   // A replacement that takes effect later is not yet a replacement.
   assert.equal(lifeStateOf(memory("a", { valid_to: new Date(NOW + 86_400_000).toISOString() }), NOW), "in_effect")
   assert.equal(lifeStateOf(memory("a", { status: "superseded" }), NOW), "superseded")
+  // Closed by an edit of its source: the service names the memory that took over, so it is a replaced value.
+  assert.equal(lifeStateOf(memory("a", { status: "superseded", valid_to: daysAgo(2), replaced_by: { id: "b", text: "b" } }), NOW), "replaced")
   assert.equal(lifeStateOf(memory("a", { status: "rejected" }), NOW), "rejected")
   assert.equal(lifeStateOf(memory("a", { forgotten_at: daysAgo(1) }), NOW), "forgotten")
   assert.equal(lifeStateOf(memory("a", { status: "forgotten" as Memory["status"] }), NOW), "forgotten")
@@ -67,6 +69,9 @@ test("an ended memory has an end date and no serving band; an active one has a b
   assert.equal(endedAt(memory("a", { valid_to: daysAgo(3) }), "replaced"), daysAgo(3))
   assert.equal(endedAt(memory("a", { forgotten_at: daysAgo(1) }), "forgotten"), daysAgo(1))
   assert.equal(endedAt(memory("a", { updated_at: daysAgo(4) }), "superseded"), daysAgo(4))
+  // Closing a memory sets `valid_to`; a distilled memory's `updated_at` stays the time it was written.
+  assert.equal(endedAt(memory("a", { valid_to: daysAgo(3), updated_at: daysAgo(30) }), "superseded"), daysAgo(3))
+  assert.equal(endedAt(memory("a", { valid_to: daysAgo(3), updated_at: daysAgo(30) }), "rejected"), daysAgo(3))
   assert.equal(endedAt(memory("a"), "in_effect"), undefined)
   assert.equal(endedAt(memory("a"), "dormant"), undefined)
 })
@@ -109,6 +114,34 @@ test("value chains run oldest to newest from replaced_by and supersedes, without
   const closed = memory("closed", { status: "superseded", valid_from: daysAgo(20), updated_at: daysAgo(7) })
   const after = memory("after", { valid_from: daysAgo(3), supersedes: "closed" })
   assert.equal(valueChains([after, closed], NOW)[0]?.steps[0]?.to, daysAgo(7))
+})
+
+test("a closed memory is linked to the value that holds now when only its successor names it", () => {
+  const closed = (id: string, extra: Partial<Memory> = {}) => memory(id, { status: "superseded", ...extra })
+  const first = closed("first")
+  const second = closed("second", { supersedes: "first" })
+  const now = memory("now", { supersedes: "second" })
+  const linked = linkReplacements([first, second, now])
+  assert.deepEqual(linked.map((item) => item.replaced_by?.id), ["now", "now", undefined])
+  assert.deepEqual(linked.map((item) => lifeStateOf(item, NOW)), ["replaced", "replaced", "in_effect"])
+  // The engine's own answer is kept, here and further along the chain.
+  assert.equal(linkReplacements([closed("a", { replaced_by: { id: "x", text: "x" } }), memory("b", { supersedes: "a" })])[0]?.replaced_by?.id, "x")
+  assert.equal(linkReplacements([first, closed("second", { supersedes: "first", replaced_by: { id: "y", text: "y" } })])[0]?.replaced_by?.id, "y")
+  // No successor, one no longer in effect, and a loop name nothing.
+  assert.equal(linkReplacements([first])[0]?.replaced_by, undefined)
+  assert.equal(linkReplacements([first, memory("no", { status: "rejected", supersedes: "first" })])[0]?.replaced_by, undefined)
+  assert.equal(linkReplacements([closed("p", { supersedes: "q" }), closed("q", { supersedes: "p" })])[0]?.replaced_by, undefined)
+})
+
+test("history joins the memories once each, and a memory in two lists is in the one it moved to", () => {
+  const base = { ...EMPTY_SNAPSHOT, memories: [memory("a"), memory("b", { status: "candidate" })] }
+  assert.equal(withHistory(base), base.memories, "nothing read, nothing changed")
+  const full = withHistory({ ...base, superseded: [memory("c", { status: "superseded" })], rejected: [memory("b", { status: "rejected" })] })
+  assert.deepEqual(full.map((item) => [item.id, item.status]), [["a", "confirmed"], ["c", "superseded"], ["b", "rejected"]])
+  // A history list whose last read failed may hold a memory that is in effect again: the default list, read since, says so.
+  const older = { ...base, superseded: [memory("a", { status: "superseded" }), memory("c", { status: "superseded" })] }
+  assert.deepEqual(withHistory({ ...older, unread: ["superseded"] }).map((item) => [item.id, item.status]), [["a", "confirmed"], ["b", "candidate"], ["c", "superseded"]])
+  assert.deepEqual(withHistory({ ...older, unread: ["memories", "superseded"] }).map((item) => [item.id, item.status]), [["b", "candidate"], ["a", "superseded"], ["c", "superseded"]])
 })
 
 test("a lane ends where its memory ended, and runs to now only while the memory is in effect", () => {
@@ -353,4 +386,34 @@ test("the relation graph's rows: as drawn for a mouse; under a finger each fact'
   }
   // At 1.4 the mouse's 30-unit band would be 42 px: two more units make 44.
   assert.equal(relationRow(true, 1.4), 36)
+})
+
+test("memory-life: a state's count is exact, a lower bound or unknown, by how far its lists are read", () => {
+  const all = { more: {}, pending: [], failed: [], stale: [] }
+  assert.deepEqual(STATE_LISTS.superseded, ["superseded", "memories"], "a closed memory's successor can be in either list")
+  assert.deepEqual(stateTally("replaced", 3, all), { n: 3, exact: true })
+  assert.deepEqual(stateTally(undefined, 9, all), { n: 9, exact: true })
+  // More to read: a lower bound, except for Closed, whose memories become replaced ones when a successor is read.
+  const open = { ...all, more: { memories: "c" } }
+  assert.deepEqual(stateTally("in_effect", 100, open), { n: 100, exact: false })
+  assert.deepEqual(stateTally("replaced", 0, open), { n: 0, exact: false })
+  assert.equal(stateTally("superseded", 2, open), undefined)
+  assert.deepEqual(stateTally("rejected", 1, open), { n: 1, exact: true }, "its own list is read")
+  assert.deepEqual(stateTally(undefined, 103, open), { n: 103, exact: false })
+  // A list on its way: nothing is said of the states that need it, nor of every state together.
+  const pending = { ...all, pending: ["rejected" as const] }
+  assert.deepEqual([stateTally("rejected", 0, pending), stateTally(undefined, 4, pending), stateTally("in_effect", 4, pending)], [undefined, undefined, { n: 4, exact: true }])
+  // A list that failed and was never read: its states are unknown, and every state together is a lower bound.
+  const failed = { ...all, failed: ["superseded" as const] }
+  assert.deepEqual([stateTally("replaced", 0, failed), stateTally("superseded", 0, failed), stateTally(undefined, 5, failed)], [undefined, undefined, { n: 5, exact: false }])
+  // One that failed after it was read holds older rows, of which some may be gone: not even a lower bound.
+  assert.equal(stateTally(undefined, 5, { ...failed, stale: ["superseded"] }), undefined)
+
+  // An absent history list is on its way only where the board asks for it, and not once its read failed.
+  const held = { ...EMPTY_SNAPSHOT, rejected: [] }
+  assert.deepEqual(listsRead(held, true).pending, ["superseded"])
+  assert.deepEqual(listsRead(held, false).pending, [])
+  assert.deepEqual(listsRead({ ...held, unread: ["superseded"] }, true), { more: {}, pending: [], failed: ["superseded"], stale: [] })
+  const older = { ...held, memories: [memory("m1")], unread: ["memories" as const, "rejected" as const] }
+  assert.deepEqual(listsRead(older, true).stale, ["memories"], "a failed list that holds nothing has no row that could be gone")
 })

@@ -29,8 +29,8 @@ export function rememberOnboarded(principalId: string, done: boolean): void {
 
 /**
  * "Show the get-started checklist" from the command palette. "Hide checklist" is kept per person in the guide store
- * (`guide-store.ts`), which the sidebar badge reads too. Once an Overview has published the guide, it is shown again for
- * that person; before that (no Overview drawn in this tab yet) every person who hid it on this device gets it back.
+ * (`guide-store.ts`), which the sidebar badge reads too. Once Home has published the guide, it is shown again for
+ * that person; before that (Home not drawn in this tab yet) every person who hid it on this device gets it back.
  */
 export function showSetupChecklist(): void {
   const storage = browserStorage()
