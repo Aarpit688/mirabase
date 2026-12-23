@@ -177,8 +177,9 @@ function developerEntry(row: DeveloperEntryRow, auth: AuthContext, withSummary =
   return {
     id: row.id,
     space_id: row.space_id,
-    // A file's name follows its path: a rename creates no version, and the version records the name at write time.
-    title: row.name ?? row.title ?? "",
+    // A file's name follows its path: a rename creates no version, and the version records the name at write time. In the
+    // trash the path is on the tombstone.
+    title: row.name ?? row.trashed_path?.split("/").at(-1) ?? row.title ?? "",
     latest_version_id: row.latest_version_id,
     ...(row.current_version_id === null ? {} : { current_version_id: row.current_version_id }),
     // Caller keys live in `entries.labels`. `mirabase.mode` is the executable bit for branch merges, stored on this
@@ -310,7 +311,8 @@ export async function listDeveloperEntries(
     // characters (as in `/v2/memories?q=`).
     const needle = `lower($${String(params.push(filters.q))}::text)`
     const path = trashed ? "COALESCE(located.path, tomb.path)" : "located.path"
-    clauses.push(`(strpos(lower(COALESCE(cap.provenance ->> 'title', '')), ${needle}) > 0 OR strpos(lower(COALESCE(${path}, '')), ${needle}) > 0)`)
+    // The path of a file ends in its name. The title its version was written under may be a name it no longer has.
+    clauses.push(`strpos(lower(COALESCE(${path}, cap.provenance ->> 'title', '')), ${needle}) > 0`)
   }
   if (filters.state !== undefined) clauses.push(knowledgeStateSql(filters.state, () => `$${String(params.push([...PENDING_VERSION_STATUSES]))}::text[]`))
   if (filters.cursor !== undefined) clauses.push(`e.id < $${String(params.push(filters.cursor))}`)

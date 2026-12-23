@@ -32,6 +32,7 @@ import { failRun } from "../processing/lineage.js"
 import type { ProcessorIdentity } from "../processing/lineage-types.js"
 import { applyProjectionJob } from "../search-projection/worker.js"
 import type { JobRow } from "./job-row.js"
+import { embedRenamedFile, storeRenamedVectors } from "./renamed-vectors.js"
 import { runClassify } from "./stage-classify.js"
 import { runCue } from "./stage-cue.js"
 import { runCleanup, runPurge } from "./stage-deletion.js"
@@ -137,7 +138,10 @@ async function runStage(engine: Engine, job: JobRow): Promise<void> {
         execute: (runId) => runPublish(engine, job, runId),
       })
     case "projection":
-      return applyProjectionJob(engine, job)
+      return applyProjectionJob(engine, job, {
+        embed: (versionId) => embedRenamedFile(engine, job, versionId),
+        store: (tx, vectors) => storeRenamedVectors(tx, engine, job, vectors),
+      })
     case "relate":
       return runRelate(engine, job)
     // Classify does not go through lineage (`runLineageStage`): it produces no artifact and does not

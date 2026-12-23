@@ -5,6 +5,8 @@ import { recordChange } from "../change-feed/feed.js"
 import { prepareRestoreEntry, deleteEntryInTransaction, requeueCancelledCleanup, restoreEntryInTransaction } from "../entries/entries.js"
 import { beginEntryWriteAuthority, lockEntryWriteTarget, type EntryWritePolicy } from "../entries/entry-write-authority.js"
 import type { EntryRow } from "../entries/entry-state.js"
+import { renameFileInSearch } from "../entries/file-title.js"
+import { withoutEntryLockWait } from "../organization/organization.js"
 import { memoryDreamingEnabled, type DeveloperApiLimits } from "../developer-api/config.js"
 import { experienceEnabled } from "../developer-api/experience-config.js"
 import type { Engine } from "../engine.js"
@@ -26,7 +28,7 @@ import { recordGovernanceEvent } from "../access/access-events.js"
 import { isForgottenThroughApi } from "../memory/provenance.js"
 import type { AuthContext } from "../access/auth/index.js"
 import { beginOptionalIdempotentCommand, completeOptionalIdempotentCommand } from "../requests/idempotency.js"
-import { spaceWriteTransaction } from "./space-write-transaction.js"
+import { retryWhileRowBusy, spaceWriteTransaction } from "./space-write-transaction.js"
 import { scopeEngine } from "../access/tenant-scope.js"
 import { insertTreeJob, type TreeJobRequest } from "../tree-jobs/store.js"
 import { wakeTreeJobRunner } from "./tree-jobs/wakeup.js"
@@ -225,8 +227,18 @@ export async function applyMove(run: TreeRun, operation: Extract<PlannedOperatio
     const node = await resolvePath(run.tx, run.writer, operation.from)
     if (node !== undefined && await hasFilesNotOwnedBy(run.writer, node, run.ownerBoundary)) throw proposalRequired()
   }
-  const moved = await moveNode(run.writer, { ...operation, budget: run.budget })
-  await scheduleProjectionRefreshes(run.tx, run.scoped, { tenant: run.writer.tenantId, entryIds: moved })
+  const { tx, writer } = run
+  const { moved, renamed } = await moveNode(writer, { ...operation, budget: run.budget })
+  if (renamed !== undefined) {
+    // The row lock keeps a processing step of this file from storing the old name after the rename.
+    await withoutEntryLockWait(() => tx.query(
+      "SELECT 1 FROM entries WHERE tenant = $1 AND id = $2 FOR NO KEY UPDATE NOWAIT", [writer.tenantId, renamed.entryId],
+    ))
+    await renameFileInSearch(tx, { tenant: writer.tenantId, ...renamed })
+  }
+  await scheduleProjectionRefreshes(tx, run.scoped, {
+    tenant: writer.tenantId, entryIds: [...new Set([...moved, ...(renamed === undefined ? [] : [renamed.entryId])])],
+  })
 }
 
 /**
@@ -481,7 +493,7 @@ async function applyPlannedOperations(
 
   let applied = false
   try {
-    return await spaceWriteTransaction(scoped, async (tx) => {
+    return await retryWhileRowBusy(() => spaceWriteTransaction(scoped, async (tx) => {
       const policy = await beginEntryWriteAuthority(tx, scoped, entryWriteActor(auth), touchesEntries ? "trash" : "write")
       const writer = await openPathWriter(policy, command.spaceId)
       const decision = await beginOptionalIdempotentCommand(tx, treeLedger(auth, command))
@@ -513,7 +525,7 @@ async function applyPlannedOperations(
       await completeOptionalIdempotentCommand({ tx, decision, status: 200, body })
       applied = true
       return body
-    })
+    }))
   } finally {
     if (!applied) await compensate(scoped, preparation.entryIds)
   }

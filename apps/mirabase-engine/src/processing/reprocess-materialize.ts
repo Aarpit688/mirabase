@@ -7,6 +7,7 @@ import { hasDocumentOutline, withDocumentOutline } from "../entries/document-out
 import type { Transaction } from "@mirabase/database"
 import type { Engine } from "../engine.js"
 import { EngineError } from "../entries/entries.js"
+import { currentTitle } from "../entries/file-title.js"
 import { signalJobReadyOnce } from "../jobs/wakeup.js"
 import { jobAttributionColumns } from "../observability/provider-calls.js"
 import { invalidateChangedCaches } from "./cache-invalidation.js"
@@ -155,7 +156,10 @@ async function copyNormalizedDocument(
     [
       documentId,
       input.targetVersionId,
-      row.title,
+      await currentTitle(tx, {
+        tenant: input.tenant, entryId: input.source.entryId, title: row.title,
+        provenance: metaRecord(input.source.provenance), meta: metaRecord(row.meta),
+      }),
       row.content,
       row.content_format,
       // A document parsed before outlines were recorded gets one from its own text (the same text is copied).

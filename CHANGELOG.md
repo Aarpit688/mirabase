@@ -512,6 +512,13 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Console: a memory cited by an answer opens on the Memory page; its link led to Files.
 - Console: the sentence under "Try saying" in an empty Space is about the agent ("The agent looks it up in Mirabase
   first"). It was the agent's own line, "I'll look it up first".
+- A renamed file is found by its new name. Search kept the name a file had when its text was written: after
+  `zebra.md` became `giraffe.md`, "giraffe" found nothing, "zebra" still found the file and showed the old name, and two
+  files that swapped names were each found by the other's. A rename now updates the title and the words in search at
+  once. With a vector index, the file's text is embedded once more in the background; a renamed or moved folder needs
+  none of this. A PDF or an e-book that carries a title of its own is still searched by that title and not by its name.
+  `GET /v2/entries?q=` no longer matches a name the file had before, and a file in the trash is listed under the name it
+  was deleted with. A file renamed before this release is corrected by its next rename, its next write or a reprocess.
 - Engine: a file or folder that was deleted, restored and deleted again before the restored files were processed lost
   its memories for good: the next restore brought back the files without them. They now come back with the files. A
   file that already lost its memories this way gets them again the next time it is processed (restore it from the

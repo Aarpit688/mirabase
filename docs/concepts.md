@@ -168,7 +168,7 @@ The following `GET /v2/entries/{entry_id}` response shows an indexed Markdown fi
 
 ## Files
 
-An Entry with a path is a file. The path is the identity: the same bytes at two paths are two files. Renames and moves preserve the Entry id. An Entry can also have no path, such as a URL or text added through `ingest`, in which case `file` is `null`.
+An Entry with a path is a file. The path is the identity: the same bytes at two paths are two files. Renames and moves preserve the Entry id. A file's name is searched together with its text, and after a rename search finds the file by its new name. A PDF or an e-book that carries a title of its own is searched by that title instead of its name. An Entry can also have no path, such as a URL or text added through `ingest`, in which case `file` is `null`.
 
 **Use `files` when you have a path and `entries` when you have an id**. Both take the same read parameters. See [Files and versions](https://mirabase.io/developers/files).
 

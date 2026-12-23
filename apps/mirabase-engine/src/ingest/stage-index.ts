@@ -23,6 +23,7 @@ import { countContextTokens } from "../adapters/context-tokenizer.js"
 import { developerBillingEnabled } from "../developer-api/config.js"
 import { requireHostedPorts, type CarriedIndexText } from "../hosted-seam/ports.js"
 import { log } from "../observability/logger.js"
+import { readEmbeddedTitles, settleEmbeddedTitle } from "../entries/file-title.js"
 import { clearEmbeddingHandoff, readEmbeddingHandoff, storeEmbeddingHandoff, type EmbeddedTexts } from "../entries/embedding-handoff.js"
 import { readVersionCues, replaceVersionCueEmbeddings, type EmbeddedCue } from "../memory/applicability-cue-embeddings.js"
 import type { JobRow } from "./job-row.js"
@@ -90,7 +91,7 @@ const EMBED_SLICE_TEXTS = 240
  * Chunks with matching text on other versions of the same entry. $1 entry, $2 this version, $3 model, $4 texts of the
  * new chunks.
  */
-export const REUSE_SAME_ENTRY_SQL = `SELECT c.text, d.title, array_to_json(e.vec_f32)::text AS vector_json
+export const REUSE_SAME_ENTRY_SQL = `SELECT c.text, d.id AS document_id, d.title, array_to_json(e.vec_f32)::text AS vector_json
        FROM chunks c
        JOIN documents d ON d.id = c.document_id
        JOIN embeddings e ON e.chunk_id = c.id AND e.model = $3 AND e.vec_f32 IS NOT NULL
@@ -112,14 +113,14 @@ export const REUSE_TWIN_VERSIONS_SQL = `SELECT twin.id FROM versions AS twin
  * Chunks with matching text on those versions. $1 version ids, $2 model, $3 texts of the new chunks, $4 this version
  * (the target of an explicit reprocess does not reuse).
  */
-export const REUSE_TWIN_CHUNKS_SQL = `SELECT c.text, d.title, array_to_json(e.vec_f32)::text AS vector_json
+export const REUSE_TWIN_CHUNKS_SQL = `SELECT c.text, d.id AS document_id, d.title, array_to_json(e.vec_f32)::text AS vector_json
        FROM chunks c
        JOIN documents d ON d.id = c.document_id
        JOIN embeddings e ON e.chunk_id = c.id AND e.model = $2 AND e.vec_f32 IS NOT NULL
       WHERE c.version_id = ANY($1::text[]) AND c.text = ANY($3::text[])
         AND NOT EXISTS (SELECT 1 FROM reprocess_requests rr WHERE rr.target_version_id = $4)`
 
-type ReuseCandidate = { readonly text: string; readonly title: string | null; readonly vector_json: string }
+type ReuseCandidate = { readonly text: string; readonly document_id: string; readonly title: string | null; readonly vector_json: string }
 
 /**
  * Where a reused vector came from (index metering, `recordIndexedText`): another version of the same entry, or the
@@ -152,16 +153,18 @@ async function readReusable(db: Queryable, input: ReuseInput): Promise<ReusableV
   const reusable = new Map<string, number[]>()
   const sources = new Map<string, ReuseSource>()
   const distinctTexts = [...new Set(input.texts)]
-  const keep = (rows: readonly ReuseCandidate[], source: ReuseSource): void => {
+  const keep = async (rows: readonly ReuseCandidate[], source: ReuseSource): Promise<void> => {
+    // After a rename the vectors carry the old name until they are computed again.
+    const embeddedTitles = await readEmbeddedTitles(db, [...new Set(rows.map((row) => row.document_id))])
     for (const row of rows) {
       const vector = ReusableVectorSchema.safeParse(JSON.parse(row.vector_json))
       if (!vector.success || vector.data.length !== input.dimension) continue
-      const key = chunkIndexText(row.title, row.text)
+      const key = chunkIndexText(embeddedTitles.get(row.document_id) ?? row.title, row.text)
       reusable.set(key, vector.data)
       sources.set(key, source)
     }
   }
-  keep((await db.query<ReuseCandidate>(REUSE_SAME_ENTRY_SQL, [input.entryId, input.versionId, input.model, distinctTexts])).rows, { kind: "entry" })
+  await keep((await db.query<ReuseCandidate>(REUSE_SAME_ENTRY_SQL, [input.entryId, input.versionId, input.model, distinctTexts])).rows, { kind: "entry" })
   // Originals with identical bytes are read one at a time; the next is read only for chunks the previous did not cover,
   // which avoids reading duplicate vectors. Coverage is judged by index text (title plus chunk text), the reuse
   // criterion; if one original's vectors come from another model, the next is read.
@@ -169,12 +172,12 @@ async function readReusable(db: Queryable, input: ReuseInput): Promise<ReusableV
   for (const twin of twins) {
     const uncovered = [...new Set(input.texts.filter((_, index) => !reusable.has(input.indexTexts[index] ?? "")))]
     if (uncovered.length === 0) break
-    keep((await db.query<ReuseCandidate>(REUSE_TWIN_CHUNKS_SQL, [[twin.id], input.model, uncovered, input.versionId])).rows, { kind: "twin", versionId: twin.id })
+    await keep((await db.query<ReuseCandidate>(REUSE_TWIN_CHUNKS_SQL, [[twin.id], input.model, uncovered, input.versionId])).rows, { kind: "twin", versionId: twin.id })
   }
   return { vectors: reusable, sources }
 }
 
-async function embedWithReuse(
+export async function embedWithReuse(
   engine: Engine,
   job: JobRow,
   texts: readonly string[],
@@ -263,6 +266,15 @@ async function clearHandoffOfRetired(tx: Transaction, versionId: string): Promis
   await clearEmbeddingHandoff(tx, versionId)
 }
 
+/** The centroid of a version: the mean of its chunk vectors. */
+export function meanVector(vectors: readonly (readonly number[])[]): number[] {
+  const sum = new Array<number>(vectors[0]?.length ?? 0).fill(0)
+  for (const vector of vectors) {
+    for (const [index, value] of vector.entries()) sum[index] = (sum[index] ?? 0) + value
+  }
+  return sum.map((value) => value / vectors.length)
+}
+
 export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRunId): Promise<void> {
   const result = await engine.db.query<{
     readonly id: string
@@ -341,11 +353,7 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
 
   // Version centroid = mean of chunk vectors; powers supersede detection and
   // proactive surfacing at entry granularity.
-  const centroid = new Array<number>(expected).fill(0)
-  for (const vector of vectors) {
-    for (const [index, value] of vector.entries()) centroid[index] = (centroid[index] ?? 0) + value
-  }
-  const mean = centroid.map((value) => value / vectors.length)
+  const mean = meanVector(vectors)
   const cues = await embedVersionCues(engine, job)
   // Index metering, only with prepaid tokens on: the text tokens this version puts in the index, counted before the
   // commit and recorded in it (`billing.recordIndexedText`). Off: nothing is counted and no statement is added.
@@ -360,16 +368,18 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
       return
     }
     await tx.query("DELETE FROM chunks WHERE version_id = $1", [job.version_id])
+    // The file may have been renamed while its text was embedded: the words take the name it has now, and the vectors
+    // follow after publish (`renamed-vectors.ts`).
+    const title = await settleEmbeddedTitle(tx, document.id, document.title)
     // Compute every row first (shape validation still throws inside the transaction), then insert in batches.
     // Row-by-row INSERTs on a long document are pure round-trip overhead. A multi-row INSERT changes no visible
     // semantics: it is still all or nothing in the same fenced transaction.
     const chunkIds = texts.map(() => newId("chk"))
     const rows = texts.map((text, seq) => {
-      const indexText = indexTexts[seq]
       const vector = vectors[seq]
       const locator = locators[seq]
       const chunkId = chunkIds[seq]
-      if (indexText === undefined || vector === undefined || locator === undefined || chunkId === undefined) {
+      if (vector === undefined || locator === undefined || chunkId === undefined) {
         throw new EmbeddingShapeError(
           { count: texts.length, dimension: expected },
           { count: vectors.length, dimensions },
@@ -389,7 +399,7 @@ export async function runIndex(engine: Engine, job: JobRow, runId: ProcessingRun
         next_id: chunkIds[seq + 1] ?? null,
         speaker_or_author: null,
       })
-      return { chunkId, seq, text, fts: ftsDocument(indexText), vector, locator: locator.columns, evidence }
+      return { chunkId, seq, text, fts: ftsDocument(chunkIndexText(title, text)), vector, locator: locator.columns, evidence }
     })
     for (const batch of inBatches(rows, rowsPerStatement(CHUNK_COLUMNS))) {
       const params: unknown[] = []
