@@ -21,7 +21,7 @@
     "lint": "biome lint --error-on-warnings ."
   },
   "dependencies": {
-    "unpdf": "^1.6.2"
+    "unpdf": "^3.0.0"
   },
   "devDependencies": {
     "typescript": "^6.0.3",

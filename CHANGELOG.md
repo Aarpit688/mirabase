@@ -168,6 +168,24 @@ Template for each release. Keep the headings in this order and leave out the emp
   not show, are no longer part of the text. Existing files keep their old text until their content changes or they are
   reprocessed with `POST /v2/entries/{entry_id}/reprocess`, which can make model calls (see
   [Upgrading](docs/self-hosting.md#upgrading)).
+- Parser version 5 → 6 (`PARSER_VERSION` in `@mirabase/document-parsing`), for PDF and e-mail files. PDFs are read with
+  unpdf 3 (PDF.js 6.5): a glyph that carries its own combining mark, as in Thai, Hindi and Latin text with decomposed
+  accents, no longer puts a space or a line break inside the word. A PDF in which the data of a page is damaged was
+  refused; it is now stored with the text up to the damage, and the downgrade list names the page only when almost no
+  text of it is left. In a malformed PDF whose Chinese, Japanese or Korean font has a predefined encoding and no font
+  descriptor, the text in that font is left out, its Latin letters and digits included, as it already was when the font
+  has a descriptor; before, the Chinese, Japanese and Korean characters came out as wrong letters. E-mail is read with
+  postal-mime 4: recipients keep their order, the first of two `Subject` lines counts, an HTML body that names its
+  charset in a `<meta>` tag is read with it, a header line wrapped without indentation is kept as part of its field, a
+  multipart message without a boundary is read, and so is a message saved as UTF-16. Of a text in the charsets
+  iso-2022-kr, iso-2022-cn and hz-gb-2312, which postal-mime 4 does not decode, only the ASCII characters are readable,
+  and the downgrade list says so. A forwarded message encoded as base64 or quoted-printable is listed as an attachment
+  instead of being quoted in the text, so search no longer finds the text inside it. So is a message forwarded more
+  than 100 times over, or more than 10 times in an e-mail of about 30 MB. For e-mail text that names no charset and is
+  not UTF-8: a base64 or quoted-printable part is read as windows-1252, and when no known encoding fits an unencoded
+  message, it is still read as UTF-8 and the Entry's downgrade list now says so. Existing files keep their old text
+  until their content changes or they are reprocessed with `POST /v2/entries/{entry_id}/reprocess`, which can make
+  model calls (see [Upgrading](docs/self-hosting.md#upgrading)).
 - `mirabase-openai-agents` accepts `openai-agents` up to 0.28 (it was below 0.26).
 - `@mirabase/migrate`: the error for two files that would be written to one path now names both source files.
 - The starter demo without a chat model now prints a compact context pack for the edited launch plan, its citation and

@@ -146,8 +146,8 @@ importers:
         specifier: ^10.3.1
         version: 10.3.1
       postal-mime:
-        specifier: ^2.7.5
-        version: 2.7.5
+        specifier: ^4.2.2
+        version: 4.2.2
       standardwebhooks:
         specifier: 1.1.1
         version: 1.1.1
@@ -208,8 +208,8 @@ importers:
   packages/document-parsing:
     dependencies:
       unpdf:
-        specifier: ^1.6.2
-        version: 1.6.2
+        specifier: ^3.0.0
+        version: 3.0.0
     devDependencies:
       '@types/node':
         specifier: ^26.0.0
@@ -1135,8 +1135,9 @@ packages:
     resolution: {integrity: sha512-Nc3IT5yHzflTfbjgqWcCPpo7DaKy4FnpB0l/zCAW0Tc7jxAiuqSxHasntB3D7887LSrA93kDJ9IXovxJYxyLCA==}
     engines: {node: '>=4'}
 
-  postal-mime@2.7.5:
-    resolution: {integrity: sha512-GNEXKvWFQnbgO5NlrGzVa0FmWzBZ24PersAWErttSg1Hjpf0ATxTwS5DOMGaOpTG6bUh5cTr7xi0jAD942wCJA==}
+  postal-mime@4.2.2:
+    resolution: {integrity: sha512-sCGoR/4AOZQKUJf3XUr90CHPFTPsYx4o7r5drFamOR4nBa5aQ63nKUexvJbdArVxCSK9ingGs9rQnUlMHdRBdA==}
+    engines: {node: '>=20'}
 
   postcss@8.5.35:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
@@ -1271,12 +1272,15 @@ packages:
     resolution: {integrity: sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==}
     engines: {node: '>=20.18.1'}
 
-  unpdf@1.6.2:
-    resolution: {integrity: sha512-zQ80ySoPuPHOsvIoRp/nJyQt8TOUoTh1+WBCGcBvlddQNgKDLRwm0AY3x8Q35I7+kIiRSgqMx+Ma2pl9McIp7A==}
+  unpdf@3.0.0:
+    resolution: {integrity: sha512-mhQzkhOZIB13g/zXCjxKBU26ymcBZvO1NJc9rYTseut8Byo9N84oPG9f7z9KI5Q9DjIvLA+R+yTo6cwRzA+lGA==}
     peerDependencies:
-      '@napi-rs/canvas': ^0.1.69
+      '@napi-rs/canvas': ^0.1.69 || ^1.0.0
+      pdfjs-dist: '*'
     peerDependenciesMeta:
       '@napi-rs/canvas':
+        optional: true
+      pdfjs-dist:
         optional: true
 
   uri-js-replace@1.0.1:
@@ -2217,7 +2221,7 @@ snapshots:
 
   pluralize@8.0.0: {}
 
-  postal-mime@2.7.5: {}
+  postal-mime@4.2.2: {}
 
   postcss@8.5.35:
     dependencies:
@@ -2329,7 +2333,7 @@ snapshots:
 
   undici@7.30.5: {}
 
-  unpdf@1.6.2: {}
+  unpdf@3.0.0: {}
 
   uri-js-replace@1.0.1: {}
 
