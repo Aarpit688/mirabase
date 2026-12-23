@@ -850,7 +850,7 @@ Erst lokal evaluieren? Der Starter unter [Schnellstart](#schnellstart) braucht e
 
 - **Eine Domain mit automatischen Zertifikaten:** Lass den Namen auf diesen Rechner zeigen, öffne die Ports 80 und 443 und trage `MIRABASE_DOMAIN` vor dem ersten `up` in `.env` ein; ein mitgelieferter Proxy holt die Zertifikate ([wie](docs/self-hosting.md#docker-compose-one-machine)).
 - **Ein Schlüssel pro Agent:** Gib nie den Root-Schlüssel an einen Agenten; gib jedem einen Schlüssel, der auf seine Spaces beschränkt ist ([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [Schlüssel](docs/self-hosting.md#keys)).
-- **Backups und Upgrades:** `./scripts/self-host.sh backup` und `restore` (beim Starter und beim Stack für einen Rechner; unter Kubernetes und in deinem Cloud-Konto nutzt du die Snapshots deines Anbieters); für ein Upgrade sichern, den Checkout aktualisieren und `docker compose up -d --wait` ausführen ([Backups](docs/self-hosting.md#backups), [Upgrades](docs/self-hosting.md#upgrading)).
+- **Backups und Upgrades:** `./scripts/self-host.sh backup` und `restore` (beim Starter und beim Stack für einen Rechner; unter Kubernetes `./scripts/self-host-k8s.sh`, auf AWS `./scripts/self-host-aws.sh`); für ein Upgrade sichern, den Checkout aktualisieren und `docker compose up -d --wait` ausführen ([Backups](docs/self-hosting.md#backups), [Upgrades](docs/self-hosting.md#upgrading)).
 - **Dimensionierung und Skalierung:** [Dimensionierung](docs/self-hosting.md#sizing), [Skalierung](docs/self-hosting.md#scaling).
 
 </details>

@@ -845,7 +845,7 @@ Evaluating locally first? The starter in the [Quickstart](#quickstart) takes one
 
 - **A domain with automatic certificates:** point the name at this machine, open ports 80 and 443, and put `MIRABASE_DOMAIN` in `.env` before the first `up`; a bundled proxy obtains the certificates ([how](docs/self-hosting.md#docker-compose-one-machine)).
 - **A key per agent:** never give the root key to an agent; issue each one a key limited to its Spaces ([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [Keys](docs/self-hosting.md#keys)).
-- **Backups and upgrades:** `./scripts/self-host.sh backup` and `restore` (on the starter and the one-machine stack; on Kubernetes and in your cloud account, use your provider's snapshots); to upgrade, back up, update the checkout and run `docker compose up -d --wait` ([Backups](docs/self-hosting.md#backups), [Upgrading](docs/self-hosting.md#upgrading)).
+- **Backups and upgrades:** `./scripts/self-host.sh backup` and `restore` (on the starter and the one-machine stack; on Kubernetes `./scripts/self-host-k8s.sh`, on AWS `./scripts/self-host-aws.sh`); to upgrade, back up, update the checkout and run `docker compose up -d --wait` ([Backups](docs/self-hosting.md#backups), [Upgrading](docs/self-hosting.md#upgrading)).
 - **Sizing and scaling:** [Sizing](docs/self-hosting.md#sizing), [Scaling](docs/self-hosting.md#scaling).
 
 </details>

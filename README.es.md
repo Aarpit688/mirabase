@@ -850,7 +850,7 @@ mirabase web --open
 
 - **Un dominio con certificados automáticos:** apunta el nombre a esta máquina, abre los puertos 80 y 443 y pon `MIRABASE_DOMAIN` en `.env` antes del primer `up`; un proxy incluido obtiene los certificados ([cómo](docs/self-hosting.md#docker-compose-one-machine)).
 - **Una clave por agente:** nunca des la clave raíz a un agente; emite para cada uno una clave limitada a sus Spaces ([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [Claves](docs/self-hosting.md#keys)).
-- **Copias de seguridad y actualizaciones:** `./scripts/self-host.sh backup` y `restore` (en el entorno inicial y el stack de una máquina; en Kubernetes y en tu cuenta en la nube, usa las instantáneas de tu proveedor); para actualizar, haz una copia, actualiza la copia del repositorio y ejecuta `docker compose up -d --wait` ([Copias de seguridad](docs/self-hosting.md#backups), [Actualizaciones](docs/self-hosting.md#upgrading)).
+- **Copias de seguridad y actualizaciones:** `./scripts/self-host.sh backup` y `restore` (en el entorno inicial y el stack de una máquina; en Kubernetes, `./scripts/self-host-k8s.sh`; en AWS, `./scripts/self-host-aws.sh`); para actualizar, haz una copia, actualiza la copia del repositorio y ejecuta `docker compose up -d --wait` ([Copias de seguridad](docs/self-hosting.md#backups), [Actualizaciones](docs/self-hosting.md#upgrading)).
 - **Dimensionamiento y escalado:** [Dimensionamiento](docs/self-hosting.md#sizing), [Escalado](docs/self-hosting.md#scaling).
 
 </details>

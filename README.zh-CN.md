@@ -845,7 +845,7 @@ mirabase web --open
 
 - **带自动证书的域名**：把域名解析到这台机器并开放 80 和 443 端口，在首次运行 `up` 之前把 `MIRABASE_DOMAIN` 写入 `.env`，内置代理会自动申请证书（[方法](docs/self-hosting.md#docker-compose-one-machine)）。
 - **每个 Agent 一把密钥**：不要把根密钥交给 Agent，为每个 Agent 签发只能访问其 Space 的密钥（[docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key)、[密钥](docs/self-hosting.md#keys)）。
-- **备份与升级**：`./scripts/self-host.sh backup` 和 `restore`（适用于入门环境和单机部署；Kubernetes 和自有云账号部署请用云服务商的快照）；升级时先备份，再更新代码并运行 `docker compose up -d --wait`（[备份](docs/self-hosting.md#backups)、[升级](docs/self-hosting.md#upgrading)）。
+- **备份与升级**：`./scripts/self-host.sh backup` 和 `restore`（适用于入门环境和单机部署；Kubernetes 用 `./scripts/self-host-k8s.sh`，AWS 用 `./scripts/self-host-aws.sh`）；升级时先备份，再更新代码并运行 `docker compose up -d --wait`（[备份](docs/self-hosting.md#backups)、[升级](docs/self-hosting.md#upgrading)）。
 - **容量与扩展**：[容量规划](docs/self-hosting.md#sizing)、[扩展](docs/self-hosting.md#scaling)。
 
 </details>

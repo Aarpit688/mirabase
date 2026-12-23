@@ -848,7 +848,7 @@ mirabase web --open
 
 - **자동 인증서가 있는 도메인:** 도메인이 이 머신을 가리키게 하고 80, 443 포트를 연 뒤 첫 `up` 전에 `.env`에 `MIRABASE_DOMAIN`을 넣으면 포함된 프록시가 인증서를 발급받습니다([방법](docs/self-hosting.md#docker-compose-one-machine)).
 - **에이전트마다 별도의 키:** 루트 키는 에이전트에게 주지 말고, 에이전트마다 해당 Space로 제한한 키를 발급하세요([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [키](docs/self-hosting.md#keys)).
-- **백업과 업그레이드:** `./scripts/self-host.sh backup`과 `restore`(스타터와 단일 머신 스택 대상. Kubernetes와 자체 클라우드 계정에서는 공급자의 스냅샷을 사용). 업그레이드하려면 백업한 뒤 체크아웃을 업데이트하고 `docker compose up -d --wait`를 실행하세요([백업](docs/self-hosting.md#backups), [업그레이드](docs/self-hosting.md#upgrading)).
+- **백업과 업그레이드:** `./scripts/self-host.sh backup`과 `restore`(스타터와 단일 머신 스택 대상. Kubernetes에서는 `./scripts/self-host-k8s.sh`, AWS에서는 `./scripts/self-host-aws.sh` 사용). 업그레이드하려면 백업한 뒤 체크아웃을 업데이트하고 `docker compose up -d --wait`를 실행하세요([백업](docs/self-hosting.md#backups), [업그레이드](docs/self-hosting.md#upgrading)).
 - **용량 산정과 확장:** [용량 산정](docs/self-hosting.md#sizing), [확장](docs/self-hosting.md#scaling).
 
 </details>

@@ -243,6 +243,12 @@ Template for each release. Keep the headings in this order and leave out the emp
   row of its own under the description.
 - API document: `packs` on the billing price sheet is no longer deprecated. It lists the one-time top-ups on sale, and
   is empty on a deployment that sells none.
+- Self-hosting on Kubernetes: the helper pod of `scripts/self-host-k8s.sh` uses `postgres:17-alpine` when
+  `MIRABASE_OPS_PG_IMAGE` names no image; it used `postgres:17`. An image you name yourself has to be Alpine-based for
+  `sslmode=verify-full`, because the Debian one contains no public certificate authorities.
+- Self-hosting on Kubernetes: `self-host-k8s.sh restore --secrets` keeps the current database connection strings (every
+  `*_DATABASE_URL`) and puts back everything else. It used to put back the backup's connection strings too, so restoring
+  a backup into a second release wrote to the database of the first.
 - Console: the empty Context and Request logs pages name the same next step, "Add content", which opens the first
   step on Home.
 - Console: the connect flow with every client is on Quickstart and API keys, and `/?start=<client>` opens it on
@@ -520,6 +526,30 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Console: a memory cited by an answer opens on the Memory page; its link led to Files.
 - Console: the sentence under "Try saying" in an empty Space is about the agent ("The agent looks it up in Mirabase
   first"). It was the agent's own line, "I'll look it up first".
+- Self-hosting on Kubernetes: `scripts/self-host-k8s.sh` could not back up a database set up as the guide says, because
+  `pg_dump` refuses tables with row-level security to their owner. It now dumps with a role of its own, which you create
+  once and name as `MIRABASE_BACKUP_DATABASE_URL` in the migration Secret (docs/self-hosting.md, "Database roles"), and
+  checks that role before it stops the engine.
+- Self-hosting on Kubernetes: `self-host-k8s.sh backup` could mark a backup `COMPLETE` although the database dump or the
+  storage archive was cut off (when the connection to the pod broke on a cluster or proxy without WebSockets), or
+  although a key of a Secret could not be read. It now fails in these cases. Backups made earlier are worth a check:
+  `pg_restore --file=/dev/null database.dump` and `tar -tzf storage.tgz` read them to the end.
+- Self-hosting on Kubernetes: `self-host-k8s.sh restore` never finished, with the engine stopped, when the dump held more
+  than about 200 KB, which about ten files are enough for. It could also report success although the connection had
+  broken and the database was unchanged. A default privilege or publication of the database administrator, or an owner
+  role whose name has a capital letter, no longer makes it fail.
+- Self-hosting on Kubernetes: `self-host-k8s.sh restore` could leave out tables without saying so, because the end of its
+  list of objects was lost on the way into the pod; gave the engine more privileges on the restored tables than the
+  migrations do, after which it refused to start; and failed on a storage volume whose root directory belongs to another
+  user. A restore made with an earlier version may be incomplete: restore the same backup with this version into an empty
+  database and compare the number of rows per table. CI now takes a backup and restores it on a cluster.
+- `self-host-k8s.sh backup` and `restore`: for `sslmode=verify-full` the helper pod trusts the certificate authorities
+  the engine trusts, the one in `NODE_EXTRA_CA_CERTS` included. The first-tenant command in the chart's install notes
+  mounts `extraVolumes`, for the same reason.
+- Alert rules: `MirabaseNoWorkers` also fires when the last process that reports the number of workers is gone, which
+  includes a backup that keeps the engine stopped for more than five minutes. The rules that report a single event (a
+  dead letter, storage drift, a failed cleanup) also fire for the first one after a start, when the counter did not
+  exist before.
 - Framework integrations: an agent can read a file longer than 20,000 characters to its end. `mirabase_read_file`
   stopped there with no way to go on, and an agent that wrote the text back replaced the whole file with its beginning
   (the earlier version stayed in the history). The tool now takes `offset` and returns `next_offset`, and

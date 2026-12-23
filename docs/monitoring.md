@@ -93,7 +93,7 @@ starting points; change them in your copy.
 
 | Alert | Severity | Fires when | First step |
 |---|---|---|---|
-| `MirabaseNoWorkers` | critical | No worker process has reported for 5 minutes | Start or scale the workers; nothing is processed until one runs |
+| `MirabaseNoWorkers` | critical | No worker process has reported for 5 minutes | Start or scale the workers; nothing is processed until one runs. Silence it while a backup or restore keeps the engine stopped |
 | `MirabaseQueueSnapshotStale` | warning | The queue metrics were not refreshed for 5 minutes | The workers' logs; a worker that cannot reach the database |
 | `MirabaseQueueBacklog` | warning | The oldest due job of a stage waited more than 15 minutes | [Queue operations](queue-operations.md), "When work does not move" |
 | `MirabaseJobsStuck` | warning | Jobs whose lease expired or attempts are used up stay for 15 minutes | [Queue operations](queue-operations.md) |

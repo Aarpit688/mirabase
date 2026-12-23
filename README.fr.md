@@ -850,7 +850,7 @@ Vous voulez d'abord évaluer en local ? Le starter de [Démarrage rapide](#déma
 
 - **Un domaine avec certificats automatiques :** faites pointer le nom vers cette machine, ouvrez les ports 80 et 443 et mettez `MIRABASE_DOMAIN` dans `.env` avant le premier `up` ; un proxy fourni obtient les certificats ([comment](docs/self-hosting.md#docker-compose-one-machine)).
 - **Une clé par agent :** ne donnez jamais la clé racine à un agent ; émettez pour chacun une clé limitée à ses Spaces ([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [Clés](docs/self-hosting.md#keys)).
-- **Sauvegardes et mises à jour :** `./scripts/self-host.sh backup` et `restore` (pour le starter et la pile sur une machine ; sur Kubernetes et dans votre compte cloud, utilisez les snapshots de votre fournisseur) ; pour mettre à jour, sauvegardez, mettez à jour la copie de travail et exécutez `docker compose up -d --wait` ([Sauvegardes](docs/self-hosting.md#backups), [Mises à jour](docs/self-hosting.md#upgrading)).
+- **Sauvegardes et mises à jour :** `./scripts/self-host.sh backup` et `restore` (pour le starter et la pile sur une machine ; sur Kubernetes, `./scripts/self-host-k8s.sh` ; sur AWS, `./scripts/self-host-aws.sh`) ; pour mettre à jour, sauvegardez, mettez à jour la copie de travail et exécutez `docker compose up -d --wait` ([Sauvegardes](docs/self-hosting.md#backups), [Mises à jour](docs/self-hosting.md#upgrading)).
 - **Dimensionnement et mise à l'échelle :** [Dimensionnement](docs/self-hosting.md#sizing), [Mise à l'échelle](docs/self-hosting.md#scaling).
 
 </details>

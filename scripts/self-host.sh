@@ -942,7 +942,7 @@ disk_checks() {
     need_text="leave about 4 GB for the data, the embedding model (0.6 GB) and backups"
   elif [ "$image" != mirabase-engine:local ]; then
     need_kb=5242880 ok_note="; the first start pulls the published engine image"
-    need_text="the first start pulls about 4 GB of images and the embedding model"
+    need_text="the images and the embedding model take about 4 GB"
   else
     need_kb=12582912 ok_note=" for the first build (needs about 12 GB)"
     need_text="the first build needs about 12 GB"

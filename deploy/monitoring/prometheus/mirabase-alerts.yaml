@@ -6,6 +6,11 @@
 # of them reports the whole queue, so the rules aggregate those with max, not sum. The target-down rule matches scrape
 # jobs whose name contains "mirabase"; change the matcher if yours are named otherwise.
 #
+# A counter has no series before its first event, and increase() does not see that event. The rules that report a single
+# event therefore also match a series that did not exist yet at the start of the window:
+# `x > 0 unless last_over_time(x[10m] offset 1h)`. The ten minutes bridge failed scrapes. After a longer gap, for a new
+# Prometheus or under changed labels, such a rule can report an old event once more. tests/ holds the cases.
+#
 # Thresholds are starting points for a small deployment. Change them in a copy, not in this file: an upgrade replaces it.
 groups:
   - name: mirabase-availability
@@ -55,12 +60,13 @@ groups:
   - name: mirabase-queue
     rules:
       - alert: MirabaseNoWorkers
-        expr: max(mirabase_queue_workers{kind="processes"}) == 0
+        # Without a worker the series is gone, not 0.
+        expr: (max(mirabase_queue_workers{kind="processes"}) or vector(0)) == 0
         for: 5m
         labels: { severity: critical }
         annotations:
           summary: "No Mirabase worker process has reported for 5 minutes"
-          description: "Writes are accepted but nothing is parsed, indexed or distilled. Start the workers (MIRABASE_ROLE=worker)."
+          description: "Writes are accepted but nothing is parsed, indexed or distilled. Start the workers (MIRABASE_ROLE=worker). If they run, Prometheus does not scrape them."
       - alert: MirabaseQueueSnapshotStale
         expr: time() - max(mirabase_queue_snapshot_timestamp_seconds) > 300
         for: 5m
@@ -119,7 +125,9 @@ groups:
           summary: "New versions wait more than 15 minutes to reach the vector index"
           description: "Projection jobs are not running or keep failing. Check the workers and the vector index."
       - alert: MirabaseProjectionDeadLetters
-        expr: increase(mirabase_projection_outbox_dead_total[1h]) > 0
+        expr: |
+          increase(mirabase_projection_outbox_dead_total[1h]) > 0
+            or (mirabase_projection_outbox_dead_total > 0 unless last_over_time(mirabase_projection_outbox_dead_total[10m] offset 1h))
         labels: { severity: warning }
         annotations:
           summary: "Some versions could not be written to the vector index"
@@ -143,37 +151,49 @@ groups:
   - name: mirabase-maintenance
     rules:
       - alert: MirabaseOrphanUploadCleanupFailing
-        expr: increase(mirabase_orphan_upload_cleanup_runs_total{outcome="failed"}[6h]) > 0
+        expr: |
+          increase(mirabase_orphan_upload_cleanup_runs_total{outcome="failed"}[6h]) > 0
+            or (mirabase_orphan_upload_cleanup_runs_total{outcome="failed"} > 0 unless last_over_time(mirabase_orphan_upload_cleanup_runs_total{outcome="failed"}[10m] offset 6h))
         labels: { severity: info }
         annotations:
           summary: "Cleanup of abandoned uploads failed in the last 6 hours"
           description: "Abandoned upload parts stay in the object store until it succeeds. mirabase_orphan_upload_cleanup_failures_total names the error code."
       - alert: MirabaseIdempotencySweepFailing
-        expr: increase(mirabase_idempotency_sweep_runs_total{outcome="failed"}[6h]) > 0
+        expr: |
+          increase(mirabase_idempotency_sweep_runs_total{outcome="failed"}[6h]) > 0
+            or (mirabase_idempotency_sweep_runs_total{outcome="failed"} > 0 unless last_over_time(mirabase_idempotency_sweep_runs_total{outcome="failed"}[10m] offset 6h))
         labels: { severity: info }
         annotations:
           summary: "The sweep of expired idempotency records failed in the last 6 hours"
           description: "The table grows until it succeeds. The engine log names the error."
       - alert: MirabaseContextBudgetOverrun
-        expr: increase(mirabase_context_budget_overruns_total[1h]) > 0
+        expr: |
+          increase(mirabase_context_budget_overruns_total[1h]) > 0
+            or (mirabase_context_budget_overruns_total > 0 unless last_over_time(mirabase_context_budget_overruns_total[10m] offset 1h))
         labels: { severity: info }
         annotations:
           summary: "A context pack exceeded its token budget"
           description: "This is a bug in the engine: report it with the engine version."
       - alert: MirabaseStorageUsageDriftNeedsOperator
-        expr: increase(mirabase_storage_usage_stable_drift_total{space_state="active",repairable="no"}[6h]) > 0
+        expr: |
+          increase(mirabase_storage_usage_stable_drift_total{space_state="active",repairable="no"}[6h]) > 0
+            or (mirabase_storage_usage_stable_drift_total{space_state="active",repairable="no"} > 0 unless last_over_time(mirabase_storage_usage_stable_drift_total{space_state="active",repairable="no"}[10m] offset 6h))
         labels: { severity: warning }
         annotations:
           summary: "A Space's storage counter differs from its stored bytes by more than the repair threshold"
           description: "The reconciliation will not correct it on its own. The episode is in storage_usage_drift; check it with column-backfill storage, then apply."
       - alert: MirabaseStorageUsageOrphanCounter
-        expr: increase(mirabase_storage_usage_stable_drift_total{space_state="gone"}[6h]) > 0
+        expr: |
+          increase(mirabase_storage_usage_stable_drift_total{space_state="gone"}[6h]) > 0
+            or (mirabase_storage_usage_stable_drift_total{space_state="gone"} > 0 unless last_over_time(mirabase_storage_usage_stable_drift_total{space_state="gone"}[10m] offset 6h))
         labels: { severity: info }
         annotations:
           summary: "A deleted Space still has a storage counter"
           description: "The counter is still summed into the tenant's usage. In repair mode the reconciliation drops it; otherwise use column-backfill storage."
       - alert: MirabaseStorageRefundClamped
-        expr: increase(mirabase_storage_usage_release_clamped_total[6h]) > 0
+        expr: |
+          increase(mirabase_storage_usage_release_clamped_total[6h]) > 0
+            or (mirabase_storage_usage_release_clamped_total > 0 unless last_over_time(mirabase_storage_usage_release_clamped_total[10m] offset 6h))
         labels: { severity: info }
         annotations:
           summary: "A purge refunded more storage than the counter held"

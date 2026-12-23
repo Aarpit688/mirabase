@@ -42,20 +42,29 @@ and starts it again ([Self-hosting, Backups](self-hosting.md#backups) has the de
 ./scripts/self-host-k8s.sh backup --release mirabase -n mirabase
 ```
 
-1. Scales the API and worker Deployments to zero and verifies that no matching pods remain. If the wait times
+1. Checks that it can dump the whole database: it connects with `MIRABASE_BACKUP_DATABASE_URL` from the release's
+   migration Secret, and that role must bypass row-level security and be allowed to read every table
+   ([Database roles](self-hosting.md#database-roles)). Without that key it tries `MIRABASE_MIGRATION_DATABASE_URL`.
+2. Scales the API and worker Deployments to zero and verifies that no matching pods remain. If the wait times
    out, a fresh pod count of zero lets the backup proceed. A failed count or remaining pods stop the backup.
    With `--online` the engine keeps running. The dump is consistent, but files written meanwhile may miss their
-   originals in the object store copy.
-2. Starts a short-lived pod in the namespace (image `MIRABASE_OPS_PG_IMAGE`, default `postgres:17`; pin it by
-   digest; its major version must be at least the server's, or `pg_dump` refuses) that reads the release's migration
-   Secret, so the owner connection string never appears on a command line. The pod runs as a non-root user, with no
-   service account token and every capability dropped. It mounts the storage volume, if there is one: with
-   `--online` and a `ReadWriteOnce` volume it can start only on the node of the running pods.
-3. Dumps the main database (`pg_dump --format=custom`) into `database.dump`.
-4. When the chart keeps the engine's data on a volume (`persistence`), copies it into `storage.tgz`.
-5. Writes the runtime and migration Secrets into `secrets/` (one file per key, mode 600), `helm get values` into
+   originals in the object store copy. If the engine is stopped for more than 5 minutes, the alert
+   [`MirabaseNoWorkers`](monitoring.md#queue) fires: silence it in Alertmanager for the time of a backup or restore.
+3. Starts a short-lived pod in the namespace (image `MIRABASE_OPS_PG_IMAGE`, default `postgres:17-alpine`; pin it by
+   digest; its major version must be at least the server's, or `pg_dump` refuses) that reads the migration Secret, so
+   no connection string appears on a command line of your computer, in the pod's spec or in the output. The pod runs as
+   a non-root user, with no service account token and every capability dropped, and ends by itself after a day. It mounts the storage volume, if there is one: with
+   `--online` and a `ReadWriteOnce` volume it can start only on the node of the running pods. With
+   `sslmode=verify-full` it trusts the public certificate authorities and the file in `NODE_EXTRA_CA_CERTS`, like the
+   engine. An image of your own must then be Alpine-based (`postgres:<version>-alpine`): the Debian one contains no
+   public certificate authorities.
+4. Dumps the main database (`pg_dump --format=custom`) into `database.dump`.
+5. When the chart keeps the engine's data on a volume (`persistence`), copies it into `storage.tgz`.
+6. Writes the runtime and migration Secrets into `secrets/` (one file per key, mode 600), `helm get values` into
    `values.yaml`, and the release, image, bucket and vector store into `backup.env`.
-6. Marks the directory `COMPLETE` only after the backup succeeds. Restores the replica counts after an offline
+7. Marks the directory `COMPLETE` only when it has read every part to its end. If the connection to the pod breaks, or
+   a Secret or the configuration cannot be read, the backup fails. Only `values.yaml` may be missing, with a warning,
+   when `helm` cannot read the release. Restores the replica counts after an offline
    backup, including on failure.
 
 The result is `backup/<release>-k8s-<UTC time>/`. It holds every secret of the release: keep it as private as the
@@ -95,13 +104,24 @@ volumes for `restore --undo` ([Self-hosting, Backups](self-hosting.md#backups)).
 2. Compares the object-store key and the account-memory key of the backup with the cluster's Secret and stops when
    they differ: the data cannot be read with other keys. With `--secrets` it puts the backup's Secrets back instead,
    in step 4.
-3. Verifies that all API and worker pods have stopped, then saves the current data and Secrets in
-   `backup/<release>-k8s-before-restore-<UTC time>/`.
-4. With `--secrets`, replaces the Secrets with the backup's. A Secret the chart writes itself (from `secret.values` or
+3. Checks the database role as `backup` does, verifies that all API and worker pods have stopped, then saves the
+   current data and Secrets in `backup/<release>-k8s-before-restore-<UTC time>/`.
+4. With `--secrets`, replaces the Secrets with the backup's, except the database connection strings (every
+   `*_DATABASE_URL`). These stay as they are, so the restore writes to the database this release uses now, not to the
+   one the backup came from. All other credentials come from the backup: if this release uses others (a second cluster
+   with its own object store, for example), set them again afterwards. A Secret whose name this release does not use is
+   left alone. A Secret the chart writes itself (from `secret.values` or
    `migrationSecret.values`) goes back to your values at the next `helm upgrade`: put the backup's values there too.
 5. Restores the dump in one transaction (`pg_restore --clean --if-exists --single-transaction --exit-on-error`).
    The `extensions` schema and `pg_trgm` belong to the database administrator
-   ([Database roles](self-hosting.md#database-roles)), so they are left as they are. If the backup includes a
+   ([Database roles](self-hosting.md#database-roles)), so they are left as they are. The same goes for schemas and
+   extensions in general, publications, event triggers, and the default privileges of other roles. Three things to
+   know if you added such objects yourself:
+   - A publication for single tables no longer lists the restored tables: add them again.
+   - Default privileges that the owner role set after the backup are removed.
+   - A table or function of another role in the dump makes the restore fail. The transaction is then rolled back.
+
+   If the backup includes a
    storage volume, the script replaces its contents after the database transaction commits.
 6. Starts the engine, waits for both rollouts, and [rebuilds the vector index](#rebuild-the-vector-index)
    (`--no-reindex` skips that). When the rebuild fails, the restore still stands: run `reindex` once the cause is
@@ -116,7 +136,8 @@ worker Deployments back to the replica counts printed by the failed run. Check `
 [rebuild the vector index](#rebuild-the-vector-index) if you use Qdrant.
 
 To test the script's stop and recovery decisions locally, run `bash scripts/self-host-k8s.test.sh`. It uses
-simulated `kubectl` and `helm` commands in a temporary directory. A restore drill still needs a test cluster.
+simulated `kubectl` and `helm` commands in a temporary directory. CI also restores a real backup on a
+[kind cluster](self-hosting.md#try-it-on-kind), with `deploy/helm/mirabase/ci/restore-drill.sh`.
 
 Restore into the engine version the backup was taken with (`image=` in `backup.env`; the script says when they
 differ), then upgrade as usual. Restore the bucket to the backup's time first, if files were deleted or overwritten
