@@ -249,6 +249,8 @@ echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
+`.env` のこの行があるかぎり、エンジンはそのバージョンのままです。[アップグレード](docs/self-hosting.md#upgrading)するときは、新しいバージョンに書き換えるか、行を削除してリリース既定のイメージを使ってください。
+
 続いて、`mirabase` ディレクトリでエージェントを接続し、コンソールを開きます。
 
 ```bash

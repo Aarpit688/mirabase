@@ -245,6 +245,8 @@ echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
+`.env` 中的这一行会让引擎停留在该版本。[升级](docs/self-hosting.md#upgrading)时，请把它改成新版本，或删除这一行，改用新版本自带的镜像。
+
 随后在 `mirabase` 目录中连接 Agent 并打开控制台：
 
 ```bash

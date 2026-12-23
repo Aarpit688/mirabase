@@ -250,6 +250,8 @@ echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
 
+La línea de `.env` mantiene el motor en esa versión. Al [actualizar](docs/self-hosting.md#upgrading), cámbiala a la nueva versión o elimínala para usar la imagen propia de la versión.
+
 Después conecta un agente y abre la consola, desde el directorio `mirabase`:
 
 ```bash
