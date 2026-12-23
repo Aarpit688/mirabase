@@ -3,6 +3,7 @@ package mirabase
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -94,7 +95,12 @@ func TestChangesWatchFollowsReconnectsAndSkipsRepeats(t *testing.T) {
 	}
 	for i, cursor := range []string{"", "", "cur_2", "cur_2", "cur_2", "cur_2", "cur_2", "cur_3"} {
 		q := f.requests[i].Query
-		if strings.Join(q["cursor"], ",") != cursor || strings.Join(q["wait"], ",") != "30" || strings.Join(q["exclude_actor"], ",") != "me" {
+		// Without a cursor the stream does not wait: it pins one first.
+		wait := "30"
+		if cursor == "" {
+			wait = ""
+		}
+		if strings.Join(q["cursor"], ",") != cursor || strings.Join(q["wait"], ",") != wait || strings.Join(q["exclude_actor"], ",") != "me" {
 			t.Fatalf("request %d query %v", i, q)
 		}
 	}
@@ -135,5 +141,73 @@ func TestChangesWatchStopsWhenTheLoopBreaksOrCtxEnds(t *testing.T) {
 	}
 	if n != 2 || len(f.requests) != 2 || stream.Cursor() != "cur_2" {
 		t.Fatalf("%d changes, %d requests, cursor %q", n, len(f.requests), stream.Cursor())
+	}
+}
+
+// dropConnection cuts the connection halfway through a page, as a network cut or a proxy that gives up does. It
+// sends the headers first: net/http itself retries a request whose connection closed before any response.
+func dropConnection(t *testing.T) reply {
+	return func(w http.ResponseWriter, _ *recorded) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"data\":[")
+		_ = buf.Flush()
+		_ = conn.Close()
+	}
+}
+
+func TestChangesWatchPinsACursorAndResumesAfterADroppedConnection(t *testing.T) {
+	f := newFakeServer(t)
+	path := "/v2/spaces/spc_1/changes"
+	f.queue("GET", path, jsonReply(200, feedJSON("cur_5", false)))
+	f.queue("GET", path, dropConnection(t))
+	f.queue("GET", path, jsonReply(200, feedJSON("cur_6", false, "6")))
+	f.queue("GET", path, apiError(410, "cursor_expired", ""))
+	c, sleeps := newTestClient(t, f, WithSpace("spc_1"))
+	var seqs []int64
+	var last error
+	for change, err := range c.Changes.Watch(nil).All(context.Background()) {
+		if err != nil {
+			last = err
+			break
+		}
+		seqs = append(seqs, change.Seq)
+	}
+	if len(seqs) != 1 || seqs[0] != 6 {
+		t.Fatalf("seqs %v", seqs)
+	}
+	var apiErr *Error
+	if !errors.As(last, &apiErr) || apiErr.Status != 410 {
+		t.Fatalf("last %v", last)
+	}
+	if len(f.requests) != 4 {
+		t.Fatalf("%d requests", len(f.requests))
+	}
+	// The first request pins the cursor without waiting; the one after the dropped connection resumes from it.
+	for i, want := range []struct{ cursor, wait string }{{"", ""}, {"cur_5", "30"}, {"cur_5", "30"}, {"cur_6", "30"}} {
+		q := f.requests[i].Query
+		if strings.Join(q["cursor"], ",") != want.cursor || strings.Join(q["wait"], ",") != want.wait {
+			t.Fatalf("request %d query %v", i, q)
+		}
+	}
+	if len(*sleeps) != 1 || (*sleeps)[0] != 500*time.Millisecond {
+		t.Fatalf("sleeps %v", *sleeps)
+	}
+}
+
+func TestChangesWatchEndsOnAServerErrorMarkedFinal(t *testing.T) {
+	f := newFakeServer(t)
+	f.queue("GET", "/v2/spaces/spc_1/changes", jsonReply(503, `{"error":{"code":"space_unavailable","status":503,"message":"gone for good","request_id":"req_1","retryable":false}}`))
+	c, sleeps := newTestClient(t, f, WithSpace("spc_1"))
+	var errs []error
+	for _, err := range c.Changes.Watch(&ChangesListParams{Cursor: "cur_1"}).All(context.Background()) {
+		errs = append(errs, err)
+	}
+	var apiErr *Error
+	if len(errs) != 1 || !errors.As(errs[0], &apiErr) || apiErr.Code != "space_unavailable" || len(f.requests) != 1 || len(*sleeps) != 0 {
+		t.Fatalf("errs %v, %d requests, sleeps %v", errs, len(f.requests), *sleeps)
 	}
 }

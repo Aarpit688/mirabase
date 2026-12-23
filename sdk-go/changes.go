@@ -132,8 +132,9 @@ type ChangeStream struct {
 	cursor string
 }
 
-// Watch follows the feed from params.Cursor (empty: from now) with long polls, 30 seconds unless WaitSeconds says
-// otherwise, keeping the same filters on every page. Nothing is sent until you iterate All.
+// Watch follows the feed from params.Cursor with long polls, 30 seconds unless WaitSeconds says otherwise, keeping
+// the same filters on every page. With no Cursor it starts from now: its first request does not wait, and pins the
+// cursor every later request resumes from. Nothing is sent until you iterate All.
 //
 //	stream := mb.Changes.Watch(&mirabase.ChangesListParams{ExcludeActor: "me"})
 //	for change, err := range stream.All(ctx) {
@@ -170,13 +171,18 @@ func (w *ChangeStream) All(ctx context.Context) iter.Seq2[Change, error] {
 			wait = time.Duration(w.params.WaitSeconds) * time.Second
 		}
 		p := w.params
-		p.WaitSeconds = int(wait / time.Second)
 		// Retries are this loop's job, so it can resume from the cursor; the request's own timeout covers the wait.
 		opts := append(append([]RequestOption{}, w.opts...), WithRequestMaxRetries(0), WithRequestTimeout(wait+changesLongPollMargin))
 		lastSeq := int64(-1)
 		failures := 0
 		for ctx.Err() == nil {
-			p.Cursor = w.cursor
+			p.Cursor, p.WaitSeconds = w.cursor, int(wait/time.Second)
+			if p.Cursor == "" {
+				// "From now" is resolved by the service on each request, so a long poll whose answer was lost would
+				// be resumed from a later head, and the changes in between skipped. A read that does not wait pins
+				// the starting cursor first; every request after it carries one.
+				p.WaitSeconds = 0
+			}
 			page, err := w.s.list(ctx, spaceID, p, opts)
 			if err != nil {
 				if ctx.Err() != nil {
