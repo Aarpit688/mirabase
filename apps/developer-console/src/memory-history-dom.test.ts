@@ -278,7 +278,7 @@ test("the inspector names the memory by its kind and dates it once", async () =>
   const state = panel()?.querySelector(".x-mem-state") as unknown as HTMLElement
   assert.match(state.textContent ?? "", /^In effect/u)
   // A date and a time, not an age: the minute is the same in every time zone.
-  assert.match(state.querySelector("time")?.textContent ?? "", /^Nov \d{1,2}, \d\d:10$/u)
+  assert.match(state.querySelector("time")?.textContent ?? "", /^Nov \d{1,2},(?: 2026,)? \d\d:10$/u)
   assert.doesNotMatch(panel()?.textContent ?? "", /Since|ago/u)
   // One event is that date: no History section repeats it.
   assert.doesNotMatch(panel()?.textContent ?? "", /History/iu)

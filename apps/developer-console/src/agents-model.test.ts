@@ -134,7 +134,7 @@ test("a key with write access keeps the current key's Spaces, not every Space th
     ["col_b", [{ principal_id: "prn_w", role: "editor" as const, write_mode: "direct" as const }]],
   ])
   const limited = key("key_w", "prn_w", {
-    allowed_space_ids: ["col_a"], capabilities: ["knowledge:read"], metadata_scope: { team: "ops" }, expires_at: "2027-02-01T00:00:00Z",
+    allowed_space_ids: ["col_a"], capabilities: ["knowledge:read"], metadata_scope: { team: "ops" }, expires_at: "2126-02-01T00:00:00Z",
   })
   const agent = buildAgents({ principals: [editor], spaces: SPACES, lastRequests: new Map(), members: both, keys: [limited] })[0]!
   assert.equal(needsWriteKey(agent), true)
@@ -142,7 +142,7 @@ test("a key with write access keeps the current key's Spaces, not every Space th
   assert.deepEqual(base?.allowed_space_ids, ["col_a"], "member of A and B, key limited to A: the new key starts with A only")
   assert.deepEqual(base?.capabilities, ["knowledge:read", "knowledge:write"])
   assert.deepEqual(base?.metadata_scope, { team: "ops" })
-  assert.equal(base?.expires_at, "2027-02-01T00:00:00Z")
+  assert.equal(base?.expires_at, "2126-02-01T00:00:00Z")
 
   // A current key without a Space limit: the new key has none either, as the hint says, rather than a list it never had.
   const unlimitedKey = key("key_u", "prn_w", { capabilities: ["knowledge:read"] })
@@ -216,14 +216,14 @@ test("disconnect revokes every live key and deletes every membership; one failur
 
 test("a new key for a tag-scoped agent with an expiring key keeps the metadata scope and the expiry", () => {
   const scoped = key("key_s", "prn_b", {
-    allowed_space_ids: ["col_b"], capabilities: ["knowledge:read"], metadata_scope: { customer: ["acme"] }, expires_at: "2027-01-15T08:00:00Z",
+    allowed_space_ids: ["col_b"], capabilities: ["knowledge:read"], metadata_scope: { customer: ["acme"] }, expires_at: "2126-01-15T08:00:00Z",
   })
   // The agent is a member of col_a, which its key does not allow: the page offers "Issue key" for it.
   const [agent] = buildAgents({ principals: PRINCIPALS, spaces: SPACES, lastRequests: new Map(), members: new Map(Object.entries(MEMBERS)), keys: [scoped] })
   assert.ok(agent!.spaces !== "all" && agent!.spaces.some((space) => space.issue === "no_key"))
   const base = newKeyBase(agent!, false)
   assert.deepEqual(base?.metadata_scope, { customer: ["acme"] }, "the form locks the scope it is given; without it the new key would be unscoped")
-  assert.equal(base?.expires_at, "2027-01-15T08:00:00Z", "the form caps the new key's expiry at this")
+  assert.equal(base?.expires_at, "2126-01-15T08:00:00Z", "the form caps the new key's expiry at this")
   assert.deepEqual(base?.capabilities, ["knowledge:read"])
   assert.deepEqual(base?.allowed_space_ids, ["col_a"], "only Spaces where the agent is a member")
 })

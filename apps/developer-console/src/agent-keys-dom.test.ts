@@ -266,7 +266,7 @@ test("Chinese: the page and the section are named", async () => {
 })
 
 test("Issue key for a tag-scoped agent with an expiring key: the form keeps the scope and caps the expiry", async () => {
-  keyFields = { allowed_space_ids: ["col_a"], metadata_scope: { customer: ["acme"] }, expires_at: "2027-01-15T08:00:00Z" }
+  keyFields = { allowed_space_ids: ["col_a"], metadata_scope: { customer: ["acme"] }, expires_at: "2126-01-15T08:00:00Z" }
   const host = await mount()
   await click(agentNode(host))
   assert.match(host.querySelector(".ag-detail")?.textContent ?? "", /Member; no key allows it/u)
@@ -278,8 +278,8 @@ test("Issue key for a tag-scoped agent with an expiring key: the form keeps the 
   assert.ok(locked, "the metadata scope option is checked and cannot be cleared")
   assert.match(form.textContent ?? "", /customer/u)
   const date = form.querySelector('input[type="date"]') as unknown as HTMLInputElement
-  assert.equal(date.value, "2027-01-15", "the expiry starts at the old key's")
-  assert.equal(date.getAttribute("max"), "2027-01-15")
+  assert.equal(date.value, "2126-01-15", "the expiry starts at the old key's")
+  assert.equal(date.getAttribute("max"), "2126-01-15")
 })
 
 test("allow writes for an agent connected read-only changes the agent, then opens a key with write access", async () => {

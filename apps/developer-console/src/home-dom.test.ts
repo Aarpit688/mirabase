@@ -67,7 +67,10 @@ after(async () => {
 // ---- The engine: what it holds, and every call it was asked ----
 const NOW = new Date()
 const ago = (minutes: number): string => new Date(NOW.getTime() - minutes * 60_000).toISOString()
-const inDays = (days: number): string => new Date(NOW.getTime() + days * 86_400_000 + 3_600_000).toISOString()
+/** Some minutes ago, but never yesterday: Home counts the failures of today, and the run may start just after midnight. */
+const today = (minutes: number): string => new Date(Math.max(NOW.getTime() - minutes * 60_000, new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime())).toISOString()
+/** Midday of a later day: Home counts calendar days, so the hour of the run must not matter. */
+const inDays = (days: number): string => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + days, 12).toISOString()
 
 type World = {
   entries: Record<string, unknown>[]
@@ -199,7 +202,7 @@ test("Needs you lists memories, failed files, keys, failing agents and other Spa
   world.review = [memory("m1", "Refund window is 45 days"), memory("m2", "Carrier is DHL"), memory("m3", "Third"), memory("m4", "Fourth"), memory("x1", "elsewhere", { space_id: "sp_b" })]
   world.failed = [entry("f1", "/in/a.pdf", { knowledge: { state: "failed" } }), entry("f2", "/in/b.pdf", { knowledge: { state: "failed" } }), entry("f3", "/in/c.pdf", { knowledge: { state: "failed" } })]
   world.keys = [{ id: "key_1", name: "ci-deploy", created_at: ago(9000), expires_at: inDays(3) }, { id: "key_2", name: "far", created_at: ago(9000), expires_at: inDays(40) }]
-  world.logs = [1, 2, 3].map((n) => ({ id: `r${String(n)}`, key_id: "key_9", key_name: "support-bot", principal_id: "p", client: "api", status: 429, created_at: ago(n), route: "POST /v2/context" }))
+  world.logs = [1, 2, 3].map((n) => ({ id: `r${String(n)}`, key_id: "key_9", key_name: "support-bot", principal_id: "p", client: "api", status: 429, created_at: today(n), route: "POST /v2/context" }))
   world.spaces = [SPACE, { id: "sp_b", name: "Research", access_role: "owner", created_at: ago(1) }]
   const host = await mount()
   assert.deepEqual(typesOf(host), ["memory", "memory", "moreReview", "failed", "failed", "moreFailed", "key", "agent", "space"])
@@ -314,7 +317,7 @@ test("Reprocess on the rest line runs the file verb over the files that are not 
 test("a Member sees no keys, no agents and no link to Activity, and nothing about them is asked", async () => {
   world.review = [memory("m1", "Refund window is 45 days")]
   world.keys = [{ id: "key_1", name: "ci-deploy", created_at: ago(9000), expires_at: inDays(2) }]
-  world.logs = [{ id: "r1", key_id: "key_9", key_name: "support-bot", principal_id: "p", client: "api", status: 500, created_at: ago(1), route: "POST /v2/context" }]
+  world.logs = [{ id: "r1", key_id: "key_9", key_name: "support-bot", principal_id: "p", client: "api", status: 500, created_at: today(1), route: "POST /v2/context" }]
   const host = await mount("member")
   assert.deepEqual(typesOf(host), ["memory"])
   assert.equal(host.querySelector('[data-block="activity"] .x-home-head a'), null)
