@@ -150,7 +150,7 @@ The client is safe for concurrent use. Printing it (`%v`, `%+v`, `%#v`) or encod
 
 | Area | Methods |
 | --- | --- |
-| Files | `Files.Write`, `WriteString`, `Upload` (streamed from an `io.ReaderAt`, up to the server's per-file limit, 100 MiB by default), `Read`, `ReadIfChanged`, `ReadText`, `Stat`, `Delete`, `Versions`; `Tree.List` |
+| Files | `Files.Write`, `WriteString`, `Upload` (streamed from an `io.ReaderAt`, up to the server's per-file limit, 100 MiB by default), `Read`, `ReadIfChanged`, `ReadText`, `ReadTextWindow`, `Stat`, `Delete`, `Versions`; `Tree.List` |
 | Spaces | `Spaces.List`, `Get`, `Default`, `Create`, `Update`, `Ensure`, `FindByExternalID`, `Delete`; `Client.Space`, `SpaceFor`, `SpaceID` |
 | Entries | `Entries.List`, `Get`, `Delete`, `Restore` (out of the trash); `ListVersions`, `Revert` (an older version becomes the latest, as a new version) |
 | Retrieval | `Search`, `Context`, `ContextFeedback`, `Answer`, `AnswerStream` |
@@ -162,6 +162,10 @@ Writes larger than 16 MiB (`MaxPutBytes`) switch to the multipart upload flow on
 object storage on short-lived signed URLs that never carry your API key. Such a write can't carry
 `FileWriteParams.Message` or `BaseVersionID`, so a file over `MaxPutBytes` with either one is refused before anything
 is sent.
+
+`ReadTextWindow` reads one window of a long extracted text, with `Offset` and `MaxChars` counted in characters. While
+the window is `Truncated`, read on from its `NextOffset`, with `Version` set to the first window's `VersionID` so a
+file changed halfway through can't mix two versions.
 
 Not in the Go SDK yet (the TypeScript and Python SDKs have them): branches and proposals, diffs and reading one version,
 edits and batch writes, snapshots, webhooks (managing them: create, list, rotate, deliveries), the change feed, key creation and

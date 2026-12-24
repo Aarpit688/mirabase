@@ -508,3 +508,95 @@ func TestUploadRefreshAfter403UsesRefreshedHeaders(t *testing.T) {
 		t.Fatalf("refreshed PUT headers = %+v", puts)
 	}
 }
+
+func TestFilesReadTextWindowFollowsTheWindows(t *testing.T) {
+	f := newFakeServer(t)
+	// Offsets count characters: "é" and "—" are one each, though more than one byte.
+	whole := "Café plan — part one.\nPart two."
+	runes := []rune(whole)
+	jsonText := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	windows := []string{
+		`{"entry_id":"ent_1","version_id":"ver_2","view":"text","text":` + jsonText(string(runes[:12])) + `,"content_window":{"offset":0,"returned_chars":12,"total_chars":31,"truncated":true,"next_offset":12,"outline":[{"level":1,"title":"Café plan","offset":0}]}}`,
+		`{"entry_id":"ent_1","version_id":"ver_2","view":"text","text":` + jsonText(string(runes[12:22])) + `,"content_window":{"offset":12,"returned_chars":10,"total_chars":31,"truncated":true,"next_offset":22}}`,
+		`{"entry_id":"ent_1","version_id":"ver_2","view":"text","text":` + jsonText(string(runes[22:])) + `,"content_window":{"offset":22,"returned_chars":9,"total_chars":31,"truncated":false}}`,
+	}
+	for _, w := range windows {
+		f.queue("GET", "/v2/spaces/spc_1/files", jsonReply(200, w, "Mirabase-Tokens-Charged", "1"))
+	}
+	c, _ := newTestClient(t, f, WithSpace("spc_1"))
+	var got strings.Builder
+	p := &TextWindowParams{MaxChars: 12}
+	for i := 0; ; i++ {
+		w, err := c.Files.ReadTextWindow(context.Background(), "/plan.md", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && (w.VersionID != "ver_2" || w.TotalChars != 31 || len(w.Outline) != 1 || w.Outline[0].Title != "Café plan" || w.Outline[0].Level != 1) {
+			t.Fatalf("first window %+v", w)
+		}
+		if w.ReturnedChars != []int{12, 10, 9}[i] || w.Meta.Tokens.Charged != 1 {
+			t.Fatalf("window %d: %d characters, meta %+v", i, w.ReturnedChars, w.Meta)
+		}
+		got.WriteString(w.Text)
+		if !w.Truncated {
+			break
+		}
+		p.Version, p.Offset = w.VersionID, w.NextOffset
+	}
+	if got.String() != whole {
+		t.Fatalf("windows add up to %q", got.String())
+	}
+	if len(f.requests) != 3 {
+		t.Fatalf("%d requests", len(f.requests))
+	}
+	for i, want := range []string{"0", "12", "22"} {
+		q := f.requests[i].Query
+		if strings.Join(q["view"], ",") != "text" || strings.Join(q["offset"], ",") != want || strings.Join(q["max_chars"], ",") != "12" {
+			t.Fatalf("request %d query %v", i, q)
+		}
+	}
+	if f.requests[0].Query["version"] != nil || strings.Join(f.requests[1].Query["version"], ",") != "ver_2" {
+		t.Fatalf("version %v then %v", f.requests[0].Query, f.requests[1].Query)
+	}
+}
+
+func TestFilesReadTextWindowSendsOffsetZero(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("GET", "/v2/spaces/spc_1/files", jsonReply(200, `{"version_id":"ver_1","text":"all","content_window":{"offset":0,"returned_chars":3,"total_chars":3,"truncated":false}}`))
+	c, _ := newTestClient(t, f, WithSpace("spc_1"))
+	w, err := c.Files.ReadTextWindow(context.Background(), "/a.md", nil)
+	if err != nil || w.Text != "all" || w.Truncated {
+		t.Fatalf("%+v %v", w, err)
+	}
+	q := f.requests[0].Query
+	if strings.Join(q["offset"], ",") != "0" || q["max_chars"] != nil {
+		t.Fatalf("query %v", q)
+	}
+}
+
+func TestFilesReadTextWindowNeedsAContentWindow(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("GET", "/v2/spaces/spc_1/files", jsonReply(200, `{"version_id":"ver_1","text":"all"}`))
+	c, _ := newTestClient(t, f, WithSpace("spc_1"))
+	_, err := c.Files.ReadTextWindow(context.Background(), "/a.md", nil)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "invalid_response" {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestFilesReadTextWindowRefusesNegativeValues(t *testing.T) {
+	f := newFakeServer(t)
+	// No pinned Space: even the default Space lookup must not be sent.
+	c, _ := newTestClient(t, f)
+	for _, p := range []*TextWindowParams{{Offset: -1}, {MaxChars: -1}} {
+		_, err := c.Files.ReadTextWindow(context.Background(), "/a.md", p)
+		var apiErr *Error
+		if !errors.As(err, &apiErr) || apiErr.Code != "invalid_text_window" || apiErr.Action != "fix_request" {
+			t.Fatalf("%+v: %v", p, err)
+		}
+	}
+	if len(f.requests) != 0 {
+		t.Fatalf("sent %d requests", len(f.requests))
+	}
+}
