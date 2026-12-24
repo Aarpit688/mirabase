@@ -26,7 +26,7 @@ helm install mirabase deploy/helm/mirabase -f my-values.yaml
 | Value | What |
 |---|---|
 | `secret.existingSecret` | A Secret the API and worker pods read: `MIRABASE_DATABASE_URL` and `MIRABASE_JOB_NOTIFY_DATABASE_URL` (the runtime role, never the owner), `MIRABASE_API_KEY` (the operator key for `/metrics`), `MIRABASE_OBJECT_STORE_KEY_SECRET`, `MIRABASE_ACCOUNT_MEMORY_KEY_SECRET`, and the object-store and vector-index keys |
-| `migrationSecret.existingSecret` | A Secret only the migration Job reads: `MIRABASE_MIGRATION_DATABASE_URL` (the owner role) and `MIRABASE_DATABASE_URL`; it must exist before `helm install` |
+| `migrationSecret.existingSecret` | A Secret the API and worker pods never read. The migration Job needs `MIRABASE_MIGRATION_DATABASE_URL` (the owner role) and `MIRABASE_DATABASE_URL` in it, so it must exist before `helm install`. `scripts/self-host-k8s.sh` reads `MIRABASE_BACKUP_DATABASE_URL` from it for backups |
 | `publicBaseUrl` | The address clients reach the API at |
 | `config.MIRABASE_OBJECT_STORE_*`, `config.MIRABASE_QDRANT_URL` | The S3-compatible object store and the vector index, both over `https` |
 

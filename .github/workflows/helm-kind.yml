@@ -3,7 +3,8 @@ name: Helm chart on kind
 # Installs the chart on a real cluster (kind, on the runner) with values-minimal.yaml, which needs PostgreSQL only, and
 # runs the same checks as the starter: the pods become ready, the first tenant is opened with the command the install
 # notes print, a file written through the API is found by search, and `helm upgrade` runs the migration hook again. A
-# last upgrade turns on the in-chart embedding model (`embeddings.enabled`), which downloads the starter's model.
+# last upgrade turns on the in-chart embedding model (`embeddings.enabled`), which downloads the starter's model. Then
+# scripts/self-host-k8s.sh takes a backup and restores it.
 # The engine image is built from the checkout and loaded into the cluster; it is not pulled from or pushed to a
 # registry. The same steps, without CI's checks, are in docs/self-hosting.md, "Try it on kind".
 #
@@ -16,6 +17,7 @@ on:
       - deploy/embeddings/**
       - deploy/quickstart/initdb/**
       - apps/mirabase-engine/Dockerfile
+      - scripts/self-host-k8s.sh
       - .github/workflows/helm-kind.yml
   push:
     branches: [main]
@@ -24,6 +26,7 @@ on:
       - deploy/embeddings/**
       - deploy/quickstart/initdb/**
       - apps/mirabase-engine/Dockerfile
+      - scripts/self-host-k8s.sh
       - .github/workflows/helm-kind.yml
   workflow_dispatch:
 
@@ -115,6 +118,9 @@ jobs:
           kubectl exec deployment/mirabase-api -- node dist/ops/models-check-cli.js | tee "$RUNNER_TEMP/models.txt"
           grep -q '^embeddings *ok *local:qwen3-embedding-0.6b, 1024 dimensions' "$RUNNER_TEMP/models.txt"
           smoke embeddings
+      - name: Back up, lose the files, restore
+        timeout-minutes: 10
+        run: deploy/helm/mirabase/ci/restore-drill.sh "$RUNNER_TEMP/root-key.json"
       - name: What the cluster says (on failure)
         if: failure()
         run: |

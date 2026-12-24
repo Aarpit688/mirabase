@@ -40,7 +40,9 @@ the engine's environment, not a tenant key). Processes with the worker role repo
 
 Each worker process reports the whole queue, so aggregate with `max`, not `sum`. Suggested alerts:
 `max(mirabase_queue_oldest_due_age_seconds) > 600`; `max(mirabase_queue_jobs{state="stuck"}) > 0` for 10 minutes;
-`time() - max(mirabase_queue_snapshot_timestamp_seconds) > 300`; `max(mirabase_queue_workers{kind="processes"}) == 0`.
+`time() - max(mirabase_queue_snapshot_timestamp_seconds) > 300`;
+`(max(mirabase_queue_workers{kind="processes"}) or vector(0)) == 0`, because without a worker the metric is gone, not 0.
+[Monitoring](monitoring.md) has a file of ready alert rules.
 
 ```bash
 curl -fsS "$MIRABASE_API_URL/metrics" -H "Authorization: Bearer $OPERATOR_KEY" | grep '^mirabase_queue_'

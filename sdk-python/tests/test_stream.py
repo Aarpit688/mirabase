@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 import weakref
+from unittest import mock
 
 from fake_server import FakeServer, api_error
 from mirabase import (
@@ -453,8 +454,9 @@ class Streaming(Base):
         refused = api_error(429, "rate_limited", limit="concurrency")
         self.server.queue("POST", ANSWER, {**refused, "headers": {"Retry-After": "2"}})
         self.server.route("POST", ANSWER, {"chunks": [WHOLE]})
-        self.assertEqual(self.client().answer.stream("q").final_answer(), FINAL)
-        self.assertEqual(self.sleeps, [2.0])
+        with mock.patch("random.random", return_value=0.5):
+            self.assertEqual(self.client().answer.stream("q").final_answer(), FINAL)
+        self.assertEqual(self.sleeps, [2.25])
         self.server.queue("POST", ANSWER, refused)
         with self.assertRaises(MirabaseRateLimitError) as caught:
             self.client(max_retries=0).answer.stream("q").final_answer()

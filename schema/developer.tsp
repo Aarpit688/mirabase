@@ -130,7 +130,7 @@ using TypeSpec.OpenAPI;
 @server("https://api.mirabase.io", "Developer API")
 @useAuth(ApiKeyAuth)
 // Decorators apply bottom-up, so the tags are listed in reverse of the order they appear in the document.
-@tagMetadata("Billing", #{ description: "Prepaid tokens: the balance, its ledger, the price sheet, the monthly budget, alerts and the usage breakdown. These operations exist only on deployments that sell tokens." })
+@tagMetadata("Billing", #{ description: "Prepaid tokens: the balance, its ledger, the price sheet, the monthly budget, alerts and the usage breakdown. These operations exist only on deployments that sell prepaid tokens." })
 @tagMetadata("MCP", #{ description: "The same API as Model Context Protocol tools, for Agents." })
 @tagMetadata("Memory dreaming", #{ description: "Offline memory consolidation. These operations exist only on deployments that enable it." })
 @tagMetadata("Knowledge", #{ description: "What a Space's documents say, read as a map, items with their evidence, table aggregates and source dossiers. These operations exist only on deployments that enable the knowledge layer." })

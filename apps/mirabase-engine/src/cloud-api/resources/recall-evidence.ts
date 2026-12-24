@@ -1,7 +1,7 @@
 import type { ChunkHit } from "../../recall/chunk-hit.js"
 import { locatorsFor } from "@mirabase/evidence"
 import { excerpt } from "@mirabase/text-boundaries"
-import { isUrlLikeTitle } from "../../recall/title-quality.js"
+import { isUrlLikeTitle } from "../../entries/title-quality.js"
 import type { LocatorType, RecallEvidence } from "../../contracts/recall-contract.js"
 import { DEFAULT_LOCATOR_TYPES } from "../../contracts/recall-contract.js"
 import type { TableEvidenceProjection } from "../../recall/table-evidence.js"

@@ -6,7 +6,9 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from io import BytesIO
@@ -278,15 +280,16 @@ class Retries(Base):
         super().setUp()
         self.server.with_default_space()
 
-    def test_one_key_across_attempts_and_retry_after_honoured(self) -> None:
+    def test_one_key_across_attempts_and_retry_after_plus_the_random_backoff(self) -> None:
         self.server.queue("PUT", FILES, {**api_error(503, "unavailable"), "headers": {"Retry-After": "2"}})
         self.server.queue("PUT", FILES, {**api_error(429, "rate_limited"), "headers": {"Retry-After": "1"}})
         self.server.route("PUT", FILES, {"json": WROTE})
-        self.client().files.write("/a.md", "a")
+        with mock.patch("random.random", return_value=0.5):
+            self.client().files.write("/a.md", "a")
         keys = {request.headers["Idempotency-Key"] for request in self.server.to("PUT", FILES)}
         self.assertEqual(len(self.server.to("PUT", FILES)), 3)
         self.assertEqual(len(keys), 1)
-        self.assertEqual(self.sleeps, [2.0, 1.0])
+        self.assertEqual(self.sleeps, [2.25, 1.5])
 
     def test_two_writes_two_keys_and_a_callers_key_is_used(self) -> None:
         self.server.route("PUT", FILES, {"json": WROTE})
@@ -357,7 +360,8 @@ class Retries(Base):
         soon = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=5), usegmt=True)
         self.server.queue("GET", "/v2/whoami", {**api_error(503, "unavailable"), "headers": {"Retry-After": soon}})
         self.server.route("GET", "/v2/whoami", {"json": {}})
-        self.client().whoami()
+        with mock.patch("random.random", return_value=0.0):
+            self.client().whoami()
         self.assertGreater(self.sleeps[0], 0)
         self.assertLessEqual(self.sleeps[0], 5)
 
@@ -897,6 +901,98 @@ class LargeFiles(Base):
         self.assertEqual(len(self.server.to("PUT", "/store/1")), 2)
         self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_1/parts")), 2)
 
+    def test_a_calls_own_limits_and_hook_reach_every_request_of_its_upload_and_its_headers_only_the_first(self) -> None:
+        steps = {"/v2/uploads/upl_1/parts": "Uploads_parts", "/v2/uploads/upl_1/complete": "Uploads_complete"}
+        for _ in range(5):
+            for path in steps:
+                self.server.queue("POST", path, api_error(503, "unavailable"))
+            self.server.queue("PUT", "/store/2", {"status": 503, "text": "slow"})
+        self.stub_upload()
+        answered: set[str] = set()
+        options = RequestOptions(
+            max_retries=5,
+            idempotency_key="mine",
+            headers={"X-First": "1"},
+            on_response=lambda meta: answered.add(meta.operation),
+        )
+        seen: set[str] = set()
+        self.client(space="spc_default", on_response=lambda meta: seen.add(meta.operation)).files.write(
+            "/big", self.content, options=options
+        )
+        # The hooks see the service's answers, not the object store's.
+        self.assertEqual(answered, {"Uploads_create", *steps.values()})
+        self.assertEqual(seen, answered)
+        self.assertEqual(len(self.server.to("PUT", "/store/2")), 6)
+        for path in steps:
+            sent = self.server.to("POST", path)
+            self.assertEqual(len(sent), 6)
+            self.assertEqual({request.headers["X-First"] or request.headers["Idempotency-Key"] for request in sent}, {None})
+
+        self.server.queue("PUT", "/store/2", {"status": 503, "text": "slow"})
+        with self.assertRaises(MirabaseError):
+            self.client().files.write("/big", self.content, options=RequestOptions(max_retries=0))
+        self.assertEqual(len(self.server.to("PUT", "/store/2")), 7)
+
+    def late(self, operation_id: str, seconds: float) -> None:
+        """The answers to one operation come after ``seconds``. The other requests get a minute whatever their timeout,
+        so a slow machine cannot fail them."""
+        send = HttpClient._open
+
+        def late_or_patient(client, url, operation, headers, data, options, **more):
+            if operation["id"] != operation_id:
+                return send(client, url, operation, headers, data, replace(options, timeout=60.0), **more)
+            return send(client, url, operation, headers, data, options, **more)
+
+        patched = mock.patch.object(HttpClient, "_open", late_or_patient)
+        patched.start()
+        self.addCleanup(patched.stop)
+        method, path, answer = {
+            "upload_part": ("PUT", "/store/1", {"headers": {"ETag": '"etag-1"'}}),
+            "Uploads_complete": ("POST", "/v2/uploads/upl_1/complete", {"json": WROTE}),
+            "Uploads_abort": ("POST", "/v2/uploads/upl_1/abort", {"status": 204}),
+        }[operation_id]
+
+        def reply(_: object) -> dict:
+            time.sleep(seconds)
+            return answer
+
+        for _ in range(4):
+            self.server.queue(method, path, reply)
+
+    def assert_the_calls_timeout_replaces_the_clients(self, operation_id: str, request: str) -> None:
+        self.PART_SIZE = 4
+        self.stub_upload()
+        self.late(operation_id, 0.8)
+        hasty = self.client(space="spc_default", timeout=0.2, max_retries=0)
+        self.assertEqual(hasty.files.write("/big", b"abc", options=RequestOptions(timeout=30.0)), WROTE)
+        patient = self.client(space="spc_default", timeout=30.0)
+        with self.assertRaises(MirabaseConnectionError) as caught:
+            patient.files.write("/big", b"abc", options=RequestOptions(timeout=0.2, max_retries=0))
+        self.assertIn(f"{request} timed out after 0.2s.", str(caught.exception))
+        self.assertNotIn("sig=abc", str(caught.exception))
+
+    @mock.patch("mirabase._files.MAX_PUT_BYTES", 2)
+    def test_a_calls_own_timeout_replaces_the_clients_for_a_part(self) -> None:
+        self.assert_the_calls_timeout_replaces_the_clients("upload_part", "PUT <presigned>")
+
+    @mock.patch("mirabase._files.MAX_PUT_BYTES", 2)
+    def test_a_calls_own_timeout_replaces_the_clients_for_the_completion(self) -> None:
+        # The service reads the whole file in it.
+        self.assert_the_calls_timeout_replaces_the_clients("Uploads_complete", "POST /v2/uploads/upl_1/complete")
+
+    @mock.patch("mirabase._files.MAX_PUT_BYTES", 2)
+    def test_the_request_that_abandons_the_session_keeps_the_calls_own_timeout_and_retries(self) -> None:
+        self.PART_SIZE = 4
+        self.stub_upload()
+        self.server.queue("POST", "/v2/uploads/upl_1/complete", api_error(413, "too_large"))
+        self.late("Uploads_abort", 0.8)
+        with self.assertRaises(MirabaseError) as caught:
+            self.client(space="spc_default", timeout=30.0).files.write(
+                "/big", b"abc", options=RequestOptions(timeout=0.2, max_retries=1)
+            )
+        self.assertEqual(caught.exception.code, "too_large")
+        self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_1/abort")), 2)
+
     def test_failure_abandons_the_session(self) -> None:
         self.stub_upload()
         self.server.queue("POST", "/v2/uploads/upl_1/complete", api_error(413, "too_large"))
@@ -972,9 +1068,13 @@ class Watch(Base):
         self.server.queue("GET", CHANGES, api_error(503, "unavailable"))
         self.server.queue("GET", CHANGES, {**api_error(429, "too_many_waiters"), "headers": {"Retry-After": "1"}})
         self.server.queue("GET", CHANGES, page("c2", 2))
-        self.assertEqual(self.take(self.client().changes.watch(), 2), [1, 2])
+        with mock.patch("random.random", return_value=0.5):
+            self.assertEqual(self.take(self.client().changes.watch(), 2), [1, 2])
         cursors = [request.query.get("cursor") for request in self.server.to("GET", CHANGES)]
         self.assertEqual(cursors, [None, "c1", "c1", "c1", "c1"])
+        # The poll cut off on a kept connection goes out again at once. The 503 waits the first backoff, the 429 its
+        # Retry-After of a second plus the second backoff.
+        self.assertEqual(self.sleeps, [0.25, 1.5])
 
     def test_saved_cursor_and_position(self) -> None:
         self.server.queue("GET", CHANGES, page("c8", 7)).route("GET", CHANGES, page("c9", 8))

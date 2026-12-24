@@ -1,0 +1,92 @@
+# What the alert rules in ../mirabase-alerts.yaml report and what they leave alone. CI runs it; from this directory's parent:
+#   docker run --rm --network none -v "$PWD:/rules:ro" -w /rules/tests --entrypoint promtool prom/prometheus \
+#     test rules mirabase-alerts.test.yaml
+# In a folder of its own, so that `rule_files: [.../prometheus/*.yaml]` does not load it.
+rule_files: [ ../mirabase-alerts.yaml ]
+evaluation_interval: 1m
+tests:
+  # ---- MirabaseNoWorkers ----
+  - name: no worker has ever run
+    interval: 1m
+    input_series:
+      - { series: 'up{job="mirabase",instance="api:4010"}', values: '1x60' }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: MirabaseNoWorkers, exp_alerts: [] }
+      - eval_time: 6m
+        alertname: MirabaseNoWorkers
+        exp_alerts: &no_workers
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: No Mirabase worker process has reported for 5 minutes
+              description: Writes are accepted but nothing is parsed, indexed or distilled. Start the workers (MIRABASE_ROLE=worker). If they run, Prometheus does not scrape them.
+  - name: the last of two workers goes away
+    interval: 1m
+    input_series:
+      - { series: 'up{job="mirabase",instance="api:4010"}', values: '1x100' }
+      - { series: 'mirabase_queue_workers{kind="processes",job="mirabase",instance="w1:4010"}', values: '2x20 stale' }
+      - { series: 'mirabase_queue_workers{kind="processes",job="mirabase",instance="w2:4010"}', values: '2x21 1x19 stale' }
+    alert_rule_test:
+      - { eval_time: 30m, alertname: MirabaseNoWorkers, exp_alerts: [] }
+      - { eval_time: 45m, alertname: MirabaseNoWorkers, exp_alerts: [] }
+      - { eval_time: 47m, alertname: MirabaseNoWorkers, exp_alerts: *no_workers }
+  - name: a rolling update of the only worker leaves a gap of two minutes
+    interval: 1m
+    input_series:
+      - { series: 'mirabase_queue_workers{kind="processes",job="mirabase",instance="w1:4010"}', values: '1x30 stale' }
+      - { series: 'mirabase_queue_workers{kind="processes",job="mirabase",instance="w2:4010"}', values: '_x32 0 1x60' }
+    alert_rule_test:
+      - { eval_time: 34m, alertname: MirabaseNoWorkers, exp_alerts: [] }
+      - { eval_time: 37m, alertname: MirabaseNoWorkers, exp_alerts: [] }
+      - { eval_time: 60m, alertname: MirabaseNoWorkers, exp_alerts: [] }
+
+  # ---- rules that report a single event: MirabaseProjectionDeadLetters for a window of one hour ----
+  - name: the first dead letter, and the next one 40 minutes later
+    interval: 1m
+    input_series:
+      - { series: 'mirabase_projection_outbox_dead_total{job="mirabase",instance="w:4010"}', values: '_x30 1x39 2x300' }
+    alert_rule_test:
+      - { eval_time: 29m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+      - eval_time: 32m
+        alertname: MirabaseProjectionDeadLetters
+        exp_alerts: &dead_letters
+          - exp_labels: { severity: warning, job: mirabase, instance: "w:4010" }
+            exp_annotations:
+              summary: Some versions could not be written to the vector index
+              description: They are missing from search by meaning. Fix the cause, then rebuild the index (docs/operations.md, 'Rebuild the vector index').
+      - { eval_time: 100m, alertname: MirabaseProjectionDeadLetters, exp_alerts: *dead_letters }
+      - { eval_time: 135m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+  - name: an old dead letter and one failed scrape
+    interval: 1m
+    input_series:
+      - { series: 'mirabase_projection_outbox_dead_total{job="mirabase",instance="w:4010"}', values: '1x199 stale 1x400' }
+    alert_rule_test:
+      - { eval_time: 190m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+      - { eval_time: 201m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+      - { eval_time: 260m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+      - { eval_time: 261m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+  - name: an old dead letter in a pod that a rolling update replaces
+    interval: 1m
+    input_series:
+      - { series: 'mirabase_projection_outbox_dead_total{job="mirabase",instance="10.0.0.1:4010",pod="w-1"}', values: '3x200 stale' }
+      - { series: 'up{job="mirabase",instance="10.0.0.2:4010",pod="w-2"}', values: '_x199 1x400' }
+    alert_rule_test:
+      - { eval_time: 199m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+      - { eval_time: 230m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+      - { eval_time: 262m, alertname: MirabaseProjectionDeadLetters, exp_alerts: [] }
+
+  # ---- and MirabaseStorageUsageDriftNeedsOperator for a window of six hours ----
+  - name: the first drift, then one failed scrape
+    interval: 1m
+    input_series:
+      - { series: 'mirabase_storage_usage_stable_drift_total{space_state="active",repairable="no",job="mirabase",instance="w:4010"}', values: '_x30 1x500 stale 1x600' }
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: MirabaseStorageUsageDriftNeedsOperator
+        exp_alerts:
+          - exp_labels: { severity: warning, job: mirabase, instance: "w:4010", space_state: active, repairable: "no" }
+            exp_annotations:
+              summary: A Space's storage counter differs from its stored bytes by more than the repair threshold
+              description: The reconciliation will not correct it on its own. The episode is in storage_usage_drift; check it with column-backfill storage, then apply.
+      - { eval_time: 420m, alertname: MirabaseStorageUsageDriftNeedsOperator, exp_alerts: [] }
+      - { eval_time: 533m, alertname: MirabaseStorageUsageDriftNeedsOperator, exp_alerts: [] }
+      - { eval_time: 892m, alertname: MirabaseStorageUsageDriftNeedsOperator, exp_alerts: [] }

@@ -3,7 +3,7 @@
     "mirabase": {
       "url": "https://api.mirabase.io/mcp/lean",
       "headers": {
-        "Authorization": "Bearer ${env:AGENT_KEY}"
+        "Authorization": "Bearer ${env:AGENT_AUTH}"
       }
     }
   }

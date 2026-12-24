@@ -68,6 +68,12 @@ describe("renderCompactContext", () => {
     expect(renderCompactContext(pack)).toBe(text)
   })
 
+  test("an item whose indexing failed says so instead of promising it will be indexed", () => {
+    const block = compactItemBlock(item({ citation_id: "c1", text: "x", freshness: "pending_index", index_failed: true }))
+    expect(block).toContain("indexing failed")
+    expect(block).not.toContain("not indexed yet")
+  })
+
   test("warnings are written: old version, written but not yet indexed, conflict, and a replaced value with its current value", () => {
     const block = compactItemBlock(item({
       citation_id: "c1", text: "住在上海", url: "https://example.com/a", is_current_version: false, freshness: "pending_index",

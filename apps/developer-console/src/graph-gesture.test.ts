@@ -1,5 +1,6 @@
-// iPad：脑图在触屏上要能拖、能捏合、能点。Safari 不给触摸填 movementX，所以以前在 iPad 上拖不动；
-// 现在按位置算，这里钉住算术：点和拖的界线（手指比鼠标宽松）、捏合时两指中间那一点留在原处、抬起一指接着拖不跳。
+// Touch on the graph: drag, pinch and tap. Safari does not fill in `movementX` for touch, so positions are tracked;
+// pinned here: where a tap ends and a drag begins (looser for a finger), the point between two fingers staying
+// put in a pinch, and lifting one finger carrying on as a drag without a jump.
 import assert from "node:assert/strict"
 import test from "node:test"
 

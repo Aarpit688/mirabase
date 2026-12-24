@@ -15,7 +15,7 @@ export function limitOf(value: number | undefined, local: boolean = edition.name
 /**
  * One figure of usage against its limit: the name, used / limit, and a bar when there is a limit; without a limit, the
  * value alone. `label` replaces the
- * metric's name where the period is already stated (the Overview's module says "This month" once).
+ * metric's name where the period is already stated (Home's module says "This month" once).
  */
 export function Meter({ figure, label }: { readonly figure: UsageFigure; readonly label?: string | undefined }) {
   const { language } = useI18n()

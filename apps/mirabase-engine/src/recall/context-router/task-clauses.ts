@@ -23,6 +23,10 @@ const MIN_LATIN_CLAUSE_CHARS = 12
  * Each extra clause costs one embedding and one rerank. Clauses beyond the third are left to the whole-sentence pass.
  */
 export const MAX_TASK_CLAUSES = 3
+/** On `fast` a clause costs no model call: it only tells the packer which hits answer it. */
+const MAX_LEXICAL_CLAUSES = 8
+/** How a clause starts that only says what to leave out. */
+const EXCLUSION = /^(?:(?:and|but|please)\s+)*(?:do not|don['’]t|never|without|except|exclude|excluding|leave (?:out|aside)|skip|ignore|omit)\b|^请?(?:不要|别|不用|无需|不必|忽略|除了)/iu
 
 function longEnough(clause: string): boolean {
   const chars = [...clause].filter((char) => char.trim() !== "")
@@ -124,13 +128,22 @@ function conjunctionClauses(clause: string): readonly string[] {
 }
 
 /**
- * Returns the clauses worth searching separately, in their original order, at most `MAX_TASK_CLAUSES`. Returns an empty
- * list when fewer than two clauses qualify: the whole-sentence pass already covers the task.
+ * Returns the clauses worth searching separately, in their original order, at most `limit`. Returns an empty list when
+ * fewer than two clauses qualify: the whole-sentence pass already covers the task.
  */
-export function taskClauses(task: string): readonly string[] {
+export function taskClauses(task: string, limit = MAX_TASK_CLAUSES): readonly string[] {
   const clauses = [...new Set(task.split(CLAUSE_BREAK).map((clause) => clause.trim()).flatMap(conjunctionClauses)
     .map((clause) => clause.trim()).filter((clause) => longEnough(clause) && standsAlone(clause)))]
-  return clauses.length < 2 ? [] : clauses.slice(0, MAX_TASK_CLAUSES)
+  return clauses.length < 2 ? [] : clauses.slice(0, limit)
+}
+
+/**
+ * The clauses that ask for something, for `fast`: what the task leaves out must not win a passage of its own. A question
+ * always asks, however it starts (“不用密码怎么登录？”).
+ */
+export function lexicalClauses(task: string): readonly string[] {
+  const question = (clause: string): boolean => /^[?？]/u.test(task.slice(task.indexOf(clause) + clause.length))
+  return taskClauses(task, MAX_LEXICAL_CLAUSES).filter((clause) => question(clause) || !EXCLUSION.test(clause))
 }
 
 /**

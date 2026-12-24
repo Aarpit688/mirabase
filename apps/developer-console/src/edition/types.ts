@@ -75,6 +75,19 @@ export type AgentConnectProps = {
   readonly initialClient?: ConnectClientId | undefined
 }
 
+export type HomeSetupProps = {
+  readonly api: Api
+  readonly session: Session
+  /** The Space in view; `undefined` when the account has none yet. */
+  readonly spaceId: string | undefined
+  /** The step the address asks for (`/?start=add|ask|connect`). */
+  readonly start?: "add" | "ask" | "connect" | undefined
+  /** Told how many of the three steps are done, on mount and on every change: Home's bar says `{n} of 3 done`. */
+  readonly onProgress: (done: 0 | 1 | 2 | 3) => void
+  /** Called once all three are done: Home changes to its returning layout. */
+  readonly onDone: () => void
+}
+
 /**
  * Whether a session sees one of the edition's pages. `listed`: in the sidebar. `open`: when its address is typed,
  * which can be allowed a moment earlier than the sidebar knows (a page whose switch is still being read).
@@ -114,7 +127,7 @@ export type Edition = {
   readonly Onboarding: ComponentType<OnboardingProps> | undefined
   /**
    * "Connect an agent" (`modules/connect/ConnectAgent.tsx`): the client, how it signs in (OAuth or a key for this agent
-   * alone), and the steps. Drawn on the Overview, Quickstart, API keys and Connected agents.
+   * alone), and the steps. Drawn on Home, Quickstart, API keys and Connected agents.
    */
   readonly AgentConnect: ComponentType<AgentConnectProps>
   /**
@@ -143,6 +156,33 @@ export type Edition = {
    * versions or differences, so there the Files page offers no preview.
    */
   readonly fileReads: boolean
+  /**
+   * Whether the console offers a file's bytes for download: by address locally, as a capped read of `view=raw` on
+   * Mirabase Cloud. Unset: the same as `fileReads`. Shared pages read it through `downloadsFiles`.
+   */
+  readonly fileDownload?: boolean
+  /**
+   * Whether the console restores an older version of a file as the current one. A write of an existing file, so
+   * unset is the same as `fileWrites`. Shared pages read it through `restoresFiles`.
+   */
+  readonly fileRestore?: boolean
+  /**
+   * Whether the console draws a PDF in a frame and an Office file with its viewer. Unset: yes. An edition whose
+   * Content-Security-Policy forbids framed documents sets false: those files are shown as their extracted text, the
+   * bytes are not fetched and the viewer is not loaded. Shared pages read it through `embedsFiles`.
+   */
+  readonly fileEmbeds?: boolean
+  /**
+   * Whether the console may open what has no path: a conversation and its attachments, a pasted note, a saved web
+   * page. Unset: the same as `fileReads`. Shared pages read it through `Capabilities.pathlessReads` and `opensEntry`.
+   */
+  readonly pathlessReads?: boolean
+  /**
+   * Home's Get started block for a new account or an empty Space: three steps (add content, ask a question, connect
+   * an agent). Unset: Home draws the shared three steps from what the Space holds. An edition with accounts ticks
+   * the steps from the account's milestones. `onDone` is called when the third step is done.
+   */
+  readonly HomeSetup?: ComponentType<HomeSetupProps>
   /** Whether the sidebar offers to sign out. */
   readonly signOut: boolean
   /** A line for the sidebar's account block when there is no account to name: the engine the console is connected to. */
@@ -154,4 +194,19 @@ export type Edition = {
 /** Whether the console can add content itself: a new file or a memory (`fileAdds`, which defaults to `fileWrites`). */
 export function addsContent(edition: Pick<Edition, "fileWrites" | "fileAdds">): boolean {
   return edition.fileAdds ?? edition.fileWrites
+}
+
+/** Whether the console offers a file for download (`fileDownload`, which defaults to `fileReads`). */
+export function downloadsFiles(edition: Pick<Edition, "fileReads" | "fileDownload">): boolean {
+  return edition.fileDownload ?? edition.fileReads
+}
+
+/** Whether the console restores an older version of a file (`fileRestore`, which defaults to `fileWrites`). */
+export function restoresFiles(edition: Pick<Edition, "fileWrites" | "fileRestore">): boolean {
+  return edition.fileRestore ?? edition.fileWrites
+}
+
+/** Whether the console frames a PDF and loads the Office viewer (`fileEmbeds`, which defaults to yes). */
+export function embedsFiles(edition: Pick<Edition, "fileEmbeds">): boolean {
+  return edition.fileEmbeds !== false
 }

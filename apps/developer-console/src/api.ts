@@ -2,7 +2,7 @@ import type { AgentKeyRequest, IssuedAgentKey } from "./connect-agent.ts"
 import type { MetadataScope } from "./metadata-scope.ts"
 import type { OnboardingState, ServerStep } from "./onboarding.ts"
 import type { SpaceProcessingSummary } from "./processing.ts"
-import type { Entry, KnowledgeState, ListKind, Memory, Snapshot, TreeItem } from "./space-data.ts"
+import { HISTORY_LISTS, MEMORY_LISTS, type Entry, type HistoryList, type KnowledgeState, type ListKind, type Memory, type MemoryList, type Snapshot, type TreeItem } from "./space-data.ts"
 import type { RequestLog, RequestLogFilters, RequestLogPage, RetrievalTrace } from "./observe/types.ts"
 
 export type AuthConfig = {
@@ -330,7 +330,7 @@ export const MEMORY_PAGES = 1
 
 /** How many pages one read of a board list takes: one for memories, `SNAPSHOT_PAGES` for the file lists. */
 export function batchPages(kind: ListKind): number {
-  return kind === "memories" ? MEMORY_PAGES : SNAPSHOT_PAGES
+  return kind === "tree" || kind === "entries" ? SNAPSHOT_PAGES : MEMORY_PAGES
 }
 
 /** How many items one read of a board list adds (`list.batch`). */
@@ -342,9 +342,22 @@ export type { ListKind } from "./space-data.ts"
 
 /** 一批：读到的这些，和接着读要用的游标（读完了就没有）。 */
 export type Batch<T> = { readonly items: readonly T[]; readonly next?: string }
+/** One page of a memory search over every list (`findMemories`). `unread`: the lists that could not be read for it. */
+export type MemoryFind = Page<Memory> & { readonly unread?: readonly MemoryList[] }
 
 /** 在服务端筛 Entry：`q` 比标题和路径，`state` 比处理状态（`GET /v2/entries?q=&state=`）。 */
 export type EntryQuery = { readonly q?: string; readonly state?: KnowledgeState }
+
+/**
+ * The `status` values `GET /v2/memories` takes, and `in_effect`, which is this client's name for asking without one:
+ * the API then lists candidates and confirmed memories (the default list), filtered by `q` and `kind`.
+ */
+export type MemoryQueryStatus = "in_effect" | "candidate" | "confirmed" | "rejected" | "superseded" | "forgotten"
+/** A memory search: text the memory contains (1 to 200 characters), one status, one kind. */
+export type MemoryQuery = { readonly q?: string; readonly status?: MemoryQueryStatus; readonly kind?: string }
+/** The kinds a memory written through `POST /v2/memories` may have. */
+export const WRITTEN_MEMORY_KINDS = ["preference", "decision", "progress"] as const
+export type WrittenMemoryKind = (typeof WRITTEN_MEMORY_KINDS)[number]
 
 export type UsageFigure = {
   readonly metric: string
@@ -545,6 +558,24 @@ export type TrashedEntry = Entry & {
 export type TreeOperation =
   | { readonly op: "delete"; readonly path: string; readonly recursive?: boolean }
   | { readonly op: "restore"; readonly delete_batch_id: string }
+  /** Rename or move a path. With an API key only: a console session is answered 403 `api_key_required`. */
+  | { readonly op: "move"; readonly from: string; readonly to: string }
+
+/** `GET /v2/spaces/{id}/activity`: the change feed summed per actor. An actor without a principal is the system. */
+export type SpaceActivity = {
+  readonly since: string
+  /** The look-back hit its cap: earlier changes in the window are not counted. */
+  readonly truncated: boolean
+  readonly data: readonly {
+    readonly principal_id?: string
+    readonly display_name?: string | null
+    readonly last_changed_at: string
+    readonly change_count: number
+    /** The files changed, newest first, at most 50 (`files_truncated` beyond). */
+    readonly files: readonly { readonly entry_id: string; readonly path?: string; readonly op: string; readonly changed_at: string; readonly change_count: number }[]
+    readonly files_truncated?: true
+  }[]
+}
 
 /** 同步做完是 `delete_batch_id`；超过同步上限、带了 `Prefer: respond-async` 时是一个任务。 */
 export type TreeResult = { readonly delete_batch_id?: string } | { readonly job_id: string }
@@ -589,6 +620,8 @@ export type EntryProcessing = {
 export type WriteStatus = {
   readonly version_id: string
   readonly state: "accepted" | "searchable" | "processed" | "no_content" | "failed" | "discarded" | "superseded"
+  /** Whether search finds this version now: also true for some `failed` versions, found by their words only. */
+  readonly searchable?: boolean
   readonly degraded: boolean
   readonly attempt: number
   readonly enrichments?: Readonly<Record<"relations" | "classification" | "summary" | "memory", "pending" | "succeeded" | "failed" | "parked" | "skipped">>
@@ -702,7 +735,7 @@ export function createApi(
   onSessionLost?: () => void,
   signupSource?: SignupSource,
 ) {
-  async function request(path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<Response> {
+  async function request(path: string, init: { method?: string; body?: unknown; prefer?: string; keepalive?: boolean } = {}): Promise<Response> {
     let response: Response
     const headers: Record<string, string> = {
       ...(init.body === undefined ? {} : { "content-type": "application/json" }),
@@ -712,6 +745,7 @@ export function createApi(
       response = await fetchImpl(`${baseUrl}${path}`, {
         method: init.method ?? "GET",
         credentials: "include",
+        ...(init.keepalive === true ? { keepalive: true } : {}),
         ...(Object.keys(headers).length === 0 ? {} : { headers }),
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       })
@@ -723,7 +757,7 @@ export function createApi(
     if (!path.startsWith("/v2/auth/") && (error.status === 401 || error.code === "terms_required")) onSessionLost?.()
     throw error
   }
-  const json = async <T>(path: string, init?: { method?: string; body?: unknown; prefer?: string }): Promise<T> =>
+  const json = async <T>(path: string, init?: { method?: string; body?: unknown; prefer?: string; keepalive?: boolean }): Promise<T> =>
     await (await request(path, init)).json() as T
 
   /**
@@ -855,10 +889,63 @@ export function createApi(
       `/v2/entries?space_id=${encodeURIComponent(spaceId)}&limit=100${query.q === undefined ? "" : `&q=${encodeURIComponent(query.q)}`}${query.state === undefined ? "" : `&state=${query.state}`}`,
       cursor,
     )),
-    /** 在服务端按正文找记忆（`GET /v2/memories?q=`，字面包含，不分大小写），一页 100 条。 */
-    findMemories: (spaceId: string, q: string, cursor?: string) => json<Page<Memory>>(pageQuery(
-      `/v2/memories?space_id=${encodeURIComponent(spaceId)}&limit=100&q=${encodeURIComponent(q)}`, cursor,
-    )),
+    /**
+     * 在服务端按正文找记忆（`GET /v2/memories?q=`，字面包含，不分大小写），每份列表一页 100 条。
+     *
+     * Every list is asked, the history ones too (`MEMORY_LISTS`), so a search finds a replaced memory as it finds one in
+     * effect. The cursor is this client's own: the cursors of the lists that have more, by list. A list that could not be
+     * read is named in `unread`; the search fails only when no list answers.
+     *
+     * `query` is the text, or `{ q, status, kind }`: with a `status` only that list is read (`in_effect` is the default
+     * list alone: one request per page; `forgotten` needs write and `memory:confirm`), `kind` is one of the memory
+     * kinds the API has.
+     */
+    findMemories: async (spaceId: string, query: string | MemoryQuery, cursor?: string): Promise<MemoryFind> => {
+      const { q, status, kind } = typeof query === "string" ? { q: query } as MemoryQuery : query
+      const filter = `${q === undefined || q === "" ? "" : `&q=${encodeURIComponent(q)}`}${kind === undefined ? "" : `&kind=${encodeURIComponent(kind)}`}`
+      // One status is one list of the server's; without one, every list is asked (those in effect and the history).
+      const all: readonly (MemoryList | MemoryQueryStatus)[] = status === undefined ? MEMORY_LISTS : [status]
+      const from = cursor === undefined ? undefined : JSON.parse(cursor) as Readonly<Partial<Record<string, string>>>
+      const lists = all.filter((list) => from === undefined || from[list] !== undefined)
+      const pathOf = (list: MemoryList | MemoryQueryStatus) => (
+        list === "in_effect" ? listPath("memories", spaceId)
+          : list === "memories" || list === "superseded" || list === "rejected" ? listPath(list, spaceId) : `/v2/memories?space_id=${encodeURIComponent(spaceId)}&limit=100&status=${list}`)
+      // Each list answers for itself: one that fails does not take the others' results with it.
+      const reads = await Promise.all(lists.map(async (list) => {
+        const at = from?.[list]
+        try {
+          return { list, at, page: await json<Page<Memory>>(pageQuery(`${pathOf(list)}${filter}`, at === "" ? undefined : at)) }
+        } catch (error) {
+          return { list, at, error: error as unknown }
+        }
+      }))
+      const answered = reads.flatMap((read) => (read.page === undefined ? [] : [{ list: read.list, page: read.page }]))
+      const failed = reads.filter((read) => read.page === undefined)
+      if (answered.length === 0 && failed[0] !== undefined) throw failed[0].error
+      // A list that failed keeps its place in the cursor ("" is its start), so the result has more and the next read asks it again.
+      const next = Object.fromEntries([
+        ...answered.flatMap(({ list, page }) => (page.next_cursor === undefined ? [] : [[list, page.next_cursor]])),
+        ...failed.map(({ list, at }) => [list, at ?? ""]),
+      ])
+      return {
+        data: answered.flatMap(({ page }) => page.data),
+        ...(Object.keys(next).length === 0 ? {} : { next_cursor: JSON.stringify(next) }),
+        ...(failed.length === 0 ? {} : { unread: MEMORY_LISTS.filter((list) => failed.some((read) => read.list === list || (list === "memories" && read.list === "in_effect"))) }),
+      }
+    },
+    /**
+     * Memories of every Space the caller can read (`GET /v2/memories` without `space_id`), one page of 100: Home's
+     * "to review" in other Spaces asks `status: "candidate"`, the palette's `All Spaces` asks `q`. Each memory carries
+     * its `space_id`.
+     */
+    memoriesEverywhere: (query: MemoryQuery = {}, cursor?: string) => json<Page<Memory>>(pageQuery(
+      `/v2/memories?limit=100${query.q === undefined || query.q === "" ? "" : `&q=${encodeURIComponent(query.q)}`}${query.status === undefined || query.status === "in_effect" ? "" : `&status=${query.status}`}${query.kind === undefined ? "" : `&kind=${encodeURIComponent(query.kind)}`}`, cursor)),
+    /**
+     * Files of every Space the caller can read (`GET /v2/entries` without `space_id`), one page of 100: Home's failed
+     * files in other Spaces ask `state: "failed"`. Each Entry carries its `space_id`.
+     */
+    entriesEverywhere: (query: EntryQuery = {}, cursor?: string) => json<Page<Entry>>(pageQuery(
+      `/v2/entries?limit=100${query.q === undefined ? "" : `&q=${encodeURIComponent(query.q)}`}${query.state === undefined ? "" : `&state=${query.state}`}`, cursor)),
     /** 因用户要求遗忘的条目：生效中的遗忘请求和它退役的记忆，一页 100 条。 */
     listForgetRequests: (spaceId: string, cursor?: string) => json<Page<ForgetRequest>>(pageQuery(
       `/v2/forget-requests?space_id=${encodeURIComponent(spaceId)}&limit=100`, cursor,
@@ -869,17 +956,27 @@ export function createApi(
      * Writes one memory of the Space (`POST /v2/memories`): a statement of the person, in effect at once. Writing one that
      * is already there returns it and adds nothing.
      */
-    createMemory: (spaceId: string, text: string) => json<Memory>("/v2/memories", {
-      method: "POST", body: { scope: "project", space_id: spaceId, kind: "decision", text },
+    createMemory: (spaceId: string, text: string, kind: WrittenMemoryKind = "decision") => json<Memory>("/v2/memories", {
+      method: "POST", body: { scope: "project", space_id: spaceId, kind, text },
     }),
     /** Confirms or rejects a candidate (`POST /v2/memories/{id}/review`, needs `memory:confirm`). */
-    reviewMemory: (id: string, decision: "confirm" | "reject") => json<Memory>(`/v2/memories/${encodeURIComponent(id)}/review`, { method: "POST", body: { decision } }),
+    reviewMemory: (id: string, decision: "confirm" | "reject", how: { readonly keepalive?: boolean } = {}) =>
+      json<Memory>(`/v2/memories/${encodeURIComponent(id)}/review`, { method: "POST", body: { decision }, ...(how.keepalive === true ? { keepalive: true } : {}) }),
     /** Replaces a memory's text with a corrected one (`POST /v2/memories/{id}/correct`, needs `memory:confirm`); the answer is the new memory. */
-    correctMemory: (id: string, text: string) => json<Memory>(`/v2/memories/${encodeURIComponent(id)}/correct`, { method: "POST", body: { text } }),
+    correctMemory: (id: string, text: string, how: { readonly keepalive?: boolean } = {}) =>
+      json<Memory>(`/v2/memories/${encodeURIComponent(id)}/correct`, { method: "POST", body: { text }, ...(how.keepalive === true ? { keepalive: true } : {}) }),
     /** Forgets a memory (`DELETE /v2/memories/{id}`): hidden at once and restorable for a while; an account memory is erased (`restorable: false`). */
     forgetMemory: (id: string) => json<MemoryForgetReceipt>(`/v2/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
     /** Takes a forget back (`POST /v2/memories/{id}/restore`). */
     restoreMemory: (id: string) => json<unknown>(`/v2/memories/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+    /** The children of one folder, a page of 100 (`GET /v2/spaces/{id}/tree?path=`, not recursive): a folder loads when opened. */
+    folder: (spaceId: string, path: string, cursor?: string) => json<Page<TreeItem>>(pageQuery(
+      `/v2/spaces/${encodeURIComponent(spaceId)}/tree?path=${encodeURIComponent(path)}&limit=100`, cursor)),
+    /**
+     * Who changed which files of a Space in the last `days` (`GET /v2/spaces/{id}/activity`), newest actor first. Local
+     * edition's Home feed; a Cloud session is refused, and the feed then names no actor.
+     */
+    spaceActivity: (spaceId: string, days = 7) => json<SpaceActivity>(`/v2/spaces/${encodeURIComponent(spaceId)}/activity?days=${String(days)}`),
     /** 一个目录下面的全部节点（看板的目录树还没读完时，删目录前用它数清楚）。 */
     subtree: async (spaceId: string, path: string): Promise<{ readonly items: readonly TreeItem[]; readonly truncated: boolean }> =>
       await readPages<TreeItem>((cursor) => json(pageQuery(
@@ -999,16 +1096,32 @@ export function createApi(
     /**
      * 一个 Space 的三样东西各读几页：目录树、Entry（带解析状态）、记忆（带出处）。
      * 这三条是数据面的只读接口，登录会话要在服务端的白名单里才读得到；读不到时抛 `api_key_required`。
+     *
+     * `history`: also the memories the default list leaves out (`HISTORY_LISTS`), one page of each. Only the Memory page
+     * asks for them: each is a list query of its own on the server. One of them failing does not fail the snapshot.
      */
-    snapshot: async (spaceId: string): Promise<Snapshot> => {
+    snapshot: async (spaceId: string, options: { readonly history?: boolean } = {}): Promise<Snapshot> => {
       const read = <K extends ListKind>(kind: K) => readBatch<ListItem<K>>((cursor) => json(pageQuery(listPath(kind, spaceId), cursor)), undefined, batchPages(kind))
-      const [tree, entries, memories] = await Promise.all([read("tree"), read("entries"), read("memories")])
+      // A history list that fails is left out and named in `unread`: the lists that were read are still shown.
+      const past = (kind: HistoryList) => read(kind).catch(() => undefined)
+      const [tree, entries, memories, superseded, rejected] = await Promise.all([
+        read("tree"), read("entries"), read("memories"),
+        ...(options.history === true ? [past("superseded"), past("rejected")] as const : []),
+      ])
       const more = {
         ...(tree.next === undefined ? {} : { tree: tree.next }),
         ...(entries.next === undefined ? {} : { entries: entries.next }),
         ...(memories.next === undefined ? {} : { memories: memories.next }),
+        ...(superseded?.next === undefined ? {} : { superseded: superseded.next }),
+        ...(rejected?.next === undefined ? {} : { rejected: rejected.next }),
       }
-      return { tree: tree.items, entries: entries.items, memories: memories.items, more, truncated: Object.keys(more).length > 0 }
+      const unread = options.history === true ? HISTORY_LISTS.filter((list) => (list === "superseded" ? superseded : rejected) === undefined) : []
+      return {
+        tree: tree.items, entries: entries.items, memories: memories.items,
+        ...(superseded === undefined ? {} : { superseded: superseded.items }), ...(rejected === undefined ? {} : { rejected: rejected.items }),
+        ...(unread.length === 0 ? {} : { unread }),
+        more, truncated: Object.keys(more).length > 0,
+      }
     },
   }
 }
@@ -1021,12 +1134,13 @@ const SUBTREE_PAGES = 100
 
 type ListItem<K extends ListKind> = K extends "tree" ? TreeItem : K extends "entries" ? Entry : Memory
 
-/** 三份列表各自的地址。都是一页 100 条，游标另拼。 */
+/** 每份列表各自的地址。都是一页 100 条，游标另拼。 */
 function listPath(kind: ListKind, spaceId: string): string {
   const space = encodeURIComponent(spaceId)
   if (kind === "tree") return `/v2/spaces/${space}/tree?recursive=true&limit=100`
   if (kind === "entries") return `/v2/entries?space_id=${space}&limit=100`
-  return `/v2/memories?space_id=${space}&limit=100`
+  // Without `status` the engine lists candidates and confirmed memories only; the history lists ask for theirs.
+  return `/v2/memories?space_id=${space}&limit=100${kind === "memories" ? "" : `&status=${kind}`}`
 }
 
 /** 从 `cursor`（不给就从头）读一批，交回接着读的游标。 */

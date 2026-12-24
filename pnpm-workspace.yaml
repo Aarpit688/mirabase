@@ -9,6 +9,11 @@ overrides:
   "@vitest/mocker@4": ^4.1.12
   brace-expansion@2: ^2.1.7
   css-what@8: ^8.1.0
+  domutils@4: ^4.1.2
+  # domutils 3 has no fixed release, and linkedom needs htmlparser2 10. htmlparser2 10 itself calls only getFeed of
+  # domutils, so it runs with domutils 4. It also re-exports domutils as DomUtils, which then lacks seven functions of
+  # domutils 3, such as isTag; nothing here uses DomUtils. Remove this once linkedom needs a newer htmlparser2.
+  htmlparser2@10>domutils: ^4.1.2
   js-yaml@4: 4.3.3
   nanoid@3: ^3.3.18
   postcss@8: ^8.5.23

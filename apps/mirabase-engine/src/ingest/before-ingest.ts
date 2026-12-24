@@ -1,6 +1,7 @@
 import { normalizeDocumentText, type ParsedDocument } from "@mirabase/document-parsing"
 
 import { hookRegistry, runBeforeIngest } from "../adapters/registry/hooks.js"
+import { HOOK_TITLE_SOURCE } from "../entries/file-title.js"
 import { currentJobSignal } from "../jobs/job-signal.js"
 import type { LoadedCapture } from "./capture-source.js"
 import type { JobRow } from "./job-row.js"
@@ -20,9 +21,6 @@ const TEXT_BOUND_META_KEYS = ["page_ranges", "dom_anchor", "ocr_regions", "audio
  * modality, extractor, language, durations): the caller declared it or the engine measured it.
  */
 const SOURCE_QUOTING_META_KEYS = ["from", "to", "messageId", "attachments", "ebook", "parser_meta"]
-
-/** `documents.meta.title_source` when a hook gave the title: `resolveDocumentTitle` then stores that title and no other. */
-export const HOOK_TITLE_SOURCE = "ingest_hook"
 
 /**
  * Runs the deployment's `beforeIngest` hooks (`adapters/registry/hooks.ts`) on a parsed document. With no hook

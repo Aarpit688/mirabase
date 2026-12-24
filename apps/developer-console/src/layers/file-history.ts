@@ -110,8 +110,25 @@ export function historyOfListedVersions(listed: readonly ListedVersion[], more: 
     operation: version.updated_from === undefined ? "create" : "update",
     ...(version.edit === undefined ? {} : { edit: version.edit }),
     ...(version.written_by === undefined ? {} : { written_by: version.written_by }),
+    ...(version.proposal === undefined ? {} : { proposal: version.proposal }),
   }))
   return { versions, total: versions.length, olderNotListed: more }
+}
+
+/**
+ * The file's version list with what only the dossier says of a version (the operation, the key's name) joined in by id.
+ * The list decides which versions there are and which are proposals: the dossier names proposals without saying so.
+ */
+export function historyOfVersionList(listed: readonly ListedVersion[], more: boolean, dossier: Pick<Dossier, "stored_by"> | null | undefined): FileHistoryData {
+  const base = historyOfListedVersions(listed, more)
+  if (dossier === null || dossier === undefined) return base
+  const told = new Map(dossier.stored_by.data.map((version) => [version.version_id, version]))
+  return { ...base, total: Math.max(base.total, dossier.stored_by.versions), versions: base.versions.map((version) => ({ ...version, ...told.get(version.version_id), ...own(version) })) }
+}
+
+/** What the version list says itself wins over the dossier; its operation is only inferred, so it does not. */
+function own({ operation: _inferred, ...version }: HistoryVersion): Omit<HistoryVersion, "operation"> {
+  return version
 }
 
 /**
@@ -120,11 +137,14 @@ export function historyOfListedVersions(listed: readonly ListedVersion[], more: 
  */
 export function withWriters(history: FileHistoryData, listed: readonly ListedVersion[]): FileHistoryData {
   const writers = new Map(listed.flatMap((version) => (version.written_by === undefined ? [] : [[version.id, version.written_by] as const])))
+  // Only the version list says which versions were written as a proposal.
+  const proposals = new Map(listed.flatMap((version) => (version.proposal === undefined ? [] : [[version.id, version.proposal] as const])))
   return {
     ...history,
     versions: history.versions.map((version) => {
       const written = writers.get(version.version_id)
-      return written === undefined ? version : { ...version, written_by: written }
+      const proposal = proposals.get(version.version_id)
+      return { ...version, ...(written === undefined ? {} : { written_by: written }), ...(proposal === undefined ? {} : { proposal }) }
     }),
   }
 }

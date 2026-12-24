@@ -1,21 +1,15 @@
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { ApiError, type Api, type ApiKey, type ListKind, type OnboardingState, type Page, type Space } from "./api.ts"
 import { lookup, useI18n, type Language, type MessageKey } from "./i18n.ts"
-import { DataActionsContext, FileActions, useEntryProcessing, type Notice } from "./actions.tsx"
-import { knowledgeApi } from "./knowledge-api.ts"
-import { MemoryActions } from "./memory-actions.tsx"
-import { failureReasonText, FILE_STATE_LABEL, fileStateOf, stageOf, type Stage } from "./processing.ts"
-import { formatBytes } from "./snippets.ts"
-import { ModalityIcon, parsedSummary } from "./pages/DataView.tsx"
+import { FILE_STATE_LABEL, fileStateOf, type Stage } from "./processing.ts"
 import {
-  appendUnique, duplicateGroups, EMPTY_SNAPSHOT, isLiveMemory, mergeEntries, modalityOf, sourceIds, statsOf,
-  type Entry, type KnowledgeState, type Memory, type Snapshot, type Stats, type TreeItem,
+  appendUnique, EMPTY_SNAPSHOT, isComplete, listOf, MEMORY_LISTS, mergeEntries, statsOf, withHistory, withList,
+  type Entry, type KnowledgeState, type Memory, type MemoryList, type Snapshot, type Stats, type TreeItem,
 } from "./space-data.ts"
-import { recordHref } from "./overview-model.ts"
 import { tallyOf, type Tally } from "./tally.ts"
-import { CodeBlock, CopyButton, DocsLink, errorCodeOf, StateBlock, Time, useErrorText } from "./ui.tsx"
-import { lifeColor, lifeCounts, lifeStateOf, LIFE_SWATCH, type LifeState } from "./layers/memory-life.ts"
+import { errorCodeOf, useErrorText } from "./ui.tsx"
+import { lifeCounts, type LifeState } from "./layers/memory-life.ts"
 import { keptRead, keptWrite } from "./kept.ts"
 import { currentSpaceOf, loadSpaces, onSpaceAccountChange, setCurrentSpace, spaceState, spaceStoreOwner, useSpaces } from "./space-store.ts"
 
@@ -29,7 +23,13 @@ export type Board = {
   readonly spaces: readonly Space[]
   readonly space: Space | undefined
   readonly setSpace: (id: string) => void
+  /** What was read. On a board with history, `memories` holds the replaced, closed and rejected ones too (`withHistory`). */
   readonly snapshot: Snapshot
+  /**
+   * The board asks for the history lists and has not read them yet (a copy kept from a page that does not ask for them,
+   * or a failed read): how many memories are replaced, closed or rejected is not known, which is not none.
+   */
+  readonly historyUnread?: boolean
   readonly stats: Stats
   readonly liveKeys: number
   /** The keys not revoked, as the first page of the key list has them; empty for a member (the list is 403). */
@@ -51,13 +51,21 @@ export type Board = {
   readonly loadMore: (kind: ListKind) => void
   /** 正在接着读的那份列表。 */
   readonly loadingMore: ListKind | undefined
-  /** 从头重读一批记忆，换掉最前面那一段：处理还在提炼时，记忆的条数跟着变。 */
-  readonly refreshMemories: () => void
+  /**
+   * Reads every memory list the board holds again from its start, as many pages as it held (`REFRESH_PAGES` at most),
+   * and replaces each with what was read: after a review, a correction or a forget, and when processing moved on. A
+   * list that could not be read keeps what it held and is named in `snapshot.unread`. Resolves when the lists stand
+   * as the server has them: `true` when every list was read, also by a refresh asked for after this one.
+   */
+  readonly refreshMemories: () => Promise<boolean>
+  /** How many times `refreshMemories` was asked for: a search of the memories on the server reads again when it changes. */
+  readonly refreshes?: number
   /** 生效中的记忆和待确认的有几条：记忆列表没读完时只是已加载的那些，写成下限（“100+”）。 */
   readonly memoryTally: Tally
   /**
-   * The Memory page's own "In effect" and "Candidate" figures (`lifeStateOf`): the Overview chain shows these, so its
-   * numbers are the ones the page it links to shows. A lower bound while the list is not read to the end.
+   * The Memory page's own "In effect" and "Candidate" figures (`lifeStateOf`), so its
+   * numbers are the ones the page it links to shows. A lower bound while the list is not read to the end. After a
+   * refresh that failed it is what was loaded before, marked inexact: some of it may be gone since.
    */
   readonly inEffectTally: Tally
   readonly candidateTally: Tally
@@ -81,7 +89,7 @@ async function adminOnly<T>(load: Promise<Page<T>>): Promise<Page<T> | undefined
 }
 
 /**
- * What the board last read, kept for the tab. Overview, Files and Memory all
+ * What the board last read, kept for the tab. Home, Files and Memory all
  * use this board; each used to read everything again when it opened, behind skeletons. Now a page opens on the last
  * copy for its Space and reads again behind it. Keyed by the store's account, so a different account never sees it.
  */
@@ -93,10 +101,17 @@ onSpaceAccountChange(() => {
   keptBoards.clear()
   keptExtras = undefined
 })
+/** The most pages of 100 a refresh reads of one memory list; a list held further than that is cut back to them. */
+const REFRESH_PAGES = 5
+
 const keptKey = (spaceId: string) => `${spaceStoreOwner()}\u0000${spaceId}`
 const extrasOf = () => (keptExtras?.owner === spaceStoreOwner() ? keptExtras : undefined)
 
-export function useBoard(api: Api): Board {
+/** Every list a board can hold. */
+const LISTS: readonly ListKind[] = ["tree", "entries", ...MEMORY_LISTS]
+
+export function useBoard(api: Api, options: { /** Read the memories no longer in effect too (`HISTORY_LISTS`). */ readonly history?: boolean } = {}): Board {
+  const history = options.history === true
   const errorText = useErrorText()
   const shared = useSpaces(api)
   const spaces = shared.spaces ?? []
@@ -111,11 +126,26 @@ export function useBoard(api: Api): Board {
   const [error, setError] = useState("")
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined)
   const [denied, setDenied] = useState(false)
+  const [loadingMore, setLoadingMore] = useState<ListKind | undefined>(undefined)
   const generation = useRef(0)
+  // The Space the board shows now: an action's answer, or an Undo, that belongs to another Space refreshes nothing here.
+  const shownSpace = useRef(spaceId)
+  shownSpace.current = spaceId
+  // Each list has a turn number, raised when a read replaces the list from its start. An answer made for an earlier
+  // turn of a list is not written into it: a "load more" continues the list it was asked on, and the page's own read
+  // of a memory list gives way to a refresh that began after it and has read that list.
+  const listTurn = useRef<Partial<Record<ListKind, number>>>({})
+  const replaced = useCallback((kinds: readonly ListKind[]) => {
+    for (const kind of kinds) listTurn.current[kind] = (listTurn.current[kind] ?? 0) + 1
+    setLoadingMore((current) => (current !== undefined && kinds.includes(current) ? undefined : current))
+  }, [])
+  // Refreshes asked for: of two, the one asked for later has the later word.
+  const refreshRun = useRef(0)
 
   const load = useCallback(async (wanted: string | undefined, options: { readonly force?: boolean } = {}) => {
     generation.current += 1
     const mine = generation.current
+    const turnsBefore = { ...listTurn.current }
     // A Space with a kept copy shows it while the new read runs: no skeletons, no blank page.
     const target = wanted ?? spaceState().currentId
     const keptBefore = target === undefined ? undefined : keptBoards.get(keptKey(target))
@@ -124,11 +154,13 @@ export function useBoard(api: Api): Board {
       setSnapshot(keptBefore.snapshot)
     }
     setLoading(keptBefore === undefined)
+    // A "load more" still on its way belongs to the read before this one (`generation`): it is not waited for.
+    setLoadingMore(undefined)
     setError("")
     setErrorCode(undefined)
     // The Space's own lists are read beside the list of Spaces and keys, not after them: one round trip less on
     // every open and every switch. Used only when the list confirms that Space; otherwise it is read again below.
-    const early = target === undefined ? undefined : { id: target, read: api.snapshot(target) }
+    const early = target === undefined ? undefined : { id: target, read: api.snapshot(target, { history }) }
     early?.read.catch(() => undefined)
     try {
       const [spaceList, keyPage] = await Promise.all([loadSpaces(api, { force: options.force === true }), adminOnly(api.listKeys())])
@@ -148,11 +180,16 @@ export function useBoard(api: Api): Board {
         return
       }
       try {
-        const next = await (early !== undefined && early.id === space.id ? early.read : api.snapshot(space.id))
+        const next = await (early !== undefined && early.id === space.id ? early.read : api.snapshot(space.id, { history }))
         if (mine !== generation.current) return
-        setSnapshot(next)
+        // A memory list that a refresh has read since this read began stays as the refresh left it: that read is the
+        // later one. Every other list is this read's, and a "load more" asked for on the kept copy of one is dropped.
+        // (Where the Space read is not the one that was shown, no list held is its own.)
+        const refreshed = target === undefined || space.id === target ? MEMORY_LISTS.filter((list) => listTurn.current[list] !== turnsBefore[list]) : []
+        replaced(LISTS.filter((kind) => !(refreshed as readonly ListKind[]).includes(kind)))
+        setSnapshot((current) => refreshed.reduce((merged, list) => withList(merged, list, listOf(current, list)), next))
         setDenied(false)
-        keptBoards.set(keptKey(space.id), { snapshot: next })
+        if (refreshed.length === 0) keptBoards.set(keptKey(space.id), { snapshot: next })
       } catch (caught) {
         if (!(caught instanceof ApiError && caught.code === "api_key_required")) throw caught
         if (mine !== generation.current) return
@@ -161,13 +198,17 @@ export function useBoard(api: Api): Board {
       }
     } catch (caught) {
       if (mine === generation.current) {
+        // What is held of the memory lists is from before this read, or nothing: no count is made exact from it. A list
+        // that a refresh has read since this read began is current.
+        const stale = (history ? MEMORY_LISTS : ["memories" as const]).filter((list) => listTurn.current[list] === turnsBefore[list])
+        setSnapshot((current) => stale.reduce((next, list) => withList(next, list, { ...listOf(next, list), failed: true }), current))
         setError(errorText(caught))
         setErrorCode(errorCodeOf(caught))
       }
     } finally {
       if (mine === generation.current) setLoading(false)
     }
-  }, [api, errorText])
+  }, [api, errorText, history, replaced])
 
   useEffect(() => { void load(spaceId) }, [load])
   // Keep what the page has now (polls, "load more") for the next page that opens this Space.
@@ -183,52 +224,80 @@ export function useBoard(api: Api): Board {
     })
   }, [])
 
-  const [loadingMore, setLoadingMore] = useState<ListKind | undefined>(undefined)
   const loadMore = useCallback((kind: ListKind) => {
     const cursor = snapshot.more[kind]
     if (spaceId === undefined || cursor === undefined || loadingMore !== undefined) return
     const mine = generation.current
+    const turn = listTurn.current[kind]
+    const live = () => mine === generation.current && turn === listTurn.current[kind]
     setLoadingMore(kind)
     setError("")
     api.more(kind, spaceId, cursor).then((batch) => {
-      if (mine !== generation.current) return
+      if (!live()) return
       setSnapshot((current) => {
+        if (kind !== "tree" && kind !== "entries") {
+          const { items, failed } = listOf(current, kind)
+          const held = appendUnique(items ?? [], batch.items as readonly Memory[])
+          return withList(current, kind, { items: held, failed, ...(batch.next === undefined ? {} : { next: batch.next }) })
+        }
         const more = { ...current.more }
         if (batch.next === undefined) delete more[kind]
         else more[kind] = batch.next
         const next = kind === "tree"
           ? { ...current, tree: appendUnique(current.tree, batch.items as readonly TreeItem[]) }
-          : kind === "entries"
-            ? { ...current, entries: appendUnique(current.entries, batch.items as readonly Entry[]) }
-            : { ...current, memories: appendUnique(current.memories, batch.items as readonly Memory[]) }
+          : { ...current, entries: appendUnique(current.entries, batch.items as readonly Entry[]) }
         return { ...next, more, truncated: Object.keys(more).length > 0 }
       })
     }, (caught: unknown) => {
-      if (mine === generation.current) setError(errorText(caught))
+      if (live()) setError(errorText(caught))
     }).finally(() => {
-      if (mine === generation.current) setLoadingMore(undefined)
+      if (live()) setLoadingMore(undefined)
     })
   }, [api, spaceId, snapshot.more, loadingMore, errorText])
 
-  const refreshMemories = useCallback(() => {
-    if (spaceId === undefined) return
+  const [refreshes, setRefreshes] = useState(0)
+  const latest = useRef(snapshot)
+  latest.current = snapshot
+  const lastRefresh = useRef<Promise<boolean> | undefined>(undefined)
+  const refreshMemories = useCallback((): Promise<boolean> => {
+    // Asked from a card or a notice drawn for another Space (the Space was switched since): its lists are not this Space's.
+    if (spaceId === undefined || spaceId !== shownSpace.current) return Promise.resolve(false)
     const mine = generation.current
-    api.more("memories", spaceId).then((batch) => {
-      if (mine !== generation.current) return
-      setSnapshot((current) => {
-        const reachedEnd = batch.next === undefined
-        const more = { ...current.more }
-        // 读到了末尾：记忆一共就这些。没读到末尾时，原来接着读的位置不变。
-        if (reachedEnd) delete more.memories
-        else if (current.more.memories === undefined && current.memories.length <= batch.items.length) more.memories = batch.next
-        return { ...current, memories: mergeEntries(current.memories, batch.items, reachedEnd), more, truncated: Object.keys(more).length > 0 }
-      })
-    }, () => undefined)
-  }, [api, spaceId])
+    refreshRun.current += 1
+    const run = refreshRun.current
+    setRefreshes(run)
+    // A review, a correction or an edit moves a memory from the default list to a history list: they are read together.
+    const lists: readonly MemoryList[] = history ? MEMORY_LISTS : ["memories"]
+    // From the start, as far as the list was held: a memory closed just now is as old as it was written, so it can be
+    // anywhere in its new list, and one page merged into the rest would leave it out and the count one short.
+    const pagesOf = (list: MemoryList) => Math.min(REFRESH_PAGES, Math.max(1, Math.ceil((latest.current[list]?.length ?? 0) / 100)))
+    const done: Promise<boolean> = Promise.all(lists.map(async (list) => ({ list, batch: await api.more(list, spaceId, undefined, pagesOf(list)).catch(() => undefined) }))).then((reads) => {
+      // A switch of the Space starts a read of its own, so `generation` answers for the Space too.
+      if (mine !== generation.current) return false
+      // A refresh asked for later has the later word, whichever answers first: it answers for this one too.
+      if (run !== refreshRun.current) return lastRefresh.current ?? false
+      // Each list stands on its own: one that was read replaces what was held, and a "load more" on its way for it is
+      // dropped; one that failed keeps what it held, and is said to be unread.
+      replaced(reads.flatMap(({ list, batch }) => (batch === undefined ? [] : [list])))
+      setSnapshot((current) => reads.reduce(
+        (next, { list, batch }) => withList(next, list, batch === undefined ? { ...listOf(next, list), failed: true } : { ...batch, failed: false }),
+        current,
+      ))
+      return reads.every(({ batch }) => batch !== undefined)
+    })
+    lastRefresh.current = done
+    return done
+  }, [api, spaceId, history, replaced])
 
-  const stats = useMemo(() => statsOf(snapshot), [snapshot])
-  const states = useMemo(() => lifeCounts(snapshot.memories), [snapshot])
-  const memoriesComplete = snapshot.more.memories === undefined
+  // A copy kept from the Memory page holds history lists; a board that does not ask for them leaves them out. The joined
+  // memories change only when a memory list does, not on every poll of the files: what reads from them is not asked again.
+  const { memories: current, superseded, rejected, unread } = snapshot
+  const memories = useMemo(() => (history ? withHistory({ memories: current, superseded, rejected, unread }) : current), [current, superseded, rejected, unread, history])
+  const shown = useMemo(() => ({ ...snapshot, memories }), [snapshot, memories])
+  const stats = useMemo(() => statsOf(shown), [shown])
+  const states = useMemo(() => lifeCounts(memories), [memories])
+  // The board's own three counts are of the default list.
+  const memoriesComplete = isComplete(snapshot, "memories")
   return {
     api,
     spaces,
@@ -244,7 +313,8 @@ export function useBoard(api: Api): Board {
       }
       void load(id)
     },
-    snapshot,
+    snapshot: shown,
+    historyUnread: history && (snapshot.superseded === undefined || snapshot.rejected === undefined),
     stats,
     liveKeys: keys.length,
     keys,
@@ -259,6 +329,7 @@ export function useBoard(api: Api): Board {
     loadMore,
     loadingMore,
     refreshMemories,
+    refreshes,
     // What is loaded: the total once the list is read to its end, a lower bound ("100+") before. The board does not read
     // further pages only to count them (each is a full list query on the server); the next page is read on scroll.
     memoryTally: tallyOf(stats.memories, memoriesComplete),
@@ -280,7 +351,7 @@ export type OnboardingData = {
 
 /** 进概览读一次；某一步在等的时候由清单弹窗自己轮询（`watchMilestone`），读到的新状态经 `update` 交回来。 */
 export function useOnboarding(api: Api, enabled: boolean): OnboardingData {
-  // The milestones last read in this tab draw at once, so the Overview's setup line does not arrive a beat after the
+  // The milestones last read in this tab draw at once, so Home's setup line does not arrive a beat after the
   // page; the read behind them replaces them.
   const kept = enabled ? keptRead<{ readonly state: OnboardingState | undefined }>("onboarding") : undefined
   const [state, setState] = useState<OnboardingState | undefined>(kept?.state)
@@ -308,7 +379,7 @@ export const STATE_LABEL: Readonly<Record<KnowledgeState, MessageKey>> = {
 }
 /** The name of each memory state, from `lifeStateOf`: the one vocabulary of the Memory page. */
 export const LIFE_LABEL: Readonly<Record<LifeState, MessageKey>> = {
-  in_effect: "status.in_effect", candidate: "status.candidate", dormant: "status.dormant", replaced: "status.replaced",
+  in_effect: "status.in_effect", candidate: "x.status.toReview", dormant: "status.dormant", replaced: "status.replaced",
   superseded: "status.superseded", rejected: "status.rejected", forgotten: "status.forgotten",
 }
 /** One short definition per state: the chips' titles and the Lifecycle help. */
@@ -336,500 +407,7 @@ export function StateMeter({ state, stage }: { readonly state: KnowledgeState; r
   )
 }
 
-/** A memory state's swatch: its glyph in its colour (`LIFE_SWATCH`), the same mark the graph and the Lifecycle draw. */
-export function LifeMark({ state }: { readonly state: LifeState }) {
-  return <span className="life-mark" data-state={state} style={{ color: lifeColor(state) }} aria-hidden="true">{LIFE_SWATCH[state].glyph}</span>
-}
-
-/** A memory's state as a chip: swatch and name, with the state's one-line definition as its title. */
-export function StatusChip({ state }: { readonly state: LifeState }) {
-  const { t } = useI18n()
-  return <span className="chip life-chip" title={t(LIFE_HINT[state])}><LifeMark state={state} />{t(LIFE_LABEL[state])}</span>
-}
-
-/** Entries read by id for a memory's sources outside the loaded list, kept for the tab: `deleted` is a 404. */
-const lookedUp = new Map<string, Entry | "deleted" | "failed">()
-/** The reads under way, shared: a component mounted while one runs waits for it instead of skipping the id. */
-const lookingUp = new Map<string, Promise<void>>()
-
-function lookUpEntry(api: Api, id: string): Promise<void> {
-  const running = lookingUp.get(id)
-  if (running !== undefined) return running
-  const read = api.entry(id).then(
-    (entry) => { lookedUp.set(id, entry) },
-    (caught: unknown) => { lookedUp.set(id, caught instanceof ApiError && caught.status === 404 ? "deleted" : "failed") },
-  ).finally(() => { lookingUp.delete(id) })
-  lookingUp.set(id, read)
-  return read
-}
-
-/**
- * Reads, once each, the Entries a memory cites that the board has not loaded. Every mount subscribes to the
- * read under way, so unmounting and mounting again (StrictMode, or a card closed and reopened) still draws the result;
- * a read that failed is tried again on the next mount.
- */
-function useEntryLookups(api: Api, ids: readonly string[]): ReadonlyMap<string, Entry | "deleted" | "failed"> {
-  const [, setRound] = useState(0)
-  const key = ids.join("|")
-  useEffect(() => {
-    let live = true
-    for (const id of ids.slice(0, 20)) {
-      const known = lookedUp.get(id)
-      if (known !== undefined && known !== "failed") continue
-      void lookUpEntry(api, id).then(() => { if (live) setRound((round) => round + 1) })
-    }
-    return () => { live = false }
-    // `key` stands for `ids`, whose array is new on every render.
-  }, [api, key])
-  return lookedUp
-}
-
-/**
- * A memory's sources: every id it cites, loaded or not. One outside the loaded list is read by id; until then, or when
- * the read fails, its row says "Source not loaded", and "Source deleted" when it is gone.
- */
-export function MemorySources({ api, ids, entries, onSelect }: {
-  readonly api: Api
-  readonly ids: readonly string[]
-  readonly entries: readonly Entry[]
-  readonly onSelect: (selection: Selection) => void
-}) {
-  const { t } = useI18n()
-  const known = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
-  const looked = useEntryLookups(api, ids.filter((id) => !known.has(id)))
-  if (ids.length === 0) return <p className="small muted">{t("memory.source.none")}</p>
-  return (
-    <ul className="detail-list">
-      {ids.map((id) => {
-        const found = known.get(id) ?? looked.get(id)
-        if (found === undefined || typeof found === "string") {
-          return <li key={id} className="detail-list-note muted small"><span className="glyph glyph-file" aria-hidden="true" />{t(found === "deleted" ? "memory.source.deleted" : "memory.source.notLoaded")}</li>
-        }
-        return (
-          <li key={id}>
-            <button type="button" onClick={() => { onSelect({ kind: "file", id, entry: found }) }}>
-              <span className={`glyph glyph-file glyph-${found.knowledge.state}`} aria-hidden="true" /><PathText path={entryName(found)} />
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/**
- * The memories next to one in its value chain: the older one it replaces (`supersedes`, or an old value whose
- * `replaced_by` points at it) and the one that took over from it (`replaced_by`, or a memory whose `supersedes` names
- * it: how a memory closed by consolidation finds its successor).
- */
-export function memoryNeighbours(memories: readonly Memory[], memory: Memory): { readonly older: Memory | undefined; readonly successor: { readonly id: string; readonly text: string } | undefined } {
-  const older = (memory.supersedes === undefined ? undefined : memories.find((item) => item.id === memory.supersedes))
-    ?? memories.find((item) => item.replaced_by?.id === memory.id)
-  const successor = memory.replaced_by ?? memories.find((item) => item.supersedes === memory.id)
-  return { older, successor: successor === undefined ? undefined : { id: successor.id, text: successor.text } }
-}
-
 /** 记忆的种类按界面语言写；认不得的种类原样给。 */
 export function kindLabel(kind: string, language: Language): string {
   return lookup(language, `mkind.${kind}`, kind)
-}
-
-/** 详情里的 ID：点一下复制，按钮上说一声“已复制”。写代码时要的就是它。 */
-function CopyId({ id, label }: { readonly id: string; readonly label?: string }) {
-  const { t } = useI18n()
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      type="button" className="id-copy" aria-label={label ?? t("detail.copyId")}
-      onClick={() => { void navigator.clipboard?.writeText(id).then(() => { setCopied(true); setTimeout(() => { setCopied(false) }, 1200) }) }}
-    >
-      <code>{id}</code>{copied && <span>{t("detail.copied")}</span>}
-    </button>
-  )
-}
-
-/** The address that opens this file's card, to share: the Files page with the file selected. */
-function linkTo(entryId: string): string {
-  const href = recordHref({ kind: "file", id: entryId })
-  return typeof location === "undefined" ? href : new URL(href, location.href).href
-}
-
-function entryName(entry: Entry): string {
-  return entry.file?.path ?? entry.title
-}
-
-/** 一条路径：目录写淡一些，文件名照常，一眼看到的是文件名。文字和原来一样，只是分成两段。 */
-function PathText({ path }: { readonly path: string }) {
-  const cut = path.lastIndexOf("/") + 1
-  if (cut <= 1) return <>{path}</>
-  return <span className="path-text"><span className="path-dir">{path.slice(0, cut)}</span>{path.slice(cut)}</span>
-}
-
-/**
- * The memories distilled from one file, asked of the engine by file (`GET /v2/memories?entry_id=`, session-readable):
- * the board holds only the first memories of the Space, so filtering those undercounts a large Space or a deep link.
- * `more`: the engine has more than the page it sent. Nothing while it is read, or when it cannot be read.
- */
-function useEntryMemories(api: Api | undefined, entryId: string | undefined, loaded: readonly Memory[]): { readonly memories: readonly Memory[]; readonly more: boolean } | undefined {
-  const [found, setFound] = useState<{ readonly entryId: string; readonly memories: readonly Memory[]; readonly more: boolean } | undefined>(undefined)
-  useEffect(() => {
-    if (api === undefined || entryId === undefined) return
-    let live = true
-    // Read again when the board's memories change (a review, a reprocess): the count follows them.
-    knowledgeApi(api).memoriesOf(entryId).then(
-      (page) => { if (live) setFound({ entryId, memories: page.data, more: page.next_cursor !== undefined }) },
-      () => { if (live) setFound(undefined) },
-    )
-    return () => { live = false }
-  }, [api, entryId, loaded])
-  return found?.entryId === entryId ? found : undefined
-}
-
-const FLOATING_CARD = "(max-width: 1199px)"
-
-/** Whether the card would float over the page now: then it starts hidden beside a preview. */
-export function cardFloats(): boolean {
-  return typeof matchMedia === "function" && matchMedia(FLOATING_CARD).matches
-}
-
-/** The card floats over the page below 1200px: it is then a dialog (not modal) for a screen reader. */
-function useFloatingCard(): boolean {
-  const [floating, setFloating] = useState(() => typeof matchMedia === "function" && matchMedia(FLOATING_CARD).matches)
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return
-    const query = matchMedia(FLOATING_CARD)
-    const update = () => { setFloating(query.matches) }
-    update()
-    query.addEventListener("change", update)
-    return () => { query.removeEventListener("change", update) }
-  }, [])
-  return floating
-}
-
-type CardHeading = { readonly ref: RefObject<HTMLHeadingElement | null>; readonly id: string }
-type CardProps = { readonly role?: "dialog"; readonly "aria-modal"?: false; readonly "aria-labelledby"?: string }
-
-/** How many related files a card lists before "Show all". */
-const RELATED_SHOWN = 5
-
-/**
- * The command that reads a file's bytes with an API key. A console session cannot read file content (content reads
- * need an API key), so the card offers the call instead of a preview.
- */
-export function fileReadCommand(apiUrl: string, spaceId: string, path: string): string {
-  const url = `${apiUrl}/v2/spaces/${encodeURIComponent(spaceId)}/files?path=${encodeURIComponent(path)}`
-  return `curl '${url.replaceAll("'", `'\\''`)}' \\\n  -H "Authorization: Bearer $MIRABASE_API_KEY"`
-}
-
-/**
- * The files related to one, in two disjoint lists: the same bytes (one sha256 in the tree), and the files a memory in
- * effect cites together with it.
- */
-export function relatedFiles(snapshot: Pick<Snapshot, "tree" | "memories">, entryId: string): { readonly same: readonly string[]; readonly shared: readonly string[] } {
-  const same = new Set<string>()
-  for (const group of duplicateGroups(snapshot.tree)) {
-    if (group.includes(entryId)) for (const id of group) if (id !== entryId) same.add(id)
-  }
-  const shared = new Set<string>()
-  for (const memory of snapshot.memories) {
-    if (!isLiveMemory(memory)) continue
-    const ids = sourceIds(memory)
-    if (ids.includes(entryId)) for (const id of ids) if (id !== entryId && !same.has(id)) shared.add(id)
-  }
-  return { same: [...same], shared: [...shared] }
-}
-
-/** One list of related files in a card: the first few, then "Show all". */
-function RelatedList({ title, ids, entries, onSelect }: {
-  readonly title: (count: number) => string
-  readonly ids: readonly string[]
-  readonly entries: readonly Entry[]
-  readonly onSelect: (selection: Selection) => void
-}) {
-  const { t } = useI18n()
-  const [all, setAll] = useState(false)
-  const known = ids.flatMap((id) => entries.filter((entry) => entry.id === id))
-  if (known.length === 0) return null
-  const shown = all ? known : known.slice(0, RELATED_SHOWN)
-  return (
-    <>
-      <h4>{title(known.length)}</h4>
-      <ul className="detail-list">
-        {shown.map((twin) => (
-          <li key={twin.id}>
-            <button type="button" title={entryName(twin)} onClick={() => { onSelect({ kind: "file", id: twin.id, entry: twin }) }}>
-              <span className={`glyph glyph-file glyph-${twin.knowledge.state}`} aria-hidden="true" /><PathText path={entryName(twin)} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {!all && known.length > RELATED_SHOWN && (
-        <button type="button" className="text-link detail-more" onClick={() => { setAll(true) }}>{t("detail.showAll")}</button>
-      )}
-    </>
-  )
-}
-
-/** "Read this file through the API →": opens the copyable read command under it. */
-function ReadThroughApi({ apiUrl, spaceId, path }: { readonly apiUrl: string; readonly spaceId: string; readonly path: string }) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="detail-read">
-      <button type="button" className="text-link next-link detail-read-toggle" aria-expanded={open} onClick={() => { setOpen((current) => !current) }}>
-        {t("files.readApi")}<span aria-hidden="true"> →</span>
-      </button>
-      {open && <CodeBlock code={fileReadCommand(apiUrl, spaceId, path)} label={t("files.readApiCode")} wrap />}
-    </div>
-  )
-}
-
-/**
- * A file's card: kind, name, summary; Path, Source type, Status (once, with the sub-stage the processing record adds),
- * Size, what parsing produced, Created, Modified (the same date as the table's column), the reader's role, and the file
- * ID last; a failure says why in one red note; then its sources, actions, the memories extracted from it (asked by
- * file, "N+" when there are more) and the files related to it.
- */
-function FileDetail({ board, selection, onSelect, close, heading, card, action, confirm, footer, asked, inPreview, onKeyDown }: {
-  readonly board: Board
-  readonly selection: Selection
-  readonly onSelect: (selection: Selection | undefined) => void
-  readonly close: ReactNode
-  /** The card's title: `Detail` moves focus to it when the card opens, and names the floating dialog by it. */
-  readonly heading: CardHeading
-  readonly card: CardProps
-  readonly action?: ReactNode
-  readonly confirm?: ReactNode
-  readonly footer?: ReactNode
-  /** The memories distilled from the file, asked by file (`useEntryMemories`); `undefined` while read or where it cannot be. */
-  readonly asked: { readonly memories: readonly Memory[]; readonly more: boolean } | undefined
-  /** The card is beside the preview of this file: it offers no Preview button. */
-  readonly inPreview: boolean
-  /** Keys pressed in the card: Esc hides a card that floats beside a preview (`Detail`). */
-  readonly onKeyDown?: ((event: ReactKeyboardEvent<HTMLElement>) => void) | undefined
-}) {
-  const { t, language } = useI18n()
-  const actions = useContext(DataActionsContext)
-  const { snapshot } = board
-  const entry = snapshot.entries.find((item) => item.id === selection.id) ?? selection.entry
-  const { processing, reset } = useEntryProcessing(actions?.api, entry)
-  const related = useMemo(() => relatedFiles(snapshot, selection.id), [snapshot, selection.id])
-  if (entry === undefined) return null
-  // Asked by file when it could be; else the memories loaded for the Space, which may stop short of all of them.
-  const cited = asked?.memories ?? snapshot.memories.filter((memory) => sourceIds(memory).includes(entry.id))
-  const citedMore = asked === undefined ? snapshot.more.memories !== undefined : asked.more
-  const modality = modalityOf(entry)
-  const parsed = parsedSummary(entry.knowledge.parsed, modality, t, language)
-  const stage = stageOf(entry.knowledge.state, processing)
-  const failed = stage === "failed"
-  // The latest version failed while an earlier one is still indexed: search keeps using that one.
-  const olderServed = processing?.status === "failed" && (processing.knowledge_state === "searchable" || processing.knowledge_state === "indexed")
-  const code = processing?.error?.code ?? entry.knowledge.error?.code
-  const zero: MessageKey = failed ? "detail.memoriesFailed" : stage === "ready" ? "detail.noMemories" : "detail.memoriesPending"
-  return (
-    <aside className="detail" aria-label={t("detail.file")} {...card} onKeyDown={onKeyDown}>
-      <header><p className="detail-kind"><ModalityIcon modality={modality} />{t(`kind.${modality}`)}</p>{close}</header>
-      <h3 ref={heading.ref} id={heading.id} tabIndex={-1}>{entry.title}</h3>
-      {entry.summary !== undefined && entry.summary !== "" && <p className="detail-summary">{entry.summary}</p>}
-      <dl>
-        {entry.file !== null && <><dt>{t("detail.path")}</dt><dd><code>{entry.file.path}</code></dd></>}
-        {entry.url !== undefined && <><dt>{t("files.url")}</dt><dd><code>{entry.url}</code></dd></>}
-        {entry.source_type !== undefined && <><dt>{t("detail.sourceType")}</dt><dd>{lookup(language, `sourceType.${entry.source_type}`, entry.source_type)}</dd></>}
-        <dt>{t("detail.state")}</dt><dd><StateMeter state={entry.knowledge.state} stage={stage} /></dd>
-        {entry.file !== null && <><dt>{t("detail.size")}</dt><dd>{formatBytes(entry.file.size, language)}</dd></>}
-        {parsed !== "" && <><dt>{t("detail.parsed")}</dt><dd>{parsed}</dd></>}
-        <dt>{t("detail.created")}</dt><dd><Time value={entry.created_at} /></dd>
-        <dt>{t("detail.modified")}</dt><dd><Time value={entry.file?.modified_at ?? entry.updated_at} /></dd>
-        {entry.access !== undefined && <><dt>{t("spaces.role")}</dt><dd>{lookup(language, `spaces.role.${entry.access.role}`, entry.access.role)}</dd></>}
-        <dt>{t(entry.file === null ? "detail.sourceId" : "files.id")}</dt>
-        <dd><CopyId id={entry.id} label={t(entry.file === null ? "detail.copySourceId" : "files.copyId")} /> <CopyButton value={linkTo(entry.id)} label={t("detail.copyLink")} /></dd>
-      </dl>
-      {failed && (
-        <p className="note note-error small">
-          {t(olderServed ? "detail.olderServed" : "detail.failed")}<br />{failureReasonText(code, language)}
-        </p>
-      )}
-      {action}
-      <FileActions entry={entry} processing={processing} onReprocessing={reset} inPreview={inPreview} />
-      {confirm}
-      {entry.file !== null && <ReadThroughApi apiUrl={board.api.baseUrl} spaceId={entry.space_id} path={entry.file.path} />}
-      <h4>{t("detail.memories", { count: `${String(cited.length)}${citedMore ? "+" : ""}` })}</h4>
-      {cited.length === 0
-        ? <p className="small muted">{t(zero)}</p>
-        : (
-          <ul className="detail-list">
-            {cited.map((memory) => (
-              <li key={memory.id}>
-                <button type="button" onClick={() => { onSelect({ kind: "memory", id: memory.id, memory }) }}>
-                  <LifeMark state={lifeStateOf(memory)} />{memory.text}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      <RelatedList title={(count) => t("detail.sameContent", { count })} ids={related.same} entries={snapshot.entries} onSelect={onSelect} />
-      <RelatedList title={(count) => t("detail.sharesMemories", { count })} ids={related.shared} entries={snapshot.entries} onSelect={onSelect} />
-      {footer}
-    </aside>
-  )
-}
-
-/**
- * 选中一个文件或一条记忆时浮在右边的一张卡：它是什么、处在什么状态、连着谁。连着的东西都能点过去。
- * 没选东西时不占地方：列表、卡片墙和脑图都用满整个宽度。Esc 关掉。
- */
-export function Detail({ board, selection, onSelect, action, confirm, footer, notify, beside }: {
-  readonly board: Board
-  readonly selection: Selection | undefined
-  readonly onSelect: (selection: Selection | undefined) => void
-  /** Shown under the facts of the card: the Source chain button. */
-  readonly action?: ReactNode
-  /** A file card's confirmation (Move to trash), directly under the card's buttons that opened it. */
-  readonly confirm?: ReactNode
-  /** Shown at the end of the card: related memories. */
-  readonly footer?: ReactNode
-  /** Where the result of a memory action is announced (with its undo). Without it the card offers no memory actions. */
-  readonly notify?: (notice: Notice) => void
-  /**
-   * The card sits beside the preview of its file: the preview owns focus and Esc, the card has no Preview button, and
-   * its close button only hides it (`onHide`), leaving the preview open.
-   */
-  readonly beside?: { readonly onHide: () => void }
-}) {
-  const { t, language } = useI18n()
-  const { snapshot } = board
-  const open = selection !== undefined
-  const asked = useEntryMemories(board.api, selection?.kind === "file" ? selection.id : undefined, snapshot.memories)
-  const besidePreview = beside !== undefined
-  // Esc closes one layer: a palette, picker or drawer above the card answers it first and marks it handled.
-  useEffect(() => {
-    if (!open || besidePreview) return
-    // Only the top layer closes: the Sources drawer over the card takes Escape first (`ChainHost`), and a key another
-    // layer already handled (a confirmation panel) leaves the card open.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(".chain-drawer") !== null) return
-      onSelect(undefined)
-    }
-    window.addEventListener("keydown", onKey)
-    return () => { window.removeEventListener("keydown", onKey) }
-  }, [open, onSelect, besidePreview])
-  // The card is after the whole table in the page: it takes focus when it opens (and for the next record opened from
-  // inside it) and gives it back to what opened it when it closes.
-  const title = useRef<HTMLHeadingElement>(null)
-  const titleId = useId()
-  const focusedFor = useRef<string | undefined>(undefined)
-  const opener = useRef<HTMLElement | null>(null)
-  const recordKey = selection === undefined ? undefined : `${selection.kind}:${selection.id}`
-  useEffect(() => {
-    if (recordKey === undefined || besidePreview) {
-      focusedFor.current = undefined
-      return
-    }
-    if (title.current === null || focusedFor.current === recordKey) return
-    if (focusedFor.current === undefined) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    focusedFor.current = recordKey
-    title.current.focus({ preventScroll: true })
-    title.current.scrollIntoView?.({ block: "nearest" })
-  })
-  useEffect(() => {
-    if (!open || besidePreview) return
-    return () => {
-      const back = opener.current
-      opener.current = null
-      if (back?.isConnected === true && back !== document.body) back.focus()
-    }
-  }, [open, besidePreview])
-  const floating = useFloatingCard()
-  const cardProps: CardProps = floating ? { role: "dialog", "aria-modal": false, "aria-labelledby": titleId } : {}
-  // Beside a preview, a card that floats over it is a layer of its own: Esc inside it hides it, and the preview stays.
-  // Only for keys pressed in the card itself, not in a drawer drawn elsewhere from it.
-  const hideOnEscape = beside !== undefined && floating
-    ? (event: ReactKeyboardEvent<HTMLElement>) => {
-      if (event.key !== "Escape" || event.defaultPrevented || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
-      event.preventDefault()
-      beside.onHide()
-    }
-    : undefined
-  if (selection === undefined) return null
-
-  // Close is a text button (only Refresh is icon-only); Escape still closes the card. Beside a preview it only hides the card.
-  const close = <button type="button" className="button button-small button-quiet detail-close" onClick={() => { if (beside === undefined) onSelect(undefined); else beside.onHide() }}>{t("common.close")}</button>
-  if (selection.kind === "file") return <FileDetail board={board} selection={selection} onSelect={onSelect} close={close} heading={{ ref: title, id: titleId }} card={cardProps} action={action} confirm={confirm} footer={footer} asked={asked} inPreview={besidePreview} onKeyDown={hideOnEscape} />
-
-  const memory = snapshot.memories.find((item) => item.id === selection.id) ?? selection.memory
-  if (memory === undefined) return null
-  const state = lifeStateOf(memory)
-  const { older, successor } = memoryNeighbours(snapshot.memories, memory)
-  const successorState = successor === undefined ? undefined : snapshot.memories.find((item) => item.id === successor.id)
-  // A memory that has ended points at what took over: the newer value, or the memory it was merged into.
-  const ended = state === "replaced" || state === "superseded"
-  return (
-    <aside className="detail" aria-label={t("detail.memory")} {...cardProps}>
-      <header><p className="detail-kind">{t("detail.memory")}</p>{close}</header>
-      <h3 ref={title} id={titleId} tabIndex={-1}>{memory.text}</h3>
-      <dl>
-        <dt>{t("detail.kind")}</dt><dd>{kindLabel(memory.kind, language)}</dd>
-        <dt>{t("detail.state")}</dt><dd><StatusChip state={state} /></dd>
-        {state === "dormant" && memory.dormant !== undefined && <><dt>{t("memory.dormant.reason")}</dt><dd>{t(`memory.dormant.${memory.dormant.reason}`)}</dd></>}
-        {memory.valid_from !== undefined && <><dt>{t("memory.validFrom")}</dt><dd><Time value={memory.valid_from} /></dd></>}
-        {memory.valid_to !== undefined && <><dt>{t("memory.validTo")}</dt><dd><Time value={memory.valid_to} /></dd></>}
-        <dt>{t("detail.updated")}</dt><dd><Time value={memory.updated_at} /></dd>
-        <dt>{t("memory.id")}</dt><dd><CopyId id={memory.id} label={t("memory.copyId")} /></dd>
-      </dl>
-      {state === "candidate" && (
-        <p className="small muted detail-hint">{t("memory.candidate.hint")} <DocsLink path="/memory">{t("memory.candidate.docs")}</DocsLink></p>
-      )}
-      {notify !== undefined && <MemoryActions api={board.api} space={board.space} memory={memory} onChanged={board.refreshMemories} onSelect={onSelect} notify={notify} />}
-      {action}
-      {(successor !== undefined || ended) && (
-        <>
-          <h4>{t(state === "superseded" ? "memory.mergedInto" : "detail.current")}</h4>
-          <ul className="detail-list">
-            {successor === undefined
-              ? <li className="detail-list-note muted small">{t("memory.successor.notLoaded")}</li>
-              : (
-                <li>
-                  <button type="button" onClick={() => { onSelect({ kind: "memory", id: successor.id }) }}>
-                    <LifeMark state={successorState === undefined ? "in_effect" : lifeStateOf(successorState)} />{successor.text}
-                  </button>
-                </li>
-              )}
-          </ul>
-        </>
-      )}
-      <h4>{t("detail.sources", { count: sourceIds(memory).length })}</h4>
-      <MemorySources api={board.api} ids={sourceIds(memory)} entries={snapshot.entries} onSelect={onSelect} />
-      {older !== undefined && (
-        <>
-          <h4>{t("detail.replaces")}</h4>
-          <ul className="detail-list">
-            <li><button type="button" onClick={() => { onSelect({ kind: "memory", id: older.id }) }}><LifeMark state={lifeStateOf(older)} />{older.text}</button></li>
-          </ul>
-        </>
-      )}
-      {footer}
-    </aside>
-  )
-}
-
-/** 数据面读不到、还在加载、出错，三种情况共用一处说明。出错时带重试：只能刷新整个浏览器太重了。 */
-export function BoardNotice({ board }: { readonly board: Board }) {
-  const { t } = useI18n()
-  if (board.error !== "") {
-    return (
-      <StateBlock
-        tone="error" title={t("board.error.title")}
-        action={<button type="button" className="button button-primary" onClick={board.reload}>{t("common.retry")}</button>}
-      >
-        {board.error}
-      </StateBlock>
-    )
-  }
-  if (board.denied) return <p className="note note-warning" role="status">{t("board.denied")}</p>
-  if (board.extrasUnread) return <p className="note note-warning" role="status">{t("board.extrasUnread")}</p>
-  return null
-}
-
-export function memoryOf(snapshot: Snapshot, id: string): Memory | undefined {
-  return snapshot.memories.find((memory) => memory.id === id)
 }

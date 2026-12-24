@@ -27,8 +27,8 @@
 #                             `doctor`, `models`, `reindex` and the starter's `agent` and `console` use the one
 #                             Mirabase project that runs from this checkout (a starter from another directory: only
 #                             `doctor`, `agent` and `console`). The starter's `agent` and `console` say which project,
-#                             address and key they use, and when several Mirabase projects run and none is named they
-#                             list them and ask for -p
+#                             address and key they use. When several starters run and none is named, `doctor`, `agent`
+#                             and `console` with --starter list them and ask for -p
 #   --port PORT               the API port published on this machine, as MIRABASE_PORT in the shell or in .env; `agent`
 #                             and `console` then use http://127.0.0.1:PORT
 #
@@ -915,7 +915,8 @@ Load the key in a new shell, then add the server to your client:
   codex mcp add mirabase --url "\$MIRABASE_API_URL/mcp" --bearer-token-env-var AGENT_KEY
   npx @mirabase/mcp install --api-url "\$MIRABASE_API_URL" --key-env AGENT_KEY --tools full   # every client on this machine
 
-The client lists Mirabase after it restarts. docs/mcp.md has the steps for other clients and the official skills.
+The client lists Mirabase after it restarts. docs/mcp.md has the steps for other clients (Cursor needs its key under
+a second name) and the official skills.
 OUT
 }
 
@@ -941,7 +942,7 @@ disk_checks() {
     need_text="leave about 4 GB for the data, the embedding model (0.6 GB) and backups"
   elif [ "$image" != mirabase-engine:local ]; then
     need_kb=5242880 ok_note="; the first start pulls the published engine image"
-    need_text="the first start pulls about 4 GB of images and the embedding model"
+    need_text="the images and the embedding model take about 4 GB"
   else
     need_kb=12582912 ok_note=" for the first build (needs about 12 GB)"
     need_text="the first build needs about 12 GB"
@@ -1465,8 +1466,8 @@ running_project() {
   local file=docker-compose.yml found count port elsewhere all all_count default_up=no
   command -v docker >/dev/null 2>&1 || return 0
   [ "$STACK" = starter ] && file=compose.quickstart.yml
-  # Every Mirabase project running, from any directory, the default one included: `agent` and `console` take the root
-  # key of one stack and so must not guess between several.
+  # Every Mirabase project running, from any directory, the default one included: the starter's `agent`, `console` and
+  # `doctor` take the root key of one stack and so must not guess between several.
   all=$(compose_running_projects "$file")
   if [ -n "$(compose ps -q engine 2>/dev/null </dev/null)" ]; then
     default_up=yes
@@ -1474,8 +1475,8 @@ running_project() {
   fi
   all_count=$(printf '%s' "$all" | grep -c . || true)
   if [ "$all_count" -gt 1 ]; then
-    case "$COMMAND" in
-      agent | console)
+    case "$COMMAND/$STACK" in
+      agent/* | console/* | doctor/starter)
         die "$all_count Mirabase Compose projects run ($(printf '%s' "$all" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')) and none is named, so \
 the root key to use is not clear. Name one: scripts/self-host.sh $COMMAND$([ "$STACK" = starter ] && echo " --starter") -p NAME" ;;
     esac

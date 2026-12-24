@@ -66,10 +66,10 @@ expect_failure "plan-only migration during an upgrade" \
   "reserve MIRABASE_MIGRATION_PLAN_ONLY for a separate migration preview" \
   -f "$values" -s templates/migrate-job.yaml --is-upgrade \
   --set 'extraEnv[0].name=MIRABASE_MIGRATION_PLAN_ONLY,extraEnv[0].value=1'
-for owner_key in MIRABASE_MIGRATION_DATABASE_URL MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL; do
-  expect_failure "owner connection string $owner_key in the runtime Secret" \
-    "$owner_key is an owner connection string" \
-    -f "$values" --set "secret.values.$owner_key=postgres://x"
+for key in MIRABASE_MIGRATION_DATABASE_URL MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL MIRABASE_BACKUP_DATABASE_URL; do
+  expect_failure "$key in the runtime Secret" \
+    "$key must not reach the API and worker pods" \
+    -f "$values" --set "secret.values.$key=postgres://x"
 done
 
 expect_render "TLS terminated in front of the ingress" "kind: Ingress" \

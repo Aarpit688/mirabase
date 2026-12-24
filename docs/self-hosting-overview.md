@@ -106,6 +106,7 @@ npx @mirabase/mcp install --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY   # 
 ```
 
 - Give each agent its own key from your server, limited to what it needs, never the root key. [Give the agent its own key](mcp.md#give-the-agent-its-own-key) has the commands; [Set up an Agent](https://mirabase.io/developers/permissions#agents) has the same calls.
+- Cursor needs the key under a second name: see [Cursor](mcp.md#cursor).
 - A self-hosted engine accepts API keys only. MCP clients send the key in a header; the open-source engine does not offer MCP sign-in (OAuth).
 - The examples in these docs use `https://api.mirabase.io`; replace it with your server's address. A running server describes its own API at `GET /v2/openapi.yaml`, which can be newer than this reference. See [Versions](https://mirabase.io/developers/conventions#versioning).
 - Sign-up, sign-in, and billing exist only on Mirabase Cloud; a self-hosted server answers those operations with `404`. The console runs on your machine with `mirabase web` ([Connect an agent and open the console](#console)). See [editions.md](editions.md).

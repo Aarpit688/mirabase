@@ -119,7 +119,7 @@ Mirabase est un système de contexte open source pour les agents IA, sous licenc
 
 **Comment les agents restent-ils synchronisés quand un fichier change ?** Supposons que votre équipe déplace la date de sortie dans `launch.md` du vendredi au lundi. L'agent suivant trouve lundi dans la version actuelle, consulte le diff et appelle `POST /v2/retrieval/context` pour obtenir des passages sourcés dans la limite d'un budget de tokens. Avec un modèle de langage connecté, Mirabase extrait des mémoires en arrière-plan, chacune reliée à la version et à la phrase sources, et les met à jour quand le fichier change.
 
-**Une seule couche de contexte, reliée à la source.** Mirabase construit les fichiers, les connaissances et la mémoire sur les mêmes données, et les mémoires se mettent à jour en arrière-plan chaque fois qu'un fichier change, si bien que Claude Code, Codex et tout autre client MCP lisent et écrivent dans le même Space. Quand vous changez d'agent ou passez le relais, l'agent suivant part des mêmes fichiers, connaissances et mémoire. Sans cette couche, les fichiers, les index de recherche, les stockages de mémoire et les notes de chaque agent restent séparés : quand un fichier source change, les mémoires qui en sont tirées ne sont pas mises à jour, et les agents d'un même réseau agissent sur des faits différents.
+**Une seule couche de contexte, reliée à la source.** Mirabase construit les fichiers, les connaissances et la mémoire sur les mêmes données, et, dès qu'un modèle de langage est connecté, les mémoires se mettent à jour en arrière-plan chaque fois qu'un fichier change, si bien que Claude Code, Codex et tout autre client MCP lisent et écrivent dans le même Space. Quand vous changez d'agent ou passez le relais, l'agent suivant part des mêmes fichiers, connaissances et mémoire. Sans cette couche, les fichiers, les index de recherche, les stockages de mémoire et les notes de chaque agent restent séparés : quand un fichier source change, les mémoires qui en sont tirées ne sont pas mises à jour, et les agents d'un même réseau agissent sur des faits différents.
 
 - **Système de fichiers.** Chaque modification crée une version immuable que les agents peuvent comparer et restaurer, sur main ou sur une branche ; les fichiers et les conversations arrivent via REST ou MCP.
 - **Base de connaissances.** Un texte écrit sur main est interrogeable par ses mots dès la requête suivante ; les workers analysent et indexent ensuite chaque version de fichier, tableaux compris, pour la recherche plein texte et sémantique.
@@ -246,9 +246,11 @@ Le premier démarrage récupère l'image du moteur (environ 600 Mo) et télécha
 L'image du moteur est aussi publiée sur Docker Hub sous le nom [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine). Pour lancer le starter avec l'image de Docker Hub, exécutez ceci dans le répertoire `mirabase` :
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
+
+La ligne de `.env` maintient le moteur sur cette version. Lors d'une [mise à niveau](docs/self-hosting.md#upgrading), remplacez-la par la nouvelle version, ou supprimez-la pour utiliser l'image de la version installée.
 
 Connectez ensuite un agent et ouvrez la console, depuis le répertoire `mirabase` :
 
@@ -269,12 +271,12 @@ Connectez ensuite un agent et ouvrez la console, depuis le répertoire `mirabase
 Pour essayer Mirabase en une commande, l'image tout-en-un [`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase) exécute le moteur, la base de données et un petit modèle d'embeddings dans un seul conteneur :
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.8
 docker logs -f mirabase                                               # attendre "Mirabase is ready", puis Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-L'image tout-en-un est publiée sur Docker Hub ; cette commande lance la `0.11.6`, et la [page des versions](https://github.com/mirabase/mirabase/releases) liste toutes les versions du moteur.
+L'image tout-en-un est publiée sur Docker Hub ; la [page des versions](https://github.com/mirabase/mirabase/releases) liste toutes les versions du moteur.
 
 Le premier démarrage télécharge le modèle d'embeddings (610 Mio) dans le volume. La démo écrit et modifie `/demo/launch.md` ; l'étape 4 affiche la version modifiée et « We ship the Quokka release on Monday. » Connectez un modèle de langage pour exécuter aussi les étapes de mémoire et de réponse.
 
@@ -377,7 +379,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-Le clone est celui de l'étiquette de la version, donc le starter récupère l'image publiée de cette version. Pour modifier le code, clonez plutôt `main` (sans `--branch` ni `--depth`). `main` nomme lui aussi l'image publiée de la dernière version. Pour lancer le moteur construit à partir de votre dépôt cloné, définissez `MIRABASE_IMAGE=mirabase-engine:local` et ajoutez `--build` à la ligne `up`. La construction prend environ 6 à 15 minutes, selon la machine et le réseau, et demande 12 Go de disque et 6 Gio de mémoire. Pour récupérer plutôt l'image depuis Docker Hub, définissez `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6` (comme indiqué plus haut), ou une version plus récente si [Docker Hub en liste une](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
+Le clone est celui de l'étiquette de la version, donc le starter récupère l'image publiée de cette version. Pour modifier le code, clonez plutôt `main` (sans `--branch` ni `--depth`). `main` nomme lui aussi l'image publiée de la dernière version. Pour lancer le moteur construit à partir de votre dépôt cloné, définissez `MIRABASE_IMAGE=mirabase-engine:local` et ajoutez `--build` à la ligne `up`. La construction prend environ 6 à 15 minutes, selon la machine et le réseau, et demande 12 Go de disque et 6 Gio de mémoire. Pour récupérer plutôt l'image depuis Docker Hub, définissez `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8` (comme indiqué plus haut), ou une version plus récente si [Docker Hub en liste une](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
 
 </details>
 
@@ -503,6 +505,8 @@ Arrêtez le starter avec `docker compose -f compose.quickstart.yml down` (ajoute
 | CLI (macOS, Linux) | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` ou `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Sous Debian, Ubuntu ou avec le Python de Homebrew, installez le SDK dans un environnement virtuel (PEP 668) : `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.
+
+`main` peut décrire des fonctions qui ne sont encore dans aucune version publiée : le [journal des modifications](CHANGELOG.md) les liste sous « Unreleased ». Pour la documentation de la version installée, ouvrez son étiquette, par exemple [`v0.11.8`](https://github.com/mirabase/mirabase/tree/v0.11.8).
 
 Les clients lisent l'adresse et la clé dans `MIRABASE_API_URL` et `MIRABASE_API_KEY` ; la ligne `eval` du [Démarrage rapide](#démarrage-rapide) les charge pour le starter. Sans `MIRABASE_API_URL`, ils se connectent à Mirabase Cloud et ont besoin d'une clé Mirabase Cloud.
 
@@ -846,7 +850,7 @@ Vous voulez d'abord évaluer en local ? Le starter de [Démarrage rapide](#déma
 
 - **Un domaine avec certificats automatiques :** faites pointer le nom vers cette machine, ouvrez les ports 80 et 443 et mettez `MIRABASE_DOMAIN` dans `.env` avant le premier `up` ; un proxy fourni obtient les certificats ([comment](docs/self-hosting.md#docker-compose-one-machine)).
 - **Une clé par agent :** ne donnez jamais la clé racine à un agent ; émettez pour chacun une clé limitée à ses Spaces ([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [Clés](docs/self-hosting.md#keys)).
-- **Sauvegardes et mises à jour :** `./scripts/self-host.sh backup` et `restore` (pour le starter et la pile sur une machine ; sur Kubernetes et dans votre compte cloud, utilisez les snapshots de votre fournisseur) ; pour mettre à jour, sauvegardez, mettez à jour la copie de travail et exécutez `docker compose up -d --wait` ([Sauvegardes](docs/self-hosting.md#backups), [Mises à jour](docs/self-hosting.md#upgrading)).
+- **Sauvegardes et mises à jour :** `./scripts/self-host.sh backup` et `restore` (pour le starter et la pile sur une machine ; sur Kubernetes, `./scripts/self-host-k8s.sh` ; sur AWS, `./scripts/self-host-aws.sh`) ; pour mettre à jour, sauvegardez, mettez à jour la copie de travail et exécutez `docker compose up -d --wait` ([Sauvegardes](docs/self-hosting.md#backups), [Mises à jour](docs/self-hosting.md#upgrading)).
 - **Dimensionnement et mise à l'échelle :** [Dimensionnement](docs/self-hosting.md#sizing), [Mise à l'échelle](docs/self-hosting.md#scaling).
 
 </details>

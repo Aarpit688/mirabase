@@ -10,8 +10,8 @@ import { developerLlmsTxt, type DeveloperLlmsTxtFeatures } from "../cloud-api/re
  * number here in the same change, so the growth is a decision someone saw.
  *
  * Sizes on 2026-12-12 (bytes, hosted header): base guide 72,396; toolsets paragraph and routes 484; dreaming 10,989;
- * evidence 1,631; account approval 698; billing 2,762; linking 1,776; profile 1,838; knowledge 3,989; experience 2,835;
- * context JSON default 338; default toolsets 193. Everything on: 99,929.
+ * evidence 1,631; account approval 698; billing 2,762 (3,146 on 2026-12-23); linking 1,776; profile 1,838; knowledge
+ * 3,989; experience 2,835; context JSON default 338; default toolsets 193. Everything on: 99,929.
  */
 const BUDGET = {
   base: 74_000,
@@ -20,7 +20,7 @@ const BUDGET = {
   memoryDreaming: 11_300,
   memoryEvidence: 1_700,
   accountApproval: 800,
-  billing: 2_900,
+  billing: 3_300,
   memoryLinking: 1_900,
   memoryProfile: 1_900,
   knowledgeMap: 4_100,

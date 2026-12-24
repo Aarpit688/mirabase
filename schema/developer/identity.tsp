@@ -660,7 +660,7 @@ namespace MirabaseDev {
     @doc("Create a principal. An Agent has its own ACL, memory, and audit identity. Requires `tenant_admin`. An account holds at most `tenant_principals` of them (`GET /v2/limits`); one more returns 409 `tenant_limit_reached`. Needs no capability.")
     @summary("Create a principal")
     create(@body body: DevCreatePrincipalRequest, ...DevWriteHeaders):
-      { @statusCode _: 201; ...DevRateLimitHeaders; @body body: DevPrincipal; } | DevWriteErrors;
+      { @statusCode _: 201; ...DevRateLimitHeaders; @body body: DevPrincipal; } | DevUnchargedWriteErrors;
 
     @get
     @route("/{principal_id}")
@@ -678,7 +678,7 @@ namespace MirabaseDev {
     @doc("Replace a principal's capabilities with `grant_capabilities` (what is not in the list is taken away), set or clear its `display_name`, or both; at least one is required. A key restricted to Spaces cannot call this. The change is written to the audit log. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.")
     @summary("Update a principal")
     update(@path principal_id: DevId, @body body: DevUpdatePrincipalRequest, ...DevWriteHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevPrincipal; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevPrincipal; } | DevUnchargedWriteErrors;
   }
 
   @route("/v2/api-keys")
@@ -698,7 +698,7 @@ namespace MirabaseDev {
     @doc("Issue an API key. Only a `tenant_admin` can issue keys; an Agent cannot issue its own. An account holds at most `tenant_api_keys` live keys (`GET /v2/limits`); one more returns 409 `tenant_limit_reached`. With prepaid tokens on, a key with a token limit cannot issue keys (403 `key_token_limited`). In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs no capability.")
     @summary("Create a key")
     create(@body body: DevCreateApiKeyRequest, ...DevWriteHeaders):
-      { @statusCode _: 201; ...DevRateLimitHeaders; @body body: DevIssuedApiKey; } | DevWriteErrors;
+      { @statusCode _: 201; ...DevRateLimitHeaders; @body body: DevIssuedApiKey; } | DevUnchargedWriteErrors;
 
     @get
     @route("/{key_id}")
@@ -716,7 +716,7 @@ namespace MirabaseDev {
     @doc("Revoke a key. Subsequent requests made with it return 401. Revoking an already revoked key returns it unchanged. A `tenant_admin` key can always revoke itself, even if it has Space restrictions. In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.")
     @summary("Revoke a key")
     revoke(@path key_id: DevId, ...DevRequestHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevApiKey; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevApiKey; } | DevUnchargedWriteErrors;
 
     @post
     @route("/{key_id}/rotate")
@@ -725,7 +725,7 @@ namespace MirabaseDev {
     @doc("Issue a replacement with the same principal, name, Spaces, metadata scope, and expiry, and revoke the old key in one transaction; capabilities the principal has lost since are left out. Rotating a revoked or expired key returns 409 `api_key_not_live`. A key cannot rotate itself (409 `self_rotation_not_allowed`): a lost response would leave nothing to authenticate with. Instead, issue a new key with `POST /v2/api-keys`, switch to it, and then revoke the old one. With prepaid tokens on, the new key keeps the old key's token limit and continues its usage, and a key with a token limit cannot rotate keys (403 `key_token_limited`). In an account with a team, an Admin acts by ownership: never on the Owner or another Admin; on another member, only to change capabilities or revoke keys, not to issue or rotate them; and only on the Agents and end users the Admin created. Anything else returns 403 `forbidden`, and a removed member can do none of this. Needs the `tenant_admin` role and no capability.")
     @summary("Rotate a key")
     rotate(@path key_id: DevId, ...DevWriteHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevIssuedApiKey; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevIssuedApiKey; } | DevUnchargedWriteErrors;
 
     @post
     @route("/{key_id}/reveal")
@@ -734,7 +734,7 @@ namespace MirabaseDev {
     @doc("Return a live key's token again, so the same key can be added to another client. Needs a person: a console session or an OIDC sign-in. A request made with an API key is refused (403 `forbidden`), except, on a deployment with neither console sign-in nor OIDC, the root key issued by the operator's bootstrap or recovery command; keys issued through the API, such as agents' keys, never can. An MCP connection or a delegated token cannot call it either. The caller also needs the authority to rotate the key: the `tenant_admin` role and, in an account with a team, the same ownership rules as rotation; a calling key must have no Space restrictions and capabilities that include the shown key's, and a restricted calling key may only show keys of its own principal. The key must have `revealable: true`: a key issued with `revealable: false`, or before the deployment kept keys for showing again, returns 409 `key_not_revealable`; a revoked or expired key returns 409 `api_key_not_live`; the key of an MCP connection returns 409 `managed_key`; a deployment that keeps no keys for showing again returns 503 `key_reveal_unavailable`. A deployment may require a recent sign-in (403 `recent_sign_in_required`). At most 10 reveals per hour by one principal and 30 per hour in one account (429 `key_reveal_limit_reached` with `Retry-After`). Every reveal is written to the audit log as `api_key.reveal`. The response is never cached. Needs the `tenant_admin` role and no capability.")
     @summary("Show a key again")
     reveal(@path key_id: DevId, ...DevRequestHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevRevealedApiKey; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevRevealedApiKey; } | DevUnchargedWriteErrors;
   }
 
   /**

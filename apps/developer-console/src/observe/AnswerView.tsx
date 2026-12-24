@@ -4,7 +4,7 @@ import type { ExplainSummary } from "./types.ts"
 
 /**
  * An answer with its citation links, and the sentence-by-sentence evidence when the server explains it. Lifted out of the
- * retrieval test bench so the Overview's question box draws answers the same way.
+ * retrieval test bench so Home's question box draws answers the same way.
  */
 export function AnswerView({ text, streaming, citations, sentences, onCite }: {
   readonly text: string

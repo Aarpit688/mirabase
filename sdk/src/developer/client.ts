@@ -83,9 +83,9 @@ export interface MirabaseOptions {
   readonly fetch?: typeof fetch | undefined;
   readonly sleep?: HttpConfig["sleep"] | undefined;
   /**
-   * Called with the headers of every HTTP response, retried attempts included: request id, `RateLimit-*` state and,
-   * on deployments that sell prepaid tokens, `Mirabase-Tokens-*` usage. Keep it fast; an exception from it is ignored.
-   * For one result, `responseMeta(result)` gives the same.
+   * Called with the headers of every response of the service, retried attempts included: request id, `RateLimit-*`
+   * state and, on deployments that sell prepaid tokens, `Mirabase-Tokens-*` usage. Keep it fast; an exception from it is
+   * ignored. For one result, `responseMeta(result)` gives the same.
    */
   readonly onResponse?: ((meta: ResponseMeta) => void) | undefined;
   /**

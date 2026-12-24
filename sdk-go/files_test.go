@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -338,6 +339,97 @@ func TestUploadSendsPartsWithoutTheKey(t *testing.T) {
 	complete := f.to("POST", "/v2/uploads/upl_1/complete")[0]
 	if string(complete.Body) != `{"parts":[{"part_number":1,"etag":"\"e1\""},{"part_number":2,"etag":"\"e2\""},{"part_number":3,"etag":"\"e3\""}],"session_id":"s1"}` {
 		t.Fatalf("complete body %s", complete.Body)
+	}
+}
+
+// The options of a call hold for every request of its upload; its headers and its Idempotency-Key go with the first one.
+func TestUploadKeepsTheLimitsOfTheCall(t *testing.T) {
+	const parts, store, complete = "/v2/uploads/upl_3/parts", "/store/only", "/v2/uploads/upl_3/complete"
+	f := newFakeServer(t)
+	f.route("POST", "/v2/spaces/spc_1/uploads", jsonReply(201, `{"id":"upl_3","path":"/x","part_size":4,"expires_at":"2026-11-22T00:00:00Z"}`))
+	f.route("POST", parts, jsonReply(200, `{"data":[{"part_number":1,"url":"`+f.URL+store+`"}],"received":[],"expires_at":"2026-11-22T00:00:00Z","required_headers":{"content-type":"application/octet-stream"}}`))
+	f.route("PUT", store, func(w http.ResponseWriter, _ *recorded) { w.Header().Set("ETag", `"e1"`) })
+	f.route("POST", complete, jsonReply(200, writeJSON))
+	f.route("POST", "/v2/uploads/upl_3/abort", func(w http.ResponseWriter, _ *recorded) { w.WriteHeader(204) })
+	for range 5 {
+		f.queue("POST", parts, apiError(503, "unavailable", ""))
+		f.queue("PUT", store, apiError(503, "slow_down", ""))
+		f.queue("POST", complete, apiError(503, "unavailable", ""))
+	}
+	c, _ := newTestClient(t, f, WithSpace("spc_1"), WithMaxRetries(0))
+	upload := func(opts ...RequestOption) error {
+		_, err := c.Files.Upload(context.Background(), "/x", bytes.NewReader([]byte("abc")), 3, nil, opts...)
+		return err
+	}
+	if err := upload(WithRequestMaxRetries(5), WithIdempotencyKey("mine"), WithHeader("X-First", "1")); err != nil {
+		t.Fatal(err)
+	}
+	for method, path := range map[string]string{"PUT": store, "POST": complete} {
+		if got := len(f.to(method, path)); got != 6 {
+			t.Fatalf("%s %s: %d requests, want 6", method, path, got)
+		}
+	}
+	if got := f.to("POST", parts); len(got) != 6 || got[0].Header.Get("X-First") != "" || got[0].Header.Get("Idempotency-Key") != "" {
+		t.Fatalf("%d requests, first headers %v", len(got), got[0].Header)
+	}
+	f.queue("PUT", store, apiError(503, "slow_down", ""))
+	c, _ = newTestClient(t, f, WithSpace("spc_1"))
+	if err := upload(WithRequestMaxRetries(0)); err == nil || len(f.to("PUT", store)) != 7 {
+		t.Fatalf("err %v after %d requests, want no retry", err, len(f.to("PUT", store)))
+	}
+}
+
+// late holds requests to one path back for delay. The other requests ignore their timeout, so a slow machine cannot
+// fail them.
+type late struct {
+	path  string
+	delay time.Duration
+	sent  atomic.Int32
+}
+
+func (l *late) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Path != l.path {
+		return http.DefaultTransport.RoundTrip(r.WithContext(context.WithoutCancel(r.Context())))
+	}
+	l.sent.Add(1)
+	select {
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	case <-time.After(l.delay):
+		return http.DefaultTransport.RoundTrip(r)
+	}
+}
+
+// The service reads the whole file in the completion, and a part can be 16 MiB on a slow line: both need the time the
+// caller gave. The request that abandons the session after a failure keeps to it as well.
+func TestUploadUsesTheTimeoutOfTheCall(t *testing.T) {
+	const store, complete, abort = "/store/only", "/v2/uploads/upl_4/complete", "/v2/uploads/upl_4/abort"
+	f := newFakeServer(t)
+	f.route("POST", "/v2/spaces/spc_1/uploads", jsonReply(201, `{"id":"upl_4","path":"/x","part_size":4,"expires_at":"2026-11-22T00:00:00Z"}`))
+	f.route("POST", "/v2/uploads/upl_4/parts", jsonReply(200, `{"data":[{"part_number":1,"url":"`+f.URL+store+`?sig=abc"}],"received":[],"expires_at":"2026-11-22T00:00:00Z","required_headers":{"content-type":"application/octet-stream"}}`))
+	f.route("PUT", store, func(w http.ResponseWriter, _ *recorded) { w.Header().Set("ETag", `"e1"`) })
+	f.route("POST", complete, jsonReply(200, writeJSON))
+	f.route("POST", abort, func(w http.ResponseWriter, _ *recorded) { w.WriteHeader(204) })
+	upload := func(l *late, client time.Duration, opts ...RequestOption) error {
+		c, _ := newTestClient(t, f, WithSpace("spc_1"), WithTimeout(client), WithHTTPClient(&http.Client{Transport: l}))
+		_, err := c.Files.Upload(context.Background(), "/x", bytes.NewReader([]byte("abc")), 3, nil, opts...)
+		return err
+	}
+	for path, request := range map[string]string{store: "PUT <presigned>", complete: "POST " + complete} {
+		if err := upload(&late{path: path, delay: 300 * time.Millisecond}, 100*time.Millisecond, WithRequestTimeout(30*time.Second)); err != nil {
+			t.Errorf("%s within the timeout of the call: %v", request, err)
+		}
+		err := upload(&late{path: path, delay: 10 * time.Second}, 30*time.Second, WithRequestTimeout(200*time.Millisecond), WithRequestMaxRetries(0))
+		if err == nil || !strings.Contains(err.Error(), request+" timed out after 200ms.") || strings.Contains(err.Error(), "sig=abc") {
+			t.Errorf("%s past the timeout of the call: %v", request, err)
+		}
+	}
+	f.queue("POST", complete, apiError(413, "too_large", ""))
+	l := &late{path: abort, delay: 10 * time.Second}
+	err := upload(l, 30*time.Second, WithRequestTimeout(200*time.Millisecond), WithRequestMaxRetries(1))
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "too_large" || l.sent.Load() != 2 {
+		t.Errorf("%v after %d requests to abandon the session, want too_large after 2", err, l.sent.Load())
 	}
 }
 

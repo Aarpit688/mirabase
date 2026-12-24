@@ -385,7 +385,7 @@ chat model has passed its check.
 | `MIRABASE_MEMORY_PROFILE` | The profile of a Space, a view of its memories | None | `on` |
 | `MIRABASE_EXPERIENCE` | Task records: the steps an agent took, kept as versioned files | None | `on` |
 | `MIRABASE_MEMORY_EVIDENCE` | Search hits and context items carry the memory extracted from their passage; conversations are distilled window by window | No new kind of call; more calls to the chat model on long conversations | `on` |
-| `MIRABASE_MEMORY_DREAMING` | Memory dreaming: background consolidation that proposes merges and corrections for review | None. Its model-judged stage is a separate switch, `MIRABASE_MEMORY_DREAM_D4`, which stays off ([Models](models.md)) | `on` |
+| `MIRABASE_MEMORY_DREAMING` | Memory dreaming: background consolidation that checks the quotes of extracted memories and reports unused ones | None. Its model-judged stage, the only one that proposes merges and corrections for review, is a separate switch, `MIRABASE_MEMORY_DREAM_D4`, which stays off ([Models](models.md)) | `on` |
 | `MIRABASE_KNOWLEDGE_TOPICS` | Topics in the knowledge map | Yes, one short call per new or changed topic | `on` after `models` has checked a chat model |
 
 Where the defaults are set, and how to change one:
@@ -410,8 +410,8 @@ line that names a layer is never changed, whatever its value, and a line you com
 
 `GET /.well-known/mirabase` lists what a deployment runs in `features` (`experience`, `key_reveal`, `knowledge_map`,
 `knowledge_topics`, `memory_dreaming`, `memory_linking`, `memory_profile`); the console reads that list to decide which
-pages and panels to show. The Tasks page is listed only when task records are on; the Knowledge page is always listed
-and, with the layer off, names the setting to change.
+pages and panels to show. Task records have no page of their own: they are files in `/.mirabase/tasks/`. The Knowledge
+page is always listed and, with the layer off, names the setting to change.
 
 ## Processes
 

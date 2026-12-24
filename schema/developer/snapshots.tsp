@@ -90,7 +90,7 @@ namespace MirabaseDev {
     @doc("Delete a snapshot. Only its creator or the Space owner can, with `knowledge:write`. The versions it pinned stay. A second delete returns 404 `snapshot_not_found`.")
     @summary("Delete a snapshot")
     delete(@path snapshot_id: DevId, ...DevRequestHeaders):
-      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevWriteErrors;
+      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevUnchargedWriteErrors;
   }
 
   /** Read as of a snapshot. Cannot be combined with `branch` or `version` (422). */

@@ -103,12 +103,25 @@ test("moving to the root removes the key instead of writing an empty array", asy
   await expectNoDrift()
 })
 
-test("a rename does not refresh because the payload stores node ids", async () => {
+test("renaming a directory does not refresh because the payload stores node ids", async () => {
   const file = await published("/a/file.md")
   const before = (await pointOf(file)).projectionVersion
-  await operate([{ op: "move", from: "/a", to: "/renamed" }, { op: "move", from: "/renamed/file.md", to: "/renamed/name.md" }])
+  await operate([{ op: "move", from: "/a", to: "/renamed" }])
   await processUntilIdle(fixture.engine)
   expect((await pointOf(file)).projectionVersion).toBe(before)
+  await expectNoDrift()
+})
+
+test("renaming a file refreshes that file only, because its name is indexed with its text", async () => {
+  const file = await published("/a/file.md")
+  const other = await published("/a/other.md")
+  const before = { file: await pointOf(file), other: await pointOf(other) }
+  await operate([{ op: "move", from: "/a/file.md", to: "/a/name.md" }])
+  await processUntilIdle(fixture.engine)
+  const after = await pointOf(file)
+  expect(after.projectionVersion).toBeGreaterThan(before.file.projectionVersion)
+  expect(after.filter).toEqual(before.file.filter)
+  expect((await pointOf(other)).projectionVersion).toBe(before.other.projectionVersion)
   await expectNoDrift()
 })
 

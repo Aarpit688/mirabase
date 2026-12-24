@@ -5,7 +5,7 @@ from typing import Iterator
 
 from ._errors import MirabaseError
 from ._generated import types
-from ._http import RequestOptions, backoff
+from ._http import RequestOptions, retry_delay
 from ._resource import Resource, lazy, one_space
 
 LONG_POLL_SECONDS = 30
@@ -85,8 +85,7 @@ class ChangeStream(Iterator[types.Change | types.BranchChange]):
             except MirabaseError as error:
                 if not _should_reconnect(error):
                     raise
-                retry_after = error.retry_after_seconds
-                delay = backoff(min(failures, MAX_RECONNECT_ATTEMPT)) if retry_after is None else retry_after
+                delay = retry_delay(min(failures, MAX_RECONNECT_ATTEMPT), error.retry_after_seconds)
                 failures += 1
                 self._changes._http.sleep(delay)
                 continue

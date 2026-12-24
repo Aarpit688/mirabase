@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run with bash scripts/self-host.test.sh. Runs a copy of scripts/self-host.sh against a stand-in `docker` and `curl`
 # in a temporary directory: no container, no network, and nothing outside it is touched. Checks what `agent` says about
-# the stack it chose, the message for a refused key, which key `doctor` names, and who owns a backup.
+# the stack it chose, the message for a refused key, which stack and key `doctor` checks, and who owns a backup.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
@@ -165,6 +165,25 @@ expect 8 "GET /v2/whoami with the root key of Compose project 'mine' (read from 
 echo "4010 key-mine" >>"$state/accepts"
 run doctor --starter -p mine
 expect 8 "the root key of Compose project 'mine' (read from its engine) is accepted by port 4010"
+
+# 8b. Two starters run and none is named: `doctor` lists them and asks for -p, as `agent` does; with -p it checks that one.
+reset
+{ echo "mirabase-quickstart 4640 $pwd_real compose.quickstart.yml"; echo "other 4650 /elsewhere compose.quickstart.yml"; } >>"$state/running"
+echo "4650 key-other" >>"$state/accepts"
+run doctor --starter
+[ "$RC" != 0 ] || fail "8b: doctor --starter chose between two stacks"
+expect 8b "2 Mirabase Compose projects run (mirabase-quickstart, other)"
+expect 8b "scripts/self-host.sh doctor --starter -p NAME"
+refuse 8b "GET /v2/whoami"
+run doctor --starter -p other --port 4650
+expect 8b "the root key of Compose project 'other' (read from its engine) is accepted by port 4650"
+
+# 8c. One starter runs under another name than the default: `doctor` checks it without -p, at the port it publishes.
+reset
+echo "mine 4660 $pwd_real compose.quickstart.yml" >>"$state/running"
+echo "4660 key-mine" >>"$state/accepts"
+run doctor --starter
+expect 8c "the root key of Compose project 'mine' (read from its engine) is accepted by port 4660"
 
 # 9. `upgrade-env` adds a key ring for showing API keys again once, keeps a line the operator wrote, and with
 # MIRABASE_KEY_REVEAL=off writes it commented out.

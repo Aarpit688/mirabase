@@ -53,7 +53,7 @@ func TestConnectAsksBeforeWriting(t *testing.T) {
 	if !strings.Contains(out, "Cursor: updated  "+file) || !strings.Contains(out, "MIRABASE_API_KEY is not set in this shell") {
 		t.Fatalf("answer yes:\n%s", out)
 	}
-	if b, err := os.ReadFile(file); err != nil || !strings.Contains(string(b), "${env:MIRABASE_API_KEY}") {
+	if b, err := os.ReadFile(file); err != nil || !strings.Contains(string(b), "${env:MIRABASE_AUTH}") {
 		t.Fatalf("%s %v", b, err)
 	}
 	if out = run(o, true, connectIO{}); !strings.Contains(out, "Cursor: already set") || strings.Contains(out, "Done:") {
@@ -124,6 +124,55 @@ func TestConnectVSCodeNamesTheMissingVariable(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Quit VS Code and open it again") || strings.Contains(out.String(), "from a shell where") {
 		t.Fatalf("output:\n%s", out.String())
+	}
+}
+
+// Cursor reads a copy of the variable: the plan says what changes in an entry that is there, and the note which line to
+// add to the shell profile.
+func TestConnectCursorSaysWhatToExport(t *testing.T) {
+	e := connectEnv(t)
+	e.Getenv = func(name string) string {
+		return map[string]string{"MIRABASE_API_KEY": "test-key", "AGENT_KEY": "test-key", "AGENT_AUTH": "test-key"}[name]
+	}
+	file := filepath.Join(e.Home, ".cursor", "mcp.json")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	os.WriteFile(file, []byte(`{"mcpServers": {"mirabase": {"url": "https://api.mirabase.io/mcp/lean", "headers": {"Authorization": "Bearer ${env:MIRABASE_API_KEY}"}}}}`), 0o600)
+	run := func(keyEnv string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if code, err := runConnect(e, connect.Options{Host: "cursor", APIURL: "https://api.mirabase.io", KeyEnv: keyEnv}, true, connectIO{out: &out}); code != 0 || err != nil {
+			t.Fatalf("code %d: %v", code, err)
+		}
+		if strings.Contains(out.String(), "test-key") {
+			t.Fatalf("the key was printed:\n%s", out.String())
+		}
+		return out.String()
+	}
+	out := run("")
+	for _, want := range []string{
+		"  Cursor: will update (names MIRABASE_AUTH in place of MIRABASE_API_KEY)  " + file + "\n    Cursor reads the key from MIRABASE_AUTH. ",
+		"\n      export MIRABASE_AUTH=\"$MIRABASE_API_KEY\"\n    Then quit Cursor and open it again. ",
+		"  Cursor: updated  " + file + "\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("no %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "from a shell where") {
+		t.Fatalf("output:\n%s", out)
+	}
+	// A name that Cursor does not pass on: starting Cursor with it does not help, so the note has the last word.
+	if out = run("AGENT_KEY"); !strings.HasSuffix(out, "\n    Then open a new shell and run this again with --key-env AGENT_AUTH.\n") {
+		t.Fatalf("output:\n%s", out)
+	}
+	// A name that Cursor passes on needs no copy.
+	if out = run("AGENT_AUTH"); strings.Contains(out, "export ") || !strings.Contains(out, "Restart Cursor, from a shell where AGENT_AUTH is set") {
+		t.Fatalf("output:\n%s", out)
+	}
+	// An entry for another address is replaced, and the plan says so.
+	os.WriteFile(file, []byte(`{"mcpServers": {"mirabase": {"url": "https://other.example/mcp", "headers": {"Authorization": "Bearer ${env:MIRABASE_API_KEY}"}}}}`), 0o600)
+	if out = run(""); !strings.Contains(out, "  Cursor: will update (replaces the current entry)  "+file+"\n") {
+		t.Fatalf("output:\n%s", out)
 	}
 }
 

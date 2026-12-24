@@ -106,6 +106,7 @@ npx @mirabase/mcp install --api-url "$MIRABASE_API_URL" --key-env AGENT_KEY   # 
 ```
 
 - 为每个 Agent 使用你的服务器签发的专用 Key，只授予它需要的权限，不要使用根 Key。命令见 [Give the agent its own key](../mcp.md#give-the-agent-its-own-key)，对应的接口见 [为 Agent 配置权限](https://mirabase.io/zh/developers/permissions#agents)。
+- Cursor 需要用另一个变量名再设置一次 Key，见 [Cursor](../mcp.md#cursor)。
 - 自部署的引擎只接受 API Key。MCP 客户端在请求头中发送 Key；开源引擎不提供 MCP 登录（OAuth）。
 - 本文档的示例使用 `https://api.mirabase.io`，换成你的服务器地址即可。运行中的服务器用 `GET /v2/openapi.yaml` 描述自己的 API，可能比本文档的参考更新，见 [版本](https://mirabase.io/zh/developers/conventions#versioning)。
 - 注册、登录和计费只在 Mirabase Cloud 上提供，自部署的服务器对这些接口返回 `404`。控制台用 `mirabase web` 在本机运行（[连接 Agent 并打开控制台](#console)），见 [editions.md](../editions.md)。

@@ -78,10 +78,13 @@ namespace MirabaseDev {
 
     state: DevWriteState;
 
-    /** True when search finds this version now: `state` is `searchable` or `processed`. */
+    /**
+     * True when search finds this version now: `state` is `searchable` or `processed`, or `state` is `failed` with
+     * `embedding_unavailable` or `indexing_interrupted` and the write buffer still serves the text by its words.
+     */
     searchable: boolean;
 
-    /** When the version became searchable. Absent while only the write buffer serves it. */
+    /** When the version became searchable. Absent while only the write buffer serves it, also after a failure. */
     searchable_at?: utcDateTime;
 
     /** Only on a conversation batch, or a file, text or web page distilled as document memory: where memory distillation is. */

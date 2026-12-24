@@ -66,7 +66,7 @@ function notes(item: Item): string[] {
     ...(item.detail === "pointer" ? [`pointer: one sentence; read ${item.path ?? item.url ?? item.entry_id} for the full text`] : []),
     // A card carries the file's summary and outline; the passage is read by path or entry id.
     ...(item.detail === "card" ? [`card: summary and outline; read ${item.path ?? item.url ?? item.entry_id} for the full text`] : []),
-    ...(item.freshness === undefined ? [] : ["just written, not indexed yet"]),
+    ...(item.freshness === undefined ? [] : [item.index_failed === true ? "indexing failed, found by its words only" : "just written, not indexed yet"]),
     ...flags,
   ]
 }

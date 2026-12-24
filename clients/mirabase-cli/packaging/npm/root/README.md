@@ -41,7 +41,7 @@ use a key it issued.
 | `mirabase pull <dir> --space <id>` | Downloads the Space into a folder and, on later runs, only what changed. Keeps files you edited unless `--force`; deletes nothing |
 | `mirabase connect <host>` | Adds the Mirabase MCP server to Codex, Cursor, VS Code, Devin Desktop (formerly Windsurf), Claude Desktop or DeepSeek Harness (since 0.11.5); for Claude Code, prints the command to run, or writes `.mcp.json` with `--project`. Writes no key |
 | `mirabase web` | Starts the Mirabase console for the server at `MIRABASE_API_URL`, on this machine only: files and versions, memories, context, agents and keys, usage |
-| `mirabase drain [dir]` | Waits until every local write is uploaded (exit 0 all uploaded, 1 a write gave up, 2 timed out, 3 overwritten) |
+| `mirabase drain [dir]` | Waits until every local write is uploaded (exit 0 all uploaded, 1 a write was refused or a path could not be synced, 2 timed out, 3 overwritten) |
 | `mirabase branch ...` | `create`, `list`, `get`, `rename`, `extend`, `diff`, `checkpoint`, `checkpoints`, `rollback`, `merge`, `abandon` |
 | `mirabase git save\|restore\|worktree` | Saves a git repository into a Space and restores it |
 | `mirabase completion bash\|zsh\|fish` | Prints a shell completion script, for example `eval "$(mirabase completion bash)"` |

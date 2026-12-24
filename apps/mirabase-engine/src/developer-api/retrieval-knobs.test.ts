@@ -272,6 +272,14 @@ describe("retrieval profiles", () => {
     expect((await rejected("/v2/retrieval/search", { query: "q", profile: "nope" })).message).toContain("not declared")
   })
 
+  test("a context request on fast reads the same lexical window whatever width the profile sets", async () => {
+    await setUp({ MIRABASE_RETRIEVAL_PROFILES: JSON.stringify({ profiles: { narrow: { tier: "fast", candidates_per_branch: 2 } } }) })
+    await seedTasks()
+    const response = await post("/v2/retrieval/context", { task: "launch plan", profile: "narrow", explain: true })
+    expect(response.status, await response.clone().text()).toBe(200)
+    expect((await response.json() as { explain: { candidates: unknown } }).explain.candidates).toContainEqual({ branch: "lexical", count: 5 })
+  })
+
   test("an invalid profile setting fails engine startup", async () => {
     const { retrievalProfileCatalog } = await import("../recall/retrieval-profiles.js")
     expect(() => retrievalProfileCatalog({ MIRABASE_RETRIEVAL_PROFILES: "{nope" })).toThrow(/not valid JSON/u)

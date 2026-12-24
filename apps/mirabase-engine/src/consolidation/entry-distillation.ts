@@ -420,6 +420,48 @@ export async function readEntryDistillation(engine: Engine, entryId: string): Pr
   return result.rows[0]
 }
 
+/**
+ * Whether memories of this distillation are marked deleted although nobody withdrew them: they are in the ledger, the
+ * entry still supports them, and no status is remembered that would bring them back. Earlier releases left this when an
+ * entry was deleted, restored and deleted again before it was processed (`trashEntryProvenance` says how). The ledger
+ * then looks settled while its memories are gone, so the text has to be distilled again.
+ *
+ * Every withdrawal on purpose (a forget, a correction, a merge, a newer text) retires the provenance rows, and a
+ * candidate says so in its review state; neither counts here. The status such a memory had is not known, so it is not
+ * switched back on: the new distillation decides, under the same checks as any other (`writeEntryDistillation`).
+ *
+ * False when one of the lost sentences was forgotten, erased or corrected since, through another entry: that request
+ * could not reach the lost copy, and a new distillation might word the sentence differently and bring it back.
+ */
+export async function hasLostMemories(engine: Engine, entryId: string): Promise<boolean> {
+  const lost = (await engine.db.query<FactRow & { readonly collection_id: string | null; readonly memory_scope: string | null }>(
+    `SELECT f.id, f.kind, f.statement, f.review_state, f.valid_from, f.sources, e.collection_id, e.memory_scope
+       FROM entry_distillations d
+       JOIN entries e ON e.tenant = d.tenant AND e.id = d.entry_id
+       JOIN facts f ON f.tenant = d.tenant AND f.id = ANY(d.fact_ids)
+      WHERE d.tenant = $1 AND d.entry_id = $2
+        AND f.status = 'deleted' AND (f.review_state IS NULL OR f.review_state = 'confirmed')
+        AND EXISTS (
+          SELECT 1 FROM memory_provenance p
+           WHERE p.tenant = f.tenant AND p.memory_kind = 'fact' AND p.memory_id = f.id AND p.entry_id = d.entry_id
+             AND p.origin = 'source' AND p.state IN ('live', 'stale'))
+        AND NOT EXISTS (
+          SELECT 1 FROM memory_provenance p
+           WHERE p.tenant = f.tenant AND p.memory_kind = 'fact' AND p.memory_id = f.id
+             AND (p.memory_status IS NOT NULL OR (p.state = 'retired' AND p.reason = ANY($3::text[]))))`,
+    [engine.tenant, entryId, [...WITHDRAWN_REASONS]],
+  )).rows
+  const first = lost[0]
+  if (first === undefined) return false
+  const entry = { id: entryId, collection_id: first.collection_id, memory_scope: first.memory_scope }
+  const facts = lost.map((row): MemoryFactInput => ({
+    id: row.id, kind: row.kind, statement: row.statement, ...(row.sources === null ? {} : { sources: row.sources }),
+  }))
+  if ((await withoutSuppressedFacts(engine, entry, facts)).length < facts.length) return false
+  const forgotten = await forgottenThroughApi(engine, entry, facts)
+  return forgotten.held.size === 0 && forgotten.dropped.size === 0
+}
+
 type FactRow = {
   readonly id: string
   readonly kind: string

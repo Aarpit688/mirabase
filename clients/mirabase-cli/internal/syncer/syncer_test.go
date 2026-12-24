@@ -30,7 +30,12 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	srv := httptest.NewServer(fakeserver.New(fakeserver.Options{Key: "k"}))
+	return newRigOn(t, fakeserver.New(fakeserver.Options{Key: "k"}))
+}
+
+func newRigOn(t *testing.T, server http.Handler) *rig {
+	t.Helper()
+	srv := httptest.NewServer(server)
 	t.Cleanup(srv.Close)
 	c := api.New(srv.URL, "k")
 	b, err := c.CreateBranch(context.Background(), "s", api.CreateBranchRequest{Name: "w"}, "")

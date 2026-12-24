@@ -62,7 +62,7 @@ On the **Spaces** page, choose **Manage access** for a Space. The panel lists th
 | Column | Meaning |
 |---|---|
 | Role | Owner, editor (reads and writes) or viewer (reads). A Space has one owner; the owner's row cannot be changed. |
-| Agent writes | `Write directly` or `Propose changes`. Applies to agents that edit files of other members. |
+| Agent writes | `Write directly` or `Propose changes`. Applies to agents that edit files of other members; a new file is written directly either way. |
 | Read folder | The folder the member reads inside. Empty means the whole Space. |
 | Write folder | The folder the member writes inside. Empty means no limit beyond the read folder. |
 
@@ -85,6 +85,8 @@ curl -sS -X PUT "$MIRABASE_API_URL/v2/spaces/$SPACE_ID/members/prn_..." \
 ## Reviews
 
 When a membership says `proposal`, an agent that edits another member's file sends the write with the header `Prefer: handling=proposal`. The engine answers `202` with a proposal ID and leaves the file as it was. Without the header the write is refused with `403 proposal_required`. The MCP file tools always send the header; the SDKs have a call that sends it.
+
+Only a change to an existing file of someone else waits for review. A new file, and a later change to a file the agent created, is written directly: over REST, on `/mcp` and with `mira_save` on `/mcp/lean`. The same holds when the agent merges a [branch](architecture.md#an-agent-on-a-branch): it can merge its new files itself. To review new files as well, give the agent a write folder such as `/docs/drafts` and move what you accept out of it, or create the file yourself first, so that the agent's text for it becomes a proposal.
 
 Open **Reviews** in the self-hosted console to see what is waiting. The sidebar shows the number of open proposals once it has been read. Each row is one proposed change: the file, the Space, the agent that proposed it and when. **View changes** opens the proposal with its difference from the version it was made against.
 

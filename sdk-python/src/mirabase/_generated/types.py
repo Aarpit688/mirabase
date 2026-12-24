@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen
-# spec sha256 5ec27e7d81b311fa15fe2ffa94a60879e9eb3eaf27631fec2ab5e3387ba2248a
+# spec sha256 6185307d1f5d8c88391ca5d793f99838a907ef6e2398fb5e340035243b920503
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -637,6 +637,7 @@ class ContextItem(TypedDict):
     is_current_version: NotRequired[Literal[False]]
     flags: NotRequired[list[ContextFlag]]
     freshness: NotRequired[Literal["pending_index"]]
+    index_failed: NotRequired[Literal[True]]
     memory_kind: NotRequired[str]
     change: NotRequired[ContextChange]
     memory: NotRequired[RoutedMemory]
@@ -2975,7 +2976,11 @@ class ProcessingFailure(TypedDict):
     deployment has no image or speech recognition, or another step the content needs: the file is stored and readable,
     and can be reprocessed once that step is enabled), `quota_exceeded` (the account's monthly model quota on the
     `free` plan cannot cover this step, for example transcribing a long recording, so it was not run: the file is stored;
-    reprocess it next month or after the plan is upgraded). A deployment that runs its own plugins can also return
+    reprocess it next month or after the plan is upgraded), `embedding_unavailable` (the embedding service did not answer,
+    was over its limit or refused the deployment's request, so the content was read but not fully indexed: reprocess it
+    once the service works), `indexing_interrupted` (indexing stopped before it finished, because the worker stopped or
+    the search index or file store did not answer: reprocess it). After these two, text of up to 64 KiB that was already
+    `searchable` stays found by its words. A deployment that runs its own plugins can also return
     `hook_failed` (a processing hook failed, so the content was not processed: the file is stored; reprocess it after
     the hook is fixed), `ingest_rejected` (the deployment's ingest policy rejected the content) and
     `parser_plugin_failed` (the parser plugin the deployment uses for this file type could not read the file). Other
@@ -3367,11 +3372,12 @@ class SearchHit(TypedDict):
     stated_date: NotRequired[str]
     stated_date_from: NotRequired[Literal["text", "heading", "document"]]
     freshness: NotRequired[Literal["pending_index"]]
+    index_failed: NotRequired[Literal[True]]
     memory: NotRequired[RoutedMemory]
     explain: NotRequired[HitExplain]
 
 
-SearchHitField: TypeAlias = Literal["space_id", "path", "url", "occurred_at", "modified_at", "stated_date", "stated_date_from", "freshness", "memory"]
+SearchHitField: TypeAlias = Literal["space_id", "path", "url", "occurred_at", "modified_at", "stated_date", "stated_date_from", "freshness", "index_failed", "memory"]
 
 
 class SearchMemory(TypedDict):

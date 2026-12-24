@@ -40,7 +40,7 @@ export interface Why {
   readonly answered: boolean;
   readonly text: string;
   readonly citations: readonly Citation[];
-  /** Tokens this question was charged, on deployments that sell tokens. */
+  /** Tokens this question was charged, on deployments that sell prepaid tokens. */
   readonly tokensCharged: number | undefined;
   /** Requests this key may still make right now, from the response's `RateLimit-Remaining`. */
   readonly rateLimitRemaining: number | undefined;

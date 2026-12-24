@@ -35,6 +35,11 @@ jobs:
         run: pnpm lint
       - name: Quality check tests
         run: node --test scripts/quality/*.test.mjs
+      - name: Alert rules parse, fire for what they stand for and stay quiet otherwise
+        run: |
+          docker run --rm --network none -v "$PWD/deploy/monitoring/prometheus:/rules:ro" -w /rules/tests --entrypoint promtool \
+            prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c \
+            test rules mirabase-alerts.test.yaml
       - name: Repository agent types and event tests
         run: |
           pnpm exec tsc -p scripts/review-bot/tsconfig.json
@@ -817,7 +822,7 @@ jobs:
             scripts/setup-hooks.sh scripts/hooks/lint.sh .githooks/pre-commit scripts/lib/fetch-ports.sh \
             scripts/self-host-k8s.test.sh \
             deploy/all-in-one/start.sh deploy/all-in-one/notice.sh deploy/all-in-one/embeddings.sh \
-            deploy/all-in-one/smoke.sh deploy/quickstart/initdb/01-roles.sh
+            deploy/all-in-one/smoke.sh deploy/quickstart/initdb/01-roles.sh deploy/helm/mirabase/ci/restore-drill.sh
       - name: self-host.sh against a stand-in docker
         run: bash scripts/self-host.test.sh
       - name: self-host-k8s.sh against stand-in kubectl and helm

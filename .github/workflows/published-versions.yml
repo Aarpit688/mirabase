@@ -3,8 +3,8 @@ name: Published versions
 # Every day, compares what main points at with what the registries serve, the way a fresh clone sees it, and keeps one
 # issue open while they differ:
 # - scripts/quality/published-versions.mjs: every default engine image (Compose files, AWS template, chart, all-in-one
-#   base) exists on ghcr.io; Docker Hub's `latest` is the latest GitHub release; the integrations' lower bounds on the
-#   SDK are versions PyPI and npm serve;
+#   base) exists on ghcr.io; Docker Hub's `latest` is the latest GitHub release, and the README files name that release
+#   once Docker Hub has it; the integrations' lower bounds on the SDK are versions PyPI and npm serve;
 # - scripts/quality/node-security-pin.mjs: the engine image's Node is not older than the newest Node security release
 #   of its line.
 # Read-only: it changes nothing in the repository or the registries. The issue is opened, updated and closed by the

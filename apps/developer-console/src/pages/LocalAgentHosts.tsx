@@ -7,7 +7,9 @@ import { CodeBlock, PagePending } from "../ui.tsx"
 /**
  * "Configured on this computer" (local edition only): the agent applications `mirabase web` knows how to configure, and
  * whether each one's configuration points at this engine (`GET /api/agents`, a dry run that writes nothing). Read-only.
- * A host that is not configured shows the snippet to add by hand, the same one `mirabase connect` prints.
+ * A host that is not configured shows the snippet to add by hand, the same one `mirabase connect` prints, with its note
+ * above it: the note says what else to do, such as which variable to set. A host whose entry is there but is not the one
+ * `mirabase connect` writes says what would change, with the note, which has the reason, below it.
  */
 export function LocalAgentHosts() {
   const { t } = useI18n()
@@ -28,16 +30,24 @@ export function LocalAgentHosts() {
       {hosts !== undefined && (
         <ul>
           {hosts.map((host) => {
-            const snippet = host.steps.find((step) => step.snippet !== undefined && step.snippet !== "")?.snippet
+            const manual = host.steps.find((step) => step.snippet !== undefined && step.snippet !== "")
             const note = host.steps.find((step) => step.note !== undefined && step.note !== "")?.note
+            const changed = host.status === "pending" ? host.steps.find((step) => step.change !== undefined && step.change !== "") : undefined
             return (
               <li key={host.host} data-status={host.status}>
                 <span className="ak-host-name">{host.name}</span>
                 <span className="small muted">{t(`agentKeys.hosts.${host.status}`)}</span>
-                {host.status !== "connected" && snippet !== undefined && (
+                {host.status !== "connected" && manual?.snippet !== undefined && (
                   <details>
                     <summary>{t("agentKeys.hosts.snippet")}</summary>
-                    <CodeBlock code={snippet} label={host.name} wrap />
+                    {manual.note !== undefined && <p className="small muted">{manual.note}</p>}
+                    <CodeBlock code={manual.snippet} label={host.name} wrap />
+                  </details>
+                )}
+                {changed?.change !== undefined && (
+                  <details>
+                    <summary>{t("agentKeys.hosts.change", { change: changed.change })}</summary>
+                    {changed.note !== undefined && <p className="small muted">{changed.note}</p>}
                   </details>
                 )}
                 {host.status === "error" && note !== undefined && <p className="small muted">{note}</p>}

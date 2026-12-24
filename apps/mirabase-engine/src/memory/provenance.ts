@@ -430,13 +430,16 @@ export async function reanchorEntryProvenance(
 }
 
 /**
- * The entry left the trash before its cleanup ran, so nothing was removed and no version is published again: rows that
- * a cleanup of another kind had marked simply return.
+ * The entry left the trash before its cleanup ran, so nothing was removed and this restore publishes no version again.
+ * Rows can be `trashed` all the same: the jobs of an earlier restore ran while the entry was in the trash and wrote
+ * them so, with the memories in effect. Those return here. A row that still remembers a status belongs to a memory
+ * that is still suspended: the publish that earlier restore queued has yet to bring it back
+ * (`reconcileEntryMemoriesOnPublish`), and needs the status for it.
  */
 export async function untrashEntryProvenance(db: Queryable, tenant: string, entryId: string): Promise<void> {
   await db.query(
-    `UPDATE memory_provenance SET state = 'live', reason = 'restored', memory_status = NULL, state_changed_at = now()
-      WHERE tenant = $1 AND entry_id = $2 AND state = 'trashed'`,
+    `UPDATE memory_provenance SET state = 'live', reason = 'restored', state_changed_at = now()
+      WHERE tenant = $1 AND entry_id = $2 AND state = 'trashed' AND memory_status IS NULL`,
     [tenant, entryId],
   )
 }
@@ -444,6 +447,10 @@ export async function untrashEntryProvenance(db: Queryable, tenant: string, entr
 /**
  * The entry went to the trash: its supporting rows become `trashed`. `suspended` maps a memory that the caller
  * tombstoned for the duration to the status it had, so a restore can bring it back unchanged.
+ *
+ * A suspended memory can already have a `trashed` row here: deleted, restored and deleted again before the jobs of the
+ * restore ran, the entry is published while it is in the trash, which brings its memories back and clears the status
+ * on rows that stay `trashed`. Such a row takes the status too; without it nothing would bring the memory back.
  */
 export async function trashEntryProvenance(
   db: Queryable,
@@ -457,7 +464,9 @@ export async function trashEntryProvenance(
               (SELECT suspended.status FROM unnest($3::text[], $4::text[]) AS suspended (memory_id, status)
                 WHERE suspended.memory_id = p.memory_id AND p.memory_kind = 'fact' LIMIT 1),
               p.memory_status)
-      WHERE p.tenant = $1 AND p.entry_id = $2 AND p.state IN ('live', 'stale')`,
+      WHERE p.tenant = $1 AND p.entry_id = $2
+        AND (p.state IN ('live', 'stale')
+          OR (p.state = 'trashed' AND p.memory_kind = 'fact' AND p.memory_id = ANY($3::text[])))`,
     [tenant, input.entryId, [...input.suspended.keys()], [...input.suspended.values()]],
   )
 }

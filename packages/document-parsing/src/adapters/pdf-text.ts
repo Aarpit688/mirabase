@@ -27,12 +27,12 @@ export function createPdfTextExtractor(): PdfTextExtractor {
  * already extracted.
  */
 async function metadataTitle(
-  getMeta: (data: Uint8Array) => Promise<{ readonly info: Record<string, unknown> }>,
+  getMeta: (data: Uint8Array) => Promise<{ readonly info: { readonly Title?: unknown } }>,
   file: { readonly bytes: Uint8Array | ArrayBuffer },
 ): Promise<string | undefined> {
   try {
     const { info } = await getMeta(new Uint8Array(file.bytes))
-    return typeof info['Title'] === 'string' ? info['Title'] : undefined
+    return typeof info.Title === 'string' ? info.Title : undefined
   } catch {
     return undefined
   }

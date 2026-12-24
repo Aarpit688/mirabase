@@ -1,6 +1,9 @@
 # SDKs and CLI
 
 Use Mirabase from TypeScript, Python, Go, the command line and Claude Code. The SDKs and the CLI use the `/v2` API; the Claude Code plugin connects over `/mcp`. All of them see the same files and versions. They read a tenant API key from `MIRABASE_API_KEY` and the address from `MIRABASE_API_URL`; the TypeScript and Python SDKs also take both as options (`apiKey` / `api_key`, `baseUrl` / `base_url`). The released SDKs install with `npm install @mirabase/sdk`, `pip install mirabase` and `go get github.com/mirabase/mirabase/sdk-go@v0.11.8`; the steps below build them from this checkout instead.
+
+This page describes the checkout it is in. On `main` that can include functions that no release has yet: [CHANGELOG.md](../CHANGELOG.md) lists them under "Unreleased" (for Go, so does [sdk-go/CHANGELOG.md](../sdk-go/CHANGELOG.md)). If a function is missing from the SDK you installed, look there first, or read this page at the tag of your version, such as [`v0.11.8`](https://github.com/mirabase/mirabase/blob/v0.11.8/docs/sdks.md).
+
 For the [starter](self-hosting.md#starter), run `eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"` from the repository root in the shell that runs your client (`http://127.0.0.1:4010`); for the one-machine Compose stack, `eval "$(./scripts/self-host.sh client-env)"` (`http://127.0.0.1:4010`); for the source stack, `eval "$(scripts/dev/stack.sh env)"` (`http://127.0.0.1:4379`).
 
 ## TypeScript
@@ -103,13 +106,12 @@ In the checkout of a one-machine stack no variable is needed. `./scripts/self-ho
 
 | Page | What it shows |
 |---|---|
-| Overview | What is stored and connected in a Space: files, searchable sources, memories, context requests. In an empty Space it is where you start: write a memory or upload files and ask a question about them, or copy one prompt that connects an agent. When you come back, it lists what agents did and which files and memories were added since your last visit |
+| Home | Ask a question of a Space and get the answer with its sources. Below it, what needs you (memories to review, failed files, keys about to expire, agents whose requests fail) and what changed since your last visit. In an empty Space, three steps: add content, ask a question, connect an agent |
 | Quickstart | Create a key, then write, read and search a file with commands that carry your engine's address |
-| Files | The tree of a Space, each file's processing state, versions and differences, the memories made from it, trash |
+| Files | The tree of a Space, each file's processing state, versions and differences, the memories made from it, trash. Task records written by agents are in the folder `/.mirabase/tasks/` (needs `MIRABASE_EXPERIENCE=on`) |
 | Knowledge | Facts, tables and topics extracted from the files of a Space, each with its source. Needs the knowledge layer (`MIRABASE_KNOWLEDGE_MAP=on`, see [Configuration](configuration.md)); with the layer off, the page names the setting |
 | Memory | Memories with the file each came from, their history, and what was forgotten on request |
 | Context | What an agent receives for a question, and plain retrieval |
-| Tasks | Task records written by agents. Listed only when the engine has them (`MIRABASE_EXPERIENCE=on`) |
 | API keys | Keys of the tenant: what each may do, the Spaces and metadata scope it is limited to, when it was last used |
 | Connected agents | Every agent that has an API key, by Space: a diagram of the engine, its Spaces and the agents that reach each one, and a table of the agents by Space. Select an agent for its Spaces with role and write mode, its keys, the client it last used. Set an agent read-only, require review of its writes, add or remove a Space, disconnect it. **Connect an agent** issues a key for a new agent, limited to the Spaces you select, with the prompt to paste into the agent ([Connected agents](mcp.md#see-and-change-what-an-agent-reaches)) |
 | Spaces | Create, rename and delete Spaces; **Manage access** sets each member's role, write mode and folders ([Members, Space access and reviews](access-and-reviews.md)) |
@@ -158,7 +160,19 @@ attachments/raw/
 !.obsidian/
 ```
 
-The file itself is synced, so every machine that syncs the Space follows the same rules. Two files with the same bytes at two paths are two files; `sync` does not merge them.
+The file itself is synced, so every machine that syncs the Space follows the same rules. If it cannot be read, `sync` stops with an error, because it would not know what to leave out. Two files with the same bytes at two paths are two files; `sync` does not merge them.
+
+### What sync does when it cannot upload
+
+`sync` does not overwrite or delete a local file whose content is not on the server:
+
+- **The server refuses a file** (a quota, a size limit, a missing permission): the file stays as it is, and `sync` sends it again on the next run. While it watches, it also does so every 5 minutes, when you edit the file, and on `mirabase drain`; without a running `sync`, `drain` only names the file. A refused deletion brings the file back.
+- **The file differs on both sides**, also on the first sync into a folder that already holds files: the server's version keeps the name, and yours is kept next to it as `name (conflict host time).ext`.
+- **Two names are one name to the server**, which ignores upper and lower case and the width of characters (`Plan.md` and `plan.md`): the first is synced, the other stays on your machine only until you rename it.
+- **A file or folder cannot be read**: it is left alone on both sides, and the rest is synced.
+- **The synced folder itself is gone**, as with a disk that is not mounted: nothing is deleted on the server. When you start `sync` for it again, it creates the folder and downloads the branch into it. A folder that is there but empty counts as deleted files.
+
+`sync --once` and `drain` name each path that was refused, left out or kept twice, with the reason, and exit with 1, or with 3 for a conflict copy ([Troubleshooting](troubleshooting.md)). While it watches, `sync` writes them to its log.
 
 ### Import an Obsidian vault
 

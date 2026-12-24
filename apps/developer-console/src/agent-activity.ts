@@ -1,12 +1,12 @@
 /**
- * What agents and code did in this account: the requests made with a key or over MCP, from the request log. The
- * Overview's recent activity and its "since your last visit" read them here. The person's own page views are not among
- * them: they would push everything an agent did out of a short list.
+ * What agents and code did in this account: the requests made with a key or over MCP, from the request log, and how
+ * many there were in a week, from the usage counters. Home's Activity and its Space rail read them here. The person's
+ * own page views are not among them: they would push everything an agent did out of a short list.
  */
 import { useEffect, useState } from "react"
 
 import { keyAgentName } from "./agents-model.ts"
-import type { Api } from "./api.ts"
+import type { Api, UsageHistoryRow } from "./api.ts"
 import { clientOfName, connectClient, localText } from "./connect-clients.ts"
 import type { Language } from "./i18n.ts"
 import { keptRead, keptWrite } from "./kept.ts"
@@ -112,4 +112,44 @@ export function useAgentRequests(api: Pick<Api, "requestLogs">, options: { reado
     return () => { stopped = true }
   }, [api, enabled, since, cli, tick, keptKey])
   return found
+}
+
+/** The days `useWeekRequests` counts, today included. */
+export const WEEK_DAYS = 7
+
+/**
+ * The requests made with a key in the last seven days, in the whole account: exact, in one read (the request log would
+ * have to be paged through). The console's own requests carry no key and are left out. `undefined`: this deployment
+ * or this role has no usage history.
+ */
+export async function readWeekRequests(api: Pick<Api, "baseUrl" | "fetch">): Promise<number | undefined> {
+  let sum = 0
+  let cursor: string | undefined
+  for (let page = 0; page < PAGES; page += 1) {
+    const response = await api.fetch(`${api.baseUrl}/v2/usage/history?group_by=key&days=${String(WEEK_DAYS)}&limit=100${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`, { credentials: "include" })
+    if (response.status === 403 || response.status === 404) return undefined
+    if (!response.ok) throw new Error(`usage history ${String(response.status)}`)
+    const body = await response.json() as { readonly data?: readonly UsageHistoryRow[]; readonly next_cursor?: string }
+    for (const row of body.data ?? []) if (typeof row.api_key_id === "string") sum += row.requests ?? 0
+    cursor = body.next_cursor
+    if (cursor === undefined) return sum
+  }
+  return undefined
+}
+
+/** `readWeekRequests` for the person in view; `undefined` until read, and where there is no such number. */
+export function useWeekRequests(api: Pick<Api, "baseUrl" | "fetch">, enabled: boolean, tick: number): number | undefined {
+  const [found, setFound] = useState<number | undefined>(() => (enabled ? keptRead<number>("week-requests") : undefined))
+  useEffect(() => {
+    if (!enabled) { setFound(undefined); return undefined }
+    let stopped = false
+    const show = (n: number | undefined) => {
+      if (n !== undefined) keptWrite("week-requests", n)
+      if (!stopped) setFound(n)
+    }
+    // A failed read leaves what was read before it.
+    readWeekRequests(api).then(show, () => undefined)
+    return () => { stopped = true }
+  }, [api, enabled, tick])
+  return enabled ? found : undefined
 }

@@ -3,14 +3,17 @@
  * it, and the chains of values that replaced one another. `MemoryLife.tsx` draws them; `layers.test.ts` tests them.
  *
  * Every state here is one the service records. Nothing is inferred from age alone:
- * - `replaced`: evidence-based memory set `valid_to` (a newer value of the same attribute took effect). Still confirmed.
- * - `superseded`: an edit of the source, or an approved consolidation, closed it.
+ * - `replaced`: another memory took over, and the service names it or dates it: a newer value of the same attribute
+ *   (`valid_to`, still confirmed), or a memory an edit of the source or a correction closed (`replaced_by`).
+ * - `superseded`: closed with no successor named: merged by an approved consolidation, recorded as already past, or a
+ *   copy of a corrected statement that the correction's `supersedes` does not name.
  * - `dormant`: dreaming marked it (`quote_missing` or `unused`). Left out of `MEMORY.md`, still searchable.
  * - `forgotten`: removed at a user's request or by `DELETE /v2/memories/{id}`. Gone from every read but this list.
  * Down-weighting by recency is ranking inside retrieval and is not reported per memory, so the decay encoding uses only
  * the last time a memory was served, when the deployment reports it.
  */
-import type { Memory } from "../space-data.ts"
+import { HISTORY_LISTS, MEMORY_LISTS, type Memory, type MemoryList, type Snapshot } from "../space-data.ts"
+import { tallyOf, type Tally } from "../tally.ts"
 
 export const LIFE_STATES = ["in_effect", "candidate", "dormant", "replaced", "superseded", "rejected", "forgotten"] as const
 export type LifeState = (typeof LIFE_STATES)[number]
@@ -22,7 +25,7 @@ export const LIFE_GLYPH: Readonly<Record<LifeState, string>> = {
 
 /**
  * The one swatch per state (glyph and colour): the status chip of the table and the detail card, the Profile, the
- * graph's nodes and legend, and the Lifecycle tab all draw a state with it, so a candidate looks the same everywhere.
+ * graph's nodes and legend, and the Timeline all draw a state with it, so a candidate looks the same everywhere.
  * In effect is solid, a candidate hollow, an ended state half, crossed or struck.
  */
 export const LIFE_SWATCH: Readonly<Record<LifeState, { readonly glyph: string; readonly rgb: readonly [number, number, number] }>> = {
@@ -45,28 +48,27 @@ export function lifeColor(state: LifeState): string {
 export const ENDED_STATES: ReadonlySet<LifeState> = new Set<LifeState>(["replaced", "superseded", "rejected", "forgotten"])
 
 /**
- * When a memory left its state for good, as far as the service records it: `valid_to` for a replaced value, the
- * forget time for a forgotten one, and the last update for one closed or rejected. `undefined` for a memory in effect.
+ * When a memory left its state for good, as far as the service records it: the forget time for a forgotten one, and for
+ * the others `valid_to`, which closing a memory sets, else the last update. `undefined` for a memory in effect.
  */
 export function endedAt(memory: Pick<Memory, "valid_to" | "forgotten_at" | "updated_at">, state: LifeState): string | undefined {
   if (!ENDED_STATES.has(state)) return undefined
-  if (state === "replaced") return memory.valid_to
   if (state === "forgotten") return memory.forgotten_at ?? memory.updated_at
-  return memory.updated_at
+  return memory.valid_to ?? memory.updated_at
 }
 
 /** Where a memory's lane ends: the date it ended (`endedAt`, the date its label names), or now while it is in effect. */
-export function laneEnd(memory: Pick<Memory, "status" | "valid_to" | "dormant" | "forgotten_at" | "updated_at">, now = Date.now()): number {
+export function laneEnd(memory: Pick<Memory, "status" | "valid_to" | "replaced_by" | "dormant" | "forgotten_at" | "updated_at">, now = Date.now()): number {
   const ended = endedAt(memory, lifeStateOf(memory, now))
   const at = ended === undefined ? Number.NaN : Date.parse(ended)
   return Number.isFinite(at) ? Math.min(at, now) : now
 }
 
 /** The one state a memory is shown in. A forgotten or closed memory wins over a mark it may still carry. */
-export function lifeStateOf(memory: Pick<Memory, "status" | "valid_to" | "dormant" | "forgotten_at">, now = Date.now()): LifeState {
+export function lifeStateOf(memory: Pick<Memory, "status" | "valid_to" | "replaced_by" | "dormant" | "forgotten_at">, now = Date.now()): LifeState {
   if ((memory.status as string) === "forgotten" || memory.forgotten_at !== undefined) return "forgotten"
   if (memory.status === "rejected") return "rejected"
-  if (memory.status === "superseded") return "superseded"
+  if (memory.status === "superseded") return memory.replaced_by === undefined ? "superseded" : "replaced"
   if (memory.valid_to !== undefined && Date.parse(memory.valid_to) <= now) return "replaced"
   if (memory.dormant !== undefined) return "dormant"
   if (memory.status === "candidate") return "candidate"
@@ -77,6 +79,54 @@ export function lifeCounts(memories: readonly Memory[], now = Date.now()): Reado
   const counts = Object.fromEntries(LIFE_STATES.map((state) => [state, 0])) as Record<LifeState, number>
   for (const memory of memories) counts[lifeStateOf(memory, now)] += 1
   return counts
+}
+
+// ---- counting: what the lists read so far can say about a state ----
+
+/**
+ * The lists each state is read from (`MEMORY_LISTS`), in the order "Load more" reads them. A replaced value is in the
+ * default list (confirmed, with an end date) or closed; and which of the closed ones count as replaced can depend on the
+ * memory that took over. So those two states are counted exactly only once both lists are read. Forgotten memories are
+ * in none of them: the Timeline reads them itself.
+ */
+export const STATE_LISTS: Readonly<Record<LifeState, readonly MemoryList[]>> = {
+  in_effect: ["memories"], candidate: ["memories"], dormant: ["memories"],
+  replaced: ["superseded", "memories"], superseded: ["superseded", "memories"], rejected: ["rejected"], forgotten: [],
+}
+
+/**
+ * Where the memory lists stand: how far each is read (`more`), which are still on their way, which failed, and which of
+ * those still hold the rows of an earlier read (`stale`: some of them may be gone since).
+ */
+export type ListsRead = {
+  readonly more: Snapshot["more"]
+  readonly pending: readonly MemoryList[]
+  readonly failed: readonly MemoryList[]
+  readonly stale: readonly MemoryList[]
+}
+
+/** `awaited`: the board asks for the history lists, so one it does not hold is on its way unless its read failed. */
+export function listsRead(snapshot: Pick<Snapshot, MemoryList | "more" | "unread">, awaited: boolean): ListsRead {
+  const failed = snapshot.unread ?? []
+  const stale = failed.filter((list) => (snapshot[list]?.length ?? 0) > 0)
+  return { more: snapshot.more, failed, stale, pending: awaited ? HISTORY_LISTS.filter((list) => snapshot[list] === undefined && !failed.includes(list)) : [] }
+}
+
+/**
+ * The count of one state (`undefined`: every state) as it may be written: exact when reading further pages cannot
+ * change it, a lower bound while its lists have more, and `undefined` (shown as "–") when it is neither: a list is on
+ * its way or could not be read, or the state is "closed" while a list has more. A closed memory becomes a replaced one
+ * when the memory that took over is read, so the closed ones loaded so far are not even a lower bound. Every state
+ * together is a lower bound where a list that failed was never read, and unknown where it still holds older rows.
+ */
+export function stateTally(state: LifeState | undefined, n: number, lists: ListsRead): Tally | undefined {
+  const needed = state === undefined ? MEMORY_LISTS : STATE_LISTS[state]
+  if (needed.some((list) => lists.pending.includes(list))) return undefined
+  const failed = needed.some((list) => lists.failed.includes(list))
+  const open = needed.some((list) => lists.more[list] !== undefined)
+  if (state === undefined) return lists.stale.length > 0 ? undefined : tallyOf(n, !failed && !open)
+  if (failed || (open && state === "superseded")) return undefined
+  return tallyOf(n, !open)
 }
 
 // ---- decay: time since an agent was last served the memory ----

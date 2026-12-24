@@ -671,8 +671,9 @@ test("Spaces: Edit details sends only what changed", async () => {
 })
 
 test("Spaces: each row says how many files the Space holds and how much it stores; what cannot be read is a dash, not zero", async () => {
-  const spaces = [SPACE, { ...TEAM_SPACE, id: "spc_3", name: "Alpha" }]
+  const spaces = [SPACE, { ...TEAM_SPACE, id: "spc_3", name: "Alpha" }, { ...TEAM_SPACE, id: "spc_4", name: "Big" }]
   const asked: string[] = []
+  const entry = (path: string) => ({ id: path, title: path, file: { path, size: 1 }, knowledge: { state: "indexed" } })
   const api = {
     ...accessEngine().api,
     listSpaces: async () => ({ data: spaces }),
@@ -682,10 +683,13 @@ test("Spaces: each row says how many files the Space holds and how much it store
         { space_id: "spc_1", metric: "storage_bytes", window_start: "1970-01-01T00:00:00Z", used: 3 * 1024 * 1024 },
       ],
     }),
-    spaceProcessing: async (id: string) => {
-      asked.push(id)
+    // The files are counted as the Files page counts them: without system files, which the server's summary holds.
+    spaceProcessing: async () => ({ counts: { queued: 1, processing: 0, searchable: 2, ready: 1_200, failed: 3 } }),
+    more: async (list: string, id: string) => {
+      asked.push(`${list} ${id}`)
       if (id === "spc_3") throw new Error("not readable")
-      return { counts: { queued: 1, processing: 0, searchable: 2, ready: 1_200, failed: 3 } }
+      if (id === "spc_4") return { items: Array.from({ length: 300 }, (_unused, index) => entry(`/n${String(index)}.md`)), next: "c4" }
+      return { items: [entry("/a.md"), entry("/notes/b.md"), entry("/.mirabase/tasks/task_1.md")] }
     },
   }
   const host = await mount(Spaces, { api, session: { role: "owner" } })
@@ -694,10 +698,12 @@ test("Spaces: each row says how many files the Space holds and how much it store
   assert.deepEqual(headers.slice(0, 4), ["Name", "Your role", "Files", "Storage"])
   const row = (name: string) => [...host.querySelectorAll("tbody tr")].find((each) => each.querySelector(".space-open")?.textContent === name) as unknown as HTMLElement
   const cells = (name: string) => [...row(name).querySelectorAll("td.num")].map((cell) => cell.textContent)
-  assert.deepEqual(cells("Handbook"), ["1,206", "3.0 MiB"])
+  assert.deepEqual(cells("Handbook"), ["2", "3.0 MiB"])
+  // A list that goes on is a lower bound, as in the bar of the Files page.
+  assert.deepEqual(cells("Big"), ["300+", "0 B"])
   // Its file count could not be read: a dash. Usage was read to the end and has no figure for it: it stores nothing.
   assert.deepEqual(cells("Alpha"), ["—", "0 B"])
-  assert.deepEqual(asked.sort(), ["spc_1", "spc_3"])
+  assert.deepEqual(asked.sort(), ["entries spc_1", "entries spc_3", "entries spc_4"])
 })
 
 test("Spaces: storage is a dash when usage cannot be read, and for a Space missing from a usage list that was cut short", async () => {

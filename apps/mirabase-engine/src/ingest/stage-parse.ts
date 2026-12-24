@@ -8,8 +8,9 @@ import { isolatedEbookFile, isolatedEmailFile, isolatedTextFile } from "../adapt
 import { classifyLegacyOffice, legacyOfficeEnabled } from "../adapters/legacy-office-config.js"
 import { EBOOK_LIMITS } from "../adapters/ebook-common.js"
 import { ingestVideo, MAX_VIDEO_BYTES, probeVideoFile, type VideoFile } from "../adapters/video.js"
-import type { Transaction } from "@mirabase/database"
+import type { Queryable, Transaction } from "@mirabase/database"
 import { withDocumentOutline } from "../entries/document-outline.js"
+import { currentTitle, HOOK_TITLE_SOURCE } from "../entries/file-title.js"
 import { ParsingNotConfiguredError, startsWithBytes, type FilePayload, type ParsedDocument } from "@mirabase/document-parsing"
 import {
   classifyFilePayload,
@@ -38,7 +39,7 @@ import { LineageStateError } from "../processing/lineage-types.js"
 import { isCitationReferenceText, isMirabaseAnswerSelfReference } from "../processing/source-quality.js"
 import { durableIndexEligible } from "../authority/tier-policy.js"
 import { scheduleProjectionRemoval } from "../search-projection/refresh.js"
-import { applyBeforeIngest, HOOK_TITLE_SOURCE } from "./before-ingest.js"
+import { applyBeforeIngest } from "./before-ingest.js"
 import { captureText, loadCapture, type LoadedCapture } from "./capture-source.js"
 import { insertJob } from "./enqueue.js"
 import type { JobRow } from "./job-row.js"
@@ -48,7 +49,7 @@ import { reconcileDistillationWithoutPublish } from "./stage-distill.js"
 import { releaseSupersededBy } from "./stage-relate.js"
 import { markHighlightsAgainstVersion, pruneSupersededVersionSearchData } from "./stage-publish.js"
 import { clearSummaryIfContentChanged } from "./stage-summarize.js"
-import { isUrlLikeTitle, readableUrlTitle } from "../recall/title-quality.js"
+import { isUrlLikeTitle, readableUrlTitle } from "../entries/title-quality.js"
 import { NATIVE_NOTE_MEDIA_TYPE } from "../entries/native-note.js"
 import { parseNativeNote } from "./native-note-parse.js"
 import { prepareTableGrids, storeTableGrids } from "../tables/storage.js"
@@ -444,7 +445,11 @@ export async function runParse(engine: Engine, job: JobRow, runId: ProcessingRun
   }
   // The deployment's `beforeIngest` hooks see the text here: after parsing and cleaning, before the document row or
   // anything derived from it exists. A rejection or a failing hook throws, and nothing of this version is stored.
-  parsed = await applyBeforeIngest(job, capture, parsed, resolveDocumentTitle(capture.provenance, parsed))
+  const titleOf = (db: Queryable, document: ParsedDocument): Promise<string | null> => currentTitle(db, {
+    tenant: job.tenant, entryId: job.entry_id, provenance: capture.provenance, meta: document.meta,
+    title: resolveDocumentTitle(capture.provenance, document),
+  })
+  parsed = await applyBeforeIngest(job, capture, parsed, await titleOf(engine.db, parsed))
   const documentId = newId("doc")
   const entryResult = await engine.db.query<{
     readonly tier: "knowledge" | "memory" | "footprint"
@@ -472,7 +477,7 @@ export async function runParse(engine: Engine, job: JobRow, runId: ProcessingRun
       [
         documentId,
         job.version_id,
-        resolveDocumentTitle(capture.provenance, parsed),
+        await titleOf(tx, parsed),
         parsed.content,
         parsed.format,
         // The outline (`documents.meta.outline`) is taken from the stored text, after cleaning and table rendering.

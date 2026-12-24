@@ -384,7 +384,7 @@ export function waitText(t: Translate, seconds: number | undefined): string {
 
 /**
  * The state of a file as the console names it, everywhere: the Files row, the filter chips, the file card, the
- * progress legend, Overview, the setup dialog, Quickstart and Knowledge. `parsing` is also the merged cell when queued
+ * progress legend, Home, the setup dialog, Quickstart and Knowledge. `parsing` is also the merged cell when queued
  * and parsing cannot be told apart; `searchable` covers memories still being extracted (the file card adds that as a
  * sub-stage).
  */
@@ -441,10 +441,22 @@ export function processingSummaryText(counts: Counts, language: Language, option
   return { lead, segments, text: `${lead}${segments.map((segment) => segment.text).join(" · ")}` }
 }
 
+/** Failures of the indexing step alone: the text was read, and small text files are still found by their words. */
+const INDEX_FAILURES: readonly string[] = ["embedding_unavailable", "indexing_interrupted"]
 /** Failure codes a second try can fix (a timeout, a page that did not load, a model that was not set up yet). */
-const RETRYABLE_FAILURES: ReadonlySet<string> = new Set(["extraction_timeout", "url_fetch_failed", "not_configured"])
+const RETRYABLE_FAILURES: ReadonlySet<string> = new Set(["extraction_timeout", "url_fetch_failed", "not_configured", ...INDEX_FAILURES])
 /** Failure codes the same bytes will fail again on: the file itself has to change. */
 const FINAL_FAILURES: ReadonlySet<string> = new Set(["document_too_large", "upload_type_mismatch", "unsupported_input", "no_chunks", "url_no_readable_content"])
+
+/**
+ * What a file whose indexing failed can still do, said before the reason. `searchable` is the failed
+ * version's write status; without it (it is still being read, or an older deployment) the sentence claims less. Nothing for a
+ * file that failed another way: "Failed" and the reason say it all.
+ */
+export function failureLead(code: string | undefined, searchable?: boolean): "detail.indexFailed" | "detail.indexFailedWords" | undefined {
+  if (code === undefined || !INDEX_FAILURES.includes(code)) return undefined
+  return searchable === true ? "detail.indexFailedWords" : "detail.indexFailed"
+}
 
 /** Whether reprocessing can help a failure with this code: yes for transient, unknown and internal codes. */
 export function canReprocessCode(code: string | undefined): boolean {

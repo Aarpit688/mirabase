@@ -39,6 +39,8 @@ func TestBackoffIsCappedAndJittered(t *testing.T) {
 	}
 }
 
+// The wait is Retry-After plus the random backoff (0.5 s at the most before the first retry), so clients that were refused
+// together do not come back together.
 func TestRetryAfterIsHonouredEvenForAnswers(t *testing.T) {
 	f := newFakeServer(t)
 	f.queue("POST", "/v2/retrieval/answer", apiError(429, "rate_limited", `,"limit":"concurrency"`, "Retry-After", "2")).
@@ -48,7 +50,7 @@ func TestRetryAfterIsHonouredEvenForAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if answer.Answer != "Friday [c1]" || len(*sleeps) != 1 || (*sleeps)[0] != 2*time.Second {
+	if answer.Answer != "Friday [c1]" || len(*sleeps) != 1 || (*sleeps)[0] != 2500*time.Millisecond {
 		t.Fatalf("answer %q sleeps %v", answer.Answer, *sleeps)
 	}
 }

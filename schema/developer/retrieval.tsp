@@ -223,6 +223,7 @@ namespace MirabaseDev {
     "stated_date",
     "stated_date_from",
     "freshness",
+    "index_failed",
     "memory",
   }
 
@@ -810,6 +811,9 @@ namespace MirabaseDev {
     /** `pending_index` means the item came from the freshness buffer, lexically only. */
     freshness?: "pending_index";
 
+    /** Only with `freshness`, and only `true`: indexing this version failed, so it stays found by its words only until `POST /v2/entries/{entry_id}/reprocess` succeeds. */
+    index_failed?: true;
+
     /** On `memory` items. */
     memory_kind?: string;
 
@@ -1175,6 +1179,9 @@ namespace MirabaseDev {
 
     /** `pending_index` means the match came from the freshness buffer, lexically only. */
     freshness?: "pending_index";
+
+    /** Only with `freshness`, and only `true`: indexing this version failed, so it stays found by its words only until `POST /v2/entries/{entry_id}/reprocess` succeeds. */
+    index_failed?: true;
 
     /**
      * Only on deployments with evidence-based memory enabled: the confirmed memory distilled from this
@@ -1649,7 +1656,10 @@ namespace MirabaseDev {
     idempotencyKey?: DevIdempotencyKey;
   }
 
-  alias DevRetrievalErrors = DevReadErrors | DevEvidenceChangedError | DevDeadlineExceededError;
+  /** `answer` runs a model, so a key's token limit and the monthly budget refuse it too; they never refuse a search. */
+  alias DevAnswerErrors = DevReadErrors | DevPaymentRequiredError | DevEvidenceChangedError | DevDeadlineExceededError;
+
+  alias DevRetrievalErrors = DevReadErrors | DevBalanceInsufficientError | DevEvidenceChangedError | DevDeadlineExceededError;
 
   @route("/v2/retrieval")
   @tag("Retrieval")
@@ -1677,7 +1687,11 @@ namespace MirabaseDev {
       @path pack_id: DevId,
       @body body: DevContextFeedbackRequest,
       ...DevRequestHeaders,
-    ): { @statusCode _: 204; ...DevRateLimitHeaders; } | DevReadErrors | { @statusCode _: 409; @body body: DevErrorResponse; };
+    ):
+      | { @statusCode _: 204; ...DevRateLimitHeaders; }
+      | DevReadErrors
+      | DevBalanceInsufficientError
+      | { @statusCode _: 409; @body body: DevErrorResponse; };
 
     @post
     @route("/answer")
@@ -1710,7 +1724,7 @@ namespace MirabaseDev {
         /** With `stream: true`: server-sent events, as described on `stream` in the request. */
         @body body: string;
       }
-      | DevRetrievalErrors
+      | DevAnswerErrors
       | { @statusCode _: 502; @body body: DevErrorResponse; };
 
     @post

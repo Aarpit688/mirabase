@@ -1,34 +1,37 @@
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Force, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force"
+import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force"
 
-import { quantizeAspect, radiusOf, type LayoutNode } from "./graph-shape.ts"
+import { quantizeAspect, sideOf, type LayoutNode, type Point } from "./graph-shape.ts"
 
 export type { LayoutNode } from "./graph-shape.ts"
 
 /**
- * 脑图的排版：一次力导向模拟，把几百个节点收成一团紧凑的簇。
+ * Where the nodes of the memory graph stand: one force simulation, run to its end before anything is drawn.
  *
- * - 连着的拉近（连线很短），互相推开的力只在近处起作用，再加一股较强的向心力：图是一整团，不是一片散点。
- * - 碰撞力按半径挡住重叠：连线多的资料画得大，周围自然空出一圈。
- * - 横竖两个方向的向心力按画布的宽高比分开设，簇的形状跟着画布走（高的画布排成竖的一团）。
- * - 结果是确定的：起点由节点 id 的哈希决定，节点按 id 排序后再模拟，和数据到达的先后无关；同一份数据、同一个宽高比，
- *   每次排出来一样。模拟跑固定的轮数后停下，不会一直抖。
+ * - A memory is pulled to each file it cites, so the memories of one file gather round it; files push each other
+ *   apart, so every file has its own cluster. Memories that cite no file gather round a point of their own.
+ * - The pull to the centre is set apart for the two axes by the canvas's aspect ratio: the picture takes the shape
+ *   of its pane instead of a circle in the middle of it.
+ * - The result depends on the data alone. Nodes are sorted by id, start from places derived from their ids, and the
+ *   simulation runs a fixed number of rounds: the same graph gives the same picture on every visit.
+ * - `seeds` are the places of an earlier layout. Nodes that have one start there and the simulation only settles, so
+ *   a graph that gained or lost a few nodes keeps its shape.
  *
- * 这个模块不碰 DOM：浏览器里在 Worker 里跑（`graph-layout.worker.ts`），没有 Worker 的环境（测试）按需加载后直接调用。
+ * No DOM here: the browser runs this in a Worker (`graph-layout.worker.ts`); without one it is loaded on demand.
  */
 
 export type LayoutEdge = { readonly from: string; readonly to: string }
-export type GraphMode = "ascii" | "ribbon" | "galaxy"
+export type LayoutPoint = Point
 export type LayoutRequest = {
-  readonly mode?: GraphMode
   readonly nodes: readonly LayoutNode[]
   readonly edges: readonly LayoutEdge[]
-  /** 画布的宽除以高。 */
+  /** The canvas's width divided by its height. */
   readonly aspect: number
+  readonly seeds?: ReadonlyMap<string, LayoutPoint> | undefined
 }
-/** 排版的结果：每个节点的坐标，以簇的中心为原点，单位是缩放为 1 时的像素。 */
-export type LayoutResult = ReadonlyMap<string, { readonly x: number; readonly y: number }>
+/** A place for every node, in pixels at scale 1, with the middle of the picture at the origin. */
+export type LayoutResult = ReadonlyMap<string, LayoutPoint>
 
-/** FNV-1a：把 id 变成一个确定的 32 位整数。 */
+/** FNV-1a: a stable 32-bit number for an id. */
 function hash(text: string): number {
   let value = 0x811c9dc5
   for (let at = 0; at < text.length; at += 1) {
@@ -38,115 +41,109 @@ function hash(text: string): number {
   return value >>> 0
 }
 
-type SimNode = SimulationNodeDatum & { readonly id: string; readonly r: number }
+type SimNode = SimulationNodeDatum & { readonly id: string; readonly side: number; readonly hub: boolean; readonly degree: number; x: number; y: number }
 
-const TICKS = 280
+/** The point that memories without a file gather round. It is never returned: nothing is drawn there. */
+const LOOSE = "\u0000loose"
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 
-/**
- * 斥力隔一轮算一次、力度加倍：它占了模拟八成的时间（一千个节点每轮约 2 毫秒），而近处的斥力变化慢，
- * 隔轮算排出来的形状看不出差别，时间省一半。
- */
-function everyOtherTick(inner: Force<SimNode, undefined>): Force<SimNode, undefined> {
-  let tick = 0
-  const force = (alpha: number): void => {
-    tick += 1
-    if (tick % 2 === 1) inner(alpha * 2)
-  }
-  force.initialize = (nodes: SimNode[], random: () => number): void => { inner.initialize?.(nodes, random) }
-  return force
-}
+/** How far a memory stands from its file, centre to centre, before the others crowd it outwards. */
+const REACH = 26
+/** The clear space round a memory's square, and round a file's (its name is written under it). */
+const [MEMORY_ROOM, FILE_ROOM] = [4.5, 10]
 
 export function computeLayout(request: LayoutRequest): LayoutResult {
   const count = request.nodes.length
   if (count === 0) return new Map()
   const aspect = quantizeAspect(request.aspect)
-  const spread = Math.sqrt(count) * 7
-  const nodes: SimNode[] = [...request.nodes]
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((node) => {
-      const seed = hash(node.id)
-      // 起点放在一个和画布同样比例的椭圆里，按哈希取角度和半径。
-      const angle = ((seed & 0xffff) / 0x10000) * Math.PI * 2
-      const radius = Math.sqrt((seed >>> 16) / 0x10000) * spread
-      return { id: node.id, r: radiusOf(node), x: Math.cos(angle) * radius * Math.sqrt(aspect), y: Math.sin(angle) * radius / Math.sqrt(aspect) }
-    })
-  const known = new Set(nodes.map((node) => node.id))
-  // 连通块的大小：只有一两条记忆、一份资料的小块，没有连线拉住，会被斥力推到簇的边上排成一列。
-  // 给它们三倍的向心力，贴着大簇的边，而不是在远处另起一排。
-  const parent = new Map(nodes.map((node) => [node.id, node.id]))
-  const root = (id: string): string => {
-    let at = id
-    while (parent.get(at) !== at) at = parent.get(at)!
-    parent.set(id, at)
-    return at
+  const sorted = [...request.nodes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const known = new Set(sorted.map((node) => node.id))
+  const edges = request.edges
+    .filter((edge) => edge.from !== edge.to && known.has(edge.from) && known.has(edge.to))
+    .map((edge) => (edge.from < edge.to ? { source: edge.from, target: edge.to } : { source: edge.to, target: edge.from }))
+    .sort((a, b) => (a.source === b.source ? (a.target < b.target ? -1 : 1) : a.source < b.source ? -1 : 1))
+  const linked = new Map<string, string[]>()
+  for (const edge of edges) {
+    linked.set(edge.source, [...(linked.get(edge.source) ?? []), edge.target])
+    linked.set(edge.target, [...(linked.get(edge.target) ?? []), edge.source])
   }
-  for (const edge of request.edges) if (known.has(edge.from) && known.has(edge.to)) parent.set(root(edge.from), root(edge.to))
-  const sizes = new Map<string, number>()
-  for (const node of nodes) sizes.set(root(node.id), (sizes.get(root(node.id)) ?? 0) + 1)
-  const pullOf = (node: SimNode): number => ((sizes.get(root(node.id)) ?? 1) < 12 ? 3 : 1)
-  const links: SimulationLinkDatum<SimNode>[] = request.edges
-    .filter((edge) => known.has(edge.from) && known.has(edge.to))
-    .map((edge) => ({ source: edge.from, target: edge.to }))
-    .sort((a, b) => `${String(a.source)}|${String(a.target)}` < `${String(b.source)}|${String(b.target)}` ? -1 : 1)
+  const loose = sorted.filter((node) => node.kind === "memory" && !linked.has(node.id))
+  // One loose memory needs no meeting point; with the files of a graph, two or more do.
+  const gather = loose.length >= 2
+  const hubs = sorted.filter((node) => node.kind === "file")
+  const hubCount = hubs.length + (gather ? 1 : 0)
 
-  // 向心力：横竖分开设，弹簧越硬那个方向越窄。斥力和碰撞会把形状往圆里推，所以比例取宽高比的平方，排出来的宽高比才接近画布。
-  const pull = 0.05
-  const simulation = forceSimulation<SimNode>(nodes)
-    .stop()
-    .alphaDecay(1 - Math.pow(0.001, 1 / TICKS))
-    .velocityDecay(0.42)
-    .force("link", forceLink<SimNode, SimulationLinkDatum<SimNode>>(links).id((node) => node.id)
-      .distance((link) => 6 + (link.source as SimNode).r + (link.target as SimNode).r)
-      .iterations(2))
-    // 核心资料（最大的那一档）互相推得更开、周围多留一圈：几个枢纽分散在簇里，而不是挤成一个疙瘩。
-    .force("charge", everyOtherTick(forceManyBody<SimNode>().strength((node) => (node.r >= 6 ? -34 : -6 - node.r * 1.6)).distanceMax(110).theta(1.1)))
-    .force("collide", forceCollide<SimNode>((node) => node.r + (node.r >= 6 ? 7 : 1.6)).strength(0.9))
-    .force("x", forceX<SimNode>(0).strength((node) => (pull / (aspect * aspect)) * pullOf(node)))
-    .force("y", forceY<SimNode>(0).strength((node) => pull * aspect * aspect * pullOf(node)))
-  simulation.tick(TICKS)
-
-  // 以簇的重心为原点：有一两个飘远的散点时，重心比外框的中点更稳。
-  let [cx, cy] = [0, 0]
-  for (const node of nodes) { cx += node.x ?? 0; cy += node.y ?? 0 }
-  cx /= count
-  cy /= count
-  if (request.mode === "ribbon") {
-    return new Map(nodes.map((node) => {
-      const x = ((node.x ?? 0) - cx) * 1.35
-      const y = ((node.y ?? 0) - cy) * 0.48 - 42 * Math.sin(x / 105) - x * 0.26
-      return [node.id, { x, y }]
-    }))
+  // Starting places. Files on a sunflower spiral, the most cited in the middle; a memory next to its first file.
+  const seeds = request.seeds
+  const spread = REACH * 2.6
+  const start = new Map<string, LayoutPoint>()
+  const spiral = (at: number): LayoutPoint => {
+    const radius = Math.sqrt(at + 0.5) * spread
+    return { x: Math.cos(at * GOLDEN) * radius * Math.sqrt(aspect), y: (Math.sin(at * GOLDEN) * radius) / Math.sqrt(aspect) }
   }
-  if (request.mode === "galaxy") {
-    return new Map(nodes.map((node) => {
-      const dx = (node.x ?? 0) - cx
-      const dy = (node.y ?? 0) - cy
-      const angle = Math.atan2(dy, dx)
-      const arm = Math.round(angle / (Math.PI * 2 / 3)) * (Math.PI * 2 / 3)
-      const radius = Math.hypot(dx, dy)
-      const twist = arm + radius / 35 + (angle - arm) * 0.45
-      return [node.id, { x: Math.cos(twist) * radius * 1.16, y: Math.sin(twist) * radius * 0.83 }]
-    }))
+  const byWeight = [...hubs].sort((a, b) => b.degree - a.degree || (a.id < b.id ? -1 : 1))
+  byWeight.forEach((node, at) => { start.set(node.id, seeds?.get(node.id) ?? spiral(at)) })
+  if (gather) start.set(LOOSE, spiral(hubs.length))
+  const near = (id: string, to: LayoutPoint): LayoutPoint => {
+    const seed = hash(id)
+    const angle = ((seed & 0xffff) / 0x10000) * Math.PI * 2
+    const radius = REACH * (0.4 + (seed >>> 16) / 0x10000)
+    return { x: to.x + Math.cos(angle) * radius, y: to.y + Math.sin(angle) * radius }
   }
-  // Preserve the clusters, then assign each node a unique cell on the ASCII grid.
-  const step = 9
-  const cells = new Set<string>()
-  const result = new Map<string, { x: number; y: number }>()
-  for (const node of nodes) {
-    const x = Math.round(((node.x ?? 0) - cx) / step)
-    const y = Math.round(((node.y ?? 0) - cy) / step)
-    for (let ring = 0; !result.has(node.id); ring += 1) {
-      for (let dy = -ring; dy <= ring && !result.has(node.id); dy += 1) {
-        for (let dx = -ring; dx <= ring; dx += 1) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue
-          const key = `${x + dx}:${y + dy}`
-          if (cells.has(key)) continue
-          cells.add(key)
-          result.set(node.id, { x: (x + dx) * step, y: (y + dy) * step })
-          break
-        }
-      }
+  // Two passes: a memory that replaces another may only find its neighbour's place once that one has been put.
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const node of sorted) {
+      if (start.has(node.id)) continue
+      const seeded = seeds?.get(node.id)
+      if (seeded !== undefined) { start.set(node.id, seeded); continue }
+      const anchor = (linked.get(node.id) ?? (gather ? [LOOSE] : [])).map((id) => start.get(id)).find((point) => point !== undefined)
+      if (anchor !== undefined) start.set(node.id, near(node.id, anchor))
+      else if (pass === 1) start.set(node.id, near(node.id, { x: 0, y: 0 }))
     }
   }
+
+  const nodes: SimNode[] = sorted.map((node) => ({ id: node.id, side: sideOf(node), hub: node.kind === "file", degree: node.degree, ...start.get(node.id)! }))
+  if (gather) nodes.push({ id: LOOSE, side: 0, hub: true, degree: loose.length, ...start.get(LOOSE)! })
+  const links: SimulationLinkDatum<SimNode>[] = [...edges, ...(gather ? loose.map((node) => ({ source: node.id, target: LOOSE })) : [])]
+
+  // A graph that mostly stands where it stood only settles: fewer rounds from a cooler start.
+  const kept = seeds === undefined ? 0 : sorted.reduce((sum, node) => (seeds.has(node.id) ? sum + 1 : sum), 0)
+  const warm = kept >= count * 0.5
+  const large = count > 900
+  const rounds = warm ? 90 : large ? 150 : 300
+  // Without the pull, clusters that share no memory drift apart for ever; it grows gently with the number of
+  // clusters so a hundred files still make one picture.
+  const pull = 0.035 + Math.min(0.05, hubCount * 0.0006)
+  const room = (node: SimNode): number => (node.id === LOOSE ? 0 : node.side / 2 + (node.hub ? FILE_ROOM : MEMORY_ROOM))
+  const simulation = forceSimulation<SimNode>(nodes)
+    .stop()
+    .alpha(warm ? 0.25 : 1)
+    .alphaDecay(1 - Math.pow(0.001, 1 / rounds))
+    .velocityDecay(0.45)
+    .force("link", forceLink<SimNode, SimulationLinkDatum<SimNode>>(links).id((node) => node.id)
+      .distance((link) => {
+        const [a, b] = [link.source as SimNode, link.target as SimNode]
+        if (a.id === LOOSE || b.id === LOOSE) return 1
+        return a.hub || b.hub ? REACH + (a.side + b.side) / 2 : REACH * 0.8
+      }))
+    .force("charge", forceManyBody<SimNode>()
+      .strength((node) => (node.hub ? -(70 + 18 * Math.sqrt(node.degree)) : -22))
+      .distanceMax(320).theta(large ? 1.2 : 0.9))
+    .force("collide", forceCollide<SimNode>(room).strength(0.85).iterations(large ? 1 : 2))
+    .force("x", forceX<SimNode>(0).strength(pull / aspect))
+    .force("y", forceY<SimNode>(0).strength(pull * aspect))
+  simulation.tick(rounds)
+
+  // The origin is the middle of the picture's box: that is what the camera centres.
+  let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const node of nodes) {
+    if (node.id === LOOSE || !Number.isFinite(node.x) || !Number.isFinite(node.y)) continue
+    minX = Math.min(minX, node.x); maxX = Math.max(maxX, node.x)
+    minY = Math.min(minY, node.y); maxY = Math.max(maxY, node.y)
+  }
+  // A seeded layout keeps its origin: nodes that did not move must not shift because the box grew on one side.
+  const [cx, cy] = warm || minX === Infinity ? [0, 0] : [(minX + maxX) / 2, (minY + maxY) / 2]
+  const result = new Map<string, LayoutPoint>()
+  for (const node of nodes) if (node.id !== LOOSE) result.set(node.id, { x: node.x - cx, y: node.y - cy })
   return result
 }

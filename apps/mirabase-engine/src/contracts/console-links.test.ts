@@ -21,7 +21,7 @@ describe("console links", () => {
     const routes = readFileSync(resolve(CONSOLE, "routes.ts"), "utf8")
     const paths = [...routes.matchAll(/path: "([^"]+)"/gu)].map((match) => match[1])
     expect(paths.toSorted()).toEqual([...CONSOLE_ROUTE_PATHS].toSorted())
-    const tests = readFileSync(resolve(CONSOLE, "overview-model.test.ts"), "utf8")
+    const tests = readFileSync(resolve(CONSOLE, "redirects.test.ts"), "utf8")
     expect(tests).toContain(recordHref({ kind: "file", id: "ent_1" }))
     expect(tests).toContain(recordHref({ kind: "memory", id: "mem_1" }))
   })

@@ -27,6 +27,10 @@ const STANDARD_MESSAGES: Readonly<Record<string, string>> = {
   hook_failed: "A processing hook of this deployment failed, so this content was not processed. The file is stored; reprocess it after the hook is fixed.",
   ingest_rejected: "This deployment's ingest policy rejected this content, so it was not processed.",
   parser_plugin_failed: "The parser plugin this deployment uses for this file type could not read the file.",
+  // The text was read, then a service or the worker gave up (`processing-contracts/index-failure.ts`). Whether words still find it
+  // depends on its size, so the message does not say; `searchable` on the version's status does.
+  embedding_unavailable: "The embedding service did not answer or refused the request, so this content was not fully indexed. The content is stored; reprocess it once the embedding service works.",
+  indexing_interrupted: "Indexing was interrupted before it finished: the worker stopped, or the search index or file store did not answer. The content is stored; reprocess it.",
   // Extraction exceeded its time budget and was stopped (`adapters/extraction-pool.ts`). A rerun gives the same result,
   // so the failure is permanent.
   extraction_timeout: "Reading this file took longer than its time budget, so it was stopped. The file is stored; convert it to PDF or plain text, or split it, and ingest it again.",

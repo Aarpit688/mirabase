@@ -1,3 +1,4 @@
+import type { Transaction } from "@mirabase/database"
 import type { Engine } from "../engine.js"
 import { commitFencedJob } from "../jobs/fencing.js"
 import type { JobLease } from "../jobs/types.js"
@@ -5,6 +6,15 @@ import { materializeCentroidMutation } from "./materialize-centroid.js"
 import { materializeProjectionMutation } from "./materialize.js"
 import { loadProjectionWork, markProjectionApplied } from "./outbox.js"
 import { SearchIndexUnavailableError } from "./search-index.js"
+
+/**
+ * What the ingest pipeline adds to a projection job: the vectors of a file renamed since they were computed
+ * (`ingest/renamed-vectors.ts`). `store` queues a further projection that carries them.
+ */
+type RenamedFileVectors<Vectors> = {
+  readonly embed: (versionId: string) => Promise<Vectors | undefined>
+  readonly store: (tx: Transaction, vectors: Vectors) => Promise<void>
+}
 
 /**
  * A projection job applies one outbox intent, with one shared `projectionVersion`, to both the chunk and the centroid
@@ -24,7 +34,7 @@ import { SearchIndexUnavailableError } from "./search-index.js"
  *
  * The centroid index is optional: when `engine.entryCentroidIndex` is not configured, that part is skipped.
  */
-export async function applyProjectionJob(engine: Engine, job: JobLease): Promise<void> {
+export async function applyProjectionJob<Vectors>(engine: Engine, job: JobLease, renamed: RenamedFileVectors<Vectors>): Promise<void> {
   const searchIndex = engine.searchIndex
   if (searchIndex === undefined) throw new SearchIndexUnavailableError()
 
@@ -45,7 +55,12 @@ export async function applyProjectionJob(engine: Engine, job: JobLease): Promise
     if (centroidMutation !== undefined) await entryCentroidIndex.apply(centroidMutation)
   }
 
+  const vectors = applied.kind === "applied" && work.action === "upsert" ? await renamed.embed(work.sourceVersionId) : undefined
+
   await commitFencedJob(engine.db, job, async (tx) => {
+    // First: it locks the entry, and every write that takes both locks the entry before the outbox row. When it queues a
+    // further projection, this intent is replaced and there is nothing left to mark.
+    if (vectors !== undefined) await renamed.store(tx, vectors)
     if (applied.kind === "applied") {
       await markProjectionApplied(tx, {
         workId: work.workId,

@@ -461,7 +461,7 @@ export function Logs({ api, session, navigate }: { readonly api: Api; readonly s
     return (
       <>
         <PageHeader route="/logs" />
-        <StateBlock tone="limited" title={t("route.limited.title")} action={<NextLink href="/">{t("route.goOverview")}</NextLink>}>
+        <StateBlock tone="limited" title={t("route.limited.title")} action={<NextLink href="/">{t("route.goHome")}</NextLink>}>
           {team === undefined || team === "" ? t("route.limited.bodyTeam") : t("route.limited.body", { team })}
         </StateBlock>
       </>

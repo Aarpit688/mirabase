@@ -746,7 +746,8 @@ Every write receipt carries \`status\` for the version it produced: \`state\` is
 \`processed\` (every later step, such as memory distillation, has ended), \`no_content\`, \`failed\`, \`discarded\`
 or \`superseded\`, and \`terminal\` says it will not change on its own. Follow it with
 \`GET /v2/versions/{version_id}/status\`, or up to 100 at once with \`POST /v2/versions/batch-status\`; both are reads
-and never charged. A version you cannot see is \`not_found\`, the same as one that does not exist.
+and never charged. A version you cannot see is \`not_found\`, the same as one that does not exist. \`searchable\` says
+whether search finds the version now: it can be true with \`failed\`, when the text was read but indexing it failed.
 
 \`GET .../files?path=\` returns bytes; \`view=meta\` the Entry; \`view=text\`, \`table\`, \`recognized\` a
 content view, and \`version=\` picks an older version. \`view=text\` works on a text file right after the
@@ -866,7 +867,9 @@ response. Parts already received are left out and come back under \`received\` w
 that lost its own record can call it again and resume. Then \`POST
 /v2/uploads/{id}/complete\` with \`{parts: [{part_number, etag}]}\`. The path is resolved at that moment and
 the rest is the same as \`PUT\`, including \`If-Match\` and \`If-None-Match: *\`. \`.../abort\` drops the parts.
-Once an upload is completed or aborted, \`parts\`, \`complete\` and \`abort\` answer 409 \`upload_not_open\`: start a new one.
+Completing a completed upload again returns the same version, so repeat \`complete\` when its answer was lost.
+Otherwise a completed or aborted upload is closed: \`parts\` answers 409 \`upload_not_open\`, and so do \`abort\`
+after a completion and \`complete\` after an abort. Start a new upload then.
 
 A file over this deployment's size limit is 413. A file too large to process is still stored and
 readable, and its \`knowledge.state\` ends at \`failed\`.
@@ -914,7 +917,9 @@ version is indexed, and \`failed\` when processing gave up. A failure carries \`
 (the page could not be fetched), \`url_no_readable_content\` (fetched, but no article text: ingest the text itself),
 \`unsupported_input\`, \`document_too_large\`, \`no_chunks\`, \`extraction_timeout\` (reading the file ran out of
 its time budget: convert it to PDF or plain text, or split it), \`quota_exceeded\` (your account's monthly model quota
-cannot cover the step: reprocess next month or after the limit is raised), or \`job_failed\`. \`POST .../reprocess\` retries a failed
+cannot cover the step: reprocess next month or after the limit is raised), \`embedding_unavailable\` (the embedding
+service failed or refused) and \`indexing_interrupted\` (the worker or the search index stopped): reprocess after
+either, and until then a small text file stays found by its words; or \`job_failed\`. \`POST .../reprocess\` retries a failed
 version or processes the latest one again; work already in flight is 409 \`job_in_flight\`.
 
 \`GET .../processing\` also says where the version is: \`stage\` is \`queued\`, \`extracting\`, \`indexing\`, \`enriching\`
@@ -1086,6 +1091,7 @@ create a Space and import.
 inside a subtree, \`limit\` up to 50 and \`include: ["memory"]\`. Without \`space_ids\` it covers every Space
 you can read, so you do not need one to start. A small text file is findable on the next request:
 those hits carry \`freshness: "pending_index"\` and matched by words only, until processing finishes.
+\`index_failed: true\` beside it means indexing failed: call \`POST /v2/entries/{entry_id}/reprocess\`.
 \`score\` compares hits inside one response and nothing else.
 
 ${LLMS_TXT_ADDED_1124.searchMemories}\`filter\` narrows \`search\`, \`context\` and \`answer\` alike, and needs at least one condition:
@@ -1551,9 +1557,12 @@ This deployment sells usage as prepaid tokens. A new account gets a one-time gra
 bought in the console.
 Every write, model step (indexing, summaries, memory extraction, OCR, transcription, answers), retrieval request and
 stored GiB above the free allowance debits tokens; the ledger says what each debit was for. When the balance cannot pay,
-writes, searches, context requests, answers and model work get 402 \`balance_insufficient\` (remediation
-\`top_up_balance\`). Listing, reading, downloading, exporting and deleting what you stored keep working at a lower rate.
-Background processing waits instead of failing and resumes once tokens are added.
+writes, searches, context requests, context feedback, table aggregates, answers and model work get 402
+\`balance_insufficient\` (remediation \`top_up_balance\`). Listing, reading, downloading, exporting and deleting what
+you stored keep working at a lower rate. Processing of stored content waits instead of failing and resumes once tokens
+are added. An import, a background copy and a background merge end as \`failed\` with the code of the refusal, such as
+\`balance_insufficient\`, and keep what they have done; a memory dream whose model call is refused ends as \`failed\`
+too. None of them is resumed.
 Tokens taken back by a refund or chargeback after they were spent, or usage that ran past the balance, are owed
 (\`debt_tokens\`): the next purchase pays them first, and the same requests get 402 while \`writes_blocked\` is true.
 

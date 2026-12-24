@@ -4,7 +4,8 @@
 // - every default engine image (the Compose files, the AWS template, the chart's appVersion and the all-in-one
 //   image's ENGINE_IMAGE) exists on ghcr.io, by tag and, when pinned, by digest;
 // - on Docker Hub, `latest` of mirabase/mirabase-engine and mirabase/mirabase is the image of the latest GitHub
-//   release (the tag of that version exists and has the same digest);
+//   release (the tag of that version exists and has the same digest), and the images the README files and
+//   docs/troubleshooting.md name there are that release, once Docker Hub has it;
 // - the lower bound on `mirabase` (PyPI) and `@mirabase/sdk` (npm) of every integration is a version that PyPI or npm
 //   serves as its latest release or older.
 //
@@ -64,6 +65,21 @@ export function defaultEngineImages(files) {
   return images
 }
 
+/**
+ * The images the documentation runs from Docker Hub: { file, line, repository, version } for each
+ * `mirabase/mirabase-engine:X.Y.Z` and `mirabase/mirabase:X.Y.Z` that is not on another registry.
+ */
+export function hubDocImages(files) {
+  const images = []
+  for (const [file, text] of Object.entries(files)) {
+    for (const [index, line] of text.split('\n').entries()) {
+      for (const match of line.matchAll(/(?<![\w./-])(?:docker\.io\/)?(mirabase\/mirabase(?:-engine)?):([0-9]+\.[0-9]+\.[0-9]+)/gu))
+        images.push({ file, line: index + 1, repository: match[1], version: match[2] })
+    }
+  }
+  return images
+}
+
 /** The lower bounds on the SDK of the integrations: { file, package, registry, bound }. */
 export function sdkLowerBounds(files) {
   const bounds = []
@@ -89,7 +105,7 @@ export function sdkLowerBounds(files) {
  *   hub: { [repository]: { latest: digest or undefined, [version]: digest or undefined } }
  *   published: { PyPI: latest version of mirabase, npm: latest version of @mirabase/sdk }
  */
-export function driftProblems({ images, bounds }, state) {
+export function driftProblems({ images, bounds, hubDocs = [] }, state) {
   const problems = []
   for (const image of images) {
     const ref = image.digest === undefined ? image.tag : `${image.tag}@${image.digest}`
@@ -101,6 +117,11 @@ export function driftProblems({ images, bounds }, state) {
     const tags = state.hub[repository] ?? {}
     if (tags[version] === undefined) problems.push(`Docker Hub \`${repository}\` has no \`${version}\`, the latest GitHub release (${state.release}); \`latest\` there is still an older image.`)
     else if (tags.latest !== tags[version]) problems.push(`Docker Hub \`${repository}:latest\` (${tags.latest ?? 'missing'}) is not \`${version}\` (${tags[version]}), the latest GitHub release.`)
+  }
+  for (const doc of hubDocs) {
+    // A release Docker Hub does not have yet is reported above; until it does, the documentation rightly names an older one.
+    if (doc.version !== version && state.hub[doc.repository]?.[version] !== undefined)
+      problems.push(`\`${doc.file}:${doc.line}\` runs \`${doc.repository}:${doc.version}\` from Docker Hub, which has \`${version}\`, the latest GitHub release. Move the line (docs/releasing.md, step 4).`)
   }
   for (const bound of bounds) {
     const latest = state.published[bound.registry]
@@ -192,6 +213,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...filesUnder(root, 'integrations/python', (path) => path.endsWith('/pyproject.toml')),
     ...filesUnder(root, 'integrations', (path) => path.endsWith('/package.json') && !path.startsWith('integrations/python/')),
   ]))
+  const hubDocs = hubDocImages(read([...readdirSync(root).filter((name) => /^README.*\.md$/u.test(name)), 'docs/troubleshooting.md']))
   let state
   try {
     state = await readState(images)
@@ -199,9 +221,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`published versions: could not read a registry, nothing concluded: ${error.message}`)
     process.exit(2)
   }
-  const problems = driftProblems({ images, bounds }, state)
+  const problems = driftProblems({ images, bounds, hubDocs }, state)
   const report = problems.length === 0
-    ? 'Every default image exists, Docker Hub serves the latest release as `latest`, and every SDK lower bound is published.\n'
+    ? 'Every default image exists, Docker Hub serves the latest release as `latest`, the documentation names it, and every SDK lower bound is published.\n'
     : `${problems.map((problem) => `- ${problem}`).join('\n')}\n`
   if (reportFile !== undefined) writeFileSync(reportFile, report)
   process.stdout.write(report)

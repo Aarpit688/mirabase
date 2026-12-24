@@ -119,7 +119,7 @@ Mirabase 是面向 AI Agent 的开源上下文系统，采用 Apache-2.0 许可�
 
 **文件改动后，多个 Agent 如何同步上下文？** 例如，团队把 `launch.md` 中的发布日期从周五改到周一。接手的 Agent 可以在当前版本中核对“周一”、查看版本差异，再通过 `POST /v2/retrieval/context` 在指定的 token 预算内获取带引用的上下文。接入语言模型后，Mirabase 在后台提取记忆，记录每条记忆对应的文件版本和原句，并在文件改动后更新受影响的记忆。
 
-**统一的 Context 层，与源头绑定。** Mirabase 把文件、知识、记忆建在同一份数据上，文件每次变化后，记忆都会在后台更新，Claude Code、Codex 和其他 MCP 客户端读写同一个 Space。切换 Agent 或交接工作时，接手的 Agent 从同一份文件、知识和记忆开始。没有这一层时，文件、检索索引、记忆库与各 Agent 笔记彼此孤立：源文件更新后，派生记忆不更新，同一网络内的 Agent 按冲突事实各自行动。
+**统一的 Context 层，与源头绑定。** Mirabase 把文件、知识、记忆建在同一份数据上，接入语言模型后，文件每次变化，记忆都会在后台更新，Claude Code、Codex 和其他 MCP 客户端读写同一个 Space。切换 Agent 或交接工作时，接手的 Agent 从同一份文件、知识和记忆开始。没有这一层时，文件、检索索引、记忆库与各 Agent 笔记彼此孤立：源文件更新后，派生记忆不更新，同一网络内的 Agent 按冲突事实各自行动。
 
 - **文件系统。** 每次改动都会生成不可变版本，支持差异对比、版本回退和分支协作；Agent 通过 REST 或 MCP 写入文件和对话。
 - **知识库。** 写入 main 的文本在下一次请求时即可按词检索；随后后台任务解析文件的每个版本（包括表格），建立全文检索与语义检索索引。
@@ -241,9 +241,11 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 引擎镜像也发布在 Docker Hub：[`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)。要用 Docker Hub 上的镜像启动入门环境，请在 `mirabase` 目录中运行：
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
+
+`.env` 中的这一行会让引擎停留在该版本。[升级](docs/self-hosting.md#upgrading)时，请把它改成新版本，或删除这一行，改用新版本自带的镜像。
 
 随后在 `mirabase` 目录中连接 Agent 并打开控制台：
 
@@ -264,12 +266,12 @@ docker compose -f compose.quickstart.yml up -d --wait
 如需用一条命令试用 Mirabase，[`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase) 一体化镜像可在单个容器中同时运行引擎、数据库和一个小型嵌入模型：
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.8
 docker logs -f mirabase                                               # 等待出现 "Mirabase is ready" 后按 Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-一体化镜像发布在 Docker Hub；这条命令运行 `0.11.6`，引擎的全部版本见[发布页](https://github.com/mirabase/mirabase/releases)。
+一体化镜像发布在 Docker Hub；引擎的全部版本见[发布页](https://github.com/mirabase/mirabase/releases)。
 
 首次启动会把嵌入模型（610 MiB）下载到数据卷。演示会写入并修改 `/demo/launch.md`，第 4 步显示新版本和 “We ship the Quokka release on Monday.”。接入语言模型后，还可以继续运行记忆提取和回答两步。
 
@@ -370,7 +372,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-克隆的是正式版本的标签，所以入门环境拉取的是该版本已发布的镜像。如果要修改代码，请改为克隆 `main`（不加 `--branch` 和 `--depth`）。`main` 同样指定最新版本已发布的镜像。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定，并需要 12 GB 磁盘空间和 6 GiB 内存。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6`（做法见上文）；如果 [Docker Hub 上有更新的版本](https://hub.docker.com/r/mirabase/mirabase-engine/tags)，就用那个版本。
+克隆的是正式版本的标签，所以入门环境拉取的是该版本已发布的镜像。如果要修改代码，请改为克隆 `main`（不加 `--branch` 和 `--depth`）。`main` 同样指定最新版本已发布的镜像。要运行从本地源码构建的引擎，请设置 `MIRABASE_IMAGE=mirabase-engine:local`，并在 `up` 命令后加上 `--build`。构建约需 6 到 15 分钟，视机器和网络而定，并需要 12 GB 磁盘空间和 6 GiB 内存。要改从 Docker Hub 拉取镜像，请设置 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8`（做法见上文）；如果 [Docker Hub 上有更新的版本](https://hub.docker.com/r/mirabase/mirabase-engine/tags)，就用那个版本。
 
 </details>
 
@@ -497,6 +499,8 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 | CLI（macOS、Linux） | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 在 Debian、Ubuntu 或 Homebrew 的 Python 上，请在虚拟环境中安装 SDK（PEP 668）：`python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`。
+
+`main` 上的文档可能包含尚未发布的功能，[更新日志](CHANGELOG.md)的 “Unreleased” 部分列出了这些功能。要查看已安装版本的文档，请打开对应的标签，例如 [`v0.11.8`](https://github.com/mirabase/mirabase/tree/v0.11.8)。
 
 客户端从 `MIRABASE_API_URL` 和 `MIRABASE_API_KEY` 读取地址和密钥，[快速开始](#快速开始)中的 `eval` 命令会为入门环境加载这两个变量。未设置 `MIRABASE_API_URL` 时，客户端连接 Mirabase Cloud，此时需要 Mirabase Cloud 密钥。
 
@@ -841,7 +845,7 @@ mirabase web --open
 
 - **带自动证书的域名**：把域名解析到这台机器并开放 80 和 443 端口，在首次运行 `up` 之前把 `MIRABASE_DOMAIN` 写入 `.env`，内置代理会自动申请证书（[方法](docs/self-hosting.md#docker-compose-one-machine)）。
 - **每个 Agent 一把密钥**：不要把根密钥交给 Agent，为每个 Agent 签发只能访问其 Space 的密钥（[docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key)、[密钥](docs/self-hosting.md#keys)）。
-- **备份与升级**：`./scripts/self-host.sh backup` 和 `restore`（适用于入门环境和单机部署；Kubernetes 和自有云账号部署请用云服务商的快照）；升级时先备份，再更新代码并运行 `docker compose up -d --wait`（[备份](docs/self-hosting.md#backups)、[升级](docs/self-hosting.md#upgrading)）。
+- **备份与升级**：`./scripts/self-host.sh backup` 和 `restore`（适用于入门环境和单机部署；Kubernetes 用 `./scripts/self-host-k8s.sh`，AWS 用 `./scripts/self-host-aws.sh`）；升级时先备份，再更新代码并运行 `docker compose up -d --wait`（[备份](docs/self-hosting.md#backups)、[升级](docs/self-hosting.md#upgrading)）。
 - **容量与扩展**：[容量规划](docs/self-hosting.md#sizing)、[扩展](docs/self-hosting.md#scaling)。
 
 </details>

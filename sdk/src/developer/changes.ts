@@ -2,7 +2,7 @@ import { type ClientContext, type SpaceOption, spaceOf } from "./context.js";
 import { defined, requestOptions } from "./context.js";
 import { MirabaseError } from "./errors.js";
 import type { BranchChange, BranchChangeFeed, Change, ChangeFeed, SpaceActivity } from "./generated/operations.js";
-import { backoffMs } from "./http.js";
+import { retryDelayMs } from "./http.js";
 
 const LONG_POLL_SECONDS = 30;
 /** The service holds the request for the whole wait, so the client's clock must run longer. */
@@ -159,7 +159,7 @@ export class ChangesResource {
         if (stopped()) return;
         if (!shouldReconnect(error)) throw error;
         const retryAfter = error instanceof MirabaseError ? error.retryAfterSeconds : undefined;
-        const delay = retryAfter === undefined ? backoffMs(Math.min(failures, MAX_RECONNECT_ATTEMPT)) : retryAfter * 1000;
+        const delay = retryDelayMs(Math.min(failures, MAX_RECONNECT_ATTEMPT), retryAfter);
         failures += 1;
         await this.context.http.wait(delay, options?.signal).catch(() => undefined);
         continue;

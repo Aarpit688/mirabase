@@ -4,9 +4,10 @@ import { test } from "node:test"
 import { GROUPS } from "./routes.ts"
 import { SECTION_ICONS, sectionIconPath } from "./section-icons.ts"
 
-test("every sidebar section has a pixel icon: the three groups and the account block", () => {
+test("every sidebar section has a pixel icon: the two groups and the account block", () => {
   for (const group of [...GROUPS, "nav.account"] as const) assert.ok(group in SECTION_ICONS, group)
-  assert.equal(Object.keys(SECTION_ICONS).length, GROUPS.length + 1)
+  // The Start mark stays for the first-use block until the new frame draws its own icons.
+  assert.deepEqual(Object.keys(SECTION_ICONS).sort(), [...GROUPS, "nav.account", "nav.start"].sort())
 })
 
 test("section icons are five rows of five cells, drawn as one-unit squares inside the 7 x 7 box", () => {

@@ -1,24 +1,59 @@
 /**
- * 脑图的节点多大、画布的宽高比怎么取：排版（Worker 里）和画布（主线程）都要用，单独放在这里，
- * 主线程的包就不必带上力导向的库（它只在 Worker 里，以及没有 Worker 时按需加载）。
+ * Sizes and cameras of the memory graph. The layout (in a Worker) and the canvas (on the main thread) both read them,
+ * so they live apart from the force simulation: the main bundle does not carry that library.
  */
 
 export type LayoutNode = { readonly id: string; readonly kind: "file" | "memory"; readonly degree: number }
 
 /**
- * 节点的半径（像素），只有四档：记忆一档，资料按被引用的次数分三档（1–4、5–11、12 以上）。
- * 连续变化的大小看着乱，分档以后一眼分得出“普通的、常用的、核心的”。
+ * The side of a node's square at scale 1, in pixels. Four sizes only: a memory, and a file by how many memories cite
+ * it (1-4, 5-11, 12 or more). Sizes that vary continuously read as noise; steps read as "a file, a busy file, a hub".
  */
-export function radiusOf(node: Pick<LayoutNode, "kind" | "degree">): number {
-  if (node.kind === "memory") return 2.2
-  return node.degree >= 12 ? 6.4 : node.degree >= 5 ? 4 : 3
+export function sideOf(node: Pick<LayoutNode, "kind" | "degree">): number {
+  if (node.kind === "memory") return 6
+  return node.degree >= 12 ? 13 : node.degree >= 5 ? 10 : 8
 }
 
-/** 宽高比只取到一位小数：窗口宽一两个像素不该重新排版。 */
+/** The aspect ratio to one decimal: a window one pixel wider is not a reason to lay out again. */
 export function quantizeAspect(aspect: number): number {
+  if (!Number.isFinite(aspect)) return 1
   return Math.round(Math.min(2.4, Math.max(0.5, aspect)) * 10) / 10
 }
 
+/** A node's place, in pixels at scale 1. */
+export type Point = { readonly x: number; readonly y: number }
+
+/** Which nodes and lines a graph has, as one short text: two graphs with the same one share a layout. */
+export function graphSignature(graph: { readonly nodes: readonly { readonly id: string }[]; readonly edges: readonly { readonly from: string; readonly to: string }[] }): string {
+  let value = 0x811c9dc5
+  const feed = (text: string): void => {
+    for (let at = 0; at < text.length; at += 1) {
+      value ^= text.charCodeAt(at)
+      value = Math.imul(value, 0x01000193)
+    }
+    value = Math.imul(value ^ 0x1f, 0x01000193)
+  }
+  for (const id of graph.nodes.map((node) => node.id).sort()) feed(id)
+  for (const edge of graph.edges.map((item) => (item.from < item.to ? `${item.from}>${item.to}` : `${item.to}>${item.from}`)).sort()) feed(edge)
+  return `${String(graph.nodes.length)}.${String(graph.edges.length)}.${(value >>> 0).toString(36)}`
+}
+
+/** A pane this much wider or narrower than the one the picture was laid out for gets a layout of its own. */
+const RESHAPE = 1.3
+
+export function sameShape(a: number, b: number): boolean {
+  return Math.max(a, b) / Math.min(a, b) < RESHAPE
+}
+
+/**
+ * The places of a picture pressed into another shape: wider and flatter, or narrower and taller. What was left stays
+ * left and what was above stays above, so the next layout only has to make room, not find the nodes again.
+ */
+export function reshape(places: ReadonlyMap<string, Point>, from: number, to: number): Map<string, Point> {
+  const stretch = Math.sqrt(to / from)
+  if (!Number.isFinite(stretch) || !(stretch > 0)) return new Map(places)
+  return new Map([...places].map(([id, point]) => [id, { x: point.x * stretch, y: point.y / stretch }]))
+}
 
 /** A camera: world point `p` is drawn at `p * k + (x, y)`. */
 export type FitView = { readonly k: number; readonly x: number; readonly y: number }
@@ -54,30 +89,34 @@ export function boundsOf(points: Iterable<{ readonly x: number; readonly y: numb
   return minX === Infinity ? undefined : { minX, maxX, minY, maxY }
 }
 
+/** Room kept free round a fitted graph, in pixels: at the sides, above and under it. */
+export type FitRoom = { readonly x: number; readonly top: number; readonly bottom: number }
+
 /**
  * The camera that shows all of `bounds` centred in a `width` x `height` canvas. The margin leaves room for the names
- * written beside the nodes (8% of the width up to 72px, 6% of the height up to 40px); the scale stays between
- * `FIT_MIN` and `FIT_MAX`. A canvas with no size yet, or nothing (or nothing finite) to show, gets the identity scale
- * centred on the canvas. The result is always finite.
+ * written beside the nodes (8% of the width up to 72px, 6% of the height up to 40px, or `room` when given); the scale
+ * stays between `FIT_MIN` and `max`. A canvas with no size yet, or nothing (or nothing finite) to show, gets the
+ * identity scale centred on the canvas. The result is always finite.
  */
-export function fitBounds(bounds: Bounds | undefined, width: number, height: number): FitView {
+export function fitBounds(bounds: Bounds | undefined, width: number, height: number, room?: FitRoom, max = FIT_MAX): FitView {
   const [w, h] = [finite(width) ? Math.max(0, width) : 0, finite(height) ? Math.max(0, height) : 0]
   const usable = usableBounds(bounds)
   if (usable === undefined || w <= 0 || h <= 0) return { k: 1, x: w / 2, y: h / 2 }
-  const [padX, padY] = [Math.min(72, w * 0.08), Math.min(40, h * 0.06)]
+  const padX = room?.x ?? Math.min(72, w * 0.08)
+  const [top, bottom] = room === undefined ? [Math.min(40, h * 0.06), Math.min(40, h * 0.06)] : [room.top, room.bottom]
   const raw = Math.min(
-    (w - padX * 2) / Math.max(usable.maxX - usable.minX, 1),
-    (h - padY * 2) / Math.max(usable.maxY - usable.minY, 1),
+    Math.max(1, w - padX * 2) / Math.max(usable.maxX - usable.minX, 1),
+    Math.max(1, h - top - bottom) / Math.max(usable.maxY - usable.minY, 1),
   )
-  const k = Math.min(FIT_MAX, Math.max(FIT_MIN, finite(raw) ? raw : 1))
-  return { k, x: w / 2 - ((usable.minX + usable.maxX) / 2) * k, y: h / 2 - ((usable.minY + usable.maxY) / 2) * k }
+  const k = Math.min(max, Math.max(FIT_MIN, finite(raw) ? raw : 1))
+  return { k, x: w / 2 - ((usable.minX + usable.maxX) / 2) * k, y: top + (h - top - bottom) / 2 - ((usable.minY + usable.maxY) / 2) * k }
 }
 
 /**
  * Keeps the graph in view after a pan or zoom. On each axis the graph's box on screen must overlap the canvas by half
  * of whichever is smaller (the box or the canvas): zoomed out, at least half the graph is visible; zoomed in past the
  * canvas, the canvas centre stays over the graph. A pan or a scroll-wheel zoom anchored off the graph can no longer
- * leave an empty canvas (the blank 1000% graph of 2026-12-04). A view that is not finite falls back to `fallback`.
+ * leave an empty canvas. A view that is not finite falls back to `fallback`.
  */
 export function keepInView(view: FitView, bounds: Bounds | undefined, width: number, height: number, fallback: FitView): FitView {
   if (![view.k, view.x, view.y].every(finite) || view.k <= 0) return fallback

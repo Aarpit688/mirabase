@@ -501,7 +501,7 @@ namespace MirabaseDev {
       """)
     @summary("Delete a Space")
     delete(@path space_id: DevSpaceRef, ...DevWriteHeaders):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevSpaceDeletion; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevSpaceDeletion; } | DevUnchargedWriteErrors;
 
     @get
     @route("/{space_id}/processing")
@@ -536,7 +536,7 @@ namespace MirabaseDev {
       @path principal_id: DevId,
       @body body: DevSetSpaceMemberRequest,
       ...DevWriteHeaders,
-    ): { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevSpaceMember; } | DevWriteErrors;
+    ): { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevSpaceMember; } | DevUnchargedWriteErrors;
 
     @delete
     @route("/{space_id}/members/{principal_id}")
@@ -545,6 +545,6 @@ namespace MirabaseDev {
     @doc("Remove a member. Only the Space owner can remove a member. Removing a principal who is not a member returns 404 `not_found`. The owner's own membership cannot be removed: that returns 409 `owner_membership_immutable`. Needs `knowledge:manage`.")
     @summary("Remove a member")
     removeMember(@path space_id: DevSpaceRef, @path principal_id: DevId, ...DevRequestHeaders):
-      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevWriteErrors;
+      { @statusCode _: 204; ...DevRateLimitHeaders; } | DevUnchargedWriteErrors;
   }
 }

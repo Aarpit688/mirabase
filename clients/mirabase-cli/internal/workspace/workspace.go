@@ -66,6 +66,9 @@ type Workspace struct {
 	queue   []*qop
 	state   *persisted
 	failed  int
+	// refused means the tree still holds a write the server refused. A mount goes on serving it; sync calls
+	// ForgetRefused.
+	refused bool
 
 	// Upload state.
 	kick     chan struct{}

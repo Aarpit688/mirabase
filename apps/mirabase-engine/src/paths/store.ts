@@ -263,8 +263,8 @@ function assertSubtreeFits(input: {
  * Every file in the subtree gets a `move` event, so a rename also loads the subtree and is subject to the node limit;
  * over the limit gives 409. Event paths are computed from the new tree at commit.
  *
- * Returns the files whose ancestors changed, whose projection payload must be refreshed. A plain rename does not count:
- * the payload stores node ids.
+ * Returns the files whose ancestors changed, whose projection payload must be refreshed (it stores node ids, so renaming
+ * a directory changes none), and the file whose own name changed, which search indexes with its text.
  */
 export async function moveNode(writer: PathWriter, input: {
   readonly from: ParsedPath
@@ -272,7 +272,7 @@ export async function moveNode(writer: PathWriter, input: {
   readonly budget: SubtreeBudget
   readonly fromField: string
   readonly toField: string
-}): Promise<readonly string[]> {
+}): Promise<{ readonly moved: readonly string[]; readonly renamed?: { readonly entryId: string; readonly from: string; readonly to: string } }> {
   const { from, to, budget, fromField, toField } = input
   const chain = await walkPath(writer.tx, writer, from)
   assertChainReadable(writer, chain, from, fromField)
@@ -292,7 +292,7 @@ export async function moveNode(writer: PathWriter, input: {
   assertParentInWriteRoot(writer, parent, toField)
   const name = to.names.at(-1) ?? ""
   const moved = parent.id !== node.parent_id
-  if (!moved && name === node.name) return []
+  if (!moved && name === node.name) return { moved: [] }
 
   const ancestors = childAncestors(parent)
   const newDisplay = `${parent.display}/${name}`
@@ -323,7 +323,10 @@ export async function moveNode(writer: PathWriter, input: {
   }
   const entryIds = [node, ...rows].flatMap(({ entry_id: entryId }) => (entryId === null ? [] : [entryId]))
   for (const entryId of entryIds) recordChange(writer.tx, { entryId, op: "move" })
-  return moved ? entryIds : []
+  return {
+    moved: moved ? entryIds : [],
+    ...(node.entry_id === null || name === node.name ? {} : { renamed: { entryId: node.entry_id, from: node.name, to: name } }),
+  }
 }
 
 /**

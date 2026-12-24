@@ -64,6 +64,27 @@ docker stop -t 10 "$NAME" >/dev/null
 code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME")
 [ "$code" = 0 ] || { echo "serve: docker stop -t 10 ended the container with status $code, expected 0" >&2; docker logs --tail 80 "$NAME" >&2 || true; exit 1; }
 echo "serve: docker stop exits 0 after $(( $(date +%s) - stop_started )) s"
+# The same with an engine that does not react to the stop signal (frozen here; on an overloaded machine it is only slow):
+# start.sh must give up on it early enough for PostgreSQL to shut down cleanly.
+docker start "$NAME" >/dev/null
+started=$(date +%s)
+until curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; do
+  [ "$(( $(date +%s) - started ))" -lt "$LIMIT" ] || { echo "serve: /health did not answer after a restart" >&2; docker logs --tail 80 "$NAME" >&2 || true; exit 1; }
+  sleep 2
+done
+# shellcheck disable=SC2016 # expanded by the shell in the container
+docker exec "$NAME" sh -c 'for p in /proc/[0-9]*; do
+  [ "$(tr "\\0" " " < "$p/cmdline" 2>/dev/null)" = "node /app/dist/starter/main.js serve " ] && kill -STOP "${p#/proc/}" && exit 0
+done; exit 1' || { echo "serve: did not find the engine's process" >&2; exit 1; }
+stop_started=$(date +%s)
+docker stop -t 10 "$NAME" >/dev/null
+code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME")
+last=$(docker cp "$NAME:/var/lib/mirabase/postgres/postgres.log" - | tar -xO | tail -1)
+case "$code $last" in
+  "0 "*"database system is shut down") ;;
+  *) echo "serve: with a frozen engine, docker stop -t 10 ended with status $code and PostgreSQL's log with: $last" >&2; exit 1 ;;
+esac
+echo "serve: with a frozen engine, PostgreSQL still shuts down cleanly; docker stop took $(( $(date +%s) - stop_started )) s"
 cleanup
 
 # mcp-stdio: one `initialize` on standard input; standard input then closes, and the bridge exits after the reply.

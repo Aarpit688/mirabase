@@ -29,6 +29,9 @@ adds an item to $DSH_HOME/cordis.patch.yml (default ~/.dsh), which every dsh pro
 Claude Code's own command, claude mcp add, for you to run (that command keeps the key in ~/.claude.json, so it is never
 run from here); with --project it writes .mcp.json, which holds no key.
 
+Cursor's Agents Window on macOS and Linux does not pass on a name that ends in _KEY, _TOKEN or _SECRET: without
+--key-env, Cursor's entry names ` + connect.CursorKeyEnv + `, and this command prints the line that sets it.
+
 It shows the plan and asks before changing anything. Without a terminal nothing changes unless --yes is given.
 Running it again changes nothing. Examples:
   mirabase connect cursor
@@ -44,6 +47,9 @@ var stepLabels = map[string]string{
 
 func describeStep(w io.Writer, s connect.Step) {
 	line := "  " + connect.HostName(s.Host) + ": " + stepLabels[s.Status]
+	if s.Change != "" && (s.Status == connect.WouldWrite || s.Status == connect.Manual) {
+		line += " (" + s.Change + ")"
+	}
 	if s.File != "" {
 		line += "  " + s.File
 	}
@@ -52,7 +58,7 @@ func describeStep(w io.Writer, s connect.Step) {
 	}
 	fmt.Fprintln(w, line)
 	if s.Note != "" {
-		fmt.Fprintln(w, "    "+s.Note)
+		fmt.Fprintln(w, "    "+strings.ReplaceAll(s.Note, "\n", "\n    "))
 	}
 	if s.Snippet != "" {
 		for _, l := range strings.Split(strings.TrimRight(s.Snippet, "\n"), "\n") {
@@ -127,6 +133,8 @@ func runConnect(e connect.Env, o connect.Options, yes bool, tio connectIO) (int,
 		fmt.Fprintf(tio.out, "\nRestart %s so it reads the new configuration.\n", name)
 	case e.Getenv(keyEnv) == "":
 		fmt.Fprintf(tio.out, "\n%s is not set in this shell. Set %s in the environment %s starts in, then restart %s.\n", keyEnv, keyEnv, name, name)
+	case o.Host == "cursor" && connect.CursorHides(keyEnv):
+		// The note above says what to set and what to do next.
 	case o.Host == "vscode":
 		// It takes the variable from the login shell, as the note above says, not from the shell it is opened from.
 		fmt.Fprintf(tio.out, "\nQuit %s and open it again, so it reads the new configuration.\n", name)
@@ -141,7 +149,7 @@ func cmdConnect(args []string) (int, error) {
 	o := connect.Options{}
 	fs.BoolVar(&o.Project, "project", false, "write the project file in this directory (.mcp.json, .codex/config.toml, .cursor/mcp.json, .devin/mcp_config.json) instead of the user-level one")
 	fs.StringVar(&o.Tools, "tools", "lean", "lean: /mcp/lean, a short tool list for memory and files; full: /mcp, every tool")
-	fs.StringVar(&o.KeyEnv, "key-env", connect.DefaultKeyEnv, "name of the environment variable that holds the agent's key")
+	fs.StringVar(&o.KeyEnv, "key-env", "", "name of the environment variable that holds the agent's key (default "+connect.DefaultKeyEnv+"; Cursor's entry then names its copy, "+connect.CursorKeyEnv+")")
 	fs.BoolVar(&o.DryRun, "dry-run", false, "show the plan and change nothing")
 	yes := fs.Bool("yes", false, "make the changes without asking")
 	setUsage(fs, connectUsage+connectHelp)

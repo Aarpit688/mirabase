@@ -21,7 +21,7 @@ import { readEntryMemoryKinds, searchMemoriesOf } from "./search-memories.js"
 import { planEvidenceRead } from "../../recall/evidence-read.js"
 import { contextDefaultRender, memoryEvidenceEnabled, resolveDeveloperLimits } from "../../developer-api/config.js"
 import type { ContextReadSelection } from "../../recall/context-scope.js"
-import { freshKey, freshTextBranch, settledFreshHits, type FreshTextHit } from "../../recall/fresh-text.js"
+import { FAILED_LEAD_MAX, freshKey, freshTextBranch, settledFreshHits, splitFreshLead, type FreshTextHit } from "../../recall/fresh-text.js"
 import { countContextTokens } from "../../adapters/context-tokenizer.js"
 import { contextPromptView, renderContextText } from "./developer-context-render.js"
 import { renderCompactContext } from "../../recall/context-router/compact-render.js"
@@ -186,6 +186,7 @@ function freshHit(hit: FreshTextHit, path: string | undefined, url?: string, tim
     // The fresh buffer returns the start of the content, which includes the document head.
     ...statedOf(hit.text, hit.text, times),
     freshness: hit.freshness,
+    ...(hit.indexFailed === undefined ? {} : { index_failed: true as const }),
   }
 }
 
@@ -197,7 +198,8 @@ function withoutStrong(hit: DeveloperSearchHit & { readonly strong?: boolean }):
 /**
  * Merges index hits with fresh-buffer hits. For the same entry the fresh hit wins: it is the latest version and the
  * index holds the previous one; it replaces in place and keeps the rank. Other strong lexical fresh hits go first and
- * weak ones last. The two score scales are not comparable, so the merge is by rank, not score. Citation ids are
+ * weak ones last; of those whose indexing gave up, only a few go first, and never more than half of the result
+ * (`splitFreshLead`). The two score scales are not comparable, so the merge is by rank, not score. Citation ids are
  * assigned after the merge.
  */
 export function mergeFreshHits(indexed: readonly DeveloperSearchHit[], fresh: readonly (DeveloperSearchHit & { readonly strong: boolean })[], limit: number): readonly DeveloperSearchHit[] {
@@ -218,7 +220,8 @@ export function mergeFreshHits(indexed: readonly DeveloperSearchHit[], fresh: re
     return true
   })
   const rest = fresh.filter((hit) => !replaced.has(hit.entry_id))
-  return [...rest.filter((hit) => hit.strong), ...unique, ...rest.filter((hit) => !hit.strong)]
+  const strong = splitFreshLead(rest.filter((hit) => hit.strong), (hit) => hit.index_failed === true, Math.min(FAILED_LEAD_MAX, Math.ceil(limit / 2)))
+  return [...strong.lead, ...unique, ...strong.rest, ...rest.filter((hit) => !hit.strong)]
     .slice(0, limit)
     .map((hit, index) => ({ ...withoutStrong(hit), citation_id: `c${String(index + 1)}` }))
 }

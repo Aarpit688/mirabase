@@ -7,6 +7,8 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 
 每个集成都是官方 SDK（PyPI 上的 `mirabase`、npm 上的 `@mirabase/sdk`）之上的一层薄封装。它包装你已有的客户端，以相同的名字提供同样的五个工具（`mirabase_search`、`mirabase_answer`、`mirabase_read_file`、`mirabase_write_file`、`mirabase_list_files`），按文件路径和版本引用来源；传入 `mb.space_for(user_id)`（TypeScript 中是 `mb.spaceFor(userId)`）时，每个最终用户一个 Space。每个包都在本地替身 API 服务和框架自己的脚本化模型上离线测试。
 
+一次读取最多返回 20,000 个字符。更长的文件分段返回，Agent 从 `next_offset` 接着读。这样的文件，Agent 要读完每一段，或者文件就是它自己写的，才能整体替换；否则工具返回 `not_read_to_the_end`，什么也不写。只有写入工具、没有读取工具的 Agent 不做这项检查。
+
 <!-- table: 集成 -->
 
 | 框架 | 包 | 提供什么 | 测试版本 | 指南 |
@@ -23,6 +25,7 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 | Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.17.1 | [Google ADK](../integrations/google-adk.md) |
 | Strands Agents（Python） | 不需要集成包：用 Strands 自带的 `MCPClient` | 六个 MCP 工具：搜索、读取、保存、遗忘、列出 Space、版本历史 | `strands-agents` 1.70.0 | [Strands Agents](../integrations/strands.md) |
 | Open Multi-Agent（TypeScript） | 无，复制一个文件即可：[`mirabase-store.ts`](../../examples/open-multi-agent/mirabase-store.ts) | 供多个进程中的 Agent 使用的共享记忆、检查点和审批（`MemoryStore`） | `@open-multi-agent/core` 1.28.1 | [Open Multi-Agent](../integrations/open-multi-agent.md) |
+| Dify | Dify Marketplace 上的 [Mirabase 插件](https://marketplace.dify.ai/plugin/mirabase/mirabase) | 两个只读工具：文件搜索、带引用的回答 | 插件 0.1.0 | [Dify](../integrations/dify.md) |
 
 源代码和各包的 README 在 [integrations/](../../integrations/README.md)。MCP 客户端不需要集成包，见 [MCP](../mcp.md)，或各客户端的单独页面：[Claude Code](../integrations/claude-code.md)、[Codex](../integrations/codex.md)、[Cursor](../integrations/cursor.md)、[VS Code](../integrations/vscode.md)、[Windsurf](../integrations/windsurf.md)、[Claude Desktop](../integrations/claude-desktop.md)、[Gemini CLI](../integrations/gemini-cli.md)、[DeepSeek Harness](../integrations/deepseek-harness.md)。
 

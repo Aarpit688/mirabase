@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { applyTheme, onColorSchemeChange, readTheme, toggleTheme } from "./color-scheme.ts"
+import { applyTheme, chooseTheme, onColorSchemeChange, readTheme, readThemeChoice, systemThemeNow, toggleTheme } from "./color-scheme.ts"
 
 function fakeMedia() {
   const listeners = new Set<() => void>()
@@ -89,5 +89,35 @@ test("console defaults to dark theme and toggling updates theme and notifies lis
     Object.defineProperty(globalThis, "document", { configurable: true, value: prevDoc })
     Object.defineProperty(globalThis, "window", { configurable: true, value: prevWin })
     Object.defineProperty(globalThis, "localStorage", { configurable: true, value: prevStorage })
+  }
+})
+
+test("the account menu's choice: Light and Dark are stored as they are; System draws the system's theme and stays System", () => {
+  const prev = { document: globalThis.document, window: globalThis.window, localStorage: globalThis.localStorage, matchMedia: globalThis.matchMedia }
+  const dataset: Record<string, string> = {}
+  const store = new Map<string, string>()
+  const seen: string[] = []
+  let systemDark = false
+  const define = (name: string, value: unknown) => { Object.defineProperty(globalThis, name, { configurable: true, writable: true, value }) }
+  define("document", { documentElement: { dataset }, querySelector: () => null })
+  // A listener of the change reads the choice: it must already be the one just made.
+  define("window", { dispatchEvent: () => { seen.push(`${readThemeChoice()}:${dataset["theme"] ?? ""}`); return true }, addEventListener: () => undefined, removeEventListener: () => undefined })
+  define("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) } })
+  define("matchMedia", (query: string) => ({ matches: query.includes("dark") ? systemDark : !systemDark }))
+  try {
+    assert.equal(readThemeChoice(), "dark", "nothing stored")
+    chooseTheme("light")
+    assert.deepEqual([readThemeChoice(), readTheme(), dataset["theme"]], ["light", "light", "light"])
+    chooseTheme("system")
+    assert.deepEqual([readThemeChoice(), systemThemeNow(), readTheme(), dataset["theme"]], ["system", "light", "light", "light"])
+    systemDark = true
+    assert.equal(dataset["theme"], "light", "drawn again only when asked")
+    chooseTheme("system")
+    assert.deepEqual([readThemeChoice(), readTheme(), dataset["theme"]], ["system", "dark", "dark"])
+    chooseTheme("dark")
+    assert.equal(readThemeChoice(), "dark")
+    assert.deepEqual(seen, ["light:light", "system:light", "system:dark", "dark:dark"])
+  } finally {
+    for (const [name, value] of Object.entries(prev)) define(name, value)
   }
 })

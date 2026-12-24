@@ -94,7 +94,7 @@ export function vscodeInstallLink(apiUrl: string): string {
 const KEY_STEP: LocalText = {
   en: "Make an agent key in the console (API keys) with the access the tool needs, and keep it out of chats and shared files.",
   zh: "在控制台（API Key）里建一把 Agent 用的 Key，权限只给这个工具要用的，不要放进聊天或共享文件。",
-  es: "Crea una clave de agente en la consola (API keys) con el acceso que necesita la herramienta, y no la pongas en chats ni archivos compartidos.",
+  es: "Crea una clave de agente en la consola (Claves de API) con el acceso que necesita la herramienta, y no la pongas en chats ni archivos compartidos.",
 }
 
 /** The step after the approval, for every client that signs in: without Write the agent reads and saves nothing. */
@@ -119,18 +119,18 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
     steps: (url, mode) => mode === "cloud"
       ? [
         { en: "Open https://claude.ai/customize/connectors, select Add, then Add custom connector.", zh: "打开 https://claude.ai/customize/connectors，点击 Add，再选 Add custom connector。", es: "Abre https://claude.ai/customize/connectors, selecciona Add y luego Add custom connector." },
-        { en: `Enter the address ${url} (and the name Mirabase if it asks for one), then select Continue. No API key is needed.`, zh: `填入地址 ${url}（要求填写名称时填 Mirabase），再点击 Continue。不需要 API Key。`, es: `Escribe la dirección ${url} (y el nombre Mirabase si lo pide) y selecciona Continue. No hace falta ninguna API key.` },
+        { en: `Enter the address ${url} (and the name Mirabase if it asks for one), then select Continue. No API key is needed.`, zh: `填入地址 ${url}（要求填写名称时填 Mirabase），再点击 Continue。不需要 API Key。`, es: `Escribe la dirección ${url} (y el nombre Mirabase si lo pide) y selecciona Continue. No hace falta ninguna clave de API.` },
         { en: "Keep the sign-in choice marked Detected and select Add.", zh: "保留标为 Detected 的登录方式，再点击 Add。", es: "Deja la opción de inicio de sesión marcada como Detected y selecciona Add." },
         { en: "Select Connect, then approve on the Mirabase page that opens.", zh: "点击 Connect，并在打开的 Mirabase 页面上批准。", es: "Selecciona Connect y aprueba en la página de Mirabase que se abre." },
         GRANT_STEP,
       ]
       : [
         { en: `Add a custom connector with ${url} (your engine's public https address plus /mcp/lean).`, zh: `添加自定义连接器，地址填 ${url}（你的引擎公网 https 地址加 /mcp/lean）。`, es: `Añade un conector personalizado con ${url} (la dirección https pública de tu motor más /mcp/lean).` },
-        { en: "Choose the API key sign-in method and paste an agent key, or add an Authorization: Bearer header.", zh: "认证方式选 API Key 并粘贴 Agent Key，或自己加 Authorization: Bearer 请求头。", es: "Elige el método de inicio de sesión con API key y pega una clave de agente, o añade un encabezado Authorization: Bearer." },
+        { en: "Choose the API key sign-in method and paste an agent key, or add an Authorization: Bearer header.", zh: "认证方式选 API Key 并粘贴 Agent Key，或自己加 Authorization: Bearer 请求头。", es: "Elige el método de inicio de sesión con clave de API y pega una clave de agente, o añade un encabezado Authorization: Bearer." },
       ],
     keySteps: (url) => [
       { en: `Open Claude's connector settings and add a custom connector named Mirabase with the address ${url}.`, zh: `打开 Claude 的连接器设置，添加名为 Mirabase 的自定义连接器，地址填 ${url}。`, es: `Abre los ajustes de conectores de Claude y añade un conector personalizado llamado Mirabase con la dirección ${url}.` },
-      { en: "Choose the API key sign-in method and paste the key. If the dialog does not offer it, add the header Authorization with the value Bearer and the key.", zh: "认证方式选 API Key 并粘贴 Key；对话框没有这一项时，添加请求头 Authorization，值为 Bearer 加 Key。", es: "Elige el método de inicio de sesión con API key y pega la clave. Si el cuadro de diálogo no lo ofrece, añade el encabezado Authorization con el valor Bearer seguido de la clave." },
+      { en: "Choose the API key sign-in method and paste the key. If the dialog does not offer it, add the header Authorization with the value Bearer and the key.", zh: "认证方式选 API Key 并粘贴 Key；对话框没有这一项时，添加请求头 Authorization，值为 Bearer 加 Key。", es: "Elige el método de inicio de sesión con clave de API y pega la clave. Si el cuadro de diálogo no lo ofrece, añade el encabezado Authorization con el valor Bearer seguido de la clave." },
     ],
   },
   {
@@ -140,7 +140,7 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
     auth: { cloud: "oauth", "self-hosted": "unsupported" },
     requirements: [
       { en: "On Business, Enterprise and Edu an admin decides who may add a custom MCP server. ChatGPT may ask you to confirm before it saves.", zh: "在 Business、Enterprise 和 Edu 版中，由管理员决定谁可以添加自定义 MCP 服务。保存内容前，ChatGPT 可能会请你确认。", es: "En Business, Enterprise y Edu, un administrador decide quién puede añadir un servidor MCP personalizado. ChatGPT puede pedirte confirmación antes de guardar." },
-      { en: "ChatGPT signs in with OAuth and cannot send an API key, so it cannot connect to a self-hosted engine.", zh: "ChatGPT 只能用 OAuth 登录、不能发送 API Key，所以连不上自托管的引擎。", es: "ChatGPT inicia sesión con OAuth y no puede enviar una API key, así que no puede conectarse a un motor autoalojado." },
+      { en: "ChatGPT signs in with OAuth and cannot send an API key, so it cannot connect to a self-hosted engine.", zh: "ChatGPT 只能用 OAuth 登录、不能发送 API Key，所以连不上自托管的引擎。", es: "ChatGPT inicia sesión con OAuth y no puede enviar una clave de API, así que no puede conectarse a un motor autoalojado." },
     ],
     returnsTo: ["chatgpt.com"],
     manualCheck: true,
@@ -232,7 +232,7 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
     name: { en: "Codex", zh: "Codex", es: "Codex" },
     hint: { en: "One command", zh: "一条命令", es: "Un comando" },
     auth: { cloud: "oauth", "self-hosted": "key" },
-    requirements: [{ en: "A Codex CLI with MCP sign-in (codex mcp login). With an API key, the export line has to be in your shell profile, or a new terminal has no key.", zh: "需要支持 MCP 登录（codex mcp login）的 Codex CLI。使用 API Key 时，export 那一行要写进 shell 配置，新开的终端才有这把 Key。", es: "Una CLI de Codex con inicio de sesión MCP (codex mcp login). Con una API key, la línea export tiene que estar en el perfil de tu shell; si no, una terminal nueva no tiene la clave." }],
+    requirements: [{ en: "A Codex CLI with MCP sign-in (codex mcp login). With an API key, the export line has to be in your shell profile, or a new terminal has no key.", zh: "需要支持 MCP 登录（codex mcp login）的 Codex CLI。使用 API Key 时，export 那一行要写进 shell 配置，新开的终端才有这把 Key。", es: "Una CLI de Codex con inicio de sesión MCP (codex mcp login). Con una clave de API, la línea export tiene que estar en el perfil de tu shell; si no, una terminal nueva no tiene la clave." }],
     returnsTo: ["loopback"],
     manualCheck: true,
     command: (url, mode) => mode === "cloud"
@@ -303,11 +303,11 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
     name: { en: "Your own app: use the API", zh: "自有应用：使用 API", es: "Tu propia aplicación: usa la API" },
     hint: { en: "REST API and SDKs", zh: "REST API 和 SDK", es: "API REST y SDK" },
     auth: { cloud: "key", "self-hosted": "key" },
-    requirements: [{ en: "An API key that can read and write.", zh: "一把能读写的 API Key。", es: "Una API key que pueda leer y escribir." }],
+    requirements: [{ en: "An API key that can read and write.", zh: "一把能读写的 API Key。", es: "Una clave de API que pueda leer y escribir." }],
     returnsTo: [],
     manualCheck: false,
     steps: () => [
-      { en: "Make an API key in the console (API keys).", zh: "在控制台（API Key）里建一把 Key。", es: "Crea una API key en la consola (API keys)." },
+      { en: "Make an API key in the console (API keys).", zh: "在控制台（API Key）里建一把 Key。", es: "Crea una clave de API en la consola (Claves de API)." },
       { en: "Write a note and ask a question with the first-run commands in Quickstart.", zh: "用快速开始里的命令写入一条笔记并提问。", es: "Escribe una nota y haz una pregunta con los comandos de primer uso de Inicio rápido." },
     ],
   },

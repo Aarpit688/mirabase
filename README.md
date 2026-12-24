@@ -119,7 +119,7 @@ Mirabase is an open-source context system for AI agents, licensed under Apache-2
 
 **How do agents stay in sync when a file changes?** Suppose your team changes the release date in `launch.md` from Friday to Monday. The next agent finds Monday in the current version, inspects the diff and calls `POST /v2/retrieval/context` for cited passages within a token budget. With a language model connected, Mirabase extracts memories in the background, each linked to the source version and sentence, and updates them when the file changes.
 
-**One context layer, tied to the source.** Mirabase builds files, knowledge, and memory on the same data, and memories update in the background whenever files change, so Claude Code, Codex, and any other MCP client read and write the same Space. When you switch agents or hand work over, the next one starts from the same files, knowledge, and memory. Without that layer, files, search indexes, memory stores, and each agent's notes are kept apart: when a source file changes, the memories built from it are not updated, and agents in the same network act on different facts.
+**One context layer, tied to the source.** Mirabase builds files, knowledge, and memory on the same data, and memories update in the background after files change, once a language model is connected, so Claude Code, Codex, and any other MCP client read and write the same Space. When you switch agents or hand work over, the next one starts from the same files, knowledge, and memory. Without that layer, files, search indexes, memory stores, and each agent's notes are kept apart: when a source file changes, the memories built from it are not updated, and agents in the same network act on different facts.
 
 - **File system.** Every change creates an immutable version that agents can diff and revert, on main or on a branch; files and conversations arrive over REST or MCP.
 - **Knowledge base.** Text written to main is searchable by its words on the next request; workers then parse and index every file version, tables included, for full-text and semantic search.
@@ -243,9 +243,11 @@ The first start pulls the engine image (about 600 MB) and downloads a small embe
 The engine image is also published on Docker Hub as [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine). To run the starter with the image from Docker Hub, run this in the `mirabase` directory:
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
+
+The line in `.env` keeps the engine on that version. When you [upgrade](docs/self-hosting.md#upgrading), change it to the new version, or remove it to use the release's own image.
 
 Then connect an agent and open the console, from the `mirabase` directory:
 
@@ -266,12 +268,12 @@ Then connect an agent and open the console, from the `mirabase` directory:
 To try Mirabase with one command, the [`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase) all-in-one image runs the engine, the database and a small embedding model in one container:
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.8
 docker logs -f mirabase                                               # wait for "Mirabase is ready", then Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-The all-in-one image is published on Docker Hub; this command runs `0.11.6`, and the [releases page](https://github.com/mirabase/mirabase/releases) lists every engine release.
+The all-in-one image is published on Docker Hub; the [releases page](https://github.com/mirabase/mirabase/releases) lists every engine release.
 
 The first start downloads the embedding model (610 MiB) into the volume. The demo writes and edits `/demo/launch.md`; step 4 shows the edited version and “We ship the Quokka release on Monday.” Connect a language model to run the memory and answer steps as well.
 
@@ -374,7 +376,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-The clone is of the release tag, so the starter pulls that release's published image. To change the code, clone `main` instead (leave out `--branch` and `--depth`). `main` names the published image of the latest release as well. To run the engine built from your checkout, set `MIRABASE_IMAGE=mirabase-engine:local` and add `--build` to the `up` line. The build takes about 6 to 15 minutes, depending on the machine and the network, and needs 12 GB of disk and 6 GiB of memory. To pull the image from Docker Hub instead, set `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6` (as shown above), or a later version if [Docker Hub lists one](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
+The clone is of the release tag, so the starter pulls that release's published image. To change the code, clone `main` instead (leave out `--branch` and `--depth`). `main` names the published image of the latest release as well. To run the engine built from your checkout, set `MIRABASE_IMAGE=mirabase-engine:local` and add `--build` to the `up` line. The build takes about 6 to 15 minutes, depending on the machine and the network, and needs 12 GB of disk and 6 GiB of memory. To pull the image from Docker Hub instead, set `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8` (as shown above), or a later version if [Docker Hub lists one](https://hub.docker.com/r/mirabase/mirabase-engine/tags).
 
 </details>
 
@@ -500,6 +502,8 @@ Stop the starter with `docker compose -f compose.quickstart.yml down` (add `-v` 
 | CLI (macOS, Linux) | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` or `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 On Debian, Ubuntu or Homebrew Python, install the SDK in a virtual environment (PEP 668): `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.
+
+`main` can describe functions that no release has yet: the [changelog](CHANGELOG.md) lists them under "Unreleased". For the documentation of the version you installed, open its tag, such as [`v0.11.8`](https://github.com/mirabase/mirabase/tree/v0.11.8).
 
 The clients read the address and key from `MIRABASE_API_URL` and `MIRABASE_API_KEY`, which the `eval` line in the [Quickstart](#quickstart) loads for the starter. Without `MIRABASE_API_URL` they connect to Mirabase Cloud, which needs a Mirabase Cloud key.
 
@@ -841,7 +845,7 @@ Evaluating locally first? The starter in the [Quickstart](#quickstart) takes one
 
 - **A domain with automatic certificates:** point the name at this machine, open ports 80 and 443, and put `MIRABASE_DOMAIN` in `.env` before the first `up`; a bundled proxy obtains the certificates ([how](docs/self-hosting.md#docker-compose-one-machine)).
 - **A key per agent:** never give the root key to an agent; issue each one a key limited to its Spaces ([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [Keys](docs/self-hosting.md#keys)).
-- **Backups and upgrades:** `./scripts/self-host.sh backup` and `restore` (on the starter and the one-machine stack; on Kubernetes and in your cloud account, use your provider's snapshots); to upgrade, back up, update the checkout and run `docker compose up -d --wait` ([Backups](docs/self-hosting.md#backups), [Upgrading](docs/self-hosting.md#upgrading)).
+- **Backups and upgrades:** `./scripts/self-host.sh backup` and `restore` (on the starter and the one-machine stack; on Kubernetes `./scripts/self-host-k8s.sh`, on AWS `./scripts/self-host-aws.sh`); to upgrade, back up, update the checkout and run `docker compose up -d --wait` ([Backups](docs/self-hosting.md#backups), [Upgrading](docs/self-hosting.md#upgrading)).
 - **Sizing and scaling:** [Sizing](docs/self-hosting.md#sizing), [Scaling](docs/self-hosting.md#scaling).
 
 </details>

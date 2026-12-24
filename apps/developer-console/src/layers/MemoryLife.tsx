@@ -1,25 +1,27 @@
 /**
- * The memory layer, made visible: what state each memory is in, how it got there, when an agent was last served it, the
- * values that replaced one another, what was marked down and what was forgotten. Third tab of the Memory page.
+ * The Timeline view of the Memory page: one lane per memory of the view, from when it took effect until it ended or
+ * to now, with when an agent was last served it. The page's filters choose the memories and the page bar counts
+ * them: nothing here filters or counts them a second time.
  *
- * Live, session-readable: states, `valid_from`/`valid_to`/`replaced_by`, `dormant` marks (where dreaming runs), forgotten
- * memories, and a count of forget requests (their list and undo are on the "Forget requests" tab, one place for them). Shown only where the API sends it: serving times (`served`, proposed) and
- * dreaming settings, runs and proposals (behind the proposed `memory_dreaming` feature).
+ * Beside the lanes, while no filter narrows them: the dormant marks (where dreaming runs), the forget requests in
+ * one line (the Forgotten status lists them), and the values that replaced one another. Shown only where the API
+ * sends it: serving times (`served`) and dreaming settings, runs and proposals (`memory_dreaming`).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import type { Notice } from "../actions.tsx"
-import type { Api, ForgetRequest, Space } from "../api.ts"
-import { LIFE_HINT, LIFE_LABEL } from "../board.tsx"
+import type { Api, ForgetRequest, Page, Space } from "../api.ts"
+import { LIFE_LABEL } from "../board.tsx"
 import { localeOf, useI18n, type Language } from "../i18n.ts"
 import type { Memory } from "../space-data.ts"
+import { tallyOf, tallyText, type Tally } from "../tally.ts"
 import { DocsLink, formatDate, formatDateTime, useErrorText } from "../ui.tsx"
+import { hrefOf } from "../x/open.ts"
 import { DREAMING_FEATURE, layersApi, type DreamingState } from "./layers-api.ts"
 import {
-  axisTicks, DECAY_BANDS, DECAY_STYLE, endedAt, laneEnd, LIFE_GLYPH, LIFE_STATES, decayOf, extentOf, hasServing, laneOrder, lifeColor, lifeCounts,
-  lifeEvents, lifeStateOf, maskSecrets, positionOf, valueChains, type DecayBand, type Extent, type LifeState, withLiveServing,
+  axisTicks, DECAY_BANDS, DECAY_STYLE, endedAt, laneEnd, LIFE_GLYPH, decayOf, extentOf, hasServing, laneOrder,
+  lifeEvents, lifeStateOf, maskSecrets, positionOf, stateTally, valueChains, type DecayBand, type Extent, type LifeState, type ListsRead, withLiveServing,
 } from "./memory-life.ts"
-import { Disclosure } from "./Disclosure.tsx"
 import { useLayerText } from "./strings.ts"
 import "./layers.css"
 
@@ -31,7 +33,7 @@ function Glyph({ state, band }: { readonly state: LifeState; readonly band?: Dec
   return (
     <span
       className={`ml-glyph ml-glyph-${state}`} aria-hidden="true"
-      style={{ color: lifeColor(state), ...(style === undefined ? {} : { opacity: style.opacity, borderStyle: style.ring === "none" ? "none" : style.ring }) }}
+      style={style === undefined ? undefined : { opacity: style.opacity, borderStyle: style.ring === "none" ? "none" : style.ring }}
       data-ring={style?.ring}
     >
       {LIFE_GLYPH[state]}
@@ -80,12 +82,13 @@ function tickLabel(tick: number, first: boolean, language: Language): string {
   return new Intl.DateTimeFormat(localeOf(language), { month: "short", day: "numeric", ...(first ? { year: "numeric" } : {}), timeZone: "UTC" }).format(tick)
 }
 
-function Lane({ memory, extent, now, open, onToggle }: {
+function Lane({ memory, extent, now, open, onToggle, onOpen }: {
   readonly memory: Memory
   readonly extent: Extent
   readonly now: number
   readonly open: boolean
   readonly onToggle: () => void
+  readonly onOpen?: ((memory: Memory) => void) | undefined
 }) {
   const { l, language } = useLayerText()
   const { t } = useI18n()
@@ -102,14 +105,31 @@ function Lane({ memory, extent, now, open, onToggle }: {
   const note = ended !== undefined && state !== "in_effect" && state !== "candidate" && state !== "dormant"
     ? l(`ml.ended.${state as "replaced" | "superseded" | "rejected" | "forgotten"}`, { date: formatDate(ended, language) })
     : band === undefined ? "" : l(`ml.decay.${band}`)
+  const head = (
+    <>
+      <Glyph state={state} band={band} />
+      <span className={hidden ? "ml-lane-text muted is-hidden" : "ml-lane-text"}>{hidden ? l("ml.lane.hidden") : text}</span>
+      {/* An ended lane's note names the state with its date ("Closed Nov 11"); an active one adds its serving band. */}
+      <span className="ml-lane-state">{ended !== undefined && note !== "" ? note : `${t(LIFE_LABEL[state])}${note === "" ? "" : ` · ${note}`}`}</span>
+    </>
+  )
   return (
     <li className="ml-lane" data-state={state} data-open={open || undefined}>
-      <button type="button" className="ml-lane-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>
-        <Glyph state={state} band={band} />
-        <span className={hidden ? "ml-lane-text muted is-hidden" : "ml-lane-text"}>{hidden ? l("ml.lane.hidden") : text}</span>
-        {/* An ended lane's note names the state with its date ("Closed Nov 11"); an active one adds its serving band. */}
-        <span className="ml-lane-state">{ended !== undefined && note !== "" ? note : `${t(LIFE_LABEL[state])}${note === "" ? "" : ` · ${note}`}`}</span>
-      </button>
+      {/* With `onOpen` the head is a link to the memory's inspector; a forgotten memory has none and still expands here. */}
+      {onOpen !== undefined && state !== "forgotten" ? (
+        <a
+          className="ml-lane-head" href={typeof location === "undefined" ? undefined : hrefOf(location.pathname, { kind: "memory", id: memory.id }, new URLSearchParams(location.search))}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            onOpen(memory)
+          }}
+        >
+          {head}
+        </a>
+      ) : (
+        <button type="button" className="ml-lane-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>{head}</button>
+      )}
       <Track memory={memory} extent={extent} now={now} />
       <div id={id} className="ml-lane-detail" hidden={!open}>
         {state === "forgotten" && (
@@ -122,13 +142,25 @@ function Lane({ memory, extent, now, open, onToggle }: {
         </ol>
         {memory.replaced_by !== undefined && <p className="small">{l("ml.replacedBy", { text: memory.replaced_by.text })}</p>}
         {memory.dormant !== undefined && <p className="small">{l(`ml.dormant.${memory.dormant.reason}`)}</p>}
-        {memory.served !== undefined && <p className="small muted">{memory.served.last_served_at === undefined || memory.served.count === 0 ? l("ml.served.never") : memory.served.count === undefined ? l("ml.served.at", { at: formatDateTime(memory.served.last_served_at, language) }) : l("ml.served.count", { n: memory.served.count })}</p>}
+        {/* The time of the last serving is among the events above: this line adds only what they do not say. */}
+        {memory.served !== undefined && (memory.served.last_served_at === undefined || memory.served.count === 0
+          ? <p className="small muted">{l("ml.served.never")}</p>
+          : memory.served.count !== undefined && <p className="small muted">{l("ml.served.count", { n: memory.served.count })}</p>)}
       </div>
     </li>
   )
 }
 
-function Lanes({ memories, now }: { readonly memories: readonly Memory[]; readonly now: number }) {
+/** A count as the tab writes it (`stateTally`): exact, a lower bound ("100+"), or "–" where it is not known. */
+function written(tally: Tally | undefined, language: Language): string {
+  return tally === undefined ? "–" : tallyText(tally, language)
+}
+
+function Lanes({ memories, now, onOpen }: {
+  readonly memories: readonly Memory[]
+  readonly now: number
+  readonly onOpen?: ((memory: Memory) => void) | undefined
+}) {
   const { l, language } = useLayerText()
   const [open, setOpen] = useState<string | undefined>(undefined)
   const [limit, setLimit] = useState(LANES)
@@ -158,13 +190,12 @@ function Lanes({ memories, now }: { readonly memories: readonly Memory[]; readon
         {shown.map((memory) => (
           <Lane
             key={memory.id} memory={memory} extent={extent} now={now} open={open === memory.id}
-            onToggle={() => { setOpen((current) => (current === memory.id ? undefined : memory.id)) }}
+            onToggle={() => { setOpen((current) => (current === memory.id ? undefined : memory.id)) }} onOpen={onOpen}
           />
         ))}
       </ul>
       {memories.length > shown.length && (
         <div className="row ml-lanes-more">
-          <span className="small muted">{l("ml.lanes.count", { shown: shown.length, n: memories.length })}</span>
           <button type="button" className="button button-small button-quiet" onClick={() => { setLimit((current) => current + LANES) }}>
             {l("ml.lanes.more", { n: Math.min(LANES, memories.length - shown.length) })}
           </button>
@@ -174,7 +205,12 @@ function Lanes({ memories, now }: { readonly memories: readonly Memory[]; readon
   )
 }
 
-function Chains({ memories, now }: { readonly memories: readonly Memory[]; readonly now: number }) {
+function Chains({ memories, complete, now }: {
+  readonly memories: readonly Memory[]
+  /** Every memory is loaded. Until then the number of chains is not known: a memory not loaded yet can join two of them. */
+  readonly complete: boolean
+  readonly now: number
+}) {
   const { l, language } = useLayerText()
   const { t } = useI18n()
   const chains = useMemo(() => valueChains(memories, now), [memories, now])
@@ -200,21 +236,25 @@ function Chains({ memories, now }: { readonly memories: readonly Memory[]; reado
         </li>
       ))}
     </ol>
-    {chains.length > CHAINS && <p className="small muted">{l("ml.chains.count", { shown: CHAINS, n: chains.length })}</p>}
+    {chains.length > CHAINS && <p className="small muted">{l("ml.chains.count", { shown: CHAINS, n: complete ? chains.length : "–" })}</p>}
     </>
   )
 }
 
-function DownWeighting({ memories, dreaming, onUndoRun, undoingRun, byId }: {
+function DownWeighting({ memories, marked, dreaming, onUndoRun, undoingRun, byId }: {
   readonly memories: readonly Memory[]
+  /** A number of dormant memories as it may be written: they are counted among the loaded ones. */
+  readonly marked: (n: number) => string
   readonly dreaming: DreamingState | undefined
   readonly onUndoRun: (id: string) => void
   readonly undoingRun: string | undefined
   readonly byId: ReadonlyMap<string, Memory>
 }) {
   const { l, language } = useLayerText()
-  const quote = memories.filter((memory) => memory.dormant?.reason === "quote_missing").length
-  const unused = memories.filter((memory) => memory.dormant?.reason === "unused").length
+  // A closed or replaced memory can still carry its mark: only the ones the Dormant state counts are counted here.
+  const dormant = memories.filter((memory) => lifeStateOf(memory) === "dormant")
+  const quote = dormant.filter((memory) => memory.dormant?.reason === "quote_missing").length
+  const unused = dormant.filter((memory) => memory.dormant?.reason === "unused").length
   const run = dreaming?.runs.find((item) => item.view !== undefined)
   const view = run?.view
   const max = view === undefined ? 1 : Math.max(view.tokens_before, view.tokens_after, 1)
@@ -222,9 +262,9 @@ function DownWeighting({ memories, dreaming, onUndoRun, undoingRun, byId }: {
     <div className="ml-down">
       <p className="small muted ml-lead">{l("ml.down.lead")}</p>
       <dl className="ml-down-counts">
-        <div><dt>{l("ml.down.marked")}</dt><dd className="num">{(quote + unused).toLocaleString(localeOf(language))}</dd></div>
-        <div><dt><Glyph state="dormant" />{l("ml.down.quote")}</dt><dd className="num">{quote.toLocaleString(localeOf(language))}</dd></div>
-        <div><dt><Glyph state="dormant" />{l("ml.down.unused")}</dt><dd className="num">{unused.toLocaleString(localeOf(language))}</dd></div>
+        <div><dt>{l("ml.down.marked")}</dt><dd className="num">{marked(quote + unused)}</dd></div>
+        <div><dt><Glyph state="dormant" />{l("ml.down.quote")}</dt><dd className="num">{marked(quote)}</dd></div>
+        <div><dt><Glyph state="dormant" />{l("ml.down.unused")}</dt><dd className="num">{marked(unused)}</dd></div>
         {dreaming !== undefined && (
           <div><dt>{l("ml.down.mode")}</dt><dd>{l(`ml.down.mode.${dreaming.settings.dormancy}`)}</dd></div>
         )}
@@ -286,75 +326,79 @@ function DownWeighting({ memories, dreaming, onUndoRun, undoingRun, byId }: {
  * Forget requests in one line: how many, how many memories they forgot, and a named link to the "Forget requests" tab,
  * where they are listed and undone. The list is not repeated here.
  */
-function Ledger({ requests, direct, onOpen }: {
-  readonly requests: readonly ForgetRequest[] | undefined
-  readonly direct: number
+function Ledger({ requests, complete, onOpen }: {
+  /** The first page of the requests. */
+  readonly requests: readonly ForgetRequest[]
+  /** That page was all of them: its two counts are totals, not lower bounds. */
+  readonly complete: boolean
   readonly onOpen: (() => void) | undefined
 }) {
-  const { l } = useLayerText()
-  if (requests === undefined) return <p className="muted small">–</p>
+  const { l, language } = useLayerText()
   const forgotten = requests.reduce((sum, request) => sum + request.memories.length, 0)
+  const count = (n: number) => tallyText(tallyOf(n, complete), language)
   return (
     <>
-      {requests.length === 0
-        ? <p className="muted small">{l("ml.ledger.empty")}</p>
-        : <p className="small">{l("ml.ledger.summary", { n: requests.length, m: forgotten })}</p>}
-      {direct > 0 && <p className="small muted">{l("ml.ledger.direct", { n: direct })}</p>}
-      {onOpen !== undefined && requests.length > 0 && (
-        <button type="button" className="text-link next-link" onClick={onOpen}>{l("ml.ledger.view")}<span aria-hidden="true"> →</span></button>
-      )}
+      <p className="small">{l("ml.ledger.summary", { n: count(requests.length), m: count(forgotten) })}</p>
+      {onOpen !== undefined && <button type="button" className="x-link" onClick={onOpen}>{l("ml.ledger.view")}</button>}
     </>
   )
 }
 
-export function MemoryLife({ api, space, memories, loading = false, features, notify, onChanged, onOpenRequests }: {
+const ALL_READ: ListsRead = { more: {}, pending: [], failed: [], stale: [] }
+
+export function MemoryLife({ api, space, memories, all, loading = false, lists = ALL_READ, features, notify, onChanged, onOpenRequests, onOpen }: {
   readonly api: Api
   readonly space: Space
+  /** The memories of the view, as the page's filters leave them: one lane each. */
   readonly memories: readonly Memory[]
+  /**
+   * Every loaded memory of the Space, for what stands beside the lanes (dormant marks, forget requests, value
+   * changes). Absent while a filter narrows the lanes: a summary of the whole Space beside a part of it would not
+   * be about the rows in view.
+   */
+  readonly all?: readonly Memory[] | undefined
   /** The Space's memories are still being read: every count is "–" until they are. */
   readonly loading?: boolean
+  /** Where the memory lists stand (`listsRead`): a count over lists not read to their end is a lower bound or "–". */
+  readonly lists?: ListsRead
   readonly features: ReadonlySet<string> | undefined
   readonly notify: (notice: Notice) => void
   readonly onChanged: () => void
-  /** Switches to the "Forget requests" tab. */
-  readonly onOpenRequests?: () => void
+  /** Opens the list of forgotten memories, where a request is undone; absent for a session that may not read it. */
+  readonly onOpenRequests?: (() => void) | undefined
+  /** A lane's head opens the memory's inspector (a link to `open=memory:<id>`); without it a lane expands in place. */
+  readonly onOpen?: ((memory: Memory) => void) | undefined
 }) {
   const { l } = useLayerText()
-  const { t, language } = useI18n()
+  const { language } = useI18n()
   const errorText = useErrorText()
   const client = useMemo(() => layersApi(api), [api])
-  const [forgotten, setForgotten] = useState<readonly Memory[] | undefined>(undefined)
-  // Whether the forgotten memories were read: still loading, read, or refused (this session may not read them).
-  const [forgottenRead, setForgottenRead] = useState<"loading" | "ok" | "refused">("loading")
-  const [requests, setRequests] = useState<readonly ForgetRequest[] | undefined>(undefined)
+  const [requests, setRequests] = useState<Page<ForgetRequest> | undefined>(undefined)
   const [dreaming, setDreaming] = useState<DreamingState | undefined>(undefined)
-  const [filter, setFilter] = useState<LifeState | undefined>(undefined)
   const [undoingRun, setUndoingRun] = useState<string | undefined>(undefined)
   const [now] = useState(() => Date.now())
   const dreamingOn = features?.has(DREAMING_FEATURE) === true
+  const summed = all !== undefined
 
-  const load = useCallback(async () => {
-    const [found, asked] = await Promise.allSettled([client.forgotten(space.id), api.listForgetRequests(space.id)])
-    setForgotten(found.status === "fulfilled" ? found.value.data : undefined)
-    setForgottenRead(found.status === "fulfilled" ? "ok" : "refused")
-    setRequests(asked.status === "fulfilled" ? asked.value.data : undefined)
-  }, [api, client, space.id])
-  useEffect(() => { setForgottenRead("loading"); void load() }, [load])
+  useEffect(() => {
+    let live = true
+    setRequests(undefined)
+    // A session that may not read the requests has no line about them.
+    if (summed) api.listForgetRequests(space.id).then((page) => { if (live) setRequests(page) }, () => undefined)
+    return () => { live = false }
+  }, [api, space.id, summed])
   useEffect(() => {
     if (!dreamingOn) { setDreaming(undefined); return }
     client.dreaming(space.id).then(setDreaming, () => { setDreaming(undefined) })
   }, [client, space.id, dreamingOn])
 
-  const all = useMemo(() => withLiveServing([...memories, ...(forgotten ?? [])], dreamingOn), [memories, forgotten, dreamingOn])
-  const byId = useMemo(() => new Map(all.map((memory) => [memory.id, memory])), [all])
-  const counts = useMemo(() => lifeCounts(all, now), [all, now])
-  const shown = useMemo(() => (filter === undefined ? all : all.filter((memory) => lifeStateOf(memory, now) === filter)), [all, filter, now])
-  const inRequests = new Set((requests ?? []).flatMap((request) => request.memories.map((memory) => memory.id)))
-  const direct = (forgotten ?? []).filter((memory) => !inRequests.has(memory.id)).length
-  // A session that cannot read forgotten memories gets "–" for them, not a 0 that reads as none. While
-  // anything is still being read every count is "–" and the note is not shown, so a load never looks like a refusal.
-  const restricted = forgottenRead === "refused"
-  const pending = loading || forgottenRead === "loading"
+  const shown = useMemo(() => withLiveServing(memories, dreamingOn), [memories, dreamingOn])
+  const whole = useMemo(() => withLiveServing(all ?? [], dreamingOn), [all, dreamingOn])
+  const byId = useMemo(() => new Map(whole.map((memory) => [memory.id, memory])), [whole])
+  const chains = useMemo(() => valueChains(whole, now).length, [whole, now])
+  const dormant = useMemo(() => whole.some((memory) => lifeStateOf(memory, now) === "dormant"), [whole, now])
+  // The same rule as the page bar (`stateTally`): exact, a lower bound ("100+"), or unknown ("–").
+  const loaded = loading ? undefined : stateTally(undefined, whole.length, lists)
   const undoRun = async (id: string) => {
     setUndoingRun(id)
     try {
@@ -368,64 +412,39 @@ export function MemoryLife({ api, space, memories, loading = false, features, no
       setUndoingRun(undefined)
     }
   }
-
+  // Nothing is drawn for what the Space does not have: no dormant marks, no requests, no replaced value.
+  const down = summed && (dreaming !== undefined || dormant)
+  const ledger = summed && requests !== undefined && requests.data.length > 0
   return (
     <div className="ml">
-      <section className="ml-section" aria-labelledby="ml-states-title">
-        <div className="lx-title-row">
-          <h2 id="ml-states-title" className="section-title">{l("ml.states")}</h2>
-          <Disclosure help label={l("ml.help")}>
-            {/* One line per state: the same definitions as the chips' titles. */}
-            <dl className="ml-defs">
-              {LIFE_STATES.map((state) => (
-                <div key={state}><dt><Glyph state={state} />{t(LIFE_LABEL[state])}</dt><dd>{t(LIFE_HINT[state])}</dd></div>
-              ))}
-            </dl>
-            <p>{l("ml.down.effect")}</p>
-            {!hasServing(all) && <p>{l("ml.decay.off")}</p>}
-            <p>{l("ml.lanes.help")}</p>
-          </Disclosure>
-        </div>
-        <div className="ml-states" role="group" aria-label={l("ml.states")}>
-          <button type="button" className="ml-state" aria-pressed={filter === undefined} onClick={() => { setFilter(undefined) }}>
-            <span>{l("ml.filter.all")}</span><span className="num">{pending ? "–" : `${all.length.toLocaleString(localeOf(language))}${restricted ? "+" : ""}`}</span>
-          </button>
-          {LIFE_STATES.map((state) => {
-            const unknown = pending || (state === "forgotten" && restricted)
-            return (
-              <button
-                key={state} type="button" className="ml-state" aria-pressed={filter === state} disabled={unknown || counts[state] === 0}
-                title={unknown && !pending ? t("status.unavailable") : t(LIFE_HINT[state])}
-                onClick={() => { setFilter((current) => (current === state ? undefined : state)) }}
-              >
-                <Glyph state={state} /><span>{t(LIFE_LABEL[state])}</span><span className="num">{unknown ? "–" : counts[state].toLocaleString(localeOf(language))}</span>
-              </button>
-            )
-          })}
-        </div>
-        {restricted && !pending && <p className="small muted">{l("ml.forgotten.restricted")}</p>}
-        {hasServing(all) && <DecayLegend />}
-      </section>
-      <div className="ml-grid">
-        <section className="ml-section ml-lanes-section" aria-labelledby="ml-lanes-title">
-          <h2 id="ml-lanes-title" className="section-title">{l("ml.lanes")}</h2>
-          <Lanes key={filter ?? "all"} memories={shown} now={now} />
+      {hasServing(shown) && <DecayLegend />}
+      <div className="ml-grid" data-side={down || ledger ? "true" : undefined}>
+        <section className="ml-section ml-lanes-section" aria-label={l("ml.lanes")}>
+          <Lanes memories={shown} now={now} onOpen={onOpen} />
         </section>
-        <div className="ml-side">
-          <section className="ml-section" aria-labelledby="ml-down-title">
-            <h2 id="ml-down-title" className="section-title">{l("ml.down")}</h2>
-            <DownWeighting memories={all} dreaming={dreaming} onUndoRun={(id) => { void undoRun(id) }} undoingRun={undoingRun} byId={byId} />
-          </section>
-          <section className="ml-section" aria-labelledby="ml-ledger-title">
-            <h2 id="ml-ledger-title" className="section-title">{l("ml.ledger")}</h2>
-            <Ledger requests={requests} direct={direct} onOpen={onOpenRequests} />
-          </section>
-        </div>
+        {(down || ledger) && (
+          <div className="ml-side">
+            {down && (
+              <section className="ml-section" aria-labelledby="ml-down-title">
+                <h2 id="ml-down-title" className="section-title">{l("ml.down")}</h2>
+                <DownWeighting memories={whole} marked={(n) => written(loading ? undefined : stateTally("dormant", n, lists), language)} dreaming={dreaming} onUndoRun={(id) => { void undoRun(id) }} undoingRun={undoingRun} byId={byId} />
+              </section>
+            )}
+            {ledger && (
+              <section className="ml-section" aria-labelledby="ml-ledger-title">
+                <h2 id="ml-ledger-title" className="section-title">{l("ml.ledger")}</h2>
+                <Ledger requests={requests.data} complete={requests.next_cursor === undefined} onOpen={onOpenRequests} />
+              </section>
+            )}
+          </div>
+        )}
       </div>
-      <section className="ml-section" aria-labelledby="ml-chains-title">
-        <h2 id="ml-chains-title" className="section-title">{l("ml.chains")}</h2>
-        <Chains memories={all} now={now} />
-      </section>
+      {summed && chains > 0 && (
+        <section className="ml-section" aria-labelledby="ml-chains-title">
+          <h2 id="ml-chains-title" className="section-title">{l("ml.chains")}</h2>
+          <Chains memories={whole} complete={loaded?.exact === true} now={now} />
+        </section>
+      )}
     </div>
   )
 }

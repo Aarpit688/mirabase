@@ -119,7 +119,7 @@ Mirabase는 Apache-2.0 라이선스로 공개된, AI 에이전트를 위한 오�
 
 **파일이 바뀌면 에이전트들은 어떻게 동기화를 유지할까요?** 팀이 `launch.md`의 출시일을 금요일에서 월요일로 바꿨다고 해 봅시다. 다음 에이전트는 현재 버전에서 월요일을 찾고, diff를 확인한 뒤 `POST /v2/retrieval/context`를 호출해 토큰 예산 안에서 출처가 달린 구절을 받습니다. 언어 모델을 연결하면 Mirabase는 백그라운드에서 메모리를 추출해 각각을 출처 버전과 문장에 연결하고, 파일이 바뀌면 갱신합니다.
 
-**원본과 연결된 하나의 컨텍스트 계층.** Mirabase는 파일, 지식, 메모리를 같은 데이터 위에 구축하고, 파일이 바뀔 때마다 백그라운드에서 메모리를 갱신합니다. 그래서 Claude Code, Codex 및 기타 MCP 클라이언트가 같은 Space를 읽고 씁니다. 에이전트를 바꾸거나 작업을 넘겨도 다음 에이전트는 같은 파일, 지식, 메모리에서 시작합니다. 이 계층이 없으면 파일, 검색 인덱스, 메모리 스토어, 에이전트별 메모가 따로 보관됩니다. 원본 파일이 바뀌어도 거기서 만든 메모리는 갱신되지 않고, 같은 네트워크의 에이전트들이 서로 다른 사실을 바탕으로 움직이게 됩니다.
+**원본과 연결된 하나의 컨텍스트 계층.** Mirabase는 파일, 지식, 메모리를 같은 데이터 위에 구축하고, 언어 모델을 연결하면 파일이 바뀔 때마다 백그라운드에서 메모리를 갱신합니다. 그래서 Claude Code, Codex 및 기타 MCP 클라이언트가 같은 Space를 읽고 씁니다. 에이전트를 바꾸거나 작업을 넘겨도 다음 에이전트는 같은 파일, 지식, 메모리에서 시작합니다. 이 계층이 없으면 파일, 검색 인덱스, 메모리 스토어, 에이전트별 메모가 따로 보관됩니다. 원본 파일이 바뀌어도 거기서 만든 메모리는 갱신되지 않고, 같은 네트워크의 에이전트들이 서로 다른 사실을 바탕으로 움직이게 됩니다.
 
 - **파일 시스템.** 변경할 때마다 불변 버전이 생기며, 에이전트는 main에서든 브랜치에서든 비교하고 되돌릴 수 있습니다. 파일과 대화는 REST 또는 MCP로 들어옵니다.
 - **지식 베이스.** main에 쓴 텍스트는 다음 요청부터 단어로 검색할 수 있습니다. 이어서 워커가 표를 포함해 모든 파일 버전을 파싱하고 전문 검색과 시맨틱 검색을 위해 색인합니다.
@@ -244,9 +244,11 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 엔진 이미지는 Docker Hub에도 [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine)으로 게시됩니다. Docker Hub의 이미지로 스타터를 시작하려면 `mirabase` 디렉터리에서 다음을 실행하세요:
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
+
+`.env`의 이 줄이 있으면 엔진은 그 버전에 머무릅니다. [업그레이드](docs/self-hosting.md#upgrading)할 때는 이 줄을 새 버전으로 바꾸거나, 줄을 지워 릴리스의 기본 이미지를 사용하세요.
 
 이어서 `mirabase` 디렉터리에서 에이전트를 연결하고 콘솔을 엽니다.
 
@@ -267,12 +269,12 @@ docker compose -f compose.quickstart.yml up -d --wait
 명령 하나로 Mirabase를 시험해 보려면 올인원 이미지 [`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase)를 사용하세요. 엔진, 데이터베이스, 소형 임베딩 모델이 하나의 컨테이너에서 실행됩니다:
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.8
 docker logs -f mirabase                                               # "Mirabase is ready"가 출력되면 Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-올인원 이미지는 Docker Hub에 게시됩니다. 이 명령은 `0.11.6`을 실행하며, 엔진의 모든 릴리스는 [릴리스 페이지](https://github.com/mirabase/mirabase/releases)에 있습니다.
+올인원 이미지는 Docker Hub에 게시됩니다. 엔진의 모든 릴리스는 [릴리스 페이지](https://github.com/mirabase/mirabase/releases)에 있습니다.
 
 첫 시작 때 임베딩 모델(610 MiB)이 볼륨에 내려받아집니다. 데모는 `/demo/launch.md`를 쓰고 수정하며, 4단계에서 수정된 버전과 "We ship the Quokka release on Monday."를 보여 줍니다. 언어 모델을 연결하면 메모리와 답변 단계도 실행됩니다.
 
@@ -374,7 +376,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-클론하는 것은 릴리스 태그이므로 스타터는 그 릴리스의 게시된 이미지를 받습니다. 코드를 수정하려면 대신 `main`을 클론하세요(`--branch`와 `--depth` 없이). `main`도 최신 릴리스의 게시된 이미지를 가리킵니다. 체크아웃에서 빌드한 엔진을 실행하려면 `MIRABASE_IMAGE=mirabase-engine:local`을 설정하고 `up` 명령에 `--build`를 붙이세요. 빌드는 머신과 네트워크에 따라 약 6~15분 걸리고 12 GB 디스크와 6 GiB 메모리가 필요합니다. 대신 Docker Hub에서 이미지를 받으려면 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6`을 설정하세요(방법은 위와 같습니다). [Docker Hub에 더 새로운 버전이 있으면](https://hub.docker.com/r/mirabase/mirabase-engine/tags) 그 버전을 쓰세요.
+클론하는 것은 릴리스 태그이므로 스타터는 그 릴리스의 게시된 이미지를 받습니다. 코드를 수정하려면 대신 `main`을 클론하세요(`--branch`와 `--depth` 없이). `main`도 최신 릴리스의 게시된 이미지를 가리킵니다. 체크아웃에서 빌드한 엔진을 실행하려면 `MIRABASE_IMAGE=mirabase-engine:local`을 설정하고 `up` 명령에 `--build`를 붙이세요. 빌드는 머신과 네트워크에 따라 약 6~15분 걸리고 12 GB 디스크와 6 GiB 메모리가 필요합니다. 대신 Docker Hub에서 이미지를 받으려면 `MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8`을 설정하세요(방법은 위와 같습니다). [Docker Hub에 더 새로운 버전이 있으면](https://hub.docker.com/r/mirabase/mirabase-engine/tags) 그 버전을 쓰세요.
 
 </details>
 
@@ -500,6 +502,8 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 | CLI(macOS, Linux) | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` 또는 `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Debian, Ubuntu 또는 Homebrew Python에서는 SDK를 가상 환경에 설치하세요(PEP 668): `python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`.
+
+`main`의 문서에는 아직 어떤 릴리스에도 없는 기능이 나올 수 있습니다. 그런 기능은 [변경 기록](CHANGELOG.md)의 "Unreleased"에 있습니다. 설치한 버전의 문서는 [`v0.11.8`](https://github.com/mirabase/mirabase/tree/v0.11.8)처럼 그 버전의 태그에서 확인하세요.
 
 클라이언트는 `MIRABASE_API_URL`과 `MIRABASE_API_KEY`에서 주소와 키를 읽습니다. 스타터의 값은 [빠른 시작](#빠른-시작)의 `eval` 줄로 불러옵니다. `MIRABASE_API_URL`이 없으면 Mirabase Cloud에 연결하며, 이때 Mirabase Cloud 키가 필요합니다.
 
@@ -844,7 +848,7 @@ mirabase web --open
 
 - **자동 인증서가 있는 도메인:** 도메인이 이 머신을 가리키게 하고 80, 443 포트를 연 뒤 첫 `up` 전에 `.env`에 `MIRABASE_DOMAIN`을 넣으면 포함된 프록시가 인증서를 발급받습니다([방법](docs/self-hosting.md#docker-compose-one-machine)).
 - **에이전트마다 별도의 키:** 루트 키는 에이전트에게 주지 말고, 에이전트마다 해당 Space로 제한한 키를 발급하세요([docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key), [키](docs/self-hosting.md#keys)).
-- **백업과 업그레이드:** `./scripts/self-host.sh backup`과 `restore`(스타터와 단일 머신 스택 대상. Kubernetes와 자체 클라우드 계정에서는 공급자의 스냅샷을 사용). 업그레이드하려면 백업한 뒤 체크아웃을 업데이트하고 `docker compose up -d --wait`를 실행하세요([백업](docs/self-hosting.md#backups), [업그레이드](docs/self-hosting.md#upgrading)).
+- **백업과 업그레이드:** `./scripts/self-host.sh backup`과 `restore`(스타터와 단일 머신 스택 대상. Kubernetes에서는 `./scripts/self-host-k8s.sh`, AWS에서는 `./scripts/self-host-aws.sh` 사용). 업그레이드하려면 백업한 뒤 체크아웃을 업데이트하고 `docker compose up -d --wait`를 실행하세요([백업](docs/self-hosting.md#backups), [업그레이드](docs/self-hosting.md#upgrading)).
 - **용량 산정과 확장:** [용량 산정](docs/self-hosting.md#sizing), [확장](docs/self-hosting.md#scaling).
 
 </details>

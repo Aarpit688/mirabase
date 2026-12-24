@@ -97,8 +97,6 @@ function answerConfirm(answer: boolean): string[] {
   return asked
 }
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
 const editorTransport = (): Transport => ({
   baseUrl: "https://api.test",
   fetch: async () => new Response("# Notes\n", { headers: { "content-type": "text/plain; charset=utf-8", etag: '"ver_1"', "x-mirabase-upstream-type": "text/markdown" } }),
@@ -138,25 +136,7 @@ test("Close asks before it throws away unsaved text: Discard changes closes, any
   assert.equal(closed, 2)
 })
 
-function UploadQueue({ transport }: { readonly transport: Transport }) {
-  const uploads = writes.useUploads(transport, () => undefined)
-  return createElement("button", { type: "button", onClick: () => { uploads.add([new File(["x"], "a.md")], "spc_1", "/") } }, "queue")
-}
-
-test("the browser is asked while uploads are queued or sending, and not once they have finished", async () => {
-  let finish: (() => void) | undefined
-  const transport: Transport = {
-    baseUrl: "https://api.test",
-    fetch: () => new Promise<Response>((resolve) => { finish = () => { resolve(json({ entry: { id: "ent_1" }, version_id: "ver", version_created: true }, 201)) } }),
-  }
-  const host = await mount("en", createElement(UploadQueue, { transport }))
-  assert.equal(unloadAsks(), false)
-  await click(button(host, "queue"))
-  await act(async () => { await pause(20) })
-  assert.equal(unloadAsks(), true, "the file is on its way")
-  await act(async () => { finish?.(); await pause(50) })
-  assert.equal(unloadAsks(), false, "written")
-})
+// Uploads in flight: the dock asks the browser itself (`file-writes-dom.test.ts`).
 
 test("changing page inside the console asks first when work would be lost, and stays put on No", async () => {
   const host = await openEditor(() => undefined)
@@ -179,20 +159,22 @@ test("with nothing to lose, changing page does not ask", async () => {
   assert.equal(location.pathname, "/keys")
 })
 
-test("the logo asks first too: No keeps the page, Yes goes to the overview", async () => {
+test("the wordmark asks first too: No keeps the page, Yes goes Home", async () => {
+  // The sidebar's wordmark is a console link like every other (`onLinkClick` in `x/open.ts`).
   const unsaved = await server.ssrLoadModule("/src/unsaved.ts") as typeof import("./unsaved.ts")
+  const open = await server.ssrLoadModule("/src/x/open.ts") as typeof import("./x/open.ts")
   function Page() {
     unsaved.useUnsavedWork(true, "unsaved text")
-    return createElement(ui.Topbar)
+    return createElement("a", { href: "/", className: "x-brand", onClick: open.onLinkClick }, "Mirabase")
   }
   const bar = await mount("en", createElement(Page))
   history.pushState(null, "", "/files")
-  const brand = bar.querySelector("a.brand") as unknown as HTMLAnchorElement
+  const brand = bar.querySelector("a.x-brand") as unknown as HTMLAnchorElement
   assert.ok(brand)
   const asked = answerConfirm(false)
   await click(brand)
   assert.equal(asked.length, 1)
-  assert.equal(location.pathname, "/files", "the logo did not leave the page")
+  assert.equal(location.pathname, "/files", "the wordmark did not leave the page")
   answerConfirm(true)
   await click(brand)
   assert.equal(location.pathname, "/")

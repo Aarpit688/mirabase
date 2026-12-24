@@ -1,90 +1,89 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 
-import { kindLabel } from "./board.tsx"
 import { onColorSchemeChange } from "./color-scheme.ts"
-import type { GraphMode, LayoutRequest, LayoutResult } from "./graph-layout.ts"
-import {
-  GraphScene, graphCounts, hubFloorOf, NODE_STYLES, nodeStyle, scanSequence, tileColor,
-  type NodeStyle, type ScanProgress, type SceneModel, type SceneNode,
-} from "./graph-scene.ts"
+import type { LayoutRequest, LayoutResult } from "./graph-layout.ts"
+import { GraphScene, type SceneCamera, type SceneModel, type SceneNode } from "./graph-scene.ts"
 import { GestureTracker, hitMargin } from "./graph-gesture.ts"
-import { fillHeight, quantizeAspect, wheelZoomFactor } from "./graph-shape.ts"
-import { stepFocus } from "./graph-focus.ts"
-import { useI18n, type MessageKey } from "./i18n.ts"
-import { setPanel, useMemoryPanels } from "./memory-panels.ts"
+import { graphSignature, quantizeAspect, reshape, sameShape, wheelZoomFactor, type Point } from "./graph-shape.ts"
+import { GRAPH_STRINGS } from "./graph-strings.ts"
+import { useStrings } from "./i18n.ts"
 import type { Graph, GraphNode } from "./space-data.ts"
-import { PanelIcon, Skeleton } from "./ui.tsx"
+import { Skeleton } from "./ui.tsx"
+import "./graph.css"
 
 /**
- * 记忆的脑图：每条记忆、每份资料是一个圆点，记忆连着它的每一个出处。力导向排成紧凑的一团，
- * 被很多条记忆引用的资料是枢纽，画得大，外加四角的准星。
+ * The memory graph: every memory and every file it came from is a square, a memory joined to each of its files, so
+ * the memories of one file gather round it. The canvas fills its pane; the page draws the controls and the legend
+ * round it (through `handle`).
  *
- * By default the graph has the whole width and runs to the bottom of the window; the list on its left and the Profile
- * on its right are closed and open from the two ends of the toolbar (`memory-panels.ts`). While the user has not
- * zoomed or panned, the graph is re-fitted whenever its canvas changes size; Reset goes back to that fit.
+ * The picture is stable. Places come from the data alone (`graph-layout.ts`, in a Worker), the first graph is drawn
+ * where it stands without a run-in, and the places and the person's view are kept while the console is open
+ * (`layoutKey`): leaving the page and coming back, or reading the next hundred rows, does not reshuffle it.
  *
- * 左边（展开时）是同一批节点按处理顺序排的清单，和图是同一个选中：在清单里上下走、点一行，图上那个节点挂上橙色标签；
- * 在图上点一个节点，清单滚到那一行。键盘只在清单里走，图本身是给眼睛看的（读屏读清单）。
- *
- * The first time a Space's graph is shown in a session (and when new memories or files come in) the nodes are "scanned"
- * in one by one; coming back to it later draws it at once. With reduced motion set, the final state is drawn at once.
- * Layout runs in a Worker (`graph-layout.ts`); drawing is on a Canvas (`graph-scene.ts`).
- *
- * The counts above the graph are what it draws (`graphCounts`), from the first frame; while it is laid out the frame
- * shows a skeleton, and "Loading graph…" only after a second.
+ * Mouse: point at a node to light its neighbours, click to open it, drag it to move it, drag the paper to pan, wheel
+ * to zoom. Touch: drag to pan, pinch to zoom, tap to open. Keyboard: the canvas is one tab stop; arrows walk to the
+ * next node in that direction, Enter opens it, + and - zoom, 0 fits, Escape clears. The node in focus is read out.
  */
 
-/** 排版的结果和请求号：主线程只认最新的那一次。 */
-type Laid = { readonly key: string; readonly result: LayoutResult }
+type Laid = { readonly signature: string; readonly result: LayoutResult }
+type Job = LayoutRequest & { readonly signature: string }
 
-/**
- * 没有 Worker 的环境（测试、很旧的浏览器）在主线程里算。排版的库按需加载：主线程的包里不带它。
- * 以请求号为准，晚到的旧结果被丢掉（`laid.key` 和当前请求对不上）。
- */
-function layOutHere(request: LayoutRequest & { readonly key: string }, done: (laid: Laid) => void): void {
-  void import("./graph-layout.ts").then(({ computeLayout }) => { done({ key: request.key, result: computeLayout(request) }) })
+/** What is kept of a graph between visits, by `layoutKey`. */
+type Kept = { signature: string; aspect: number; places: ReadonlyMap<string, Point>; camera: SceneCamera | undefined }
+const keptGraphs = new Map<string, Kept>()
+const KEPT_MAX = 12
+
+function keep(key: string, value: Kept): void {
+  keptGraphs.delete(key)
+  keptGraphs.set(key, value)
+  // The oldest goes first: a Map lists its keys in the order they were set.
+  while (keptGraphs.size > KEPT_MAX) keptGraphs.delete(keptGraphs.keys().next().value!)
 }
 
-/** 在 Worker 里排版；没有 Worker 时在主线程里算（见 `layOutHere`）。 */
-function useLayout(request: (LayoutRequest & { readonly key: string }) | undefined): Laid | undefined {
+/** Without a Worker (tests, a blocked script) the layout runs here; its library is loaded on demand. */
+function layOutHere(job: Job, done: (laid: Laid) => void): void {
+  void import("./graph-layout.ts").then(({ computeLayout }) => { done({ signature: job.signature, result: computeLayout(job) }) })
+}
+
+/** Lays out in a Worker and answers with the latest job's result only. */
+function useLayout(job: Job | undefined): Laid | undefined {
   const [laid, setLaid] = useState<Laid | undefined>(undefined)
   const worker = useRef<Worker | undefined>(undefined)
   const seq = useRef(0)
-  const keys = useRef(new Map<number, string>())
+  const signatures = useRef(new Map<number, string>())
   useEffect(() => () => { worker.current?.terminate() }, [])
   useEffect(() => {
-    if (request === undefined) return
+    if (job === undefined) return
     if (typeof Worker !== "function") {
-      layOutHere(request, setLaid)
+      layOutHere(job, setLaid)
       return
     }
     if (worker.current === undefined) {
       try {
         worker.current = new Worker(new URL("./graph-layout.worker.ts", import.meta.url), { type: "module" })
       } catch {
-        layOutHere(request, setLaid)
+        layOutHere(job, setLaid)
         return
       }
       worker.current.onmessage = (event: MessageEvent<{ readonly seq: number; readonly ids: readonly string[]; readonly xy: Float32Array }>) => {
         const { ids, xy } = event.data
-        const key = keys.current.get(event.data.seq)
-        keys.current.delete(event.data.seq)
-        if (key === undefined || event.data.seq !== seq.current) return
-        setLaid({ key, result: new Map(ids.map((id, at) => [id, { x: xy[at * 2]!, y: xy[at * 2 + 1]! }])) })
+        const signature = signatures.current.get(event.data.seq)
+        signatures.current.delete(event.data.seq)
+        if (signature === undefined || event.data.seq !== seq.current) return
+        setLaid({ signature, result: new Map(ids.map((id, at) => [id, { x: xy[at * 2]!, y: xy[at * 2 + 1]! }])) })
       }
     }
-    // A worker that fails to load or throws (a stale module, a blocked script) would leave the graph "laying out"
-    // forever: lay out here instead.
+    // A worker that fails to load or throws would leave the graph waiting for ever: lay out here instead.
     worker.current.onerror = () => {
       worker.current?.terminate()
       worker.current = undefined
-      layOutHere(request, setLaid)
+      layOutHere(job, setLaid)
     }
     seq.current += 1
-    keys.current.set(seq.current, request.key)
-    const { key: _key, ...body } = request
+    signatures.current.set(seq.current, job.signature)
+    const { signature: _signature, ...body } = job
     worker.current.postMessage({ ...body, seq: seq.current })
-  }, [request])
+  }, [job])
   return laid
 }
 
@@ -96,53 +95,7 @@ function prefersReducedMotion(): boolean {
   }
 }
 
-/** 一行清单。只有它自己的选中、待扫状态变了才重画。 */
-const Row = memo(function Row({ node, style, selected, pending, current, onPick, onHover }: {
-  readonly node: SceneNode
-  /** The node's style: its row carries the same swatch as the node on the canvas. */
-  readonly style: NodeStyle
-  readonly selected: boolean
-  readonly pending: boolean
-  /** 扫描正扫到它：和画布上挂标签的、页头写着的是同一个。 */
-  readonly current: boolean
-  readonly onPick: (id: string) => void
-  readonly onHover: (id: string | undefined) => void
-}) {
-  return (
-    <li
-      id={`graph-row-${node.id}`} role="option" aria-selected={selected} data-id={node.id}
-      className={[selected ? "is-selected" : "", pending ? "is-pending" : "", current ? "is-current" : ""].filter(Boolean).join(" ") || undefined}
-      onClick={() => { onPick(node.id) }}
-      onPointerEnter={() => { onHover(node.id) }}
-      onPointerLeave={() => { onHover(undefined) }}
-    >
-      <NodeSwatch style={style} />
-      <span className="graph-row-text">
-        <span className="graph-row-name">{node.label}</span>
-        <span className="graph-row-sub">{node.sub}</span>
-      </span>
-    </li>
-  )
-})
-
-/** A node's swatch, as the canvas draws it: a square tile in the style's colour with the style's glyph. */
-export function NodeSwatch({ style }: { readonly style: NodeStyle }) {
-  const glyph = NODE_STYLES.find((item) => item.name === style)?.glyph ?? ""
-  return <span className="node-swatch" data-style={style} style={{ background: tileColor(style) }} aria-hidden="true">{glyph}</span>
-}
-
-const EMPTY_PROGRESS: ScanProgress = { memories: 0, sources: 0, links: 0, indexed: 0, scanned: 0, total: 0, cursor: undefined, scanning: false, zoom: 100 }
-
-/**
- * One layout: the grid, in which a memory sits beside the files it cites. The decorative ribbon and spiral
- * layouts said nothing the user could act on.
- */
-const MODE: GraphMode = "ascii"
-
-/** The graphs already scanned in this session (`scanKey`, one per page and Space): they are drawn at once when shown again. */
-const scannedGraphs = new Set<string>()
-
-/** True once `on` has held for `ms`: a loading note that is not worth showing for a short wait. */
+/** True once `on` has held for `ms`: a wait too short to notice shows nothing. */
 function useAfter(on: boolean, ms: number): boolean {
   const [late, setLate] = useState(false)
   useEffect(() => {
@@ -153,304 +106,211 @@ function useAfter(on: boolean, ms: number): boolean {
   return late
 }
 
-/**
- * The zoom a graph was left at, by `viewKey` (one per page), kept while the console stays open: going into a record's
- * detail and coming back shows the graph as it was left (the pinned node is in the page's address).
- */
-const savedZoom = new Map<string, number>()
-
-/** The focus label read out for the node under keyboard focus: name, then type. */
-function focusText(node: SceneNode | undefined): string {
-  if (node === undefined) return ""
-  return [node.label, node.type, node.sub].filter((part) => part !== undefined && part !== "").join(" · ")
+/** A memory that is not in effect and not to review: replaced, rejected, dormant, forgotten. */
+function isPast(node: GraphNode): boolean {
+  const state = node.life ?? node.status
+  return state !== undefined && state !== "in_effect" && state !== "confirmed" && state !== "candidate"
 }
 
-export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey, scanKey, compact = false, loading = false, empty }: {
+function sceneNode(node: GraphNode): SceneNode {
+  if (node.kind === "file") return { id: node.id, kind: "file", label: node.label, degree: node.degree, ...(node.state === "failed" ? { failed: true } : {}) }
+  const review = (node.life ?? node.status) === "candidate"
+  return { id: node.id, kind: "memory", label: node.label, degree: node.degree, ...(review ? { review: true } : {}), ...(isPast(node) ? { past: true } : {}) }
+}
+
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
+
+/** What the page's own controls can ask of the canvas. */
+export type GraphHandle = { readonly zoom: (factor: number) => void; readonly fit: () => void }
+
+export function GraphView({ graph, selected, onSelect, onClear, layoutKey, loading = false, empty, handle }: {
   readonly graph: Graph
   readonly selected: string | undefined
-  /** 搜索命中的记忆。给了就只亮它们和它们的来源，清单也只列它们。 */
-  readonly matches?: ReadonlySet<string> | undefined
   readonly onSelect: (node: GraphNode) => void
-  /** Esc on the canvas, or the clear control: unpin the selected node. */
+  /** Escape on the canvas: close the open node. */
   readonly onClear?: (() => void) | undefined
-  /** Keeps the zoom when the page is left and opened again (see `savedZoom`). */
-  readonly viewKey?: string | undefined
-  /** On the Overview: a fixed height, no list and no Profile toggles. */
-  readonly compact?: boolean
-  /** The graph scans in once per session for this key (the page and the Space); later it is drawn at once. */
-  readonly scanKey?: string | undefined
-  /** The data behind the graph is still being read: the frame shows a skeleton. */
+  /** Keeps the places and the view while the console is open: one key per page and Space. */
+  readonly layoutKey?: string | undefined
+  /** The data behind the graph is still being read. */
   readonly loading?: boolean
-  /** What the empty frame says (a search or a filter with no result); by default "No memories in this state." */
+  /** What stands in the graph's place when it has no node. */
   readonly empty?: ReactNode
+  readonly handle?: Ref<GraphHandle> | undefined
 }) {
-  const { t, language } = useI18n()
+  const s = useStrings(GRAPH_STRINGS)
   const stage = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const list = useRef<HTMLOListElement>(null)
   const scene = useRef<GraphScene | undefined>(undefined)
-  const applied = useRef<Laid | undefined>(undefined)
-  const viewKeyRef = useRef(viewKey)
-  viewKeyRef.current = viewKey
+  const gesture = useRef(new GestureTracker())
+  const [ready, setReady] = useState(false)
+  const readyRef = useRef(false)
+  const [applied, setApplied] = useState<string | undefined>(undefined)
+  const appliedRef = useRef<string | undefined>(undefined)
+  const keyRef = useRef(layoutKey)
+  keyRef.current = layoutKey
   const selectedRef = useRef(selected)
   selectedRef.current = selected
-  const [size, setSize] = useState<{ readonly w: number; readonly h: number } | undefined>(undefined)
-  const [progress, setProgress] = useState<ScanProgress>(EMPTY_PROGRESS)
-  const latest = useRef<ScanProgress>(EMPTY_PROGRESS)
-  const flush = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const gesture = useRef(new GestureTracker())
-  const [dragging, setDragging] = useState(false)
-  const mode = MODE
-  const body = useRef<HTMLDivElement>(null)
-  const { panels, profileAvailable } = useMemoryPanels()
-  const listOpen = panels.list
+  /** The pane's shape the picture on the canvas was laid out for, and the shape to lay out for next. */
+  const laidAspect = useRef(1)
+  const [shape, setShape] = useState(1)
 
-  // The graph runs to the bottom of the window: its height is the window's less where it starts and what sits right
-  // under it in the same block (the legend), so the whole graph is in view without scrolling the page. A narrow
-  // container (a phone) keeps its fixed height: the style sheet does not read the variable there.
-  useLayoutEffect(() => {
-    const node = body.current
-    if (node === null || compact) return
-    const apply = (): void => {
-      const box = node.getBoundingClientRect()
-      const frame = node.closest(".memory-graph")?.getBoundingClientRect()
-      const below = (frame === undefined ? 0 : Math.max(0, frame.bottom - box.bottom)) + 16
-      node.style.setProperty("--graph-fill", `${String(fillHeight(window.innerHeight, box.top + window.scrollY, below))}px`)
-    }
-    apply()
-    window.addEventListener("resize", apply)
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(apply) : undefined
-    observer?.observe(document.body)
-    return () => {
-      window.removeEventListener("resize", apply)
-      observer?.disconnect()
-    }
-  }, [compact])
+  useImperativeHandle(handle, () => ({
+    zoom: (factor: number) => { scene.current?.zoomCentre(factor) },
+    fit: () => { scene.current?.resetView() },
+  }), [])
 
-  const model = useMemo((): SceneModel => ({
-    nodes: graph.nodes.map((node): SceneNode => ({
-      id: node.id, kind: node.kind, label: node.label, degree: node.degree, at: node.at,
-      type: t(node.kind === "file" ? "graph.legend.file" : "graph.legend.memory"),
-      sub: node.kind === "file"
-        ? t("graph.sub.file", { n: node.degree })
-        : [node.memoryKind === undefined ? undefined : kindLabel(node.memoryKind, language), node.source].filter(Boolean).join(" · "),
-      ...(node.status === undefined ? {} : { status: node.status }),
-      ...(node.life === undefined ? {} : { life: node.life }),
-      ...(node.state === undefined ? {} : { state: node.state }),
-    })),
-    edges: graph.edges,
-  }), [graph, t, language])
-  const byId = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph])
-  const hubFloor = useMemo(() => hubFloorOf(graph.nodes.filter((node) => node.kind === "file").map((node) => node.degree)), [graph])
-  const sequence = useMemo(() => scanSequence(model.nodes), [model])
-
-  // 进度一帧一报，计数每 80 毫秒跟一次就够了（清单有上千行）；换了扫描的节点、扫完的那一下立刻跟。
-  const onProgress = useCallback((next: ScanProgress) => {
-    const moved = next.cursor !== latest.current.cursor
-    latest.current = next
-    // 正在扫的那一个换了就立刻跟（最多每 220 毫秒一次）：页头、清单和画布上的标签必须是同一个。
-    if (!next.scanning || moved) {
-      clearTimeout(flush.current)
-      flush.current = undefined
-      setProgress(next)
-      return
-    }
-    flush.current ??= setTimeout(() => {
-      flush.current = undefined
-      setProgress(latest.current)
-    }, 80)
+  /** Writes down where the nodes stand and how the person looks at them, for the next visit. */
+  const remember = useCallback(() => {
+    const [key, signature, current] = [keyRef.current, appliedRef.current, scene.current]
+    if (key === undefined || signature === undefined || current === undefined) return
+    keep(key, { signature, aspect: laidAspect.current, places: current.places(), camera: current.savedCamera })
   }, [])
 
   useLayoutEffect(() => {
     const node = canvas.current
     if (node === null) return
-    const created = new GraphScene(node, onProgress)
-    // 颜色取自样式表的变量。系统切换深浅色时变量跟着换，画布要再读一遍、重画（`setTheme` 会让画面失效）。
+    const created = new GraphScene(node)
+    // The colours are the style sheet's tokens; when the scheme changes they are read again.
     const applyTheme = (): void => {
       const style = getComputedStyle(node)
       const read = (name: string, fallback: string): string => style.getPropertyValue(name).trim() || fallback
       created.setTheme({
-        ink: read("--ink", "#141414"), muted: read("--muted", "#55555b"), accent: read("--accent", "#0558d6"),
-        surface: read("--surface", "#f9f9f6"), danger: read("--danger", "#a93226"), font: style.fontFamily || "monospace",
+        ink: read("--ink", "#141414"), muted: read("--muted", "#55555b"), accent: read("--accent", "#0558d6"), surface: read("--bg", "#f4f4f1"),
+        danger: read("--danger", "#a93226"), tone2: read("--tone-2", "#8d8d93"), tone3: read("--tone-3", "#c4c4c7"),
+        text: read("--font", "sans-serif"), mono: read("--mono", "monospace"),
       })
     }
     applyTheme()
     const stopWatchingScheme = onColorSchemeChange(applyTheme)
     created.setReducedMotion(prefersReducedMotion())
     scene.current = created
-    // 开发时把画布挂到 window 上，量性能用（生产构建里这段被摇掉）。
+    // In development the scene hangs on `window` for measuring; the production build drops this line.
     if (import.meta.env.DEV) Object.defineProperty(window, "__mirabaseGraph", { value: created, configurable: true })
     let query: MediaQueryList | undefined
-    const onMotion = (event: MediaQueryListEvent) => { created.setReducedMotion(event.matches) }
+    const onMotion = (event: MediaQueryListEvent): void => { created.setReducedMotion(event.matches) }
     try {
       query = matchMedia("(prefers-reduced-motion: reduce)")
       query.addEventListener("change", onMotion)
     } catch {
       query = undefined
     }
+    // Names measured before the web fonts arrived have the fallback font's widths.
+    let alive = true
+    void (document as { readonly fonts?: { readonly ready?: Promise<unknown> } }).fonts?.ready?.then(() => { if (alive) created.fontsChanged() })
     return () => {
+      alive = false
       query?.removeEventListener("change", onMotion)
       stopWatchingScheme()
-      if (viewKeyRef.current !== undefined && applied.current !== undefined) savedZoom.set(viewKeyRef.current, created.zoomRatio)
+      remember()
       created.destroy()
       scene.current = undefined
-      clearTimeout(flush.current)
-      flush.current = undefined
+      appliedRef.current = undefined
     }
-  }, [onProgress])
+  }, [remember])
 
-  useEffect(() => {
-    scene.current?.setRelationLabels(t("graph.rel.provenance"), t("graph.rel.supersedes"))
-  }, [t, onProgress])
-
-  // 画布跟着容器走；高分屏按设备像素画。
-  const measure = useCallback(() => {
-    const node = stage.current
-    if (node === null) return
-    const box = node.getBoundingClientRect()
-    const [w, h] = [Math.max(200, Math.floor(box.width)), Math.max(200, Math.floor(box.height))]
-    scene.current?.setSize(w, h, Math.min(3, window.devicePixelRatio || 1))
-    setSize((current) => (current?.w === w && current.h === h ? current : { w, h }))
-  }, [])
+  // The canvas follows its pane, in device pixels.
   useEffect(() => {
     const node = stage.current
     if (node === null) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const measure = (): void => {
+      const box = node.getBoundingClientRect()
+      const [w, h] = [Math.floor(box.width), Math.floor(box.height)]
+      if (w < 1 || h < 1) return
+      scene.current?.setSize(w, h, Math.min(3, window.devicePixelRatio || 1))
+      const aspect = quantizeAspect(w / h)
+      if (!readyRef.current) {
+        readyRef.current = true
+        setShape(aspect)
+        setReady(true)
+        return
+      }
+      // The pane took another shape for good (the inspector opened, the window was turned): the picture is laid out
+      // for it, once the size has come to rest. Not when the person holds the view: then only the frame changes.
+      clearTimeout(timer)
+      timer = setTimeout(() => { if (scene.current?.heldByUser !== true) setShape(aspect) }, 140)
+    }
     measure()
+    if (typeof ResizeObserver !== "function") return
     const observer = new ResizeObserver(measure)
     observer.observe(node)
-    return () => { observer.disconnect() }
-  }, [measure])
-
-  // Opening or closing a panel changes the shape of the canvas for good, so the graph is laid out again for the new
-  // shape (the nodes glide to their new places) instead of being shrunk into it. Not once the user has zoomed or
-  // panned: then the picture stays as it is and only the frame changes.
-  const [shape, setShape] = useState(0)
-  const laidAspect = useRef<number | undefined>(undefined)
-  const panelsSeen = useRef(panels)
-  useLayoutEffect(() => {
-    if (panelsSeen.current === panels) return
-    panelsSeen.current = panels
-    measure()
-    const box = stage.current?.getBoundingClientRect()
-    if (box === undefined || box.height < 1 || scene.current?.heldByUser === true) return
-    if (quantizeAspect(Math.max(200, Math.floor(box.width)) / Math.max(200, Math.floor(box.height))) !== laidAspect.current) setShape((current) => current + 1)
-  }, [panels, measure])
-
-  // 只在数据变了时重新排版，宽高比取那一刻画布的（到一位小数）。画布变宽变窄（右边的详情栏打开、窗口拖动）
-  // 只重新取景，不重排：点一下节点整张图就挪个样，人就找不到刚才看的地方了。所以这里读的是 ref，不依赖 `size`。
-  const requests = useRef(0)
-  const latestSize = useRef(size)
-  latestSize.current = size
-  const ready = size !== undefined
-  const request = useMemo(() => {
-    const current = latestSize.current
-    if (current === undefined || graph.nodes.length === 0) return undefined
-    const aspect = quantizeAspect(current.w / current.h)
-    laidAspect.current = aspect
-    requests.current += 1
-    return {
-      key: String(requests.current),
-      mode,
-      nodes: graph.nodes.map(({ id, kind, degree }) => ({ id, kind, degree })),
-      edges: graph.edges.map(({ from, to }) => ({ from, to })),
-      aspect,
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
     }
-  }, [graph, ready, mode, shape])
-  const laid = useLayout(request)
+  }, [])
 
-  // 排版好了才交给画布：同一份排版只交一次。第一次和后来新进来的节点都“扫”出来。
-  // Coming back to a page whose graph was left zoomed: the first layout is drawn at once, at that zoom, on the pinned node.
+  const model = useMemo((): SceneModel => ({ nodes: graph.nodes.map(sceneNode), edges: graph.edges }), [graph])
+  const byId = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph])
+  const signature = useMemo(() => graphSignature(graph), [graph])
+  const graphRef = useRef(graph)
+  graphRef.current = graph
+
+  // A layout is asked for when the nodes or lines changed, or the pane took another shape; never for a pane a few
+  // pixels wider. A graph seen before in this session, in a pane of this shape, takes its kept places as they are.
+  // Every other layout starts from the places on the canvas (with the nodes the person moved) or of the last visit,
+  // so the picture changes as little as the new data or shape allow.
+  const plan = useMemo((): { readonly laid?: Laid; readonly job?: Job } => {
+    const current = graphRef.current
+    if (!ready || current.nodes.length === 0) return {}
+    const kept = layoutKey === undefined ? undefined : keptGraphs.get(layoutKey)
+    const standing = appliedRef.current === undefined ? undefined : scene.current?.places()
+    if (standing !== undefined && appliedRef.current === signature && sameShape(laidAspect.current, shape)) return { laid: { signature, result: standing } }
+    if (standing === undefined && kept?.signature === signature && sameShape(kept.aspect, shape)) {
+      laidAspect.current = kept.aspect
+      return { laid: { signature, result: kept.places } }
+    }
+    const seeds = standing !== undefined ? reshape(standing, laidAspect.current, shape) : kept === undefined ? undefined : reshape(kept.places, kept.aspect, shape)
+    return { job: { signature: `${signature}@${String(shape)}`, nodes: current.nodes.map(({ id, kind, degree }) => ({ id, kind, degree })), edges: current.edges.map(({ from, to }) => ({ from, to })), aspect: shape, seeds } }
+  }, [signature, ready, layoutKey, shape])
+  const computed = useLayout(plan.job)
+  const laid = plan.laid ?? (computed !== undefined && computed.signature === plan.job?.signature ? computed : undefined)
+
   useEffect(() => {
-    // 筛选之后一条都没有：清空画布（不排版）。
-    if (request === undefined && graph.nodes.length === 0) {
-      scene.current?.setGraph(model, new Map(), false)
+    const current = scene.current
+    if (current === undefined) return
+    if (graph.nodes.length === 0) {
+      current.setGraph(model, new Map(), false)
+      appliedRef.current = undefined
+      setApplied(undefined)
       return
     }
-    if (laid === undefined || laid === applied.current || laid.key !== request?.key) return
-    const first = applied.current === undefined
-    applied.current = laid
-    const zoom = first && viewKey !== undefined ? savedZoom.get(viewKey) : undefined
-    // A graph already scanned in this session is drawn at once; nodes that arrive later still scan in.
-    const seen = first && scanKey !== undefined && scannedGraphs.has(scanKey)
-    if (scanKey !== undefined) scannedGraphs.add(scanKey)
-    scene.current?.setGraph(model, laid.result, zoom === undefined && !seen)
-    if (zoom !== undefined) {
-      scene.current?.setSelected(selectedRef.current)
-      scene.current?.restoreZoom(zoom, selectedRef.current)
-    }
-  }, [laid, model, request, graph, viewKey, scanKey])
-  useEffect(() => { scene.current?.setSelected(selected) }, [selected, laid])
-  useEffect(() => { scene.current?.setMatches(matches) }, [matches, laid])
-
-  // 选中的那一行滚进清单的可见范围（只滚清单，不滚页面）。
-  const scrollRow = useCallback((id: string | undefined, centre: boolean) => {
-    const box = list.current
-    if (box === null || id === undefined) return
-    const row = box.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
-    if (row === null) return
-    const [top, bottom] = [row.offsetTop, row.offsetTop + row.offsetHeight]
-    // 跟着扫描走时停在整行上（行高都一样），不让最上面露半行。
-    if (centre) box.scrollTop = Math.max(0, Math.round((top - box.clientHeight / 3) / row.offsetHeight) * row.offsetHeight)
-    else if (top < box.scrollTop) box.scrollTop = top
-    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight
-  }, [])
-  useEffect(() => { scrollRow(selected, false) }, [selected, scrollRow, listOpen])
-  // 扫描时清单跟着走，正在扫的那一行停在上三分之一；用户在清单上时不抢。
-  const listBusy = useRef(false)
-  useEffect(() => { if (progress.scanning && !listBusy.current) scrollRow(progress.cursor, true) }, [progress.cursor, progress.scanning, scrollRow])
+    if (laid === undefined) return
+    const first = appliedRef.current === undefined
+    current.setGraph(model, laid.result, !first)
+    if (laid !== plan.laid) laidAspect.current = shape
+    appliedRef.current = signature
+    setApplied(signature)
+    current.setSelected(selectedRef.current)
+    if (layoutKey === undefined) return
+    const kept = keptGraphs.get(layoutKey)
+    if (first && kept?.camera !== undefined) current.restoreCamera(kept.camera)
+    keep(layoutKey, { signature, aspect: laidAspect.current, places: current.places(), camera: first ? kept?.camera : current.savedCamera })
+    // `plan` and `shape` are read as they were in the render that brought this layout: they change with `laid`.
+  }, [laid, model, graph, layoutKey, signature])
+  useEffect(() => { scene.current?.setSelected(selected) }, [selected, applied])
 
   const pick = useCallback((id: string) => {
     const node = byId.get(id)
-    if (node === undefined) return
-    onSelect(node)
-    scene.current?.reveal(id)
+    if (node !== undefined) onSelect(node)
   }, [byId, onSelect])
-  const hover = useCallback((id: string | undefined) => { scene.current?.setHovered(id) }, [])
-  // Keyboard focus on the canvas: the arrow keys walk the nodes in processing order and light each one like a hover,
-  // Enter pins it, Esc lets go of the focus and the pinned node.
+  const pickRef = useRef(pick)
+  pickRef.current = pick
+
+  // The keyboard's node: lit like the one under the mouse, and read out.
   const [focused, setFocused] = useState<string | undefined>(undefined)
   const focusNode = useCallback((id: string | undefined) => {
     setFocused(id)
-    scene.current?.setHovered(id)
+    scene.current?.setPointed(id)
     if (id !== undefined) scene.current?.reveal(id)
   }, [])
-  const clear = useCallback(() => {
-    focusNode(undefined)
-    onClear?.()
-  }, [focusNode, onClear])
-
-  const rows = useMemo(() => (matches === undefined ? sequence : sequence.filter((node) => matches.has(node.id) || node.id === selected)), [sequence, matches, selected])
-  const hasRows = rows.length > 0
-
-  // 清单滚到底时最上面也要是完整的一行：底部留白补到“可滚动的高度正好是整行”（行高都一样，44 像素；上下各有内边距）。
-  useEffect(() => {
-    const box = list.current
-    if (box === null) return
-    const fit = () => {
-      const row = box.querySelector<HTMLElement>("li")
-      if (row === null) return
-      const style = getComputedStyle(box)
-      const top = Number.parseFloat(style.paddingTop) || 0
-      const height = row.offsetHeight
-      const rest = (((box.clientHeight - top) % height) + height) % height
-      box.style.paddingBottom = `${String(rest < 8 ? rest + height : rest)}px`
-    }
-    fit()
-    const observer = new ResizeObserver(fit)
-    observer.observe(box)
-    return () => { observer.disconnect() }
-  }, [hasRows, listOpen])
-
-  // 还没扫到的行淡着。新进来的节点不一定排在最后（按进来的时间排），所以问画布，不按下标判。
-  const pending = (id: string): boolean => progress.scanning && (scene.current?.isPending(id) ?? false)
-
-  const focusIds = useMemo(() => (matches === undefined ? sequence : sequence.filter((node) => matches.has(node.id))).map((node) => node.id), [sequence, matches])
-  const onCanvasKey = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
-    const step: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, PageDown: 10, PageUp: -10 }
-    const delta = step[event.key]
-    if (delta !== undefined) {
+  const onKey = (event: React.KeyboardEvent<HTMLCanvasElement>): void => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const arrow = ARROWS[event.key]
+    if (arrow !== undefined) {
       event.preventDefault()
-      focusNode(stepFocus(focusIds, focused ?? selected, delta))
+      const next = scene.current?.toward(focused ?? selected, arrow[0], arrow[1])
+      if (next !== undefined) focusNode(next)
       return
     }
     if ((event.key === "Enter" || event.key === " ") && focused !== undefined) {
@@ -458,80 +318,89 @@ export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey
       pick(focused)
       return
     }
-    if (event.key === "Escape") {
+    if (event.key === "+" || event.key === "=" || event.key === "-" || event.key === "0") {
       event.preventDefault()
-      event.stopPropagation()
-      clear()
-    }
-  }
-
-  const onKey = (event: React.KeyboardEvent<HTMLOListElement>) => {
-    if (rows.length === 0) return
-    const at = rows.findIndex((node) => node.id === selected)
-    const step: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -Infinity, End: Infinity }
-    const delta = step[event.key]
-    if (delta === undefined) {
-      if ((event.key === "Enter" || event.key === " ") && at < 0) { event.preventDefault(); pick(rows[0]!.id) }
+      if (event.key === "0") scene.current?.resetView()
+      else scene.current?.zoomCentre(event.key === "-" ? 1 / 1.4 : 1.4)
       return
     }
-    event.preventDefault()
-    const next = delta === -Infinity ? 0 : delta === Infinity ? rows.length - 1 : Math.min(rows.length - 1, Math.max(0, (at < 0 ? (delta > 0 ? -1 : rows.length) : at) + delta))
-    pick(rows[next]!.id)
+    if (event.key === "Escape" && (focused !== undefined || selected !== undefined)) {
+      event.preventDefault()
+      event.stopPropagation()
+      const hadFocus = focused !== undefined
+      focusNode(undefined)
+      // The first Escape lets go of the keyboard's node, the next closes the open one.
+      if (!hadFocus) onClear?.()
+    }
   }
 
-  // 指针：按下不动松开是点选（鼠标 3 像素、手指 10 像素以内，`graph-gesture.ts`），拖动是平移，两指捏合是缩放；没按着时是指着。
-  const local = (event: { clientX: number; clientY: number }): readonly [number, number] => {
-    const box = canvas.current?.getBoundingClientRect()
-    return box === undefined ? [0, 0] : [event.clientX - box.left, event.clientY - box.top]
-  }
+  // Pointers. A press that stays put is a click on the node under it; one that moves drags that node, or the paper;
+  // two fingers pinch. Listened to on the element: the wheel must be stopped from scrolling the page, which React's
+  // passive listener cannot do.
+  const [drag, setDrag] = useState(false)
+  const [over, setOver] = useState(false)
   useEffect(() => {
     const node = canvas.current
     if (node === null) return
     const track = gesture.current
-    const down = (event: PointerEvent) => {
-      if (event.pointerType === "mouse" && event.button !== 0) return
-      track.down(event.pointerId, { x: event.clientX, y: event.clientY }, event.pointerType)
-      try { node.setPointerCapture(event.pointerId) } catch { /* 合成事件没有真的指针，捕获不了也不要紧。 */ }
+    let grabbed: string | undefined
+    const local = (event: { readonly clientX: number; readonly clientY: number }): readonly [number, number] => {
+      const box = node.getBoundingClientRect()
+      return [event.clientX - box.left, event.clientY - box.top]
     }
-    const move = (event: PointerEvent) => {
+    const down = (event: PointerEvent): void => {
+      if (event.pointerType === "mouse" && event.button !== 0) return
+      // A finger pans: on a phone a node is too small a handle, and the paper must always move.
+      grabbed = track.pressed === 0 && event.pointerType !== "touch" ? scene.current?.hitTest(...local(event), hitMargin(event.pointerType)) : undefined
+      track.down(event.pointerId, { x: event.clientX, y: event.clientY }, event.pointerType)
+      try { node.setPointerCapture(event.pointerId) } catch { /* A synthetic event has no pointer to capture. */ }
+    }
+    const move = (event: PointerEvent): void => {
       if (track.pressed > 0) {
         const wasMoving = track.moved
         const step = track.move(event.pointerId, { x: event.clientX, y: event.clientY })
         if (step.kind === "none") return
-        if (!wasMoving) { setDragging(true); scene.current?.setHovered(undefined) }
-        scene.current?.panBy(step.dx, step.dy)
-        if (step.kind === "pinch" && step.factor !== 1) {
-          const [x, y] = local({ clientX: step.at.x, clientY: step.at.y })
-          scene.current?.zoomAt(step.factor, x, y)
+        if (!wasMoving) setDrag(true)
+        if (step.kind === "pan" && grabbed !== undefined) {
+          scene.current?.moveNode(grabbed, step.dx, step.dy)
+          return
         }
+        scene.current?.setPointed(undefined)
+        scene.current?.panBy(step.dx, step.dy)
+        if (step.kind === "pinch" && step.factor !== 1) scene.current?.zoomAt(step.factor, ...local({ clientX: step.at.x, clientY: step.at.y }))
         return
       }
       // A finger is never "over" a node without pressing; a mouse or a hovering pen is.
       if (event.pointerType === "touch") return
-      const [x, y] = local(event)
-      const hit = scene.current?.hitTest(x, y)
-      scene.current?.setHovered(hit)
-      node.style.cursor = hit === undefined ? "grab" : "pointer"
+      const hit = scene.current?.hitTest(...local(event))
+      scene.current?.setPointed(hit)
+      setOver(hit !== undefined)
     }
-    const up = (event: PointerEvent) => {
+    const up = (event: PointerEvent): void => {
       const tap = track.up(event.pointerId)
-      if (track.pressed === 0) setDragging(false)
+      if (track.pressed === 0) {
+        setDrag(false)
+        if (!tap && grabbed !== undefined) rememberRef.current()
+        grabbed = undefined
+      }
       if (!tap) return
-      const [x, y] = local(event)
-      const hit = scene.current?.hitTest(x, y, hitMargin(event.pointerType))
+      const hit = scene.current?.hitTest(...local(event), hitMargin(event.pointerType))
       if (hit !== undefined) pickRef.current(hit)
     }
-    const leave = () => { if (track.pressed === 0) scene.current?.setHovered(undefined) }
-    const cancel = (event: PointerEvent) => {
-      track.cancel(event.pointerId)
-      if (track.pressed === 0) setDragging(false)
+    const leave = (): void => {
+      if (track.pressed > 0) return
+      scene.current?.setPointed(undefined)
+      setOver(false)
     }
-    // 滚轮缩放要拦住页面滚动，React 的滚轮监听是被动的，只能直接挂。横向滚动不拦，留给页面。
-    const wheel = (event: WheelEvent) => {
+    const cancel = (event: PointerEvent): void => {
+      track.cancel(event.pointerId)
+      if (track.pressed === 0) { setDrag(false); grabbed = undefined }
+    }
+    const wheel = (event: WheelEvent): void => {
+      // A sideways scroll is left to the page.
       if (!event.ctrlKey && !event.metaKey && Math.abs(event.deltaY) < Math.abs(event.deltaX)) return
       event.preventDefault()
-      const [x, y] = local(event)
-      scene.current?.zoomAt(wheelZoomFactor(event.deltaY, event.deltaMode, event.ctrlKey), x, y)
+      scene.current?.zoomAt(wheelZoomFactor(event.deltaY, event.deltaMode, event.ctrlKey), ...local(event))
     }
     node.addEventListener("pointerdown", down)
     node.addEventListener("pointermove", move)
@@ -548,126 +417,34 @@ export function GraphView({ graph, selected, matches, onSelect, onClear, viewKey
       node.removeEventListener("wheel", wheel)
     }
   }, [])
-  const pickRef = useRef(pick)
-  pickRef.current = pick
+  const rememberRef = useRef(remember)
+  rememberRef.current = remember
 
-  const counts = graphCounts(graph, language)
-  const memoryCount = graph.nodes.filter((node) => node.kind === "memory").length
-  const summary = t("graph.summary", { m: memoryCount, s: graph.nodes.length - memoryCount, l: graph.edges.length })
-  // The data is still read, or the worker is still laying out what there is: the frame holds a skeleton.
-  const laying = loading || (graph.nodes.length > 0 && progress.total === 0)
-  const lateLaying = useAfter(laying, 1000)
+  const memories = graph.nodes.reduce((sum, node) => (node.kind === "memory" ? sum + 1 : sum), 0)
+  // The data is still read, or the first layout is still computed. A layout that takes a moment shows nothing; one
+  // that takes longer shows the skeleton. A later layout keeps the picture that is there.
+  const laying = graph.nodes.length > 0 && applied === undefined
+  const lateLaying = useAfter(laying, 400)
   const keysHint = useId()
-  const styleOf = (node: SceneNode): NodeStyle => nodeStyle(node, node.kind === "file" && node.degree >= hubFloor)
+  const focusedNode = focused === undefined ? undefined : byId.get(focused)
 
   return (
-    <div className={compact ? "graph-shell graph-compact" : "graph-shell"}>
-      {/* On the Overview the chain strip above already gives the counts, over every file of the Space; the graph's own
-          (sources that have memories) beside them would read as a second, different total. */}
-      {!compact && (
-        <div className="graph-live">
-          <dl className="graph-counts">
-            {counts.map(([label, value]) => (
-              <div key={label}><dt>{t(label)}</dt><dd>{loading ? "–" : value}</dd></div>
-            ))}
-          </dl>
+    <div ref={stage} className="x-graph-stage" data-drag={drag ? "true" : undefined} data-over={over ? "true" : undefined}>
+      <canvas
+        ref={canvas} role="application" tabIndex={0} aria-label={s("label", { m: memories, f: graph.nodes.length - memories })} aria-describedby={keysHint}
+        onKeyDown={onKey} onBlur={() => { if (focused !== undefined) focusNode(undefined) }}
+      />
+      <p id={keysHint} className="visually-hidden">{s("keys")}</p>
+      <p className="visually-hidden" aria-live="polite">
+        {focusedNode === undefined ? "" : `${focusedNode.label}. ${focusedNode.kind === "file" ? s("node.file", { n: focusedNode.degree }) : s("node.memory")}`}
+      </p>
+      {(loading || (laying && lateLaying)) && (
+        <div className="x-graph-wait" role="status" aria-busy="true">
+          <Skeleton width="100%" height="100%" />
+          <span className="visually-hidden">{s("loading")}</span>
         </div>
       )}
-      <div ref={body} className="graph-body" data-list={listOpen && !compact ? "open" : "closed"}>
-        <div id="graph-list-panel" className="graph-side" hidden={!listOpen || compact}>
-          <p className="graph-side-head"><span>{t("graph.order")}</span><span>{t("graph.listCount", { m: memoryCount, s: graph.nodes.length - memoryCount })}</span></p>
-          <ol
-            ref={list} className="graph-list" role="listbox" tabIndex={0} aria-label={t("graph.list")}
-            aria-activedescendant={selected !== undefined && rows.some((node) => node.id === selected) ? `graph-row-${selected}` : undefined}
-            onKeyDown={onKey}
-            onPointerEnter={() => { listBusy.current = true }}
-            onPointerLeave={() => { listBusy.current = false; hover(undefined) }}
-            onFocus={() => { listBusy.current = true }}
-            onBlur={() => { listBusy.current = false }}
-          >
-            {listOpen && !compact && rows.map((node) => (
-              <Row key={node.id} node={node} style={styleOf(node)} selected={node.id === selected} pending={pending(node.id)} current={progress.scanning && progress.cursor === node.id} onPick={pick} onHover={hover} />
-            ))}
-          </ol>
-        </div>
-        <div className="graph-plot">
-          <div className="graph-tools" role="group" aria-label={t("graph.controls")}>
-            {!compact && <button
-              type="button" className="graph-toggle graph-toggle-list" aria-expanded={listOpen} aria-controls="graph-list-panel"
-              aria-label={t(listOpen ? "graph.list.hide" : "graph.list.show")} title={t(listOpen ? "graph.list.hide" : "graph.list.show")}
-              onClick={() => { setPanel("list") }}
-            >
-              <PanelIcon name="list" />
-            </button>}
-            <button type="button" onClick={() => { scene.current?.zoomCentre(1 / 1.4) }} aria-label={t("graph.zoomOut")}>−</button>
-            <output className="graph-zoom" aria-label={t("graph.zoom")} aria-live="off">{progress.zoom}%</output>
-            <button type="button" onClick={() => { scene.current?.zoomCentre(1.4) }} aria-label={t("graph.zoomIn")}>+</button>
-            <button type="button" onClick={() => { scene.current?.resetView() }}>{t("graph.fit")}</button>
-            <button type="button" className="graph-locate" disabled={selected === undefined} onClick={() => { if (selected !== undefined) scene.current?.locate(selected) }}>{t("graph.locate")}</button>
-            {onClear !== undefined && (
-              // Written out, not a lone ×: this is the way back to the whole graph, beside Locate node. Drawn from the
-              // first frame and disabled while nothing is selected, so the toolbar does not shift.
-              <button type="button" className="graph-clear" disabled={selected === undefined} aria-keyshortcuts="Escape" title={`${t("graph.clear")} (Esc)`} onClick={clear}>{t("graph.clear")}</button>
-            )}
-            {!compact && (
-              // Always drawn; disabled until the Profile has been read, or where this deployment or session has none.
-              <button
-                type="button" id="graph-profile-toggle" className="graph-toggle graph-toggle-profile"
-                aria-expanded={profileAvailable && panels.profile} aria-controls={profileAvailable ? "memory-profile" : undefined} disabled={!profileAvailable}
-                aria-label={t(!profileAvailable ? "graph.profile.unavailable" : panels.profile ? "profile.hide" : "profile.show")}
-                title={t(!profileAvailable ? "graph.profile.unavailable" : panels.profile ? "profile.hide" : "profile.show")}
-                onClick={() => { setPanel("profile") }}
-              >
-                <PanelIcon name="profile" />
-              </button>
-            )}
-          </div>
-          <div ref={stage} className={dragging ? "graph-stage is-dragging" : "graph-stage"}>
-            <canvas
-              ref={canvas} role="img" tabIndex={0} aria-label={`${t("graph.label")}：${summary}`} aria-describedby={keysHint}
-              onKeyDown={onCanvasKey} onBlur={() => { if (focused !== undefined) focusNode(undefined) }}
-            />
-            <p id={keysHint} className="visually-hidden">{t("graph.keys")}</p>
-            <p className="visually-hidden" aria-live="polite">{focusText(focused === undefined ? undefined : model.nodes.find((node) => node.id === focused))}</p>
-            {laying && (
-              <div className="graph-loading" role="status" aria-busy="true">
-                <Skeleton width="100%" height="100%" />
-                {lateLaying && <p className="graph-loading-text muted">{t("graph.loading")}</p>}
-              </div>
-            )}
-            {!laying && graph.nodes.length === 0 && <div className="graph-empty muted" role="status">{empty ?? t("graph.empty")}</div>}
-          </div>
-        </div>
-      </div>
+      {!loading && graph.nodes.length === 0 && <div className="x-graph-empty" role="status">{empty}</div>}
     </div>
-  )
-}
-
-/**
- * The legend lists only what this graph draws, each with the swatch the canvas paints (`NODE_STYLES`): memories by
- * state, files, files being processed or failed, hubs by the canvas's own rule (`hubFloorOf`), and the two kinds of line.
- */
-export function GraphLegend({ graph }: { readonly graph: Graph }) {
-  const { t } = useI18n()
-  const hubFloor = hubFloorOf(graph.nodes.filter((node) => node.kind === "file").map((node) => node.degree))
-  const present = new Set(graph.nodes.map((node) => nodeStyle(node, node.kind === "file" && node.degree >= hubFloor)))
-  const edge = (kind: string): boolean => graph.edges.some((item) => item.kind === kind)
-  const LABEL: Readonly<Record<NodeStyle, MessageKey>> = {
-    in_effect: "graph.legend.memory", candidate: "graph.legend.candidate", dormant: "status.dormant", replaced: "status.replaced",
-    superseded: "status.superseded", rejected: "status.rejected", forgotten: "status.forgotten",
-    file: "graph.legend.file", hub: "legend.hub", pending: "graph.legend.pending", failed: "graph.legend.failed",
-  }
-  const order: readonly NodeStyle[] = ["in_effect", "candidate", "dormant", "replaced", "superseded", "rejected", "file", "hub", "pending", "failed"]
-  return (
-    <ul className="legend">
-      {order.filter((style) => present.has(style)).map((style) => (
-        <li key={style}><NodeSwatch style={style} />{t(LABEL[style])}</li>
-      ))}
-      {edge("provenance") && <li><span className="legend-line" aria-hidden="true" />{t("legend.provenance")}</li>}
-      {edge("supersedes") && <li><span className="legend-line legend-line-dash" aria-hidden="true" />{t("legend.supersedes")}</li>}
-      {/* The hint for the input in hand: the wheel with a mouse, two fingers on a touch screen (`shell/touch.css`). */}
-      <li className="legend-hint legend-hint-fine">{t("graph.hint")}</li>
-      <li className="legend-hint legend-hint-touch">{t("graph.hint.touch")}</li>
-    </ul>
   )
 }

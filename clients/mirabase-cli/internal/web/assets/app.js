@@ -297,6 +297,7 @@
         );
         for (const step of ag.steps || []) {
           if (step.file) card.append(el("div", { class: "agent-file", text: step.target ? `${step.file} -> ${step.target}` : step.file }));
+          if (step.change) card.append(el("div", { class: "agent-note", text: `mirabase connect would change the entry that is there: ${step.change}` }));
           if (step.note) card.append(el("div", { class: "agent-note", text: step.note }));
         }
         card.append(el("div", { class: "controls-inline" }, button(agentButtonLabels[status], "btn btn-primary btn-small", () => connectAgent(ag.host))));
@@ -349,7 +350,7 @@
     }
     if (res.issue_err) parts.push(el("div", { class: "banner-error", text: `No key was issued. ${res.issue_err}` }));
     for (const step of res.steps || []) {
-      if (step.note) parts.push(el("div", { class: "muted", text: step.note }));
+      if (step.note) parts.push(el("div", { class: "muted agent-note", text: step.note }));
       if (step.snippet) {
         const pre = el("pre", { text: step.snippet });
         parts.push(pre, copyButton("Copy command", pre));
@@ -703,7 +704,7 @@
           ...(hits.length
             ? hits.map((h, i) =>
                 resultCard(
-                  [`#${i + 1} ${h.path || h.title || h.entry_id}`, `score ${Number(h.score || 0).toFixed(3)}${h.freshness === "pending_index" ? ", not indexed yet" : ""}`],
+                  [`#${i + 1} ${h.path || h.title || h.entry_id}`, `score ${Number(h.score || 0).toFixed(3)}${h.index_failed ? ", indexing failed" : h.freshness === "pending_index" ? ", not indexed yet" : ""}`],
                   String(h.text || "").slice(0, 600),
                 ),
               )

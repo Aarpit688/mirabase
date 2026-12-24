@@ -47,7 +47,7 @@ interface Target {
   readonly authorization: string;
 }
 
-const environment: Record<string, string> = { MIRABASE_API_KEY: KEY };
+const environment: Record<string, string> = { MIRABASE_API_KEY: KEY, MIRABASE_AUTH: KEY };
 const expand = (value: string, pattern: RegExp) => value.replace(pattern, (_, name: string) => environment[name] ?? "");
 
 /** What each host would connect to, read from its file by that host's documented rules. */
@@ -65,7 +65,9 @@ const readers: Record<Host, (files: Record<string, string>) => Target> = {
   },
   cursor: (files) => {
     const entry = JSON.parse(files["mcp.json"] as string).mcpServers.mirabase;
-    return { url: entry.url, authorization: expand(entry.headers.Authorization, /\$\{env:(\w+)\}/gu) };
+    // Its Agents Window does not pass on a variable whose name ends like this, and sends the text as it stands.
+    const hidden = /\$\{env:\w+_(?:TOKEN|KEY|SECRET)\}/iu.test(entry.headers.Authorization);
+    return { url: entry.url, authorization: hidden ? entry.headers.Authorization : expand(entry.headers.Authorization, /\$\{env:(\w+)\}/gu) };
   },
   windsurf: (files) => {
     const entry = JSON.parse(files["mcp_config.json"] as string).mcpServers.mirabase;

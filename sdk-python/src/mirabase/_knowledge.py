@@ -178,7 +178,7 @@ class Search(Resource):
         ``filter`` narrows by ``metadata``, ``source_types`` and the ``occurred_from``/``occurred_to`` range.
         ``reference_time`` and ``timezone`` (an IANA name) say when and where "yesterday" in the query is
         counted from. ``space_ids`` is another spelling of ``spaces``. A file written a moment ago is already
-        found, lexically, marked ``freshness: "pending_index"``. The result is a list with ``trace_id`` and
+        found, lexically, marked ``freshness: "pending_index"`` (and ``index_failed: True`` if indexing it failed). The result is a list with ``trace_id`` and
         ``partial``: when ``partial`` is true the hits may be incomplete. ``filter["where"]`` takes ``in``, ``not``,
         ``exists``, ranges and ``and``/``or`` on metadata. ``tier`` (``fast``/``standard``/``deep``), ``rerank``,
         ``min_score``, ``max_per_entry`` and ``profile`` tune retrieval; ``fields`` keeps only those optional hit fields.

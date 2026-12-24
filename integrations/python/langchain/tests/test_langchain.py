@@ -372,6 +372,131 @@ def test_read_file_gives_the_text_view_and_says_when_there_is_none(server):
     assert "notice" not in read[1]
 
 
+FILES = "/v2/spaces/spc_default/files"
+# An emoji is one character here and two UTF-16 units in JavaScript: offsets are the same in both.
+LONG = "a" * 19_999 + "\U0001f600" + "b" * 20_000 + "c" * 5_000
+
+
+def file_tools(server, **options):
+    """The file tools as functions of keyword arguments that give the parsed result."""
+    tools = {tool.name: tool for tool in create_mirabase_tools(client_for(server), **options)}
+    return (
+        lambda **args: json.loads(tools["mirabase_read_file"].invoke(args)),
+        lambda **args: json.loads(tools["mirabase_write_file"].invoke(args)),
+    )
+
+
+def stored(text, version="ver_9"):
+    return {"json": {"entry_id": "ent_9", "version_id": version, "view": "text", "text": text}}
+
+
+def test_a_long_file_is_read_to_its_end_in_parts_and_can_then_be_written_back(server):
+    """The rest of a long file could not be read, and writing back what was shown replaced the whole file with its
+    start."""
+    read, write = file_tools(server)
+    server.route("GET", FILES, stored(LONG))
+    server.route("PUT", FILES, {"json": {"version_id": "ver_10"}})
+    first = read(path="/long.md", offset=None, version=None)
+    assert (first["truncated"], first["next_offset"], first["total_chars"]) == (True, 20_000, 45_000)
+    assert first["version_id"] == "ver_9" and "offset 20000" in first["message"]
+    second = read(path="/long.md", offset=first["next_offset"], version=first["etag"])
+    assert (second["truncated"], second["next_offset"]) == (True, 40_000)
+    last = read(path="/long.md", offset=second["next_offset"], version=second["etag"])
+    assert (last["truncated"], last["text"], "next_offset" in last) == (False, "c" * 5_000, False)
+    assert first["text"] + second["text"] + last["text"] == LONG
+    # Every later part is of the version the first one was.
+    assert [request.query.get("version") for request in server.to("GET", FILES)] == [None, "ver_9", "ver_9"]
+    assert write(path="/long.md", content=LONG + "d", if_match=last["etag"])["version_id"] == "ver_10"
+    assert server.to("PUT", FILES)[0].headers["if-match"] == '"ver_9"'
+
+
+def test_a_whole_number_written_with_a_decimal_point_is_taken(server):
+    """A model that wrote the offset as 20000.0 was shown the first part again, each time."""
+    read, _ = file_tools(server)
+    server.route("GET", FILES, stored(LONG))
+    first = read(path="/long.md", offset=None, version=None)
+    second = read(path="/long.md", offset=20_000.0, version=first["etag"])
+    assert (second["text"], second["next_offset"]) == ("b" * 20_000, 40_000)
+    server.route("POST", "/v2/retrieval/search", {"json": {"data": []}})
+    search = next(tool for tool in create_mirabase_tools(client_for(server)) if tool.name == "mirabase_search")
+    search.invoke({"query": "plan", "limit": 3.0, "path": None})
+    assert body(server.to("POST", "/v2/retrieval/search")[0])["limit"] == 3
+
+
+def test_a_long_file_is_not_replaced_by_an_agent_that_was_shown_a_part_of_it(server):
+    read, write = file_tools(server)
+    server.route("GET", FILES, stored(LONG))
+    first = read(path="/long.md", offset=None, version=None)
+    jumped = read(path="/long.md", offset=40_000, version=first["etag"])
+    assert jumped["truncated"] is False
+    for if_match in (first["etag"], jumped["etag"], first["version_id"], None):
+        refused = write(path="/long.md", content=first["text"], if_match=if_match)
+        assert (refused["path"], refused["error"]) == ("/long.md", "not_read_to_the_end")
+        assert "next_offset" in refused["message"]
+    assert server.to("PUT", FILES) == []
+
+
+def test_a_long_file_can_be_replaced_by_the_agent_that_wrote_it_or_one_that_cannot_read(server):
+    _, write = file_tools(server)
+    server.route("GET", FILES, stored(LONG))
+    server.route("PUT", FILES, {"json": {"version_id": "ver_9"}})
+    [write_only] = create_mirabase_tools(client_for(server), include=["mirabase_write_file"])
+    own = json.loads(write_only.invoke({"path": "/new.md", "content": LONG, "if_match": None}))
+    assert write(path="/new.md", content="short", if_match=own["etag"]) == {"path": "/new.md", "version_id": "ver_9"}
+    assert len(server.to("PUT", FILES)) == 2
+
+
+def test_a_long_file_on_a_branch_that_changed_between_two_parts(server):
+    read, _ = file_tools(server, branch="br_1")
+    for etag in ('"sha256:a"', '"sha256:a"', '"sha256:b"'):
+        server.queue("HEAD", FILES, {"headers": {"etag": etag, "mirabase-version-id": ""}})
+    server.route("GET", FILES, {"json": {"branch_id": "br_1", "path": "/long.md", "view": "text", "text": LONG}})
+    first = read(path="/long.md", offset=None, version=None)
+    second = read(path="/long.md", offset=20_000, version=first["etag"])
+    assert second["next_offset"] == 40_000
+    assert read(path="/long.md", offset=40_000, version=second["etag"])["error"] == "changed"
+    # A path changed on a branch has no versions: the service refuses the parameter.
+    assert [request.query.get("version") for request in server.to("GET", FILES)] == [None, None]
+
+
+def test_the_rest_of_an_older_version_is_read_on_a_branch_too(server):
+    read, _ = file_tools(server, branch="br_1", max_read_chars=4)
+    server.route("GET", FILES, stored("abcdef", "ver_1"))
+    first = read(path="/a.md", offset=None, version="ver_1")
+    rest = read(path="/a.md", offset=4, version=first["etag"])
+    assert (rest["text"], rest["truncated"]) == ("ef", False)
+    assert [request.query.get("version") for request in server.to("GET", FILES)] == ["ver_1", "ver_1"]
+
+
+def test_write_file_waits_for_a_file_whose_text_is_not_known_yet_and_replaces_one_that_has_none(server):
+    _, write = file_tools(server)
+    server.queue("GET", FILES, api_error(404, "content_not_ready", retryable=False))
+    server.queue("GET", FILES, api_error(422, "view_not_available", retryable=False))
+    server.queue("GET", FILES, api_error(403, "insufficient_scope", retryable=False))
+    server.route("PUT", FILES, {"json": {"version_id": "ver_2"}})
+    results = [write(path="/scan.pdf", content="x", if_match=None) for _ in range(3)]
+    assert results[0]["error"] == "processing"
+    assert [result.get("version_id") for result in results] == [None, "ver_2", "ver_2"]
+    assert len(server.to("PUT", FILES)) == 2
+
+
+def test_write_file_gives_the_content_type_of_the_files_extension(server):
+    """They were all saved as text/plain."""
+    _, write = file_tools(server)
+    server.route("PUT", FILES, {"json": {"version_id": "ver_1"}})
+    for path in ("/a.json", "/a.html", "/a.HTM", "/a.csv", "/a.md", "/a.txt", "/json"):
+        write(path=path, content="x", if_match=None)
+    assert [request.headers["content-type"] for request in server.to("PUT", FILES)] == [
+        "application/json",
+        "text/html",
+        "text/html",
+        "text/csv",
+        "text/markdown",
+        "text/plain",
+        "text/plain",
+    ]
+
+
 def test_list_files_is_truncated_only_when_there_is_more(server):
     mb = client_for(server)
 

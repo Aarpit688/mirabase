@@ -26,14 +26,48 @@ func TestRetryWaitCapsRetryAfter(t *testing.T) {
 	h := http.Header{}
 	h.Set("Retry-After", "60")
 	err := parseError(response(http.StatusServiceUnavailable, "later", h))
-	if wait, ok := RetryWait(err, time.Second); !ok || wait != MaxRetryAfter {
-		t.Errorf("Retry-After 60: %v %v, want %v true", wait, ok, MaxRetryAfter)
+	for _, c := range []struct {
+		what    string
+		err     error
+		backoff time.Duration
+		least   time.Duration
+	}{
+		{"Retry-After 60", err, time.Second, MaxRetryAfter},
+		{"a backoff longer than Retry-After", err, 2 * MaxRetryAfter, 2 * MaxRetryAfter},
+		{"no Retry-After", errors.New("eof"), 300 * time.Millisecond, 300 * time.Millisecond},
+	} {
+		waits := map[time.Duration]bool{}
+		for range 20 {
+			wait, ok := RetryWait(c.err, c.backoff)
+			if !ok || wait < c.least || wait > c.least+c.least/2 {
+				t.Errorf("%s: %v %v, want %v to %v", c.what, wait, ok, c.least, c.least+c.least/2)
+			}
+			waits[wait] = true
+		}
+		if len(waits) == 1 {
+			t.Errorf("%s: 20 waits without a random part", c.what)
+		}
 	}
-	if wait, ok := RetryWait(err, 2*MaxRetryAfter); !ok || wait != 2*MaxRetryAfter {
-		t.Errorf("a longer backoff is kept: %v %v", wait, ok)
+}
+
+// Clients refused in the same moment read the same Retry-After; they must not all come back in the same moment.
+func TestSpreadKeepsClientsApart(t *testing.T) {
+	const wait = time.Second
+	waits := map[time.Duration]int{}
+	for range 200 {
+		got := Spread(wait)
+		if got < wait || got > wait+wait/2 {
+			t.Fatalf("Spread(%v) = %v", wait, got)
+		}
+		waits[got.Truncate(50*time.Millisecond)]++
 	}
-	if wait, ok := RetryWait(errors.New("eof"), 300*time.Millisecond); !ok || wait != 300*time.Millisecond {
-		t.Errorf("no Retry-After: %v %v, want the backoff", wait, ok)
+	for at, n := range waits {
+		if n > 60 {
+			t.Fatalf("%d of 200 waits fall within 50 ms of %v", n, at)
+		}
+	}
+	if got := Spread(0); got != 0 {
+		t.Fatalf("Spread(0) = %v", got)
 	}
 }
 

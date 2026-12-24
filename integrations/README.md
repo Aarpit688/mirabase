@@ -6,6 +6,11 @@ provide tools offer the same five under the same names (`mirabase_search`, `mira
 file path and version, and an integration keeps one Space per end user when you give it a client pinned with
 `mb.spaceFor(userId)` (`mb.space_for(user_id)` in Python). MCP clients use the engine's own `mira.*` tools.
 
+`mirabase_read_file` gives a long file in parts (20,000 characters each, `maxReadChars` or `max_read_chars` to change
+it), with `next_offset` to read on. `mirabase_write_file` replaces a file that is longer than one part only when the
+agent has read it to its end, or wrote it; otherwise it answers `not_read_to_the_end` and writes nothing. An agent that
+is given the writing tool without the reading tool is not checked.
+
 **Status.** Everything here is `0.11.8`, Apache-2.0, and released with the SDKs under the same version, by the
 same release tag: each package is on npm or PyPI and takes the SDK of its own minor version. To change one,
 build it from this checkout (see "Develop").
@@ -26,6 +31,7 @@ build it from this checkout (see "Develop").
 | [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.54 |
 | [Google ADK](python/google-adk/) | `mirabase-google-adk` | Memory service (`BaseMemoryService`: sessions stored as conversations, memories searched by meaning, one Space per app and user); tools | `google-adk` 2.17.1 |
 | [Hermes Agent](python/hermes/) (in development) | `mirabase-hermes` | Memory provider: recalls memories with their source before a turn, saves the turn after it through an outbox on disk; one Space per profile | `hermes-agent` 0.19.0 |
+| [Dify](dify/) | [Mirabase plugin](https://marketplace.dify.ai/plugin/mirabase/mirabase) on the Dify Marketplace | Two read-only tools: file search, and answers with citations | Plugin 0.1.0 |
 | [MCP install](mcp/) | `@mirabase/mcp` | Interactive installer that adds Mirabase to the hosts found on a machine, signing in with OAuth or using an API key; copy-paste configs and install links for Claude Code, Codex, Cursor, Devin Desktop (formerly Windsurf), VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5) (`/mcp/lean` by default) | formats checked 2026-11-17 to 2026-12-22, see its README |
 | [Import from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee, ChatGPT and Claude exports](migrate/) | `@mirabase/migrate` | One command: detects the export on disk (JSON, JSON Lines, a folder or a ZIP archive) and writes memories, conversations, documents and files to Mirabase with their source ids and times; dry run by default, re-runs add only what is new | shapes read 2026-11-26; Hindsight 2026-12-18; other sources 2026-12-19 |
 

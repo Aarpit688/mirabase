@@ -1,611 +1,272 @@
 import assert from "node:assert/strict"
 import { after, before, beforeEach, test } from "node:test"
-import { act, createElement, lazy, Suspense, type ComponentType, type Context, type ReactNode } from "react"
-import type { Root } from "react-dom/client"
-import { Window } from "happy-dom"
-import { createServer, type ViteDevServer } from "vite"
+import type { ComponentType } from "react"
 
-import type { Space } from "./api.ts"
+import { click, control, fileOf, has, json, PAGE_PROPS, rowNames, rowOf, SPACE, STAMP, startKit, text, type, until, type Kit, type Props } from "./pages/files/test-kit.ts"
 
-// The Files page, its file card and the Trash, mounted for real against a fake engine:
-// the empty and no-match states, system folders, empty-folder deletion, the card's rows and failure text, Escape
-// with the Sources drawer open, and the Trash's columns, conflicts and paging. Same environment as `delete-dom.test.ts`.
+// The Files page mounted against a fake engine: the three views, the Summary column, folders that load when they are
+// opened, the partly loaded Flat list, the filters and where each one asks, the states of the list, and what a person
+// who may not write sees.
 
-type I18n = typeof import("./i18n.ts")
-type Language = import("./i18n.ts").Language
-type Props = Readonly<Record<string, unknown>>
-
-const window = new Window({ url: "https://console.test/files", width: 1280, height: 900 })
-const DOM_GLOBALS = [
-  "window", "document", "location", "history", "sessionStorage", "localStorage", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame",
-  "Node", "Element", "HTMLElement", "HTMLButtonElement", "HTMLInputElement", "HTMLIFrameElement", "Text", "Event", "KeyboardEvent",
-  "MouseEvent", "FocusEvent", "InputEvent", "MutationObserver",
-] as const
-for (const name of DOM_GLOBALS) {
-  Object.defineProperty(globalThis, name, { value: (window as unknown as Record<string, unknown>)[name], configurable: true, writable: true })
-}
-Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true })
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-type DataViewModule = typeof import("./pages/DataView.tsx")
-type TrashModule = typeof import("./pages/Trash.tsx")
-type BoardModule = typeof import("./board.tsx")
-
-let server: ViteDevServer
-let resetSpaceStore: () => void = () => {}
-let createRoot: typeof import("react-dom/client").createRoot
-let i18n: I18n
-let CONFIRM_GUARD_MS = 350
-let data: DataViewModule
-let trashPage: TrashModule
-let board: BoardModule
-// Loaded through Vite with the pages, so `instanceof ApiError` in a page sees the same class.
-let createApi: typeof import("./api.ts").createApi
+let kit: Kit
+let Files: ComponentType<Props>
 
 before(async () => {
-  ;({ createRoot } = await import("react-dom/client"))
-  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "silent", optimizeDeps: { noDiscovery: true }, cacheDir: "node_modules/.vite/test-files-dom" })
-  i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
-  ;({ resetSpaceStore } = await server.ssrLoadModule("/src/space-store.ts") as typeof import("./space-store.ts"))
-  ;({ CONFIRM_GUARD_MS } = await server.ssrLoadModule("/src/ui.tsx") as { CONFIRM_GUARD_MS: number })
-  data = await server.ssrLoadModule("/src/pages/DataView.tsx") as DataViewModule
-  trashPage = await server.ssrLoadModule("/src/pages/Trash.tsx") as TrashModule
-  board = await server.ssrLoadModule("/src/board.tsx") as BoardModule
-  ;({ createApi } = await server.ssrLoadModule("/src/api.ts") as typeof import("./api.ts"))
+  kit = await startKit("files-dom")
+  ;({ Files } = await kit.load<{ Files: ComponentType<Props> }>("/src/pages/Files.tsx"))
 })
-after(async () => {
-  await server.close()
-  await window.happyDOM.close()
-})
+after(async () => { await kit.close() })
+beforeEach(() => { kit.reset() })
 
-let root: Root | undefined
-beforeEach(() => {
-  if (root !== undefined) act(() => { root?.unmount() })
-  root = undefined
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  history.replaceState(null, "", "/files")
-  resetSpaceStore()
-})
+const FILES = [
+  fileOf("ent_a", "/specs/a.md", { summary: "Plans and prices.\n\n## Key points\n- one" }),
+  fileOf("ent_b", "/specs/b.md", { knowledge: { state: "readable" } }),
+  fileOf("ent_c", "/specs/c.pdf", { knowledge: { state: "failed", error: { code: "parse_failed", message: "x" } } }),
+  fileOf("ent_d", "/data/d.csv", { knowledge: { state: "indexed", parsed: { rows: 24, sheets: 2 } } } as never),
+  fileOf("ent_e", "/README.md", { summary: "Entry point." }),
+]
 
-function withLanguage(language: Language, node: ReactNode): ReactNode {
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
-  return createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, node)
-}
+const summaryOf = (name: string): string => text(rowOf(name).querySelector("td:not(.x-cell-name):not(.x-cell-check)") as unknown as HTMLElement)
 
-async function mount(language: Language, component: unknown, props: Props): Promise<HTMLElement> {
-  const host = document.getElementById("root") as unknown as HTMLElement
-  root = createRoot(host)
-  await act(async () => { root?.render(withLanguage(language, createElement(component as ComponentType<Props>, props))) })
-  return host
-}
-
-const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms) })
-async function until(what: string, check: () => boolean): Promise<void> {
-  for (let i = 0; i < 60; i += 1) {
-    if (check()) return
-    await act(async () => { await pause(50) })
-  }
-  assert.fail(`timed out waiting for ${what}`)
-}
-const buttons = (host: ParentNode, label: string): HTMLButtonElement[] =>
-  [...host.querySelectorAll("button")].filter((item) => item.textContent?.trim() === label) as unknown as HTMLButtonElement[]
-function button(host: ParentNode, label: string): HTMLButtonElement {
-  const found = buttons(host, label)[0]
-  assert.ok(found, `no button "${label}"`)
-  return found
-}
-function checkbox(host: HTMLElement, label: string): HTMLInputElement {
-  const found = host.querySelector(`input[type="checkbox"][aria-label="${label}"]`)
-  assert.ok(found, `no checkbox "${label}"`)
-  return found as unknown as HTMLInputElement
-}
-async function click(target: Element | null | undefined): Promise<void> {
-  assert.ok(target, "nothing to click")
-  await act(async () => { (target as HTMLElement).click() })
-}
-async function type(input: HTMLInputElement, value: string): Promise<void> {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(input, value)
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-  })
-}
-const text = (host: Element | null): string => (host?.textContent ?? "").replace(/\s+/gu, " ")
-
-// ---- a fake engine ----
-
-const SPACE: Space = { id: "spc_1", name: "Docs", is_default: false, access_role: "owner", created_at: "2026-11-01T00:00:00Z" }
-const STAMP = "2026-11-17T08:00:00Z"
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
-
-type Seed = { readonly id: string; readonly path?: string; readonly state?: string; readonly error?: string; readonly url?: string; readonly sha?: string }
-
-function entryOf(seed: Seed) {
-  return {
-    id: seed.id, space_id: SPACE.id, title: seed.path?.split("/").at(-1) ?? seed.id, created_at: STAMP, updated_at: STAMP,
-    file: seed.path === undefined ? null : { path: seed.path, size: 1200, media_type: "text/markdown", modified_at: "2026-11-16T09:30:00Z" },
-    knowledge: { state: seed.state ?? "indexed", ...(seed.error === undefined ? {} : { error: { code: seed.error, message: "raw message" } }) },
-    ...(seed.url === undefined ? {} : { url: seed.url, source_type: "url" }),
-  }
-}
-
-function backend(seeds: readonly Seed[], dirs: readonly string[] = []) {
-  const calls: string[] = []
-  const tree = [
-    ...dirs.map((path) => ({ path, name: path.split("/").at(-1), kind: "dir", updated_at: STAMP })),
-    ...seeds.flatMap((seed) => seed.path === undefined ? [] : [{
-      path: seed.path, name: seed.path.split("/").at(-1), kind: "file", entry_id: seed.id, size_bytes: 1200, media_type: "text/markdown",
-      updated_at: STAMP, ...(seed.sha === undefined ? {} : { sha256: seed.sha }),
-    }]),
-  ]
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const url = new URL(String(input))
-    const method = (init?.method ?? "GET").toUpperCase()
-    const route = `${method} ${url.pathname}`
-    if (method !== "GET") calls.push(route)
-    if (route === "GET /v2/spaces") return json({ data: [SPACE] })
-    if (route === "GET /v2/whoami") return json({ tenant_id: "t", principal: { id: "prn_me" }, effective_capabilities: ["knowledge:read", "knowledge:write", "knowledge:manage"] })
-    if (["GET /v2/api-keys", "GET /v2/audit/events", "GET /v2/memories", "GET /v2/team/members"].includes(route)) return json({ data: [] })
-    if (route === `GET /v2/spaces/${SPACE.id}/tree`) return json({ data: tree })
-    if (route === "GET /v2/entries") return json({ data: url.searchParams.get("trashed") === "true" ? [] : seeds.map(entryOf) })
-    const processing = /^GET \/v2\/entries\/([^/]+)\/processing$/u.exec(route)
-    if (processing !== null) {
-      const seed = seeds.find((item) => item.id === processing[1])
-      return json({
-        entry_id: seed?.id, version_id: "v", status: seed?.state === "failed" ? "failed" : "published", knowledge_state: seed?.state ?? "indexed",
-        ...(seed?.error === undefined ? {} : { error: { code: seed.error, message: "raw message" } }),
-      })
-    }
-    if (route === `POST /v2/spaces/${SPACE.id}/tree/operations`) return json({})
-    return json({ error: { code: "not_found", message: route } }, 404)
-  }
-  return { api: createApi("https://api.test", fetchImpl), calls }
-}
-
-// ---- pure helpers ----
-
-test("selection: a ticked folder covers what is under it, the bar counts files, system paths are told apart", () => {
-  const picked = new Set(["/notes/", "/notes/a.md", "/notes/deep/", "/c.md"])
-  assert.equal(data.pickedParent(picked, "/notes/a.md"), "/notes/")
-  assert.equal(data.pickedParent(picked, "/c.md"), undefined)
-  assert.deepEqual([...data.prunePicked(picked)].sort(), ["/c.md", "/notes/"])
-  assert.deepEqual(data.pickedCounts(new Set(["/notes/", "/c.md"]), ["/notes/a.md", "/notes/b.md", "/c.md", "/d.md"]), { folders: 1, files: 3 })
-  assert.equal(data.isSystemPath("/.mirabase/tasks/a.json"), true)
-  assert.equal(data.isSystemPath("/notes/.hidden.md"), false)
-  assert.equal(data.isSystemPath("/notes.md"), false)
-  // Task records below a member's root are system files too.
-  assert.equal(data.isSystemPath("/team/.mirabase/tasks/2026-11/task_5e6f7a8b9c0d1e2f3a4b5c6d.md"), true)
-  assert.equal(data.isSystemPath("/team/.mirabase"), true)
-  assert.equal(data.isSystemPath("/team/.drafts/a.md"), false)
+test("the Summary column shows the stage, then the failure, then the summary's first paragraph, then the parsed counts", async () => {
+  kit.reset("/files?view=flat")
+  const { api } = kit.engine({ entries: FILES })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the flat list", () => rowNames().length === 5)
+  assert.equal(summaryOf("b.md"), "Parsing")
+  assert.match(summaryOf("c.pdf"), /^Failed · /u)
+  assert.equal(summaryOf("a.md"), "Plans and prices.")
+  assert.match(summaryOf("d.csv"), /24 rows/u)
+  // Flat names each file's folder beside it; the count in the bar is exact because the list was read to its end.
+  assert.match(text(rowOf("a.md")), /a\.mdspecs\//u)
+  assert.match(text(), /5 items · 5\.9 KiB/u)
 })
 
-test("the card's helpers: the read command, and related files split into same content and shared memories", () => {
-  const command = board.fileReadCommand("https://api.mirabase.io", "spc_1", "/notes/a b.md")
-  assert.match(command, /^curl 'https:\/\/api\.mirabase\.io\/v2\/spaces\/spc_1\/files\?path=%2Fnotes%2Fa%20b\.md'/u)
-  assert.match(command, /Authorization: Bearer \$MIRABASE_API_KEY/u)
-  const tree = [
-    { path: "/a.md", name: "a.md", kind: "file", entry_id: "e1", sha256: "x", updated_at: STAMP },
-    { path: "/b.md", name: "b.md", kind: "file", entry_id: "e2", sha256: "x", updated_at: STAMP },
-    { path: "/c.md", name: "c.md", kind: "file", entry_id: "e3", sha256: "y", updated_at: STAMP },
-  ]
-  const memory = (id: string, sources: readonly string[], status = "confirmed") => ({
-    id, space_id: SPACE.id, kind: "fact", status, text: id, pinned: false, created_at: STAMP, updated_at: STAMP,
-    sources: sources.map((entry_id) => ({ memory_id: id, entry_id })),
-  })
-  const related = board.relatedFiles({ tree, memories: [memory("m1", ["e1", "e2", "e3"]), memory("m2", ["e1", "e4"], "rejected")] } as never, "e1")
-  assert.deepEqual(related, { same: ["e2"], shared: ["e3"] })
+test("Folders: a small Space opens unfolded with a count on every folder; what the person folds is kept", async () => {
+  const { api } = kit.engine({ entries: FILES })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the unfolded tree", () => rowNames().includes("a.md"))
+  assert.deepEqual(rowNames(), ["data/", "d.csv", "specs/", "a.md", "b.md", "c.pdf", "README.md"])
+  // A folder says how many files it holds, after how many of them failed.
+  assert.match(text(rowOf("specs/")), /3 files/u)
+  assert.match(text(rowOf("data/")), /1 file(?!s)/u)
+  assert.equal(rowOf("specs/").getAttribute("aria-expanded"), "true")
+  assert.equal(document.activeElement?.closest("[data-row]") ?? null, null, "nothing takes the focus on load")
+  // Folding one keeps the others as they are, for this Space, and takes its rows away without another read.
+  await click(rowOf("specs/").querySelector("a.x-row-link") as unknown as Element)
+  assert.deepEqual(rowNames(), ["data/", "d.csv", "specs/", "README.md"])
+  assert.match(text(rowOf("specs/")), /1 failed.*3 files/u, "a closed folder keeps its count")
+  assert.match(JSON.stringify(Object.keys(localStorage).map((name) => localStorage.getItem(name))), /folders\.col_1[^\]]*\/data/u)
+  assert.equal(location.search, "", "a folder's name does not move the address")
 })
 
-test("who deleted an item is a name, You, API key or Unknown, never a shortened id", () => {
-  const words = { you: "You", key: "API key", unknown: "Unknown" }
-  const names = new Map([["prn_lin", "lin"]])
-  assert.equal(trashPage.deletedByText("prn_me", "prn_me", names, words), "You")
-  assert.equal(trashPage.deletedByText("prn_lin", "prn_me", names, words), "lin")
-  assert.equal(trashPage.deletedByText("key_0123456789abcdef", "prn_me", names, words), "API key")
-  assert.equal(trashPage.deletedByText("prn_gone0000000", "prn_me", names, words), "Unknown")
-  assert.equal(trashPage.deletedByText(undefined, "prn_me", names, words), "")
+test("Folders: what the person left folded stays folded, and a folder is read only when it is opened", async () => {
+  const first = kit.engine({ entries: FILES })
+  await kit.mount("en", Files, { api: first.api, ...PAGE_PROPS })
+  await until("the unfolded tree", () => rowNames().includes("a.md"))
+  await click(rowOf("specs/").querySelector("a.x-row-link") as unknown as Element)
+  await click(rowOf("data/").querySelector("a.x-row-link") as unknown as Element)
+  assert.deepEqual(rowNames(), ["data/", "specs/", "README.md"])
+  kit.unmount()
+  const { api, requests } = kit.engine({ entries: FILES })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the root", () => rowNames().includes("specs/"))
+  assert.deepEqual(rowNames(), ["data/", "specs/", "README.md"])
+  assert.equal(requests.filter((request) => request.includes("/tree?path=%2Fspecs")).length, 0)
+  await click(rowOf("specs/").querySelector("a.x-row-link") as unknown as Element)
+  await until("the folder's files", () => rowNames().includes("a.md"))
+  assert.equal(requests.filter((request) => request.includes("/tree?path=%2Fspecs")).length, 1)
 })
 
-// ---- the Files page ----
-
-test("Files: a Space with only links and conversations shows the files empty state with the count elsewhere and the next step", async () => {
-  const { api } = backend([{ id: "e1", url: "https://example.com/a" }, { id: "e2", url: "https://example.com/b" }])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("empty state", () => host.querySelector(".state-block") !== null)
-  const block = text(host.querySelector(".state-block"))
-  assert.match(block, /^No files in this Space/u)
-  assert.equal(host.querySelector(".files-write-note"), null, "the empty state says how files are written: not twice")
-  assert.match(block, /2 links and conversations are listed on the Knowledge page\./u)
-  // The next step is the upload bar right above (this console uploads files): no link away, no second button.
-  assert.match(block, /Upload files here, or write them from a connected agent or with an API key\./u)
-  assert.equal(host.querySelector(".state-block a, .state-block button"), null)
-  assert.doesNotMatch(text(host), /Nothing matches/u)
+test("a Space of more than fifty items opens with its folders closed", async () => {
+  const many = Array.from({ length: 51 }, (_unused, index) => fileOf(`ent_${String(index)}`, `/notes/n${String(index).padStart(3, "0")}.md`))
+  const { api } = kit.engine({ entries: many })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the root", () => rowNames().includes("notes/"))
+  await until("the count", () => /51 files/u.test(text(rowOf("notes/"))))
+  assert.deepEqual(rowNames(), ["notes/"])
 })
 
-test("Files: no match says so with the query and offers Clear filters; no totals under it", async () => {
-  const { api } = backend([{ id: "e1", path: "/a.md" }, { id: "e2", path: "/b.md" }])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  await type(host.querySelector('input[type="search"]') as unknown as HTMLInputElement, "zzzz")
-  await until("no match", () => /No files match “zzzz”\./u.test(text(host)))
-  assert.equal(host.querySelector(".files-table"), null)
-  assert.equal(host.querySelector(".files-view .view-foot"), null)
-  await click(button(host, "Clear filters"))
-  await until("rows back", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
+test("a folder that cannot be read says so on its row", async () => {
+  const { api } = kit.engine({ entries: FILES, routes: { [`GET /v2/spaces/${SPACE.id}/tree`]: (url) => (url.searchParams.get("path") === "/specs" ? json({ error: { code: "bad_gateway", message: "x" } }, 502) : undefined) } })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the root", () => rowNames().includes("specs/"))
+  await until("the reason", () => /This folder could not be read\./u.test(text(rowOf("specs/"))))
 })
 
-test("Files: status chips count the table's files in the one vocabulary; the Kind column is singular", async () => {
-  const { api } = backend([{ id: "e1", path: "/a.md" }, { id: "e2", path: "/b.md", state: "failed", error: "document_too_large" }, { id: "e3", url: "https://example.com" }])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  assert.deepEqual([...host.querySelectorAll(".state-chips button")].map((item) => item.textContent), ["Ready1", "Failed1"])
-  assert.equal(host.querySelector('.files-table td[data-label="Kind"]')?.textContent, "Document")
-  assert.ok(host.querySelector(".files-table td.cell-title[data-label]"), "phone cards: the name cell carries its label")
+test("Flat on a list that is not read to its end says how much is loaded, and that the order is of the loaded files", async () => {
+  kit.reset("/files?view=flat")
+  const many = Array.from({ length: 350 }, (_unused, index) => fileOf(`ent_${String(index)}`, `/notes/n${String(index).padStart(3, "0")}.md`))
+  const { api, requests } = kit.engine({ entries: many, total: 4000 })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the first batch", () => /300 loaded/u.test(text()))
+  assert.doesNotMatch(text(), /4,000/u, "the server's count holds system files too: it is not the number of these files")
+  assert.match(text(), /in loaded files/u)
+  assert.match(text(), /300\+ items/u, "the bar's count is a lower bound")
+  assert.doesNotMatch(text(), /300 items ·/u)
+  assert.equal(requests.filter((request) => request.startsWith("GET /v2/entries?") && !request.includes("trashed")).length, 3)
+  await click(control("Load more"))
+  await until("the rest", () => /350 items · /u.test(text()))
+  assert.doesNotMatch(text(), /in loaded files/u)
 })
 
-test("Files: the system folder comes last, folded, with its label; deleting it warns that the matching tasks go too", async () => {
-  const { api } = backend([{ id: "e1", path: "/.mirabase/tasks/t1.json" }, { id: "e2", path: "/notes/a.md" }], ["/.mirabase", "/.mirabase/tasks", "/notes"])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  const names = [...host.querySelectorAll(".files-table tbody tr .file-name")].map((item) => item.textContent)
-  assert.deepEqual(names, ["notes/", "a.md", ".mirabase/"], "the system folder is last and folded")
-  assert.match(text(host), /System files used by Tasks/u)
-  await click(checkbox(host, "Select folder .mirabase and everything in it"))
-  await click(button(host.querySelector(".pick-bar") as Element, "Move to trash"))
-  await until("confirm", () => host.querySelector(".confirm-panel") !== null)
-  assert.match(text(host.querySelector(".confirm-panel")), /Deleting these files removes the matching task records\./u)
+test("a name is searched on the server while the list is not read to its end, and among the loaded files once it is", async () => {
+  const many = Array.from({ length: 350 }, (_unused, index) => fileOf(`ent_${String(index)}`, `/notes/n${String(index).padStart(3, "0")}.md`))
+  const partial = kit.engine({ entries: many })
+  const host = await kit.mount("en", Files, { api: partial.api, ...PAGE_PROPS })
+  await until("the root", () => rowNames().includes("notes/"))
+  await type(host.querySelector('input[aria-label="Filter by name or path"]') as unknown as Element, "n349")
+  await until("the match", () => rowNames().join() === "n349.md")
+  assert.ok(partial.requests.some((request) => request.startsWith("GET /v2/entries?") && request.includes("q=n349")), "asked the server")
+  assert.match(location.search, /q=n349/u)
+
+  kit.reset("/files?q=readme")
+  const whole = kit.engine({ entries: FILES })
+  await kit.mount("en", Files, { api: whole.api, ...PAGE_PROPS })
+  await until("the match", () => rowNames().join() === "README.md")
+  assert.equal(whole.requests.filter((request) => request.includes("q=")).length, 0, "a complete list is filtered here")
 })
 
-test("Files: a .mirabase folder below a member's root is folded, last in its folder, labelled; ticking its parent warns about tasks", async () => {
-  const task = "/team/.mirabase/tasks/2026-11/task_5e6f7a8b9c0d1e2f3a4b5c6d.md"
-  const { api } = backend(
-    [{ id: "e1", path: task }, { id: "e2", path: "/team/a.md" }, { id: "e3", path: "/notes/b.md" }],
-    ["/notes", "/team", "/team/.mirabase", "/team/.mirabase/tasks", "/team/.mirabase/tasks/2026-11"],
-  )
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  const names = [...host.querySelectorAll(".files-table tbody tr .file-name")].map((item) => item.textContent)
-  assert.deepEqual(names, ["notes/", "b.md", "team/", "a.md", ".mirabase/"], "the system folder is last within team/ and folded")
-  assert.match(text(host), /System files used by Tasks/u)
-  await click(checkbox(host, "Select folder team and everything in it"))
-  await click(button(host.querySelector(".pick-bar") as Element, "Move to trash"))
-  await until("confirm", () => host.querySelector(".confirm-panel") !== null)
-  assert.match(text(host.querySelector(".confirm-panel")), /Deleting these files removes the matching task records\./u)
+test("state=processing is the files being parsed and indexed; the Failed chip filters and counts", async () => {
+  kit.reset("/files?state=processing")
+  const { api } = kit.engine({ entries: FILES })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the processing files", () => rowNames().join() === "b.md")
+  const failed = control("Failed 1")
+  assert.equal(control("Processing 1").getAttribute("aria-pressed"), "true")
+  await click(failed)
+  await until("the failed files", () => rowNames().join() === "c.pdf")
+  assert.match(location.search, /state=failed/u)
 })
 
-test("Files: moving one file to the trash speaks of it in the singular", async () => {
-  const { api } = backend([{ id: "e1", path: "/a.md" }, { id: "e2", path: "/b.md" }])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  await click(checkbox(host, "Select a.md"))
-  await click(button(host.querySelector(".pick-bar") as Element, "Move to trash"))
-  await until("confirm", () => host.querySelector(".confirm-panel") !== null)
-  const panel = text(host.querySelector(".confirm-panel"))
-  assert.match(panel, /You can restore it to its original path from the trash\./u)
-  assert.doesNotMatch(panel, /restore them|task records/u)
-})
-
-test("Files and Memory: a failed read shows the error with one Retry, not an empty Space; Refresh is in the header", async () => {
-  const fail: typeof fetch = async (input) => {
-    const url = new URL(String(input))
-    if (url.pathname === "/v2/spaces") return json({ error: { code: "service_unavailable", message: "down" } }, 503)
-    return json({ data: [] })
-  }
-  const api = createApi("https://api.test", fail)
-  let host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("error", () => buttons(host, "Retry").length > 0)
-  assert.doesNotMatch(text(host), /No files in this Space|Open Quickstart/u)
-  assert.equal(buttons(host, "Retry").length, 1)
-  assert.equal(host.querySelectorAll('[role="alert"].note-error').length, 0, "the error is said once, in the body")
-  assert.equal(host.querySelector(".progress-line")?.textContent, "–")
-  assert.ok(host.querySelector('.page-header .page-actions button[aria-label="Refresh processing status"]'))
-  assert.equal(host.querySelector('.progress button[aria-label="Refresh processing status"]'), null)
-  act(() => { root?.unmount() })
-  root = undefined
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  resetSpaceStore()
-  history.replaceState(null, "", "/memory")
-  host = await mount("en", data.DataView, { api, lens: "memory" })
-  await until("error", () => buttons(host, "Retry").length > 0)
-  assert.doesNotMatch(text(host), /No memories in this Space/u)
-  assert.equal(buttons(host, "Retry").length, 1)
-  await click(host.querySelector("#tab-lifecycle"))
-  assert.equal(buttons(host, "Retry").length, 1, "the Lifecycle tab shows the error too, not a blank")
-  await click(host.querySelector("#tab-forgotten"))
-  assert.equal(buttons(host, "Retry").length, 1, "and so does Forget requests")
-})
-
-test("Memory: the first frame draws all seven state chips and the view it keeps; neither changes when the memories arrive", async () => {
-  history.replaceState(null, "", "/memory")
-  let release: () => void = () => undefined
-  const gate = new Promise<void>((resolve) => { release = resolve })
-  const memories = [
-    { id: "mem_1", kind: "fact", status: "confirmed", text: "First", pinned: false, created_at: STAMP, updated_at: STAMP },
-    { id: "mem_2", kind: "fact", status: "candidate", text: "Second", pinned: false, created_at: STAMP, updated_at: STAMP },
-  ]
-  const api = createApi("https://api.test", async (input) => {
-    const url = new URL(String(input))
-    if (url.pathname === "/v2/spaces") return json({ data: [SPACE] })
-    if (url.pathname === "/v2/memories") {
-      await gate
-      return json({ data: memories })
-    }
-    return json({ data: [] })
-  })
-  const host = await mount("en", data.DataView, { api, lens: "memory" })
-  const chips = () => [...host.querySelectorAll('.memory-states [role="radio"]')]
-  const selectedView = () => host.querySelector('.memory-view-tabs [aria-selected="true"]')?.textContent
-  assert.equal(chips().length, 7)
-  assert.ok(chips().every((item) => item.querySelector(".segments-count")?.textContent === "–"))
-  const first = selectedView()
-  assert.equal(first, "List", "a few memories or many: the list while loading, with its skeleton rows")
-  assert.ok(host.querySelector(".memory-table-pending"))
-  await act(async () => { release() })
-  await until("loaded", () => host.querySelector(".memory-table tbody tr") !== null)
-  assert.equal(selectedView(), first, "the view does not switch after the first paint")
-  assert.equal(chips().length, 7)
-  const dormant = chips().find((item) => /^Dormant/u.test(item.textContent ?? ""))
-  assert.ok(dormant)
-  assert.equal((dormant as unknown as HTMLButtonElement).disabled, true, "a state with no memories is disabled, not removed")
-})
-
-test("Files: deleting only empty folders promises no trash and names the action", async () => {
-  const { api, calls } = backend([{ id: "e1", path: "/a.md" }], ["/empty"])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("folder row", () => host.querySelector('input[aria-label="Select folder empty and everything in it"]') !== null)
-  await click(checkbox(host, "Select folder empty and everything in it"))
-  assert.match(text(host.querySelector(".pick-bar")), /1 folder, 0 files selected/u)
-  await click(button(host.querySelector(".pick-bar") as Element, "Move to trash"))
-  const panel = host.querySelector(".confirm-panel")
-  assert.match(text(panel), /Delete 1 empty folder/u)
-  assert.match(text(panel), /Empty folders are removed directly and do not go to the trash\./u)
-  assert.doesNotMatch(text(panel), /restore them/u)
-  assert.ok(buttons(panel as Element, "Delete folders").length === 1)
-  await pause(CONFIRM_GUARD_MS + 20)
-  await click(button(panel as Element, "Delete folders"))
-  await until("request", () => calls.length === 1)
-})
-
-test("Files: the card shows the state once, rows in order with the file ID last; a failure reads as words without its code and offers no Reprocess", async () => {
-  const { api } = backend([{ id: "e1", path: "/big.pdf", state: "failed", error: "document_too_large" }])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select big.pdf"]') !== null)
-  await click(host.querySelector(".files-table tbody tr"))
-  await until("card", () => host.querySelector(".detail") !== null)
-  const card = host.querySelector(".detail") as HTMLElement
-  assert.deepEqual([...card.querySelectorAll("dt")].map((item) => item.textContent), ["Path", "Status", "Size", "Created", "Modified", "File ID"])
-  assert.match(text(card), /The file is larger than the processing limit\. Split it into smaller files\./u)
-  assert.doesNotMatch(text(card), /document_too_large/u)
-  assert.doesNotMatch(text(card), /text\/markdown/u)
-  await act(async () => { await pause(100) })
-  assert.equal(buttons(card, "Reprocess").length, 0, "the same bytes would fail again")
-  assert.match(text(card), /Processing failed; no memories were extracted\./u)
-  // The read call, behind its named link.
-  await click(button(card, "Read this file through the API →"))
-  assert.match(card.querySelector(".detail-read")?.textContent ?? "", /\/v2\/spaces\/spc_1\/files\?path=%2Fbig\.pdf/u)
-})
-
-test("Files: Escape with the Sources drawer open leaves the card; with nothing over it, Escape closes the card", async () => {
-  const { api } = backend([{ id: "e1", path: "/a.md" }])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  await click(host.querySelector(".files-table tbody tr"))
-  await until("card", () => host.querySelector(".detail") !== null)
-  const drawer = document.createElement("aside")
-  drawer.className = "chain-drawer"
-  document.body.appendChild(drawer)
-  await act(async () => { window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })) })
-  assert.ok(host.querySelector(".detail"), "the drawer is the top layer: the card stays")
-  drawer.remove()
-  await act(async () => { window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })) })
-  assert.equal(host.querySelector(".detail"), null)
-})
-
-test("Files: opening a file outlines no folder and folds nothing; Upload here only where the console writes files", async () => {
-  const { api } = backend([{ id: "e1", path: "/notes/a.md" }], ["/notes"])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  const writes = host.querySelector(".write-bar") !== null
-  const row = [...host.querySelectorAll(".files-table tbody tr")].find((item) => /a\.md/u.test(item.textContent ?? ""))
-  await click(row)
-  await until("card", () => host.querySelector(".detail") !== null)
-  assert.equal(host.querySelector(".is-current"), null, "opening a file does not make its folder current")
-  // The +/− marker folds on the first click.
-  await click(host.querySelector(".dir-toggle"))
-  assert.equal(host.querySelector(".dir-toggle")?.getAttribute("aria-expanded"), "false")
-  assert.equal(host.querySelector('input[aria-label="Select a.md"]'), null)
-  assert.equal(host.querySelector('button[aria-label="Upload files to /notes"]') !== null, writes, "Upload here exists exactly where the console writes files")
-})
-
-test("Files: the Trash tab is kept in the address", async () => {
-  history.replaceState(null, "", "/files?tab=trash")
-  const { api } = backend([{ id: "e1", path: "/a.md" }])
-  const host = await mount("en", data.DataView, { api, lens: "files" })
-  await until("trash", () => host.querySelector("#tab-trash")?.getAttribute("aria-selected") === "true")
-  await click(host.querySelector("#tab-files"))
-  assert.equal(location.search, "")
-  await click(host.querySelector("#tab-trash"))
-  assert.equal(location.search, "?tab=trash")
-})
-
-// ---- the Trash ----
-
-function trashBackend(rows: readonly { id: string; path: string; by?: string }[], second: readonly { id: string; path: string }[] = []) {
-  const calls: string[] = []
-  const tomb = (row: { id: string; path: string; by?: string }) => ({
-    id: row.id, space_id: SPACE.id, title: row.path, created_at: STAMP, updated_at: STAMP, file: null, knowledge: { state: "indexed" },
-    trash: { deleted_at: STAMP, path: row.path, size: 2048, ...(row.by === undefined ? {} : { deleted_by: row.by }) },
-  })
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const url = new URL(String(input))
-    const method = (init?.method ?? "GET").toUpperCase()
-    const route = `${method} ${url.pathname}`
-    calls.push(`${route}${url.search}`)
-    if (route === "GET /v2/whoami") return json({ tenant_id: "t", principal: { id: "prn_me" }, effective_capabilities: [] })
-    if (route === "GET /v2/team/members") return json({ data: [{ principal_id: "prn_lin", label: "lin", role: "member" }] })
-    if (route === "GET /v2/entries") {
-      return url.searchParams.get("cursor") === "next" ? json({ data: second.map(tomb) }) : json({ data: rows.map(tomb), ...(second.length > 0 ? { next_cursor: "next" } : {}) })
-    }
-    if (/^POST \/v2\/entries\/[^/]+\/restore$/u.test(route)) return json({ error: { code: "path_conflict", message: "taken" } }, 409)
-    return json({ error: { code: "not_found", message: route } }, 404)
-  }
-  return { api: createApi("https://api.test", fetchImpl), calls }
-}
-
-const FULL = { trash: undefined, purge: undefined, deleteSpace: undefined }
-
-test("Trash: no Deleted by column when nobody is recorded; names, You and API key when they are", async () => {
-  let { api } = trashBackend([{ id: "t1", path: "/old/a.md" }])
-  let host = await mount("en", trashPage.Trash, { api, space: SPACE, permissions: FULL, notify: () => undefined, onChanged: () => undefined })
-  await until("rows", () => host.querySelectorAll("tbody tr").length === 1)
-  assert.doesNotMatch(text(host.querySelector("thead")), /Deleted by/u)
-  act(() => { root?.unmount() })
-  root = undefined
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  ;({ api } = trashBackend([{ id: "t1", path: "/old/a.md", by: "prn_me" }, { id: "t2", path: "/old/b.md", by: "prn_lin" }, { id: "t3", path: "/old/c.md", by: "key_abcdef0123456789" }]))
-  host = await mount("en", trashPage.Trash, { api, space: SPACE, permissions: FULL, notify: () => undefined, onChanged: () => undefined })
-  await until("names", () => /lin/u.test(text(host.querySelector("tbody"))) && /You/u.test(text(host.querySelector("tbody"))))
-  assert.deepEqual([...host.querySelectorAll("tbody td.col-who")].map((item) => item.textContent).sort(), ["API key", "You", "lin"])
-  assert.doesNotMatch(text(host), /prn_|key_abc/u)
-})
-
-test("Trash: a path a live file now takes is marked, and a failed restore names it; the first page shows at once and Load more reads the next", async () => {
-  const { api, calls } = trashBackend([{ id: "t1", path: "/a.md" }, { id: "t2", path: "/old/b.md" }], [{ id: "t3", path: "/old/c.md" }])
-  const notices: string[] = []
-  const host = await mount("en", trashPage.Trash, {
-    api, space: SPACE, permissions: FULL, notify: (notice: { text: string }) => { notices.push(notice.text) }, onChanged: () => undefined, livePaths: new Set(["/a.md"]),
-  })
-  await until("rows", () => host.querySelectorAll("tbody tr").length === 2)
-  assert.equal(calls.filter((call) => call.startsWith("GET /v2/entries")).length, 1, "one page, not twenty")
-  const taken = [...host.querySelectorAll("tbody tr")].find((row) => /\/a\.md/u.test(row.textContent ?? ""))
-  assert.match(text(taken ?? null), /A file now exists at this path\./u)
-  await click(host.querySelector('button[aria-label="Restore /a.md"]'))
-  await until("notice", () => notices.length === 1)
-  assert.equal(notices[0], "Not restored: a file now exists at /a.md.")
-  await click(button(host, "Load more"))
-  await until("second page", () => host.querySelectorAll("tbody tr").length === 3)
-  assert.equal(buttons(host, "Load more").length, 0)
-})
-
-test("a memory's sources: a read under way when the card is mounted again still draws the file; a failed read is retried", async () => {
-  let resolve: (entry: unknown) => void = () => undefined
-  let reads = 0
-  const api = {
-    entry: (id: string) => {
-      reads += 1
-      if (id === "ent_flaky" && reads <= 2) return Promise.reject(new Error("network"))
-      return new Promise((done) => { resolve = done })
-    },
-  }
-  const props = { api, ids: ["ent_far"], entries: [], onSelect: () => undefined }
-  // Mount, unmount before the read answers, mount again (what StrictMode does on every mount).
-  await mount("en", board.MemorySources, props)
-  act(() => { root?.unmount() })
-  const host = await mount("en", board.MemorySources, props)
-  assert.equal(reads, 1, "one read for the id, shared")
-  assert.match(host.textContent ?? "", /Source not loaded/u)
-  await act(async () => { resolve({ id: "ent_far", title: "Plan", file: { path: "/notes/plan.md" }, knowledge: { state: "indexed" } }) })
-  await until("the file name", () => /plan\.md/u.test(host.textContent ?? ""))
-
-  // A failed read is not kept for the tab: the next mount reads again.
-  act(() => { root?.unmount() })
-  const flaky = { ...props, ids: ["ent_flaky"] }
-  const first = await mount("en", board.MemorySources, flaky)
-  await act(async () => { await pause(10) })
-  assert.match(first.textContent ?? "", /Source not loaded/u)
-  act(() => { root?.unmount() })
-  await mount("en", board.MemorySources, flaky)
-  await act(async () => { await pause(10) })
-  assert.equal(reads, 3, "the failed id was read again")
-})
-
-test("the memory list reads its next page when its foot scrolls into view: once per arrival, not while a page loads or after a failed read", async () => {
-  const loads: string[] = []
-  const observers: { readonly callback: (entries: readonly { readonly isIntersecting: boolean }[]) => void; disconnected: boolean }[] = []
-  const saved = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver
-  ;(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
-    readonly entry: (typeof observers)[number]
-    constructor(callback: (entries: readonly { readonly isIntersecting: boolean }[]) => void) {
-      this.entry = { callback, disconnected: false }
-      observers.push(this.entry)
-    }
-    observe() { /* the test calls the callback itself */ }
-    disconnect() { this.entry.disconnected = true }
-  }
-  try {
-    const fakeBoard = (loadingMore: string | undefined, error = "") => ({
-      snapshot: { more: { memories: "cursor_1" } }, loadingMore, error, loadMore: (kind: string) => { loads.push(kind) },
+for (const [state, label] of [["duplicate", "Duplicate"], ["superseded", "Replaced"], ["not_extracted", "Nothing learned"]] as const) {
+  test(`state=${state} asks the knowledge map for the files and lists them`, async () => {
+    kit.reset(`/files?state=${state}`)
+    const { api, requests } = kit.engine({
+      entries: FILES,
+      routes: { [`GET /v2/spaces/${SPACE.id}/knowledge/items`]: (url) => (url.searchParams.get("type") === `attention:${state}`
+        ? json({ data: [{ id: `attention:${state}:ent_a`, type: "attention", kind: state, entry_id: "ent_a", path: "/specs/a.md" }, { id: `attention:${state}:ent_z`, type: "attention", kind: state, entry_id: "ent_z", path: "/old/z.md" }] })
+        : json({ data: [] })) },
     })
-    const scrolled = async (intersecting: boolean) => {
-      const live = observers.filter((observer) => !observer.disconnected)
-      assert.equal(live.length, 1, "one observer for the foot")
-      await act(async () => { live[0]?.callback([{ isIntersecting: intersecting }]) })
-    }
-    const host = await mount("en", data.ListFoot, { text: "100+ memories", board: fakeBoard(undefined), kind: "memories", auto: true })
-    assert.match(host.textContent ?? "", /Lists load 100 items at a time/u)
-    await scrolled(false)
-    assert.deepEqual(loads, [], "out of view: nothing is read")
-    await scrolled(true)
-    assert.deepEqual(loads, ["memories"])
-    act(() => { root?.unmount() })
-    assert.equal(observers.every((observer) => observer.disconnected), true, "the observer stops with the list")
-    await mount("en", data.ListFoot, { text: "100+ memories", board: fakeBoard("memories"), kind: "memories", auto: true })
-    await scrolled(true)
-    assert.deepEqual(loads, ["memories"], "a page that is loading is not asked for again")
-    act(() => { root?.unmount() })
-    await mount("en", data.ListFoot, { text: "100+ memories", board: fakeBoard(undefined, "The next page could not be read."), kind: "memories", auto: true })
-    await scrolled(true)
-    assert.deepEqual(loads, ["memories"], "after a failed read only Load more reads again")
-    act(() => { root?.unmount() })
-    // The file list keeps its button only.
-    await mount("en", data.ListFoot, { text: "100 files", board: { ...fakeBoard(undefined), snapshot: { more: { entries: "cursor_1" } } }, kind: "entries" })
-    assert.equal(observers.filter((observer) => !observer.disconnected).length, 0)
-  } finally {
-    ;(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = saved
-  }
-})
-
-test("a page whose chunk cannot be read shows a reload notice instead of a blank console", async () => {
-  const { PageBoundary } = await server.ssrLoadModule("/src/page-boundary.tsx") as typeof import("./page-boundary.tsx")
-  const quiet = console.error
-  console.error = () => undefined
-  try {
-    for (const [language, title, button] of [["en", "This page could not be loaded.", "Reload page"], ["zh", "此页面未能加载。", "重新加载页面"]] as const) {
-      // What a tab opened before an update gets for a page chunk the new build no longer has.
-      const Missing = lazy(() => Promise.reject(new TypeError("Failed to fetch dynamically imported module: /assets/Keys-old.js")))
-      const Page = () => createElement(PageBoundary, null, createElement(Suspense, { fallback: null }, createElement(Missing)))
-      const host = await mount(language, Page, {})
-      await until("the reload notice", () => (host.textContent ?? "").includes(title))
-      assert.equal(host.querySelector('[role="alert"]') !== null, true, "the notice is announced")
-      assert.equal(buttons(host, button).length, 1)
-      act(() => { root?.unmount() })
-      root = undefined
-    }
-  } finally {
-    console.error = quiet
-  }
-})
-
-test("list feet: while the next batch loads, Load more keeps its label, is disabled and marked busy (files-loadmore-label)", async () => {
-  const loads: string[] = []
-  const fakeBoard = (loadingMore: string | undefined) => ({
-    snapshot: { more: { entries: "cursor_1" } }, loadingMore, loadMore: (kind: string) => { loads.push(kind) },
+    await kit.mount("en", Files, { api, ...PAGE_PROPS })
+    await until("the files", () => rowNames().length === 2)
+    assert.deepEqual([...rowNames()].sort(), ["a.md", "z.md"])
+    assert.ok(requests.some((request) => request.includes(`type=attention%3A${state}`)))
+    // The filter in force is a chip that can be taken away.
+    await click(control(`Remove filter ${label}`))
+    await until("the whole list", () => rowNames().includes("specs/"))
+    assert.equal(location.search, "")
   })
-  const host = await mount("en", data.ListFoot, { text: "100 files", board: fakeBoard(undefined), kind: "entries" })
-  const idle = button(host, "Load more")
-  assert.equal(idle.disabled, false)
-  assert.equal(idle.getAttribute("aria-busy"), "false")
-  await click(idle)
-  assert.deepEqual(loads, ["entries"])
-  act(() => { root?.unmount() })
-  const busyHost = await mount("en", data.ListFoot, { text: "100 files", board: fakeBoard("entries"), kind: "entries" })
-  const busy = button(busyHost, "Load more")
-  assert.equal(busy.disabled, true)
-  assert.equal(busy.getAttribute("aria-busy"), "true")
-  assert.equal(buttons(busyHost, "Loading…").length, 0)
-  act(() => { root?.unmount() })
-  const finder = { items: [{ id: "a" }], loading: true, error: "", hasMore: true, found: { n: 1, exact: false }, loadMore: () => undefined }
-  const finderHost = await mount("zh", data.FinderFoot, { finder, text: "1+" })
-  const more = button(finderHost, "加载更多")
-  assert.equal(more.disabled, true)
-  assert.equal(more.getAttribute("aria-busy"), "true")
+}
+
+test("an empty Space, a filter that matches nothing, a failed read and a refused read each say what they are", async () => {
+  const empty = kit.engine({ entries: [] })
+  await kit.mount("en", Files, { api: empty.api, ...PAGE_PROPS })
+  await until("the empty state", () => /No files yet\./u.test(text()))
+  assert.match(text(), /Drop files here/u)
+
+  kit.reset("/files?q=zzz")
+  const none = kit.engine({ entries: FILES })
+  await kit.mount("en", Files, { api: none.api, ...PAGE_PROPS })
+  await until("no match", () => /No items match “zzz”/u.test(text()))
+  await click(control("Clear filters"))
+  await until("the list again", () => rowNames().includes("README.md"))
+
+  kit.reset()
+  const failing = kit.engine({ entries: FILES, routes: { "GET /v2/entries": 502 } })
+  await kit.mount("en", Files, { api: failing.api, ...PAGE_PROPS })
+  await until("the failure", () => /The files could not be read\./u.test(text()))
+  assert.doesNotMatch(text(), /No files yet/u)
+  delete failing.routes["GET /v2/entries"]
+  await click(control("Retry"))
+  await until("the list", () => rowNames().includes("README.md"))
+
+  kit.reset()
+  const refused = kit.engine({ entries: FILES, routes: { "GET /v2/entries": { status: 403, code: "forbidden" } } })
+  await kit.mount("en", Files, { api: refused.api, ...PAGE_PROPS })
+  await until("the refusal", () => /You cannot see files in this Space\./u.test(text()))
+  assert.match(text(), /Ask the Space owner for access\./u)
+  assert.equal(has("Retry"), false)
+
+  kit.reset()
+  await kit.mount("en", Files, { api: kit.engine().api, ...PAGE_PROPS, space: undefined, spaces: "none" })
+  await until("no Space", () => /This account has no Space yet\./u.test(text()))
+})
+
+test("a person who may only read has no write verbs, and the reason is text", async () => {
+  const { api } = kit.engine({ entries: FILES, capabilities: ["knowledge:read"] })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS, session: { role: "member" }, space: { ...SPACE, access_role: "viewer" } })
+  await until("the root", () => rowNames().includes("README.md"))
+  await until("the reason", () => /Read-only · ask the Space owner for access/u.test(text()))
+  const upload = document.querySelector('button[data-primary="true"]') as unknown as HTMLButtonElement
+  assert.match(text(upload), /^Upload files/u)
+  assert.equal(upload.disabled, true)
+  assert.equal((control("New") as unknown as HTMLButtonElement).disabled, true)
+  await click(rowOf("README.md").querySelector('button[aria-label="More actions"]') as unknown as Element)
+  await until("the menu", () => document.querySelector('[role="menu"]') !== null)
+  const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => text(item as unknown as HTMLElement))
+  assert.ok(items.some((item) => item.startsWith("Copy path")), items.join(" | "))
+  for (const verb of ["Move to trash", "Rename", "Move", "Edit"]) assert.equal(items.some((item) => item.startsWith(verb)), false, `${verb} is offered`)
+})
+
+test("Trash lists the trashed files with who deleted them and restores one from its menu", async () => {
+  kit.reset("/files?view=trash")
+  const trashed = [
+    { ...fileOf("ent_t1", "/specs/old.md"), file: null, trash: { deleted_at: STAMP, path: "/specs/old.md", deleted_by: "prn_me" } },
+    { ...fileOf("ent_t2", "/data/gone.csv"), file: null, trash: { deleted_at: "2026-12-01T10:00:00.000Z", path: "/data/gone.csv", deleted_by: "prn_dana" } },
+  ]
+  let inTrash = trashed
+  const { api, requests } = kit.engine({ entries: FILES, routes: {
+    "GET /v2/entries": (url) => (url.searchParams.get("trashed") === "true" ? json({ data: inTrash }) : undefined),
+    "POST /v2/entries/ent_t1/restore": () => { inTrash = inTrash.filter((item) => item.id !== "ent_t1"); return json(fileOf("ent_t1", "/specs/old.md")) },
+  } })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the trash", () => rowNames().join() === "old.md,gone.csv")
+  await until("the names", () => /You/u.test(text(rowOf("old.md"))) && /Dana/u.test(text(rowOf("gone.csv"))))
+  assert.doesNotMatch(text(), /prn_/u)
+  assert.equal(document.querySelector('button[data-primary="true"]'), null, "the trash offers no upload")
+  await click(rowOf("old.md").querySelector('button[aria-label="More actions"]') as unknown as Element)
+  await until("the menu", () => document.querySelector('[role="menu"]') !== null)
+  assert.deepEqual([...document.querySelectorAll('[role="menuitem"]')].map((item) => text(item as unknown as HTMLElement)), ["Restore", "Copy file ID", "Delete permanently"])
+  await click(control("Restore"))
+  await until("the restore", () => requests.includes("POST /v2/entries/ent_t1/restore"))
+  await until("the count", () => /Trash1/u.test(text()))
+  await until("the row is gone", () => rowNames().join() === "gone.csv")
+})
+
+test("Empty trash says how many files of which Space before it deletes", async () => {
+  kit.reset("/files?view=trash")
+  const trashed = ["ent_t1", "ent_t2"].map((id) => ({ ...fileOf(id, `/specs/${id}.md`), file: null, trash: { deleted_at: STAMP, path: `/specs/${id}.md`, deleted_by: "prn_me" } }))
+  const { api, requests } = kit.engine({ entries: FILES, routes: { "GET /v2/entries": (url) => (url.searchParams.get("trashed") === "true" ? json({ data: trashed }) : undefined) } })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS, space: { ...SPACE, access_role: "owner" } })
+  await until("the trash", () => rowNames().length === 2)
+  await click(control("Empty trash"))
+  assert.ok(text().includes(`Empty the trash of ${SPACE.name}?`), text().slice(0, 600))
+  assert.match(text(), /Deletes 2 files and everything learned from them\. This cannot be undone\./u)
+  await click(control("Cancel"))
+  assert.equal(/cannot be undone/u.test(text()), false)
+  assert.equal(requests.some((request) => request.startsWith("POST") || request.startsWith("DELETE")), false, "asking deletes nothing")
+})
+
+/** Runs with an edition whose console adds no content (`fileAdds: false`): agents and keys do. */
+async function withoutAdds(run: () => Promise<void>): Promise<void> {
+  const { edition } = await kit.load<unknown>("/src/edition/local.tsx") as { edition: { fileAdds?: boolean } }
+  edition.fileAdds = false
+  try { await run() } finally { delete edition.fileAdds }
+}
+
+test("where the console adds no content, the empty Space leads to connecting an agent and Upload files and New file do not work", async () => {
+  await withoutAdds(async () => {
+    const { api } = kit.engine({ entries: [] })
+    await kit.mount("en", Files, { api, ...PAGE_PROPS })
+    await until("the empty state", () => document.querySelector(".x-list-state .state-block") !== null)
+    const empty = document.querySelector(".x-list-state .state-block") as unknown as HTMLElement
+    assert.equal(empty.querySelector(".state-title")?.textContent, "No files yet.")
+    assert.equal(control("Connect an agent", empty).getAttribute("href"), "/quickstart")
+    assert.doesNotMatch(text(empty), /Drop files/u)
+    const upload = document.querySelector('button[data-primary="true"]') as unknown as HTMLButtonElement
+    assert.equal(upload.disabled, true)
+    assert.equal((control("New") as unknown as HTMLButtonElement).disabled, true, "nothing to create here")
+    assert.match(text(document.querySelector(".x-f-barreason") as unknown as HTMLElement), /with an API key/u, "the reason is text")
+  })
 })

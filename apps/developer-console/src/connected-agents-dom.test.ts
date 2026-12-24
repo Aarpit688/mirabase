@@ -170,8 +170,8 @@ test("one diagram for both kinds: the account's Spaces, All Spaces, and each act
   ])
   const labels = nodes(host)
   assert.equal(labels.length, 3, "revoked agents are not drawn")
-  assert.ok(labels.some((label) => /^Cursor \(connected Dec 11\): Read-only · OAuth, All Spaces$/u.test(label)), labels.join(" | "))
-  assert.ok(labels.some((label) => /^Cursor \(connected Dec 16\): Read-only · OAuth, Research$/u.test(label)), labels.join(" | "))
+  assert.ok(labels.some((label) => /^Cursor \(connected Dec 11(?:, 2026)?\): Read-only · OAuth, All Spaces$/u.test(label)), labels.join(" | "))
+  assert.ok(labels.some((label) => /^Cursor \(connected Dec 16(?:, 2026)?\): Read-only · OAuth, Research$/u.test(label)), labels.join(" | "))
   assert.ok(labels.some((label) => /^Claude Code: Read and write · API key, Product$/u.test(label)), "a key Connect an agent issued is named by its client")
   assert.match(host.querySelector(".ag-center")?.textContent ?? "", /owner@example\.com/u, "the account is not cut")
   assert.doesNotMatch(host.querySelector(".agents-graph")?.textContent ?? "", /Unverified/iu, "no badge on every box")
@@ -307,7 +307,7 @@ test("revoked agents are behind one link and open their details from there", asy
 
 test("a connection without write access offers to connect again, not Allow writes; revoking asks first", async () => {
   const host = await mount()
-  await click(host.querySelector('.ag-node[aria-label^="Cursor (connected Dec 11)"]'))
+  await click(host.querySelector('.ag-node[aria-label^="Cursor (connected Dec 11"]'))
   const detail = host.querySelector(".ag-detail")
   assert.ok(detail)
   assert.match(detail.textContent ?? "", /Publisher\s*Not confirmed\. The agent supplied its own name\./u, "the verification note is quiet and explained")
@@ -447,7 +447,7 @@ test("above 20 agents the diagram's count of each Space is the table's, those it
 test("Chinese: the same page in Chinese words", async () => {
   const host = await mount("zh")
   assert.match(host.querySelector("#agents-title")?.textContent ?? "", /按 Space 查看 Agent/u)
-  assert.ok(nodes(host).some((label) => /^Cursor（12月11日 连接）|^Cursor \(12月11日 连接\)/u.test(label)), nodes(host).join(" | "))
+  assert.ok(nodes(host).some((label) => /^Cursor ?[（(](?:2026年)?12月11日 连接[）)]/u.test(label)), nodes(host).join(" | "))
   assert.match(host.textContent ?? "", /显示 2 个已吊销或已过期的 Agent/u)
   assert.match(host.textContent ?? "", /2 个 MCP 连接中有 0 个可写入。/u)
 })

@@ -407,6 +407,21 @@ def test_the_writing_tool_creates_the_callers_space(server):
     assert written.query["path"] == "/notes/a.md"
 
 
+def test_the_callers_long_file_is_not_replaced_by_the_part_that_was_shown(server):
+    memory = served(server, {"adk:support:u1": SPACE})
+    files = f"/v2/spaces/{SPACE}/files"
+    server.route("GET", files, {"json": {"entry_id": "ent_1", "version_id": "ver_1", "view": "text", "text": "abcdef"}})
+    tools = mirabase_tools(memory, include=["mirabase_read_file", "mirabase_write_file"], max_read_chars=4)
+    call = types.FunctionCall(name="mirabase_write_file", args={"path": "/a.md", "content": "abcd", "if_match": None})
+    model = ScriptedModel(
+        replies=[types.Content(role="model", parts=[types.Part(function_call=call)]), text("model", "Done.")],
+        requests=[],
+    )
+    events = run(converse_as(LlmAgent(name="assistant", model=model, tools=tools), memory, "u1", "Save it."))
+    assert tool_result(events)["error"] == "not_read_to_the_end"
+    assert server.to("PUT", files) == []
+
+
 def test_a_write_with_a_wrong_argument_name_sends_nothing(server):
     [write] = mirabase_tools(client_for(server), include=["mirabase_write_file"])
     out = run(write.run_async(args={"path": "/plan.md", "text": "# Plan"}, tool_context=None))

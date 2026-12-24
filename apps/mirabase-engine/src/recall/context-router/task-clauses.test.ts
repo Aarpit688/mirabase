@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 
 import type { ChunkHit } from "../chunk-hit.js"
-import { interleaveClauseHits, MAX_TASK_CLAUSES, taskClauses } from "./task-clauses.js"
+import { interleaveClauseHits, lexicalClauses, MAX_TASK_CLAUSES, taskClauses } from "./task-clauses.js"
 
 test("splits a sentence with several requests at punctuation and keeps the order", () => {
   expect(taskClauses("帮我订一家餐厅，注意我的饮食禁忌，餐厅要在我现在住的城市")).toEqual([
@@ -29,6 +29,16 @@ test("returns at most three clauses", () => {
   const clauses = taskClauses("第一件事要查清楚；第二件事要查清楚；第三件事要查清楚；第四件事要查清楚")
   expect(clauses).toHaveLength(MAX_TASK_CLAUSES)
   expect(clauses[0]).toBe("第一件事要查清楚")
+})
+
+test("on fast the packer knows up to eight clauses, without those that only say what to leave out", () => {
+  const things = Array.from("一二三四五六七八九", (number) => `第${number}件事要查清楚`)
+  expect(lexicalClauses(things.join("；"))).toEqual(things.slice(0, 8))
+  const asked = "What is the launch date? Who owns rollback approval?"
+  for (const left of ["Leave out the paging threshold.", "Please don’t mention the paging threshold.", "But skip the paging threshold", "不要写告警阈值。", "请忽略告警阈值"]) {
+    expect(lexicalClauses(`${asked} ${left}`)).toEqual(["What is the launch date", "Who owns rollback approval"])
+  }
+  expect(lexicalClauses("别名怎么设置？不用密码怎么登录？")).toEqual(["别名怎么设置", "不用密码怎么登录"])
 })
 
 function hit(id: string, score: number): ChunkHit {

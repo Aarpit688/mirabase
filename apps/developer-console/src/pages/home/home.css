@@ -1,0 +1,234 @@
+/*
+ * Home (`pages/Home.tsx`, `pages/home/`): the Ask field, Needs you, Activity, the Space rail, Continue, Get started.
+ * The look of mirabase.io: paper and ink, dashed separators, square corners, pixel icons; tokens of styles.css only.
+ * Sizes: Ask 44, block heads 28, Needs you rows 34, feed rows 32, rail rows 38, rail 320, gap 32.
+ * Phone rules, then the 44 px targets of a coarse pointer, are the last blocks.
+ */
+.x-home { --x-home-hair: color-mix(in srgb, var(--ink) 20%, transparent); }
+.x-home-scroll { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 16px var(--x-pad, 20px) 40px; overflow: auto; }
+.x-home-bar-note { min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.x-home-bar-note:empty { display: none; }
+
+/* ---- Ask ---- */
+.x-home-ask { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 6px 0 12px; border: 1px solid var(--ink); background: var(--surface); }
+.x-home-ask > .x-icon { color: var(--ink); }
+.x-home-ask input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; outline: 0; background: transparent; color: var(--ink); font: 400 14px/1.2 var(--font); letter-spacing: -0.005em; }
+.x-home-ask input::placeholder { color: var(--muted); opacity: 1; }
+.x-home-ask input { text-overflow: ellipsis; }
+.x-home-ask:focus-within { outline: 2px solid var(--accent-fill); outline-offset: -1px; }
+.x-home-ask > .x-button { height: 30px; }
+.x-home-askbox[data-step="true"] .x-home-ask { height: 40px; padding-left: 12px; border-color: var(--line-strong); }
+.x-home-askbox[data-step="true"] .x-home-ask > .x-icon { display: none; }
+.x-home-askbox[data-step="true"] .x-home-ask > .x-button { height: 26px; }
+.x-home-ask[data-disabled="true"] { border-color: var(--line-strong); }
+.x-home-answer { margin-top: 10px; padding: 10px 12px 12px; border-left: 2px solid var(--accent); background: var(--wash); }
+.x-home-answer[hidden] { display: none; }
+.x-home-answer-wait { display: block; width: min(420px, 70%); height: 14px; }
+.x-home-answer-text { max-width: 76ch; margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.x-home-answer-note { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted); font-size: 13px; }
+.x-home-answer-note[data-tone="bad"] { color: var(--danger); }
+.x-home-answer-note > span { min-width: 0; overflow-wrap: anywhere; }
+.x-home-answer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; }
+.x-home-sources { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.x-home-answer .x-stamp { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.x-home-passages { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.x-home-passages li { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.5; }
+.x-home-passages li > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+
+/* ---- Two columns: main and the rail ---- */
+.x-home-two { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0 32px; align-items: start; margin-top: 20px; }
+.x-home[data-mode="setup"] .x-home-two { margin-top: 4px; }
+.x-home-main, .x-home-rail { display: flex; flex-direction: column; min-width: 0; }
+.x-home-block { min-width: 0; }
+.x-home-block + .x-home-block, .x-home-block ~ .x-home-block { margin-top: 22px; }
+.x-home-head { display: flex; align-items: center; gap: 12px; height: 28px; border-bottom: 1px dashed var(--line-strong); }
+.x-home-head h2 { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-head .x-link { flex: none; font-size: 12px; white-space: nowrap; }
+.x-home-hint { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; visibility: hidden; }
+.x-home-hint[data-on="true"] { visibility: visible; }
+.x-home-hint .x-kbd:not(:first-child) { margin-left: 7px; }
+/* The shape of what comes: a head, then rows. */
+.x-home-skeleton > div { display: flex; align-items: center; height: 34px; border-bottom: 1px dashed var(--x-home-hair); }
+.x-home-skeleton > div:first-child { height: 28px; border-bottom-color: var(--line-strong); }
+.x-home-skeleton .skeleton { width: 62%; height: 12px; }
+.x-home-skeleton > div:nth-child(odd) .skeleton { width: 44%; }
+.x-home-skeleton > div:first-child .skeleton { width: 96px; }
+.x-home-state, .x-home-partial { display: flex; align-items: center; gap: 12px; min-height: 34px; margin: 0; padding: 6px 0; border-bottom: 1px dashed var(--x-home-hair); color: var(--muted); font-size: 13px; }
+.x-home-state > span, .x-home-partial > span { min-width: 0; overflow-wrap: anywhere; }
+.x-home-state[role="alert"] { color: var(--danger); }
+.x-home-partial { min-height: 28px; border-bottom: 0; font-size: 12px; }
+.x-home-nospace { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 8px; font-size: 14px; }
+.x-home-nospace p { margin: 0; }
+.x-button.x-home-bare { border-color: transparent; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .x-button.x-home-bare:hover:not(:disabled) { border-color: transparent; color: var(--ink); } }
+.x-home-chevron { display: none; }
+
+/* ---- Needs you ---- */
+.x-home-needs, .x-home-feed, .x-home-spine, .x-home-continue, .x-home-steps, .x-home-setup-files { margin: 0; padding: 0; list-style: none; }
+.x-home-item { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 34px; margin: 0 -6px; padding: 0 6px; border-bottom: 1px dashed var(--x-home-hair); }
+.x-home-item:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
+.x-home-item > .x-icon { color: var(--ink); }
+.x-home-item-text { min-width: 0; overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-item-main { color: var(--ink); text-decoration: none; }
+a.x-home-item-main:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { a.x-home-item-main:hover { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; } }
+/* A memory is read before it is decided: up to two lines of it, and under it its mark and its file. A decided row has
+   the same lines, so that the next one does not move under the pointer. */
+.x-home-item[data-type="memory"] .x-home-item-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 0; white-space: normal; }
+.x-home-item[data-type="memory"] .x-home-item-main { display: -webkit-box; max-width: 100%; overflow: hidden; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.x-home-item[data-type="memory"] .x-home-item-note { display: flex; align-items: baseline; gap: 10px; min-width: 0; max-width: 100%; }
+.x-home-item[data-type="memory"] .x-home-item-note .x-state { align-items: center; }
+.x-home-item[data-type="memory"] .x-home-item-note .x-mono { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-item-note { color: var(--muted); font-size: 12px; }
+.x-home-item-note .x-mono, .x-home-item-main .x-mono { font-size: 12px; }
+.x-home-item[data-done="true"] .x-home-item-main { color: var(--muted); text-decoration: line-through; }
+.x-home-item[data-done="true"] > .x-icon { color: var(--muted); }
+.x-home-item-actions, .x-home-verbs { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.x-home-item-actions .x-icon-button { width: 24px; height: 24px; }
+.x-home-settled { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.x-home-item .x-confirm { font-size: 12px; }
+
+/* ---- Activity ---- */
+.x-home-day { display: flex; align-items: center; height: 28px; }
+.x-home-day h3 { margin: 0; color: var(--muted); font: 400 12px/1 var(--font); }
+.x-home-feed-row { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 32px; border-bottom: 1px dashed var(--x-home-hair); font-size: 13px; }
+.x-home-feed-row[data-skeleton="true"] { display: flex; }
+.x-home-feed-row[data-skeleton="true"] > .skeleton { width: 62%; height: 12px; }
+.x-home-feed-row:nth-child(even)[data-skeleton="true"] > .skeleton { width: 44%; }
+.x-home-feed-time { color: var(--muted); font: 400 11px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.x-home-feed-row > .x-icon { color: var(--muted); }
+.x-home-feed-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-feed-link { color: var(--ink); text-decoration: none; }
+.x-home-feed-link.x-mono { font-size: 12px; }
+.x-home-feed-link:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .x-home-feed-link:hover { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; } }
+.x-home-feed-agent { font-weight: 500; }
+.x-home-feed-effect { max-width: 260px; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-feed-effect[data-tone="bad"] { color: var(--danger); }
+.x-home-visit { display: flex; align-items: center; gap: 10px; height: 26px; color: var(--accent); font: 500 10.5px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.x-home-visit::before, .x-home-visit::after { content: ""; flex: 1 1 0; border-top: 1px dashed var(--accent); }
+
+/* ---- Rail: the Space, Continue ---- */
+.x-home-spine-row { display: grid; grid-template-columns: 18px 86px minmax(min-content, 1fr) minmax(0, auto); align-items: center; gap: 0 10px; min-height: 38px; border-bottom: 1px dashed var(--x-home-hair); color: var(--ink); font-size: 13px; text-decoration: none; }
+.x-home-spine-row:focus-visible, .x-home-continue-row:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
+.x-home-spine-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-spine-value { min-width: 0; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.x-home-spine-value small { color: var(--muted); font-size: 12px; font-weight: 400; }
+/* The number is never cut for its note: a long note takes a second line. */
+.x-home-spine-side { color: var(--muted); font-size: 12px; line-height: 1.25; text-align: right; text-wrap: balance; }
+.x-home-continue-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 34px; border-bottom: 1px dashed var(--x-home-hair); color: var(--ink); font-size: 13px; text-decoration: none; }
+.x-home-continue-row > .x-icon { color: var(--ink); }
+.x-home-continue-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-continue-name > .skeleton { display: block; width: 60%; height: 12px; }
+.x-home-continue-row time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  .x-home-spine-row:hover, .x-home-continue-row:hover { background: var(--wash); }
+}
+
+/* ---- Get started ---- */
+.x-home-lead { margin: 12px 0 4px; font-size: 14px; line-height: 1.45; }
+.x-home-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; padding: 14px 0 16px; border-bottom: 1px dashed var(--line-strong); }
+.x-home-step-n { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--ink); color: var(--ink); font: 500 11px/1 var(--mono); }
+.x-home-step[data-waiting="true"] .x-home-step-n { border-color: var(--line-strong); color: var(--muted); }
+.x-home-step[data-waiting="true"] h3 { color: var(--muted); }
+.x-home-step[data-done="true"] { padding: 9px 0; }
+.x-home-step[data-done="true"] .x-home-step-n { border-color: var(--line-strong); color: var(--ink); }
+.x-home-step-body { min-width: 0; }
+.x-home-step-head { display: flex; align-items: center; gap: 12px; min-height: 22px; }
+.x-home-step-head h3 { flex: 1 1 auto; min-width: 0; margin: 0; font: 500 14px/1.3 var(--font); letter-spacing: -0.01em; }
+.x-home-step-head .x-link { flex: none; font-size: 12.5px; white-space: nowrap; }
+.x-home-step-head .x-seg { height: 24px; }
+.x-home-step-result { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.x-home-step-go { margin: 12px 0 0; }
+.x-home-step-text { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.x-home-step .x-home-askbox { margin-top: 10px; }
+.x-home-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 168px; margin-top: 12px; padding: 16px; border: 1px dashed var(--line-strong); background: var(--surface); text-align: center; }
+.x-home-drop[data-over="true"] { border-color: var(--accent); background: var(--accent-wash); }
+.x-home-drop-title { margin: 0; font: 500 15px/1.2 var(--font); letter-spacing: -0.01em; }
+.x-home-drop > .x-button { height: 32px; padding: 0 14px; }
+.x-home-drop-note { margin: 0; color: var(--muted); font-size: 12px; }
+.x-home-note { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.x-home-note textarea { width: 100%; min-height: 168px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--surface); color: var(--ink); font: 400 13px/1.55 var(--font); resize: vertical; }
+.x-home-note textarea:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -1px; border-color: var(--accent-fill); }
+.x-home-note-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; min-height: 32px; }
+.x-home-note-foot > .x-button { height: 32px; padding: 0 14px; }
+.x-home-note-error { flex: 1 1 auto; min-width: 0; color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+.x-home-setup-files { margin-top: 10px; }
+.x-home-setup-files li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 34px; border-top: 1px dashed var(--x-home-hair); font-size: 12px; }
+.x-home-setup-files li > .x-mono { min-width: 0; overflow: hidden; color: var(--ink); text-decoration: none; white-space: nowrap; text-overflow: ellipsis; }
+.x-home-setup-close { display: flex; justify-content: flex-end; margin: 6px 0 0; }
+
+/* ---- 1280 and narrower: the rail gives way first, then the two columns become one ---- */
+@media (max-width: 1100px) {
+  .x-home-two { grid-template-columns: minmax(0, 1fr) 280px; gap: 0 24px; }
+  .x-home-feed-effect { max-width: 180px; }
+}
+@media (max-width: 900px) {
+  .x-home-two { grid-template-columns: minmax(0, 1fr); }
+  .x-home-rail { margin-top: 22px; }
+}
+
+/* ---- Phone: one column; Needs you, Continue, Activity, then the Space ---- */
+@media (max-width: 767px) {
+  .x-home-scroll { padding: 12px 16px 32px; }
+  .x-home-ask { height: 48px; }
+  .x-home-ask input { font-size: 16px; }
+  .x-home-ask input:disabled { font-size: 14px; }
+  .x-home-ask > .x-button { height: 36px; }
+  .x-home-two { display: flex; flex-direction: column; align-items: stretch; margin-top: 12px; }
+  .x-home-main, .x-home-rail { display: contents; }
+  .x-home-block, .x-home-block + .x-home-block, .x-home-block ~ .x-home-block { margin-top: 0; }
+  .x-home-block[data-block="needs"] { order: 1; }
+  .x-home-block[data-block="continue"] { order: 2; }
+  .x-home-block[data-block="activity"] { order: 3; }
+  .x-home-block[data-block="space"] { order: 4; }
+  .x-home-head { height: 36px; margin: 0 -16px; padding: 0 16px; }
+  .x-home-hint { display: none; }
+  .x-home-item { grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; margin: 0 -16px; padding: 0 16px; }
+  .x-home-item > .x-icon { display: none; }
+  .x-home-item-text { font-size: 14.5px; }
+  .x-home-item[data-type="memory"] { grid-template-columns: minmax(0, 1fr); padding: 10px 16px 12px; }
+  .x-home-item[data-type="memory"] .x-home-item-text { padding: 0; }
+  .x-home-item[data-type="memory"] .x-home-item-main { -webkit-line-clamp: 3; line-clamp: 3; }
+  .x-home-item[data-type="memory"] .x-home-item-actions { margin-top: 8px; }
+  .x-home-item[data-type="memory"] .x-button { height: 36px; padding: 0 12px; font-size: 11px; }
+  .x-home-item .x-home-item-note { font-size: 13px; }
+  .x-home-item:not([data-type="memory"]) .x-home-item-note { display: none; }
+  .x-home-item:not([data-type="memory"]) .x-home-item-text { display: -webkit-box; margin: 7px 0; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .x-home-item:not([data-type="memory"]) .x-button { height: 44px; padding: 0 0 0 8px; border-color: transparent; color: var(--muted); font: 400 12.5px/1 var(--font); letter-spacing: 0; text-transform: none; }
+  .x-home-item:not([data-type="memory"]) [data-verb] + [data-go], .x-home-item:not([data-type="memory"]) .x-home-verbs:not(:empty) + [data-go] { display: none; }
+  .x-home-chevron { display: inline-block; margin-left: 4px; }
+  .x-home-feed-row { grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 2px 8px; margin: 0 -16px; padding: 9px 16px 10px; font-size: 14px; }
+  .x-home-feed-row > .x-icon { display: none; }
+  .x-home-feed-time { padding-top: 3px; }
+  .x-home-feed-text { white-space: normal; overflow-wrap: anywhere; }
+  .x-home-feed-effect { grid-column: 2; max-width: none; white-space: normal; }
+  .x-home-feed-effect:empty { display: none; }
+  .x-home-day, .x-home-visit { margin: 0 -16px; padding: 0 16px; }
+  .x-home-day { border-bottom: 1px dashed var(--x-home-hair); }
+  .x-home-spine-row, .x-home-continue-row { min-height: 44px; margin: 0 -16px; padding: 0 16px; font-size: 14.5px; }
+  .x-home-continue-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .x-home-continue-row > .x-icon { display: none; }
+  .x-home-step-head { flex-wrap: wrap; }
+  /* The reason a question cannot be asked yet needs the width of the button that would do nothing. */
+  .x-home-askbox[data-step="true"] .x-home-ask[data-disabled="true"] > .x-button { display: none; }
+  .x-home-step-head h3 { flex-basis: 100%; }
+  .x-home-step-head .x-seg { max-width: 100%; overflow-x: auto; }
+}
+
+/* ---- Touch: every target 44 px ---- */
+@media (pointer: coarse) {
+  .x-home-ask { height: 48px; }
+  .x-home-ask > .x-button, .x-home-askbox[data-step="true"] .x-home-ask > .x-button { height: 44px; min-height: 44px; margin-right: -4px; }
+  .x-home-askbox[data-step="true"] .x-home-ask { height: 48px; }
+  .x-home-item { min-height: 44px; }
+  .x-home-item .x-button, .x-home-item[data-type="memory"] .x-button { height: 44px; min-height: 44px; }
+  .x-home-item-actions .x-icon-button { width: 44px; height: 44px; }
+  .x-home-spine-row, .x-home-continue-row, .x-home-feed-row { min-height: 44px; }
+  /* The head stays one line high; the link's hit area grows to 44 around it without moving anything. */
+  .x-home-head .x-link { position: relative; min-height: 28px; }
+  .x-home-head .x-link::after { content: ""; position: absolute; inset: -8px 0; }
+  .x-home-step-head .x-seg { height: 44px; }
+  .x-home-drop > .x-button, .x-home-note-foot > .x-button, .x-home-state .x-button, .x-home-partial .x-button, .x-home-setup-close .x-button, .x-home-answer .x-button { height: 44px; }
+  .x-home-setup-files li { min-height: 44px; }
+}

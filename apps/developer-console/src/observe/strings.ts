@@ -128,6 +128,7 @@ const en = {
   "pg.sourceType.agent-conversation": "Conversation",
   "pg.sourceType.conversation": "Conversation",
   "pg.freshness.pending_index": "Not yet indexed",
+  "pg.freshness.index_failed": "Indexing failed",
   "pg.showSources": "Show sources",
   "pg.copyFileId": "Copy file ID",
   "pg.copyVersionId": "Copy version ID",

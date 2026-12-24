@@ -45,7 +45,7 @@ What can end up in an agent's prompt through Mirabase, who can put it there, wha
 
 1. One principal and key per agent, limited to its Spaces and capabilities; never the root key or a `tenant_admin` principal in a client.
 2. An agent that reads web pages, inbound documents or other people's files: `knowledge:read` only, or no `memory:confirm`, so what it writes waits for review.
-3. In a Space others write to: `write_mode: proposal`, a `write_root` that keeps agents out of `/.mirabase/skills/`, and a `read_root` for agents that should not see project memories or ingested content.
+3. In a Space others write to: `write_mode: proposal`, a `write_root` that keeps agents out of `/.mirabase/skills/`, and a `read_root` for agents that should not see project memories or ingested content. `proposal` holds back changes to files of others, not new files: only the `write_root` limits where an agent creates them.
 4. Store third-party content with `memory_exclude: true` (on ingest, on file writes, or `PATCH /v2/entries/{id}`), or set `MIRABASE_DEVELOPER_FILE_MEMORY=index_only` to keep files out of distillation.
 5. Leave `MIRABASE_CONTEXT_STANDING` off for Spaces that hold content you did not write.
 6. With the Claude Code plugin, start sessions with `MIRABASE_RECALL=off` in a Space others write to.

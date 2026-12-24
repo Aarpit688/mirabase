@@ -208,7 +208,7 @@ export const CORE_TABLES = {
     retention: NO_AGE,
   }),
   entry_fresh_text: t("derived", TENANT, ["userText"], derived("entries"), {
-    versionSwitch: keep("replaced by the next write; removed once the version is searchable"),
+    versionSwitch: keep("replaced by the next write; removed once the version is published, or fails other than in indexing"),
     versionPrune: keep("not version search data"),
     trash: keep("hidden by the tombstone; removed at purge"),
     restore: keep("nothing to restore; the index covers it"),

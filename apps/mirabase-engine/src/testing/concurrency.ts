@@ -133,6 +133,25 @@ export function createLatch(): Latch {
   return { wait, release }
 }
 
+/**
+ * Runs `work` once between two steps of a request: the database has answered the next query that contains `text`, and
+ * the request has not seen the answer yet. If `work` fails, the request gets that error instead of the answer.
+ *
+ * `db` must be the engine's own handle, which the fixture option `onEngine` gives, because requests run on views of it.
+ * Statements inside a transaction do not pass through it.
+ */
+export function afterQuery(db: Db, text: string, work: () => Promise<unknown>): void {
+  const query = db.query.bind(db)
+  db.query = async <Row>(sql: string, params?: readonly unknown[]) => {
+    const result = await query<Row>(sql, params)
+    if (sql.includes(text)) {
+      db.query = query
+      await work()
+    }
+    return result
+  }
+}
+
 /** Exposes whether a promise has settled as a pollable boolean, for conditions such as "either blocked or finished". */
 export function trackSettled<T>(promise: Promise<T>): { readonly settled: () => boolean; readonly promise: Promise<T> } {
   let done = false

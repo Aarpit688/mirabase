@@ -15,8 +15,8 @@ import type { MemoryEntry, MemoryStore } from "@open-multi-agent/core";
  */
 const SUFFIX = ".mht";
 /**
- * Before each retry, the SDK waits as long as the service asks (a second when the Space is busy), or a random time that
- * grows to 8 seconds: about 20 seconds in all.
+ * Before each retry, the SDK waits as long as the service asks (a second when the Space is busy) and then a random time
+ * that grows to 8 seconds: about 28 seconds in all when the Space stays busy.
  */
 const REQUEST = { maxRetries: 8 };
 /** How often a write starts again because another writer changed the entry first. */

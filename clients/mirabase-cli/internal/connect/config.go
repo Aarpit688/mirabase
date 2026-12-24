@@ -42,8 +42,11 @@ func HostID(name string) string {
 }
 
 const (
-	serverName       = "mirabase"
-	DefaultKeyEnv    = "MIRABASE_API_KEY"
+	serverName    = "mirabase"
+	DefaultKeyEnv = "MIRABASE_API_KEY"
+	// CursorKeyEnv is the variable Cursor's entry names by default. It holds the same key, under a name that Cursor
+	// passes on.
+	CursorKeyEnv     = "MIRABASE_AUTH"
 	mcpRemoteVersion = "0.16.6" // pinned, as in integrations/mcp
 	// vscodeInputID is the prompt for the key that earlier versions declared in VS Code's file.
 	vscodeInputID    = "mirabase-api-key"

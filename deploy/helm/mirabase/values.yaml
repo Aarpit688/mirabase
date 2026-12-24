@@ -24,11 +24,14 @@ imagePullSecrets: []
 #   LLM_API_KEY, MIRABASE_EMBED_API_KEY when models are configured
 # The chart refuses owner connection strings here.
 #
-# `migrationSecret`: what the migration Job reads, and nothing else does. Keys:
+# `migrationSecret`: for the migration Job, the first-tenant command and scripts/self-host-k8s.sh; the API and worker
+# pods never read it. Keys:
 #   MIRABASE_MIGRATION_DATABASE_URL     owner role, direct connection
 #   MIRABASE_DATABASE_URL               the runtime connection string, so that migrations grant that role its privileges
 #   MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL  optional: owner role, for the one-time command that opens the first
 #                                       tenant (docs/self-hosting.md, "Kubernetes"); migrations ignore it
+#   MIRABASE_BACKUP_DATABASE_URL        optional: a role that may read every row, for scripts/self-host-k8s.sh backup and
+#                                       restore (docs/self-hosting.md, "Database roles"); migrations ignore it
 # A Secret you manage must exist before `helm install`: the Job runs before the chart's other objects are created.
 # A Secret the chart creates from `migrationSecret.values` is kept after the migrations (the first-tenant command in
 # the install notes reads it) and is not removed by `helm uninstall`; no pod mounts it.

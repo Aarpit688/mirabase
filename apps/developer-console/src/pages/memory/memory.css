@@ -1,0 +1,145 @@
+/*
+ * Memory (`pages/Memory.tsx`, `pages/memory/`): the list beside its graph, the full list, the timeline, the memory
+ * inspector and its forms. Tokens of styles.css only; square corners, dashed separators, solid backgrounds, no
+ * transparency on text. The shared parts (`x/x.css`) draw the bars, the list and the inspector's frame.
+ */
+.x-mem-main { display: flex; flex-direction: column; overflow: hidden; container: x-mem / inline-size; }
+.x-mem-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.x-mem-timeline { padding: 4px var(--x-pad, 20px) 24px; }
+.x-mem-timeline a.ml-lane-head { color: inherit; text-decoration: none; }
+/* The timeline's marks in the page's own tones: ink for what holds, the review tone for what waits, muted for what ended. */
+.x-mem-timeline .ml-glyph { color: var(--ink); }
+.x-mem-timeline .ml-glyph-candidate { color: var(--accent); }
+.x-mem-timeline .ml-glyph-dormant, .x-mem-timeline .ml-glyph-replaced, .x-mem-timeline .ml-glyph-superseded, .x-mem-timeline .ml-glyph-rejected, .x-mem-timeline .ml-glyph-forgotten { color: var(--muted); }
+.x-mem-timeline .ml-grid:not([data-side]) { grid-template-columns: minmax(0, 1fr); }
+.x-mem-timeline .ml-axis { margin-top: 8px; }
+.x-mem-timeline .ml-side .section-title:first-child, .x-mem-timeline .ml-side > .ml-section:first-child .section-title { margin-top: 12px; }
+/* A list of the view could not be read: one line above what is still shown. */
+.x-mem-unread { display: flex; flex: none; align-items: center; gap: 12px; min-height: 32px; margin: 0; padding: 0 var(--x-pad, 20px); border-bottom: 1px dashed var(--line); color: var(--danger); font-size: 12.5px; }
+
+/* The list beside the graph. Inside a frame of fixed height the two fill it; where the page scrolls they are as tall as the window allows. */
+.x-mem-body { display: grid; flex: 1 1 auto; grid-template-columns: 300px minmax(0, 1fr); height: calc(100dvh - 232px); min-height: 320px; overflow: hidden; }
+.x-mem-body[data-only="graph"] { grid-template-columns: minmax(0, 1fr); }
+@container x-mem (max-width: 699px) {
+  /* Too narrow for both: the graph alone; `List` shows the rows. */
+  .x-mem-body { grid-template-columns: minmax(0, 1fr); }
+  .x-mem-body > .x-mem-rail { display: none; }
+}
+
+/* ---- rows of two lines: the rail beside the graph, and the list of a phone ---- */
+.x-mem-rail { min-width: 0; min-height: 0; overflow: auto; }
+.x-mem-body > .x-mem-rail { border-right: 1px dashed var(--line); }
+.x-mem-rail .x-list table, .x-mem-rail .x-list tbody, .x-mem-rail .x-list tr { display: block; }
+.x-mem-rail .x-list table { font-size: 12.5px; }
+.x-mem-rail .x-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Stronger than the shared two-line cell, which keeps its first column for an icon of the frame. */
+.x-mem-rail .x-list[data-lines="two"] tbody td.x-cell-name:not(:has(> .x-icon)) {
+  display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 3px 10px; align-items: start; align-content: center; height: 100%;
+  padding: 0 14px 0 var(--x-pad, 20px); overflow: hidden; white-space: normal;
+}
+/* Every row has the height of two lines of text and the line under them: the list draws only the rows near the window and counts on one height. */
+.x-mem-rail .x-list[data-lines="two"] { --x-row: 67px; }
+.x-mem-rail .x-list[data-lines="two"] tbody td.x-cell-name > .x-row-link { grid-area: 1 / 2; }
+.x-mem-rail .x-list[data-lines="two"] tbody td.x-cell-name > .x-mem-mark { grid-area: 1 / 1; }
+.x-mem-rail .x-list[data-lines="two"] tbody td.x-cell-name > .x-mem-meta { grid-area: 2 / 2; }
+.x-mem-rail .x-list tbody tr[data-open="true"] { background: var(--wash); }
+.x-mem-rail .x-list[data-lines="two"] .x-row-link {
+  display: -webkit-box; grid-area: 1 / 2; overflow: hidden; line-height: 1.4; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+/* The state of a row as a 6 px square: ink for one in effect, the shared mark for the others. */
+.x-mem-mark { display: inline-flex; grid-area: 1 / 1; margin-top: 6px; }
+.x-mem-mark > i { width: 6px; height: 6px; background: var(--ink); }
+.x-mem-mark[data-state="dormant"] > i { border: 1px solid var(--muted); background: transparent; }
+.x-mem-meta { display: flex; grid-area: 2 / 2; gap: 8px; min-width: 0; overflow: hidden; font: 400 10.5px/1.2 var(--mono); color: var(--muted); white-space: nowrap; }
+.x-mem-meta > * { flex: none; }
+.x-mem-meta > .x-mem-meta-from { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.x-mem-life { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.x-mem-settled { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
+.x-mem-settled .x-link { font: inherit; }
+.x-mem-path { font-family: var(--mono); font-size: 11.5px; }
+.x-mem-meta .x-mem-path { font-size: inherit; }
+
+/* ---- the bars ---- */
+.x-mem-barreason { max-width: 420px; }
+@media (max-width: 1100px) { .x-mem-barreason { display: none; } }
+.x-mem-profile { font-size: 12.5px; white-space: nowrap; }
+.x-mem-profile[aria-current="true"] { outline: 1px solid var(--ink); outline-offset: 3px; text-decoration: none; }
+.x-mem-seg > [aria-disabled="true"] { color: var(--tone-2); cursor: default; }
+.x-mem-form textarea:focus-visible { outline: 2px solid var(--accent-fill, var(--accent)); outline-offset: -2px; }
+/* Pixel icons of the three views, drawn with borders. */
+.x-mem-seg i { position: relative; flex: none; width: 9px; height: 9px; }
+.x-mem-seg [data-option="graph"] i::before, .x-mem-seg [data-option="graph"] i::after { position: absolute; width: 4px; height: 4px; background: currentColor; content: ""; }
+.x-mem-seg [data-option="graph"] i::before { top: 0; left: 0; }
+.x-mem-seg [data-option="graph"] i::after { right: 0; bottom: 0; }
+.x-mem-seg [data-option="list"] i { border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; }
+.x-mem-seg [data-option="list"] i::before { position: absolute; top: 3px; right: 0; left: 0; height: 1px; background: currentColor; content: ""; }
+.x-mem-seg [data-option="timeline"] i { border-left: 1px solid currentColor; }
+.x-mem-seg [data-option="timeline"] i::before { position: absolute; top: 3px; left: 1px; width: 7px; height: 3px; background: currentColor; content: ""; }
+.x-mem-ask { padding: 4px var(--x-pad); }
+
+/* One foot for the page, under the list and the graph: the list's own is not drawn. */
+.x-mem .x-list-foot { display: none; }
+.x-mem-foot { display: flex; flex: none; align-items: center; gap: 12px; min-height: 32px; padding: 0 var(--x-pad, 20px); border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
+.x-mem-foot [data-testid="loaded"]:empty { display: none; }
+.x-mem-hints { white-space: nowrap; }
+
+/* ---- the graph: its own styles draw it; the page gives it its box ---- */
+.x-mem-graph { position: relative; min-width: 0; min-height: 0; height: 100%; --surface: var(--bg); }
+
+/* ---- the inspector's body ---- */
+.x-mem-text { margin: 2px 0 10px; font-size: 17px; font-weight: 500; line-height: 1.35; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.x-mem-text[data-mark="settled"] { color: var(--muted); text-decoration: line-through; }
+.x-mem-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 4px; font-size: 12.5px; color: var(--muted); }
+.x-mem-state > span:first-child:not(.x-state) { color: var(--ink); }
+.x-mem-state > * + time::before, .x-mem-state > * + span::before { display: inline-block; width: 2px; height: 2px; margin-right: 8px; background: var(--muted); vertical-align: middle; content: ""; }
+.x-mem-sec h3 { margin: 16px 0 6px; font: 400 10.5px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.x-mem-sec-n { letter-spacing: 0; }
+.x-mem-line { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
+.x-mem-grow { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-mem-note { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.x-mem-when { flex: none; min-width: 104px; font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.x-mem-link { color: var(--ink); text-decoration: none; }
+.x-mem-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.x-mem-old { color: var(--muted); text-decoration: line-through; }
+.x-mem-pending { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+
+.x-mem-form { display: flex; flex-direction: column; gap: 8px; }
+.x-mem-label { font: 400 10.5px/1.4 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.x-mem-form textarea { width: 100%; min-height: 112px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
+.x-mem-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.x-mem-kinds .x-chip[aria-checked="true"] { border-color: var(--ink); background: var(--chip); color: var(--ink); font-weight: 500; }
+.x-mem-error { margin: 0; font-size: 12.5px; color: var(--danger); }
+.x-mem-form-foot { display: flex; gap: 8px; margin-top: 4px; }
+
+/* ---- forgotten ---- */
+.x-mem-fg-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.x-mem-fg-table th { height: 28px; padding: 0 8px; font: 400 10.5px/1 var(--mono); letter-spacing: 0.04em; text-align: left; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.x-mem-fg-table td { height: 34px; padding: 6px 8px; color: var(--muted); vertical-align: middle; white-space: nowrap; }
+.x-mem-fg-table tr { border-bottom: 1px dashed var(--line); }
+.x-mem-fg-table td.x-mem-fg-text { width: 60%; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+.x-mem-fg-hidden { color: var(--tone-2); letter-spacing: 2px; }
+.x-mem-fg-acts { text-align: right; }
+.x-mem-fg-acts .x-link + .x-link { margin-left: 12px; }
+.x-mem-fg-ask { padding: 6px var(--x-pad, 20px); border-bottom: 1px dashed var(--line-strong); }
+div.x-mem-fg-row { display: flex; align-items: center; height: 34px; padding: 0 var(--x-pad, 20px); border-bottom: 1px dashed var(--line); }
+/* On the grid of the other lists: the first and the last cell start and end at the page's margin. */
+.x-mem-fg-table th:first-child, .x-mem-fg-table td:first-child { padding-left: var(--x-pad, 20px); }
+.x-mem-fg-table th:last-child, .x-mem-fg-table td:last-child { padding-right: var(--x-pad, 20px); }
+
+@media (max-width: 767px) {
+  .x-mem-rail .x-list[data-lines="two"] { --x-row: 72px; }
+  .x-mem-rail .x-list[data-lines="two"] tbody td.x-cell-name:not(:has(> .x-icon)) { padding-right: 0; padding-left: 0; font-size: 14px; }
+  .x-mem-body { height: calc(100dvh - 300px); }
+  /* A phone draws no key hints: a foot with nothing to say takes no line of the screen. */
+  .x-mem-foot:not(:has(.x-link, [role="alert"], [data-testid="loaded"]:not(:empty))) { display: none; }
+  .x-mem-fg-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .x-mem-fg-table, .x-mem-fg-table tbody, .x-mem-fg-table tr, .x-mem-fg-table td { display: block; width: auto; height: auto; }
+  .x-mem-fg-table td.x-mem-fg-text { width: auto; }
+  .x-mem-fg-table td, .x-mem-fg-table td:first-child, .x-mem-fg-table td:last-child { padding: 2px var(--x-pad, 20px); border-bottom: 0; white-space: normal; }
+  .x-mem-fg-table tr { padding: 8px 0; }
+  .x-mem-fg-acts { text-align: left; }
+}
+@media (pointer: coarse) {
+  .x-mem-kinds .x-chip, .x-mem-form-foot .x-button { min-width: 44px; min-height: 44px; }
+  .x-mem-fg-acts .x-link, .x-mem-settled .x-link, .x-mem-line .x-link, .x-mem-foot .x-link, .x-mem-unread .x-link, .x-mem-profile { display: inline-flex; align-items: center; min-height: 44px; }
+}

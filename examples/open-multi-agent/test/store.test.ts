@@ -9,8 +9,10 @@ import { type Connect, storeCases } from "./cases.ts";
 import { filesApi, SPACE } from "./files-api.ts";
 
 const api = filesApi();
+/** The SDK's waits before a retry are skipped: eight of them take about 20 seconds. */
+const sleep = async () => undefined;
 const connect: Connect = (wrap = (send) => send) =>
-  new Mirabase({ baseUrl: "http://127.0.0.1:4010", apiKey: "not-a-key", spaceId: SPACE, fetch: wrap(api) });
+  new Mirabase({ baseUrl: "http://127.0.0.1:4010", apiKey: "not-a-key", spaceId: SPACE, fetch: wrap(api), sleep });
 
 storeCases("in memory", connect);
 

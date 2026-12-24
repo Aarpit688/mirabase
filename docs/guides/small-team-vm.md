@@ -62,5 +62,6 @@ In `.self-host/engine.env`; [Environment variables](../environment-variables.md)
 
 Move to [Kubernetes](kubernetes-production.md) when one of these holds: imports keep the queue busy for hours
 (`MirabaseQueueBacklog`), you need the API to survive a VM restart, or the data no longer fits one disk. The data
-moves with a backup and restore: a dump of the main database, a copy of the bucket with any S3-compatible copy
-tool, and the vector index is rebuilt on the new side ([Rebuild the vector index](../operations.md#rebuild-the-vector-index)).
+moves with a backup and restore: a dump of the main database (with a role for backups,
+[Database roles](../self-hosting.md#database-roles)), a copy of the bucket with any S3-compatible copy tool, and the
+vector index is rebuilt on the new side ([Rebuild the vector index](../operations.md#rebuild-the-vector-index)).

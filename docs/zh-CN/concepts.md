@@ -170,7 +170,7 @@ Entry 是一份来源的稳定身份：文件、网址或一段文本。每次�
 <a id="files"></a>
 ## 文件
 
-有路径的 Entry 即文件。路径即身份：两个路径存放相同的字节即为两个文件。重命名和移动不会改变 Entry id。Entry 也可以没有路径，例如通过 `ingest` 导入的网址和文本，此时其 `file` 为 `null`。
+有路径的 Entry 即文件。路径即身份：两个路径存放相同的字节即为两个文件。重命名和移动不会改变 Entry id。文件名和正文一起被检索，重命名后按新名字检索。自带标题的 PDF 和电子书按自带的标题检索，不按文件名。Entry 也可以没有路径，例如通过 `ingest` 导入的网址和文本，此时其 `file` 为 `null`。
 
 **有路径用 `files`，按 id 用 `entries`**，两者的读取参数相同。详见 [文件与版本](https://mirabase.io/zh/developers/files)。
 
@@ -185,7 +185,7 @@ Entry 是一份来源的稳定身份：文件、网址或一段文本。每次�
 | `readable` | 已提交 | 按路径或 id 读取原件 |
 | `searchable` | 请求体中 64 KiB 以内的文本已进入新鲜缓冲 | 词法检索 |
 | `indexed` | 处理完成 | 全文检索、向量检索和重排检索 |
-| `failed` | 处理失败，字节仍可读 | 读取原件，或调用 `reprocess` |
+| `failed` | 处理失败，字节仍可读 | 读取原件，或调用 `reprocess`。若仅索引失败（`embedding_unavailable`、`indexing_interrupted`），原本 `searchable` 的文本仍可按字词搜到 |
 
 写入在处理完成之前就已提交。需要等待处理完成时，在写入请求中传入 `Prefer: wait=N`（见 `PUT /v2/spaces/{space_id}/files`）。`N` 最多 10 秒；对话 `ingest` 带 `for=memories` 时最多 30 秒；超出返回 `422 validation_error`（见 [Waiting for processing](../api.md#waiting-for-processing)）。
 

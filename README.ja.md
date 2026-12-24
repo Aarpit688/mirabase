@@ -119,7 +119,7 @@ Mirabase は、Apache-2.0 ライセンスで公開されている AI エージ�
 
 **ファイルが変わったとき、エージェントはどうやって同期を保つのか？** チームが `launch.md` のリリース日を金曜から月曜に変えたとします。次のエージェントは現在のバージョンで月曜を見つけ、差分を確認し、`POST /v2/retrieval/context` を呼び出してトークン予算内の出典付きパッセージを受け取ります。言語モデルを接続すると、Mirabase はバックグラウンドでメモリを抽出し、それぞれをソースのバージョンと文に結び付け、ファイルが変わると更新します。
 
-**ソースに結び付いた 1 つのコンテキスト層。** Mirabase はファイル、ナレッジ、メモリを同じデータ上に構築し、ファイルが変わるたびにメモリをバックグラウンドで更新します。そのため Claude Code、Codex、その他の MCP クライアントが同じ Space を読み書きします。エージェントを切り替えたり作業を引き継いだりしても、次のエージェントは同じファイル、ナレッジ、メモリから作業を始めます。この層がなければ、ファイル、検索インデックス、メモリストア、各エージェントのメモは別々に保管されます。ソースファイルが変わっても、そこから作られたメモリは更新されず、同じネットワーク内のエージェントが異なる事実に基づいて動くことになります。
+**ソースに結び付いた 1 つのコンテキスト層。** Mirabase はファイル、ナレッジ、メモリを同じデータ上に構築し、言語モデルを接続すると、ファイルが変わるたびにメモリをバックグラウンドで更新します。そのため Claude Code、Codex、その他の MCP クライアントが同じ Space を読み書きします。エージェントを切り替えたり作業を引き継いだりしても、次のエージェントは同じファイル、ナレッジ、メモリから作業を始めます。この層がなければ、ファイル、検索インデックス、メモリストア、各エージェントのメモは別々に保管されます。ソースファイルが変わっても、そこから作られたメモリは更新されず、同じネットワーク内のエージェントが異なる事実に基づいて動くことになります。
 
 - **ファイルシステム。** 変更のたびに不変のバージョンが作られ、エージェントは main でもブランチでも差分比較や巻き戻しができます。ファイルと会話は REST または MCP で届きます。
 - **ナレッジベース。** main に書き込んだテキストは次のリクエストから単語で検索できます。その後ワーカーがファイルの各バージョンを表も含めて解析し、全文検索とセマンティック検索のためにインデックス化します。
@@ -245,9 +245,11 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 エンジンイメージは Docker Hub でも [`mirabase/mirabase-engine`](https://hub.docker.com/r/mirabase/mirabase-engine) として公開されています。Docker Hub のイメージでスターターを起動するには、`mirabase` ディレクトリで次を実行します：
 
 ```bash
-echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6' >> .env
+echo 'MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8' >> .env
 docker compose -f compose.quickstart.yml up -d --wait
 ```
+
+`.env` のこの行があるかぎり、エンジンはそのバージョンのままです。[アップグレード](docs/self-hosting.md#upgrading)するときは、新しいバージョンに書き換えるか、行を削除してリリース既定のイメージを使ってください。
 
 続いて、`mirabase` ディレクトリでエージェントを接続し、コンソールを開きます。
 
@@ -268,12 +270,12 @@ docker compose -f compose.quickstart.yml up -d --wait
 コマンド 1 つで Mirabase を試すには、オールインワンイメージ [`mirabase/mirabase`](https://hub.docker.com/r/mirabase/mirabase) を使います。エンジン、データベース、小型の埋め込みモデルが 1 つのコンテナで動きます：
 
 ```bash
-docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.6
+docker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase mirabase/mirabase:0.11.8
 docker logs -f mirabase                                               # "Mirabase is ready" が表示されたら Ctrl-C
 docker exec mirabase node /app/dist/starter/main.js demo
 ```
 
-オールインワンイメージは Docker Hub で公開されています。このコマンドは `0.11.6` を実行し、エンジンのすべてのリリースは[リリースページ](https://github.com/mirabase/mirabase/releases)に一覧があります。
+オールインワンイメージは Docker Hub で公開されています。エンジンのすべてのリリースは[リリースページ](https://github.com/mirabase/mirabase/releases)に一覧があります。
 
 初回起動時に埋め込みモデル（610 MiB）がボリュームにダウンロードされます。デモは `/demo/launch.md` を書き込んで編集し、ステップ 4 で編集後のバージョンと「We ship the Quokka release on Monday.」を表示します。言語モデルを接続すると、メモリと回答のステップも実行されます。
 
@@ -376,7 +378,7 @@ eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starte
 docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js demo
 ```
 
-クローンするのはリリースのタグなので、スターターはそのリリースの公開済みイメージを取得します。コードを変更するには、代わりに `main` をクローンしてください（`--branch` と `--depth` を付けません）。`main` も最新リリースの公開済みイメージを指定します。チェックアウトからビルドしたエンジンを動かすには、`MIRABASE_IMAGE=mirabase-engine:local` を設定し、`up` の行に `--build` を付けてください。ビルドにはマシンとネットワークにより約 6〜15 分かかり、12 GB のディスクと 6 GiB のメモリが必要です。代わりに Docker Hub からイメージを取得するには、`MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.6` を設定してください（手順は上記のとおりです）。[Docker Hub に新しいバージョンがあれば](https://hub.docker.com/r/mirabase/mirabase-engine/tags)、そちらを指定してください。
+クローンするのはリリースのタグなので、スターターはそのリリースの公開済みイメージを取得します。コードを変更するには、代わりに `main` をクローンしてください（`--branch` と `--depth` を付けません）。`main` も最新リリースの公開済みイメージを指定します。チェックアウトからビルドしたエンジンを動かすには、`MIRABASE_IMAGE=mirabase-engine:local` を設定し、`up` の行に `--build` を付けてください。ビルドにはマシンとネットワークにより約 6〜15 分かかり、12 GB のディスクと 6 GiB のメモリが必要です。代わりに Docker Hub からイメージを取得するには、`MIRABASE_IMAGE=docker.io/mirabase/mirabase-engine:0.11.8` を設定してください（手順は上記のとおりです）。[Docker Hub に新しいバージョンがあれば](https://hub.docker.com/r/mirabase/mirabase-engine/tags)、そちらを指定してください。
 
 </details>
 
@@ -502,6 +504,8 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
 | CLI（macOS、Linux） | `brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` または `npm install -g @mirabase/cli` | [CLI](docs/sdks.md#cli) |
 
 Debian、Ubuntu、Homebrew の Python では、SDK を仮想環境にインストールします（PEP 668）：`python3 -m venv .venv && . .venv/bin/activate && pip install mirabase`。
+
+`main` のドキュメントには、まだどのリリースにも含まれていない機能が載っていることがあります。それらは[変更履歴](CHANGELOG.md)の「Unreleased」に一覧があります。インストールしたバージョンのドキュメントは、[`v0.11.8`](https://github.com/mirabase/mirabase/tree/v0.11.8) のようなそのバージョンのタグで確認してください。
 
 クライアントは `MIRABASE_API_URL` と `MIRABASE_API_KEY` からアドレスとキーを読み取ります。スターターの値は[クイックスタート](#クイックスタート)の `eval` の行で読み込みます。`MIRABASE_API_URL` がない場合は Mirabase Cloud に接続し、Mirabase Cloud のキーが必要です。
 
@@ -846,7 +850,7 @@ mirabase web --open
 
 - **自動証明書付きのドメイン：** 名前をこのマシンに向け、ポート 80 と 443 を開け、最初の `up` の前に `MIRABASE_DOMAIN` を `.env` に書くと、同梱のプロキシが証明書を取得します（[手順](docs/self-hosting.md#docker-compose-one-machine)）。
 - **エージェントごとに専用のキー：** ルートキーをエージェントに渡さず、各エージェントにはその Space だけに限定したキーを発行します（[docs/mcp.md](docs/mcp.md#give-the-agent-its-own-key)、[キー](docs/self-hosting.md#keys)）。
-- **バックアップとアップグレード：** `./scripts/self-host.sh backup` と `restore`（スターターと単一マシン構成が対象。Kubernetes と自社のクラウドアカウントではプロバイダーのスナップショットを使います）。アップグレードは、バックアップを取り、チェックアウトを更新して `docker compose up -d --wait` を実行します（[バックアップ](docs/self-hosting.md#backups)、[アップグレード](docs/self-hosting.md#upgrading)）。
+- **バックアップとアップグレード：** `./scripts/self-host.sh backup` と `restore`（スターターと単一マシン構成が対象。Kubernetes では `./scripts/self-host-k8s.sh`、AWS では `./scripts/self-host-aws.sh` を使います）。アップグレードは、バックアップを取り、チェックアウトを更新して `docker compose up -d --wait` を実行します（[バックアップ](docs/self-hosting.md#backups)、[アップグレード](docs/self-hosting.md#upgrading)）。
 - **サイジングとスケーリング：** [サイジング](docs/self-hosting.md#sizing)、[スケーリング](docs/self-hosting.md#scaling)。
 
 </details>

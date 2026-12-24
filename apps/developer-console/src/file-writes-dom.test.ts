@@ -1,311 +1,230 @@
 import assert from "node:assert/strict"
 import { after, before, beforeEach, test } from "node:test"
-import { act, createElement, useState, type Context, type ReactNode } from "react"
-import type { Root } from "react-dom/client"
-import { Window } from "happy-dom"
-import { createServer, type ViteDevServer } from "vite"
+import { act, type ComponentType } from "react"
 
-import type { Transport } from "./upload.ts"
+import { click, control, fileOf, has, json, key, PAGE_PROPS, rowNames, rowOf, startKit, text, type, until, type Kit, type Props } from "./pages/files/test-kit.ts"
 
-// Upload, New folder, New file and Edit on the Files page: real clicks, real requests to a fake engine. The environment
-// is the one `delete-dom.test.ts` uses. The pages load the hosted edition here (`#edition` without the local condition),
-// and the components are driven directly for the local flow; `file-writes-hosted-dom.test.ts` checks the Cloud console's
-// Files page, which shows the actions disabled with the reason.
+// What a person writes from the Files page: uploads through the dock (its target line, a folder's Upload here), a new
+// folder, a rename, a move of ticked files, and the form of a new file.
 
-type I18n = typeof import("./i18n.ts")
-type Language = import("./i18n.ts").Language
-type Writes = typeof import("./file-writes.tsx")
-
-const window = new Window({ url: "https://console.test/files", width: 1280, height: 900 })
-const DOM_GLOBALS = [
-  "window", "document", "location", "history", "sessionStorage", "localStorage", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame",
-  "Node", "Element", "HTMLElement", "HTMLButtonElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLIFrameElement", "Text", "Event",
-  "KeyboardEvent", "MouseEvent", "FocusEvent", "InputEvent", "MutationObserver",
-] as const
-for (const name of DOM_GLOBALS) {
-  Object.defineProperty(globalThis, name, { value: (window as unknown as Record<string, unknown>)[name], configurable: true, writable: true })
-}
-Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true })
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-let server: ViteDevServer
-let resetSpaceStore: () => void = () => {}
-let createRoot: typeof import("react-dom/client").createRoot
-let i18n: I18n
-let writes: Writes
+let kit: Kit
+let Page: ComponentType<Props>
 
 before(async () => {
-  ;({ createRoot } = await import("react-dom/client"))
-  server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "silent", optimizeDeps: { noDiscovery: true }, cacheDir: "node_modules/.vite/test-file-writes-dom" })
-  i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
-  ;({ resetSpaceStore } = await server.ssrLoadModule("/src/space-store.ts") as typeof import("./space-store.ts"))
-  writes = await server.ssrLoadModule("/src/file-writes.tsx") as Writes
+  kit = await startKit("file-writes-dom")
+  const { Files } = await kit.load<{ Files: ComponentType<Props> }>("/src/pages/Files.tsx")
+  const { UploadDock } = await kit.load<{ UploadDock: ComponentType<Props> }>("/src/pages/files/UploadDock.tsx")
+  Page = kit.together(Files, UploadDock) as ComponentType<Props>
 })
-after(async () => {
-  await server.close()
-  await window.happyDOM.close()
-})
+after(async () => { await kit.close() })
+beforeEach(() => { kit.reset() })
 
-let root: Root | undefined
-beforeEach(() => {
-  if (root !== undefined) act(() => { root?.unmount() })
-  root = undefined
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  resetSpaceStore()
-})
+const FILES = [fileOf("ent_a", "/specs/a.md"), fileOf("ent_b", "/specs/b.md"), fileOf("ent_e", "/README.md")]
 
-function withLanguage(language: Language, node: ReactNode): ReactNode {
-  const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
-  return createElement(context.Provider, { value: { language, t: i18n.translator(language), setLanguage: () => undefined } }, node)
+const dock = (): HTMLElement | null => document.querySelector(".x-f-dock") as unknown as HTMLElement | null
+const targetField = (): HTMLInputElement => {
+  const field = dock()?.querySelector(".x-f-dock-target input:not([type=file])")
+  assert.ok(field, `no target line in the dock: ${text(dock() ?? document.body).slice(0, 300)}`)
+  return field as unknown as HTMLInputElement
 }
 
-async function mount(language: Language, node: ReactNode): Promise<HTMLElement> {
-  const host = document.getElementById("root") as unknown as HTMLElement
-  root = createRoot(host)
-  await act(async () => { root?.render(withLanguage(language, node)) })
-  return host
+/** Chooses files in the dock's hidden file input, as the browser's picker would. */
+async function choose(files: readonly File[]): Promise<void> {
+  const input = dock()?.querySelector('input[type="file"]') as unknown as HTMLInputElement
+  assert.ok(input, "no file input")
+  Object.defineProperty(input, "files", { value: files, configurable: true })
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true }) as unknown as Event) })
 }
 
-const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms) })
-async function until(what: string, check: () => boolean): Promise<void> {
-  for (let i = 0; i < 60; i += 1) {
-    if (check()) return
-    await act(async () => { await pause(50) })
+test("Upload files opens the dock on a target line for the folder in view, and a chosen file is sent there", async () => {
+  const sent: string[] = []
+  const { api } = kit.engine({ entries: FILES, routes: { "PUT *": (url, init) => { sent.push(`${url.searchParams.get("path") ?? ""} ${new Headers(init?.headers).get("if-none-match") ?? ""}`); return json({ entry: { id: "ent_new" }, version_id: "ver_1" }, 201) } } })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the list", () => rowNames().includes("README.md"))
+  assert.equal(dock()?.querySelector(".x-f-dock-target") ?? null, null, "the target line is not there before it is asked for")
+  await click(document.querySelector('button[data-primary="true"]') as unknown as Element)
+  await until("the target line", () => dock()?.querySelector(".x-f-dock-target") != null)
+  assert.match(text(dock() as HTMLElement), /Upload to/u)
+  assert.equal(targetField().value, "/")
+  await type(targetField(), "/specs")
+  await choose([new File(["hello"], "hello.md", { type: "text/markdown" })])
+  await until("the upload", () => sent.length === 1)
+  // The name is joined to the folder that was typed; a file of that name is not replaced unless the person says so.
+  assert.deepEqual(sent, ["/specs/hello.md *"])
+  await until("the result", () => /1 file uploaded/u.test(text(dock() as HTMLElement)))
+  assert.match(control("Open", dock() as HTMLElement).getAttribute("href") ?? "", /open=file(:|%3A)ent_new/u)
+  assert.equal(dock()?.querySelector(".x-f-dock-target") ?? null, null, "the target line closes once files are chosen")
+})
+
+test("closing the dock takes the finished files away; those still waiting stay in it and are sent, and then it closes empty", async () => {
+  const { uploadQueue } = await kit.load<typeof import("./shell/upload-store.ts")>("/src/shell/upload-store.ts")
+  const sent: string[] = []
+  const answers: (() => void)[] = []
+  // Each file is on its way until the test lets it arrive; the first one is refused.
+  const { api } = kit.engine({ entries: FILES, routes: { "PUT *": ((url: URL) => {
+    const at = sent.push(url.searchParams.get("path") ?? "")
+    return new Promise<Response>((resolve) => { answers.push(() => { resolve(at === 1 ? json({ error: { code: "bad_gateway", message: "x" } }, 502) : json({ entry: { id: `ent_new${String(at)}` }, version_id: "ver_1" }, 201)) }) })
+  }) as never } })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the list", () => rowNames().includes("README.md"))
+  await click(document.querySelector('button[data-primary="true"]') as unknown as Element)
+  await until("the target line", () => dock()?.querySelector(".x-f-dock-target") != null)
+  await choose(["one.md", "two.md", "three.md", "four.md"].map((name) => new File(["hello"], name, { type: "text/markdown" })))
+  const queued = () => uploadQueue().items.map((item) => `${item.file.name} ${item.state}`)
+  const arrive = async (at: number) => { await until(`file ${String(at + 1)} on its way`, () => answers.length > at); await act(async () => { answers[at]?.() }) }
+  await arrive(0)
+  await arrive(1)
+  await until("the third on its way", () => sent.length === 3)
+  assert.deepEqual(queued(), ["one.md failed", "two.md done", "three.md sending", "four.md waiting"])
+  await click(control("Clear finished uploads", dock() as HTMLElement))
+  assert.deepEqual(queued(), ["three.md sending", "four.md waiting"])
+  await arrive(2)
+  await arrive(3)
+  await until("all sent", () => queued().join() === "three.md done,four.md done")
+  assert.deepEqual(sent, ["/one.md", "/two.md", "/three.md", "/four.md"])
+  await click(control("Close", dock() as HTMLElement))
+  assert.deepEqual(queued(), [], "nothing is left for the dock to show")
+})
+
+test("the browser is asked before a reload while files are on their way, and not once they are written", async () => {
+  // Every `beforeunload` listener of the window, as the browser would hold them.
+  const asking = new Set<unknown>()
+  const add = window.addEventListener.bind(window)
+  const remove = window.removeEventListener.bind(window)
+  let most = 0
+  window.addEventListener = ((type: string, listener: EventListener, options?: boolean | AddEventListenerOptions) => { if (type === "beforeunload") { asking.add(listener); most = Math.max(most, asking.size) } add(type, listener, options) }) as typeof window.addEventListener
+  window.removeEventListener = ((type: string, listener: EventListener, options?: boolean | EventListenerOptions) => { if (type === "beforeunload") asking.delete(listener); remove(type, listener, options) }) as typeof window.removeEventListener
+  try {
+    const { api } = kit.engine({ entries: FILES, routes: { "PUT *": () => json({ entry: { id: "ent_new" }, version_id: "ver_1" }, 201) } })
+    await kit.mount("en", Page, { api, ...PAGE_PROPS })
+    await until("the list", () => rowNames().includes("README.md"))
+    await click(document.querySelector('button[data-primary="true"]') as unknown as Element)
+    await until("the target line", () => dock()?.querySelector(".x-f-dock-target") != null)
+    assert.equal(asking.size, 0, "nothing is on its way yet")
+    await choose([new File(["hello"], "hello.md", { type: "text/markdown" })])
+    await until("the result", () => /1 file uploaded/u.test(text(dock() as HTMLElement)))
+    assert.equal(most, 1, "one guard was set once a file was on its way")
+    await until("the guard is gone", () => asking.size === 0)
+  } finally {
+    window.addEventListener = add
+    window.removeEventListener = remove
   }
-  assert.fail(`timed out waiting for ${what}`)
-}
-function button(host: HTMLElement, label: string): HTMLButtonElement {
-  const found = [...host.querySelectorAll("button")].find((item) => item.textContent?.trim() === label)
-  assert.ok(found, `no button "${label}"`)
-  return found as unknown as HTMLButtonElement
-}
-const hasButton = (host: HTMLElement, label: string) => [...host.querySelectorAll("button")].some((item) => item.textContent?.trim() === label)
-async function click(target: HTMLElement): Promise<void> {
-  await act(async () => { target.click() })
-}
-async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string): Promise<void> {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value)
-    field.dispatchEvent(new Event("input", { bubbles: true }))
-  })
-}
-const text = (host: HTMLElement): string => host.textContent ?? ""
-
-// ---- a fake engine ----
-
-type Call = { readonly method: string; readonly path: string; readonly search: string; readonly headers: Record<string, string>; readonly body?: unknown }
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
-
-function recorder(handler: (call: Call) => Response): { transport: Transport; calls: Call[] } {
-  const calls: Call[] = []
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const url = new URL(String(input))
-    const headers: Record<string, string> = {}
-    new Headers(init?.headers).forEach((value, key) => { headers[key] = value })
-    const raw = init?.body
-    const body = typeof raw === "string" ? JSON.parse(raw) as unknown : raw instanceof Uint8Array ? new TextDecoder().decode(raw) : raw instanceof Blob ? raw.size : undefined
-    const call = { method: (init?.method ?? "GET").toUpperCase(), path: url.pathname, search: url.search, headers, ...(body === undefined ? {} : { body }) }
-    calls.push(call)
-    return handler(call)
-  }
-  return { transport: { baseUrl: "https://api.test", fetch: fetchImpl }, calls }
-}
-
-test("writeReason: the edition first, then the key's capability, the viewer role and the write root", () => {
-  assert.equal(writes.writeReason(false, undefined, undefined, "/"), "perm.fileWritesKey")
-  assert.equal(writes.writeReason(true, undefined, undefined, "/"), undefined)
-  assert.equal(writes.writeReason(true, ["knowledge:read"], undefined, "/"), "perm.needWrite")
-  assert.equal(writes.writeReason(true, ["knowledge:write"], { access_role: "viewer" }, "/"), "perm.viewer")
-  assert.equal(writes.writeReason(true, ["knowledge:write"], { access_role: "editor", write_root: "/team" }, "/"), "perm.outsideWriteRoot")
-  assert.equal(writes.writeReason(true, ["knowledge:write"], { access_role: "editor", write_root: "/team" }, "/team/notes"), undefined)
 })
 
-test("droppedFiles skips folders and counts them; dropFolderOf takes the row's folder", () => {
-  const file = new File(["x"], "a.md")
-  const dropped = writes.droppedFiles({
-    items: [
-      { kind: "file", getAsFile: () => file, webkitGetAsEntry: () => ({ isDirectory: false }) },
-      { kind: "file", getAsFile: () => null, webkitGetAsEntry: () => ({ isDirectory: true }) },
-      { kind: "string", getAsFile: () => null },
-    ],
-    files: [file],
-  })
-  assert.deepEqual(dropped, { files: [file], folders: 1 })
-  document.body.innerHTML = '<table><tr data-drop-folder="/notes"><td><span id="cell">a.md</span></td></tr></table>'
-  assert.equal(writes.dropFolderOf(document.getElementById("cell"), "/"), "/notes")
-  assert.equal(writes.dropFolderOf(document.body, "/here"), "/here")
+test("a folder's Upload here opens the target line on that folder", async () => {
+  const { api } = kit.engine({ entries: FILES })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the list", () => rowNames().includes("a.md"))
+  await until("the verbs", () => (rowOf("specs/").querySelector('button[aria-label="More actions"]') as unknown as HTMLButtonElement).disabled === false)
+  await click(rowOf("specs/").querySelector('button[aria-label="More actions"]') as unknown as Element)
+  await until("the menu", () => document.querySelector('[role="menu"]') !== null)
+  await click(control("Upload here"))
+  await until("the target line", () => dock()?.querySelector(".x-f-dock-target") != null)
+  assert.equal(targetField().value, "/specs/")
 })
 
-// ---- the local console: uploads, folders, edits ----
-
-function UploadHarness({ transport, files, written }: { readonly transport: Transport; readonly files: readonly File[]; readonly written: string[] }) {
-  const [folder, setFolder] = useState("/notes")
-  const uploads = writes.useUploads(transport, (item) => { written.push(item.path) })
-  return createElement("div", null,
-    createElement(writes.WriteBar, {
-      folder, onFolder: setFolder, reason: undefined, onFiles: (chosen: readonly File[]) => { uploads.add(chosen, "spc_1", folder) },
-      onNewFolder: () => undefined, onNewFile: () => undefined,
-    }),
-    createElement("button", { type: "button", onClick: () => { uploads.add(files, "spc_1", folder) } }, "queue"),
-    createElement(writes.UploadList, { uploads, onOpen: () => undefined }))
-}
-
-test("Upload: files chosen go to the current folder one by one; an existing name asks to Replace; a bad name is not sent; the next step is a question", async () => {
-  let exists = true
-  const { transport, calls } = recorder((call) => {
-    if (call.method === "PUT" && call.search.includes("b.md") && exists && call.headers["if-none-match"] === "*") {
-      return json({ error: { code: "precondition_failed", message: "exists" } }, 412)
-    }
-    return json({ entry: { id: `ent_${String(calls.length)}` }, version_id: "ver", version_created: true }, 201)
-  })
-  const written: string[] = []
-  const files = [new File(["# a"], "a.md"), new File(["# b"], "b.md"), new File(["x"], "..")]
-  const host = await mount("en", createElement(UploadHarness, { transport, files, written }))
-
-  // The bar names the folder, the current part outlined.
-  assert.equal(host.querySelector('.folder-crumb[aria-current="location"]')?.textContent, "notes")
-  assert.ok(button(host, "Upload files").classList.contains("button-primary"), "Upload is the one solid action")
-  assert.ok(!button(host, "New folder").classList.contains("button-primary"))
-
-  // The real file input: what it picks is queued for the current folder.
-  const input = host.querySelector('input[type="file"]') as unknown as HTMLInputElement
-  assert.equal(input.multiple, true)
-  await act(async () => {
-    Object.defineProperty(input, "files", { value: [new File(["c"], "c.txt")], configurable: true })
-    input.dispatchEvent(new Event("change", { bubbles: true }))
-  })
-  await until("c.txt written", () => written.includes("/notes/c.txt"))
-
-  await click(button(host, "queue"))
-  await until("settled", () => /3 of 4 written|2 of 4 written/u.test(text(host)) && !/Uploading|Queued/u.test(text(host)))
-  assert.deepEqual(written, ["/notes/c.txt", "/notes/a.md"])
-  assert.match(text(host), /A file with this name already exists here/u)
-  assert.match(text(host), /A name cannot be \. or \.\./u)
-  assert.equal(calls.filter((call) => call.method === "PUT").length, 3, "the bad name is never sent")
-  assert.equal(calls[0]?.headers["content-type"], "text/plain")
-  assert.equal(calls[1]?.headers["content-type"], "text/markdown")
-
-  exists = false
-  await click(button(host, "Replace"))
-  await until("replaced", () => written.includes("/notes/b.md"))
-  const replace = calls.at(-1)
-  assert.equal(replace?.headers["if-none-match"], undefined, "Replace sends no condition")
-  await until("summary", () => /3 of 4 written/u.test(text(host)))
-  const next = host.querySelector("a.next-link")
-  assert.equal(next?.getAttribute("href"), "/?start=ask")
-  assert.equal(next?.textContent, "Ask a question →")
-  await click(button(host, "Clear list"))
-  assert.equal(host.querySelector(".upload-list"), null, "Clear list drops what is finished; the refused name goes with it")
+test("a file that is already there fails with the reason, and Replace sends it again without the guard", async () => {
+  const sent: string[] = []
+  const { api } = kit.engine({ entries: FILES, routes: { "PUT *": (_url, init) => {
+    const guard = new Headers(init?.headers).get("if-none-match")
+    sent.push(guard ?? "none")
+    return guard === "*" ? json({ error: { code: "precondition_failed", message: "exists" } }, 412) : json({ entry: { id: "ent_a" }, version_id: "ver_2" })
+  } } })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the list", () => rowNames().includes("README.md"))
+  await click(document.querySelector('button[data-primary="true"]') as unknown as Element)
+  await until("the target line", () => dock()?.querySelector(".x-f-dock-target") != null)
+  await choose([new File(["x"], "README.md", { type: "text/markdown" })])
+  await until("the reason", () => /A file with this name is already there\./u.test(text(dock() as HTMLElement)))
+  assert.equal(has("Retry", dock() as HTMLElement), false, "trying again would fail the same way")
+  await click(control("Replace", dock() as HTMLElement))
+  await until("the second request", () => sent.length === 2)
+  assert.deepEqual(sent, ["*", "none"])
+  await until("the result", () => /1 file uploaded/u.test(text(dock() as HTMLElement)))
 })
 
-test("a console that only adds files: no New folder, no Replace, and a file over the limit is refused with the way that takes it", async () => {
-  const { transport, calls } = recorder(() => json({ error: { code: "precondition_failed", message: "exists" } }, 412))
-  const big = new File(["x"], "big.bin")
-  Object.defineProperty(big, "size", { value: 17 * 1024 * 1024 })
-  function AddOnly() {
-    const uploads = writes.useUploads(transport as never, () => undefined, 16 * 1024 * 1024)
-    return createElement("div", {},
-      createElement(writes.WriteBar, { folder: "/", onFolder: () => undefined, reason: undefined, onFiles: () => undefined, onNewFile: () => undefined }),
-      createElement("button", { onClick: () => { uploads.add([new File(["# a"], "a.md"), big], "spc_1", "/") } }, "queue"),
-      createElement(writes.UploadList, { uploads, onOpen: () => undefined, replaces: false }))
-  }
-  const host = await mount("en", createElement(AddOnly))
-  assert.deepEqual([...host.querySelectorAll(".write-bar-actions button")].map((item) => item.textContent), ["Upload files", "New file"])
-  await click(button(host, "queue"))
-  await until("refused", () => /already exists here/u.test(text(host)))
-  assert.equal(calls.length, 1, "the large file is never sent")
-  assert.equal(calls[0]?.headers["if-none-match"], "*")
-  assert.match(text(host), /Upload files over 16 MiB with the CLI or an SDK/u)
-  assert.ok(![...host.querySelectorAll(".upload-list button")].some((item) => /Replace|Retry/u.test(item.textContent ?? "")), "nothing offered that cannot work here")
+test("New folder asks for a name in the place of the filter bar and creates the folder", async () => {
+  const { api, bodies } = kit.engine({ entries: FILES })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the list", () => rowNames().includes("README.md"))
+  await click(control("New"))
+  await until("the menu", () => document.querySelector('[role="menu"]') !== null)
+  await click(control("Folder"))
+  await until("the form", () => document.querySelector(".x-f-formbar") !== null)
+  const bar = document.querySelector(".x-f-formbar") as unknown as HTMLElement
+  assert.match(text(bar), /New folder in \//u)
+  assert.equal(document.querySelector(".x-filterbar"), null, "the form takes the bar's place")
+  // A name with a slash is refused in words before anything is sent.
+  await type(bar.querySelector("input") as unknown as Element, "a/b")
+  await click(control("Create folder", bar))
+  await until("the reason", () => bar.querySelector('[role="alert"]') !== null)
+  assert.equal(bodies.length, 0)
+  await type(bar.querySelector("input") as unknown as Element, "plans")
+  await click(control("Create folder", bar))
+  await until("the request", () => bodies.length === 1)
+  assert.deepEqual(bodies[0]?.body, { operations: [{ op: "mkdir", path: "/plans" }] })
+  await until("the bar is back", () => document.querySelector(".x-f-formbar") === null)
+  assert.equal(kit.notice(), "Created plans/")
 })
 
-test("New folder: the name is checked, then one mkdir under the current folder", async () => {
-  const { transport, calls } = recorder(() => json({ data: [] }))
-  const created: string[] = []
-  const host = await mount("en", createElement(writes.NewFolderForm, {
-    transport, spaceId: "spc_1", folder: "/notes", onCreated: (path: string) => { created.push(path) }, onCancel: () => undefined,
-  }))
-  const field = host.querySelector("input") as unknown as HTMLInputElement
-  assert.equal(document.activeElement, field, "the field has focus")
-  await type(field, "a/b")
-  await click(button(host, "Create folder"))
-  assert.match(text(host), /cannot contain \//u)
-  assert.equal(calls.length, 0)
-  await type(field, "2026")
-  await click(button(host, "Create folder"))
-  await until("created", () => created.length === 1)
-  assert.deepEqual(created, ["/notes/2026"])
-  assert.deepEqual(calls[0]?.body, { operations: [{ op: "mkdir", path: "/notes/2026" }] })
+test("Rename moves the file to its new name in the same folder; Escape leaves the form", async () => {
+  kit.reset("/files?open=file:ent_a&do=rename")
+  const { api, bodies } = kit.engine({ entries: FILES, routes: { "GET /v2/entries/ent_a/content": () => new Response("# A\n", { headers: { "content-type": "text/markdown" } }) } })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the form", () => document.querySelector(".x-inspector .x-f-form") !== null)
+  const form = document.querySelector(".x-inspector .x-f-form") as unknown as HTMLElement
+  const field = form.querySelector("input") as unknown as HTMLInputElement
+  assert.equal(field.value, "a.md")
+  await type(field, "pricing.md")
+  await click(control("Rename", form))
+  await until("the request", () => bodies.length === 1)
+  assert.deepEqual(bodies[0]?.body, { operations: [{ op: "move", from: "/specs/a.md", to: "/specs/pricing.md" }] })
+  await until("the form closes", () => !/do=rename/u.test(location.search))
+  assert.equal(kit.notice(), "Renamed to pricing.md")
+
+  kit.reset("/files?open=file:ent_b&do=rename")
+  const second = kit.engine({ entries: FILES })
+  await kit.mount("en", Page, { api: second.api, ...PAGE_PROPS })
+  await until("the form", () => document.querySelector(".x-inspector .x-f-form") !== null)
+  await key(document.querySelector(".x-inspector .x-f-form input") as unknown as Element, "Escape")
+  await until("the form closes", () => !/do=rename/u.test(location.search))
+  assert.match(location.search, /open=file(:|%3A)ent_b/u, "the file stays open")
+  assert.equal(second.bodies.length, 0)
 })
 
-test("Edit: opens with the ETag, saves with If-Match; a conflict keeps the text and offers Reload file; after reload the save goes through", async () => {
-  let version = 1
-  let conflictOnce = true
-  const { transport, calls } = recorder((call) => {
-    if (call.method === "GET") {
-      return new Response(`# Notes v${String(version)}\n`, { headers: { "content-type": "text/plain; charset=utf-8", etag: `"ver_${String(version)}"`, "x-mirabase-upstream-type": "text/markdown" } })
-    }
-    if (conflictOnce) {
-      conflictOnce = false
-      version = 2
-      return json({ error: { code: "precondition_failed", message: "changed" } }, 412)
-    }
-    version += 1
-    return json({ entry: { id: "ent_1" }, version_id: `ver_${String(version)}`, version_created: true }, 200, { etag: `"ver_${String(version)}"` })
-  })
-  const saved: string[] = []
-  const host = await mount("en", createElement(writes.TextEditor, {
-    transport, spaceId: "spc_1", target: { kind: "edit", path: "/notes/a.md" }, onSaved: (_r: unknown, path: string) => { saved.push(path) }, onClose: () => undefined,
-  }))
-  await until("opened", () => (host.querySelector("textarea") as unknown as HTMLTextAreaElement | null)?.value === "# Notes v1\n")
-  const area = host.querySelector("textarea") as unknown as HTMLTextAreaElement
-  assert.equal(button(host, "Save").disabled, true, "nothing to save yet")
-  assert.ok(button(host, "Save").classList.contains("button-primary"))
-
-  await type(area, "# Notes v1\nmine\n")
-  assert.match(text(host), /Unsaved changes/u)
-  await click(button(host, "Save"))
-  await until("conflict", () => /changed after you opened it/u.test(text(host)))
-  assert.equal(calls[1]?.headers["if-match"], '"ver_1"')
-  assert.equal(calls[1]?.headers["content-type"], "text/markdown")
-  assert.equal(area.value, "# Notes v1\nmine\n", "the text stays in the box")
-  assert.equal(saved.length, 0)
-
-  await click(button(host, "Reload file"))
-  await until("reloaded", () => (host.querySelector("textarea") as unknown as HTMLTextAreaElement).value === "# Notes v2\n")
-  await type(host.querySelector("textarea") as unknown as HTMLTextAreaElement, "# Notes v2\nmine\n")
-  await click(button(host, "Save"))
-  await until("saved", () => saved.length === 1)
-  assert.equal(calls.at(-1)?.headers["if-match"], '"ver_2"')
-  assert.equal(calls.at(-1)?.body, "# Notes v2\nmine\n")
-  assert.match(text(host), /Saved \/notes\/a\.md/u)
+test("ticked files are moved to a folder in one request", async () => {
+  kit.reset("/files?view=flat")
+  const { api, bodies } = kit.engine({ entries: FILES })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the list", () => rowNames().length === 3)
+  await click(rowOf("a.md").querySelector('input[type="checkbox"]') as unknown as Element)
+  await click(rowOf("b.md").querySelector('input[type="checkbox"]') as unknown as Element)
+  await until("the selection", () => /2 selected/u.test(text()))
+  await click(control("Move", document.querySelector(".x-selectionbar") as unknown as HTMLElement))
+  await until("the form", () => document.querySelector(".x-f-formbar") !== null)
+  const bar = document.querySelector(".x-f-formbar") as unknown as HTMLElement
+  assert.equal((bar.querySelector("input") as unknown as HTMLInputElement).value, "/specs")
+  await type(bar.querySelector("input") as unknown as Element, "/archive/")
+  await click(control("Move", bar))
+  await until("the request", () => bodies.length === 1)
+  assert.deepEqual(bodies[0]?.body, { operations: [{ op: "move", from: "/specs/a.md", to: "/archive/a.md" }, { op: "move", from: "/specs/b.md", to: "/archive/b.md" }] })
+  assert.equal(kit.notice(), "Moved to archive/")
 })
 
-test("New file: name and text, created with If-None-Match: * and the type of its name", async () => {
-  const { transport, calls } = recorder(() => json({ entry: { id: "ent_9" }, version_id: "ver_1", version_created: true }, 201, { etag: '"ver_1"' }))
-  const saved: string[] = []
-  const host = await mount("en", createElement(writes.TextEditor, {
-    transport, spaceId: "spc_1", target: { kind: "new", folder: "/notes" }, onSaved: (_r: unknown, path: string) => { saved.push(path) }, onClose: () => undefined,
-  }))
-  const name = host.querySelector(".editor-name input") as unknown as HTMLInputElement
-  assert.equal(document.activeElement, name)
-  await type(name, "plan.md")
-  await type(host.querySelector("textarea") as unknown as HTMLTextAreaElement, "# Plan\n")
-  await click(button(host, "Save"))
-  await until("saved", () => saved.length === 1)
-  assert.deepEqual(saved, ["/notes/plan.md"])
-  assert.equal(calls[0]?.search, "?path=%2Fnotes%2Fplan.md")
-  assert.equal(calls[0]?.headers["if-none-match"], "*")
-  assert.equal(calls[0]?.headers["content-type"], "text/markdown; charset=utf-8")
-})
-
-test("Edit refuses a file that is not UTF-8 text, with the reason and no Save", async () => {
-  const { transport } = recorder(() => new Response(new Uint8Array([0xff, 0xfe, 0xfd]), { headers: { "content-type": "text/plain", etag: '"v"' } }))
-  const host = await mount("zh", createElement(writes.TextEditor, {
-    transport, spaceId: "spc_1", target: { kind: "edit", path: "/a.txt" }, onSaved: () => undefined, onClose: () => undefined,
-  }))
-  await until("refused", () => /不是 UTF-8 文本/u.test(text(host)))
-  assert.equal(hasButton(host, "保存"), false)
-  assert.equal(hasButton(host, "关闭"), true)
+test("New file opens its form over the list, in the folder in view, and closing it leaves the address clean", async () => {
+  kit.reset("/files?path=/specs/")
+  const { api } = kit.engine({ entries: FILES })
+  await kit.mount("en", Page, { api, ...PAGE_PROPS })
+  await until("the list", () => rowNames().includes("a.md"))
+  await click(control("New"))
+  await until("the menu", () => document.querySelector('[role="menu"]') !== null)
+  await click(control("File"))
+  await until("the form", () => document.querySelector('section[aria-label="New file"]') !== null)
+  assert.match(location.search, /new=file/u)
+  const form = document.querySelector('section[aria-label="New file"]') as unknown as HTMLElement
+  assert.equal(form.getAttribute("data-width"), "full")
+  assert.match(text(form), /\/specs\//u)
+  await click(control("Close", form))
+  await until("the form closes", () => document.querySelector('section[aria-label="New file"]') === null)
+  assert.doesNotMatch(location.search, /new=/u)
 })

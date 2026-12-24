@@ -74,7 +74,13 @@ export class FakeDeveloperServer {
 
   private async handle(incoming: IncomingMessage, response: ServerResponse): Promise<void> {
     const chunks: Buffer[] = [];
-    for await (const chunk of incoming) chunks.push(chunk as Buffer);
+    try {
+      for await (const chunk of incoming) chunks.push(chunk as Buffer);
+    } catch (error) {
+      // The client gave up, or stop() closed the connection, in the middle of the body: there is nobody to answer.
+      if (!incoming.complete) return;
+      throw error;
+    }
     const url = new URL(incoming.url ?? "/", "http://fake");
     const request: RecordedRequest = {
       method: incoming.method ?? "GET",

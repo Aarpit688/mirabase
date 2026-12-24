@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { translator, type MessageKey } from "./i18n.ts"
-import { canReprocess, canReprocessCode, failureReasonText, fileStateOf, processingSummaryText } from "./processing.ts"
+import { canReprocess, canReprocessCode, failureLead, failureReasonText, fileStateOf, processingSummaryText } from "./processing.ts"
 import { ALIASES, knownRoute, routeEntry, routeOf, ROUTES } from "./routes.ts"
 import { formatBytes } from "./snippets.ts"
 import { AGE_DAYS_MAX, formatAge, formatDate, formatDateTime, formatLogTime, formatMonth, formatShortDate, formatTimestamp, formatUtcDay } from "./time.ts"
@@ -92,9 +92,19 @@ test("processing: one state per file, a summary line in a fixed order, failure s
 })
 
 test("reprocessing is offered where a second try can help", () => {
-  for (const code of ["extraction_timeout", "url_fetch_failed", "not_configured", "internal_error", "something_new"]) assert.equal(canReprocess(code), true, code)
+  for (const code of ["extraction_timeout", "url_fetch_failed", "not_configured", "embedding_unavailable", "indexing_interrupted", "internal_error", "something_new"]) assert.equal(canReprocess(code), true, code)
   for (const code of ["document_too_large", "upload_type_mismatch", "unsupported_input", "no_chunks", "url_no_readable_content"]) assert.equal(canReprocessCode(code), false, code)
   assert.equal(canReprocess(undefined, "failed"), true, "the entry-based form is unchanged")
+})
+
+test("a failed file says what still works: found by its words, unknown, or not at all", () => {
+  assert.equal(failureLead("embedding_unavailable", true), "detail.indexFailedWords")
+  assert.equal(failureLead("embedding_unavailable", false), "detail.indexFailed")
+  assert.equal(failureLead("indexing_interrupted"), "detail.indexFailed")
+  assert.equal(failureLead("no_chunks"), undefined)
+  assert.equal(failureLead("no_chunks", true), undefined)
+  assert.equal(failureLead(undefined), undefined)
+  assert.match(failureReasonText("embedding_unavailable", "en"), /embedding service/u)
 })
 
 test("storage is written in binary units", () => {

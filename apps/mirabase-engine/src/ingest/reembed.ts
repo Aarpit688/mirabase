@@ -4,6 +4,7 @@ import { embedderDimensions, type EmbedKind } from "../adapters/embedding.js"
 import { guardTenantLifecycleWrite } from "../db/tenant-lifecycle-fence.js"
 import { sweepDeletedEntryCueEmbeddings } from "../memory/applicability-cue-embeddings.js"
 import type { Engine } from "../engine.js"
+import { EMBEDDED_TITLE_KEY } from "../entries/file-title.js"
 import { log } from "../observability/logger.js"
 import { runWithProviderStage } from "../observability/provider-calls.js"
 import { parseProcessingArtifactId, ProviderRateLimitError, RATE_LIMIT_BACKOFF_SECONDS } from "../processing-contracts.js"
@@ -205,7 +206,7 @@ export async function reembedStaleEmbeddings(engine: Engine, batchSize = REEMBED
       version_id: string
       tenant: string
     }>(
-      `SELECT e.chunk_id, c.text, d.title, c.entry_id, c.version_id, en.tenant
+      `SELECT e.chunk_id, c.text, COALESCE(d.meta ->> '${EMBEDDED_TITLE_KEY}', d.title) AS title, c.entry_id, c.version_id, en.tenant
        FROM embeddings e
        JOIN chunks c ON c.id = e.chunk_id
        JOIN documents d ON d.id = c.document_id
@@ -223,7 +224,8 @@ export async function reembedStaleEmbeddings(engine: Engine, batchSize = REEMBED
     for (const row of stale.rows) rowsByTenant.set(row.tenant, [...(rowsByTenant.get(row.tenant) ?? []), row])
     const updatesByTenant = new Map<string, ReembeddedChunk[]>()
     for (const [tenant, rows] of rowsByTenant) {
-      // The same contextual chunk text as runIndex: the title goes into every chunk's vector.
+      // The same contextual chunk text as runIndex: the title goes into every chunk's vector. After a rename that is
+      // the old name, as the document still records (`entries/file-title.ts`); the projection queued below replaces it.
       const indexTexts = rows.map((row) => {
         const title = row.title?.trim() ?? ""
         return title === "" ? row.text : `${title}\n${row.text}`

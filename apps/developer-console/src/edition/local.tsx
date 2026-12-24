@@ -14,7 +14,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { ApiError, createApi, type Api, type Session } from "../api.ts"
 import { sentenceGap, useI18n } from "../i18n.ts"
 import { LocalAgentHosts } from "../pages/LocalAgentHosts.tsx"
-import { BootShell, errorText, PageHeader, Skeleton, StateBlock, Topbar, usePageTitle } from "../ui.tsx"
+import { AuthFrame, BootShell, errorText, PageHeader, Skeleton, StateBlock, usePageTitle } from "../ui.tsx"
 import { issueLocalAgentKey, localFetch, localPage, localRequest, localRole, type LocalStatus } from "./local-transport.ts"
 import type { AgentConnectProps, ConsoleProps, Edition, EditionPageProps, PageFilter } from "./types.ts"
 
@@ -34,7 +34,7 @@ function LocalAgentConnect(props: AgentConnectProps) {
  * queue. Tasks is listed only where the engine has task records (`routeShown`). Billing and Connected apps need the
  * account system and are not here.
  */
-const LOCAL_ROUTES: ReadonlySet<string> = new Set(["/", "/quickstart", "/files", "/knowledge", "/memory", "/context", "/tasks", "/keys", "/spaces", "/team", "/reviews", "/usage", "/connections", "/processing", "/logs"])
+const LOCAL_ROUTES: ReadonlySet<string> = new Set(["/", "/quickstart", "/files", "/knowledge", "/memory", "/context", "/keys", "/spaces", "/team", "/reviews", "/usage", "/connections", "/processing", "/logs"])
 
 /**
  * Pages a key that does not administer the engine cannot use: Quickstart, API keys, Members and Connected agents issue
@@ -86,9 +86,7 @@ function Console({ api, Shell, onSessionLost }: ConsoleProps) {
   if (boot.state === "loading") return <BootShell />
   if (boot.state === "failed") {
     return (
-      <div className="app">
-        <Topbar />
-        <main className="content" id="main">
+      <AuthFrame>
           <StateBlock
             tone="error" title={t(`local.${boot.problem}.title`)}
             action={<button type="button" className="button button-primary" onClick={() => { void start() }}>{t("common.retry")}</button>}
@@ -96,8 +94,7 @@ function Console({ api, Shell, onSessionLost }: ConsoleProps) {
             {/* Never the server's own English text: one translated sentence (`errorText`). */}
             {t(`local.${boot.problem}.body`, { url: localPage.apiUrl })}{boot.problem === "other" && boot.error !== undefined ? `${sentenceGap(language)}${errorText(boot.error, language)}` : ""}
           </StateBlock>
-        </main>
-      </div>
+      </AuthFrame>
     )
   }
   const again = () => { void start() }
@@ -193,6 +190,9 @@ export const edition: Edition = {
   fileWrites: true,
   // The same forwarding reads a file, its versions and their differences.
   fileReads: true,
+  // A file is downloaded by its address, and an older version is written back as the current one.
+  fileDownload: true,
+  fileRestore: true,
   signOut: false,
   accountLabel: localPage.apiUrl.replace(/^https?:\/\//u, ""),
   VersionNote: LocalVersions,

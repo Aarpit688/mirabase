@@ -19,6 +19,7 @@ import { authWriteIdentity } from "../../authority/write-authority.js"
 import type { AuthContext } from "../../access/auth/index.js"
 import { scopeEngine, scopedIdempotencyKey } from "../../access/tenant-scope.js"
 import { entryNotFound } from "../../entries/entry-store.js"
+import { retryWhileRowBusy, spaceWriteTransaction } from "../space-write-transaction.js"
 import {
   completeUploadWithEntry,
   readUpload,
@@ -101,12 +102,16 @@ async function receiptSpace(tx: Transaction, tenantId: string, entryId: string):
 /**
  * A completed receipt is authorized against the current binding of the result; the old pending target no longer
  * constrains a legitimate move or tombstone.
+ *
+ * Some replays, such as those of a key limited to Spaces, lock the Space and the Entry for this. They take the locks as
+ * a write does: wait briefly for a worker that holds the Entry, then answer a retryable `space_busy`. The file is
+ * already stored, so a busy row must not end in a final error.
  */
 export async function authorizeUploadReceipt(
   engine: Engine, auth: AuthContext, record: UploadLedgerRecord,
 ): Promise<UploadLedgerReceipt> {
   const scoped = scopeEngine(engine, auth)
-  const authorize = (refreshLedger: boolean) => scoped.db.transaction(async (tx) => {
+  const authorize = (refreshLedger: boolean) => retryWhileRowBusy(() => spaceWriteTransaction(scoped, async (tx) => {
     const policy = await beginEntryWriteAuthority(tx, scoped, uploadActor(auth), "write")
     const current = refreshLedger ? await readUpload(tx, record) : record
     if (current === undefined) throw new EngineError("not_found", 404, "upload not found", "upload_id")
@@ -136,7 +141,7 @@ export async function authorizeUploadReceipt(
       }
     }
     return receipt
-  })
+  }))
   try {
     return await authorize(false)
   } catch (error) {

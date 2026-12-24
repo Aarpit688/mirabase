@@ -92,7 +92,7 @@ test("the local edition has no page of the account system, and names only pages 
   const source = readFileSync(new URL("./edition/local.tsx", import.meta.url), "utf8")
   const listed = /LOCAL_ROUTES[^=]*= new Set\(\[([^\]]+)\]\)/u.exec(source)?.[1] ?? ""
   const paths = [...listed.matchAll(/"([^"]+)"/gu)].map((match) => match[1])
-  assert.deepEqual(paths, ["/", "/quickstart", "/files", "/knowledge", "/memory", "/context", "/tasks", "/keys", "/spaces", "/team", "/reviews", "/usage", "/connections", "/processing", "/logs"])
+  assert.deepEqual(paths, ["/", "/quickstart", "/files", "/knowledge", "/memory", "/context", "/keys", "/spaces", "/team", "/reviews", "/usage", "/connections", "/processing", "/logs"])
   for (const cloudOnly of ["/billing"]) assert.ok(!paths.includes(cloudOnly), cloudOnly)
   const routes = readFileSync(new URL("./routes.ts", import.meta.url), "utf8")
   for (const path of paths) assert.ok(routes.includes(`path: "${path}"`), path)
@@ -121,8 +121,12 @@ test("the role comes from the key: Owner only for an administrator's key that is
 
 test("the shared pages are drawn by the shell, so both editions have them; the hosted edition keeps only the account system's", () => {
   const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8")
-  for (const page of ["Quickstart", "Knowledge", "Usage", "Tasks"]) assert.match(app, new RegExp(`<${page} `, "u"), page)
-  assert.match(app, /route === "\/tasks" && routeShown\(route, features\) && <Tasks /u)
+  for (const page of ["Home", "Files", "Quickstart", "Knowledge", "Memory", "Usage"]) assert.match(app, new RegExp(`<${page} `, "u"), page)
+  // Task records are a folder of Files: no page of their own, and the old address is a redirect.
+  assert.doesNotMatch(app, /<Tasks /u)
+  const routes = readFileSync(new URL("./routes.ts", import.meta.url), "utf8")
+  assert.doesNotMatch(routes, /path: "\/tasks"/u)
+  assert.match(routes, /from: "\/tasks"/u)
 })
 
 test("the files the local edition reaches include none of the account system", async () => {

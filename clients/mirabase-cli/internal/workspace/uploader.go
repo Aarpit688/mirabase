@@ -381,9 +381,7 @@ func (w *Workspace) uploadLoop() {
 				// not a failure.
 				backoff = time.Second
 			}
-			if wait < backoff {
-				wait = backoff
-			}
+			wait = api.Spread(max(wait, backoff))
 			if backoff *= 2; backoff > 30*time.Second {
 				backoff = 30 * time.Second
 			}
@@ -423,6 +421,7 @@ func (w *Workspace) finishLocked(q *qop, etag string) {
 			w.state.Own[q.Path] = rec
 		}
 		rec.add(unquote(etag), q.SHA256)
+		rec.Seq = q.Seq
 		rec.Confirmed = false
 		if n := w.lookupLocked(q.Path); n != nil && n.Kind == KindFile {
 			n.Remote = true
@@ -440,6 +439,9 @@ func (w *Workspace) finishLocked(q *qop, etag string) {
 			n.Remote = true
 		}
 	default:
+		if q.Kind == journal.OpMkdir || q.Kind == journal.OpSymlink {
+			w.state.Own[q.Path] = &ownRecord{Seq: q.Seq, At: time.Now().Unix()}
+		}
 		if n := w.lookupLocked(q.Path); n != nil {
 			n.Remote = true
 		}
@@ -455,12 +457,13 @@ func (w *Workspace) clearOwnLocked(p string) {
 }
 
 func (w *Workspace) failLocked(q *qop, err error) {
-	logx.Printf("upload failed and was abandoned: %s %s: %v", q.Kind, q.Path, err)
+	logx.Printf("the server did not take %s %s: %v", q.Kind, q.Path, err)
 	if e := w.j.Fail(q.Op, logx.Redact(err.Error())); e != nil {
 		logx.Printf("writing the journal failed: %v", e)
 	}
 	w.removeQueuedLocked(q)
 	w.failed++
+	w.refused = true
 }
 
 func unquote(e string) string {
@@ -639,8 +642,9 @@ func (w *Workspace) multipart(ctx context.Context, op *journal.Op, f *os.File, m
 	return etag, nil
 }
 
-// queueWait is how long the queue waits after err: the longer of wait and the server's Retry-After. A Retry-After above
-// api.MaxRetryAfter is capped, so the queue asks again rather than waiting until it is kicked.
+// queueWait is the least time the upload queue and the change feed wait after err: the longer of wait and the server's
+// Retry-After. A Retry-After above api.MaxRetryAfter is capped, so they ask again rather than waiting until they are
+// kicked. The caller adds a random part.
 func queueWait(wait time.Duration, err error) time.Duration {
 	return max(wait, min(api.RetryAfterOf(err), api.MaxRetryAfter))
 }

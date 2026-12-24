@@ -13,6 +13,7 @@ import {
   codexAddCommand,
   codexConfigToml,
   cursorInstallLink,
+  cursorServer,
   deepseekHarnessInsert,
   deepseekHarnessName,
   deepseekHarnessPatch,
@@ -36,8 +37,18 @@ describe("Cursor", () => {
     const config = JSON.parse(Buffer.from(link.searchParams.get("config") ?? "", "base64").toString("utf8"));
     expect(config).toEqual({
       url: "https://api.mirabase.io/mcp/lean",
-      headers: { Authorization: "Bearer ${env:MIRABASE_API_KEY}" },
+      headers: { Authorization: "Bearer ${env:MIRABASE_AUTH}" },
     });
+  });
+
+  // Cursor's Agents Window does not pass on a name that ends in _KEY, _TOKEN or _SECRET, and the server answered 401.
+  test("the entry names MIRABASE_AUTH unless keyEnv names a variable; no other host's does", () => {
+    expect(cursorServer().headers?.Authorization).toBe("Bearer ${env:MIRABASE_AUTH}");
+    expect(cursorServer({ keyEnv: "AGENT_AUTH" }).headers?.Authorization).toBe("Bearer ${env:AGENT_AUTH}");
+    expect(cursorServer({ keyEnv: "AGENT_KEY" }).headers?.Authorization).toBe("Bearer ${env:AGENT_KEY}");
+    const { cursor, ...others } = installAssets();
+    expect(JSON.stringify(cursor)).not.toContain("MIRABASE_API_KEY");
+    expect(JSON.stringify(others)).not.toContain("MIRABASE_AUTH");
   });
 });
 
@@ -185,8 +196,11 @@ describe("lean by default, full on request", () => {
 
 test("the committed hosts/ files match what the code generates, and every host has a README", () => {
   const dir = mkdtempSync(join(tmpdir(), "mirabase-mcp-"));
-  // The agent's key in AGENT_KEY, as in docs/mcp.md and examples/mcp-setup (`pnpm hosts` writes them this way).
-  writeConfigs(dir, { keyEnv: "AGENT_KEY" });
+  // The agent's key in AGENT_KEY, and for Cursor in its copy AGENT_AUTH, as in docs/mcp.md and examples/mcp-setup
+  // (`pnpm hosts` writes them this way).
+  writeConfigs(dir, { keyEnv: "AGENT_AUTH" }, ["cursor"]);
+  expect(readdirSync(dir)).toEqual(["cursor"]);
+  writeConfigs(dir, { keyEnv: "AGENT_KEY" }, HOSTS.filter((host) => host !== "cursor"));
   const committed = fileURLToPath(new URL("../hosts", import.meta.url));
   expect(readdirSync(dir).sort()).toEqual([...HOSTS].sort());
   for (const [host, files] of Object.entries(hostFiles({ keyEnv: "AGENT_KEY" }))) {

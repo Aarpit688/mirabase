@@ -1,6 +1,7 @@
 /**
- * Pointers on the memory graph. One finger or the mouse drags the view; two fingers pinch it, the
- * point between them staying under the fingers; a press that barely moves is a tap that picks the node under it.
+ * Pointers on the memory graph. One finger or the mouse drags (the view, or the node the press began on); two
+ * fingers pinch the view, the point between them staying under the fingers; a press that barely moves is a tap that
+ * opens the node under it.
  *
  * Positions are tracked here rather than read from `movementX`: Safari does not fill that in for touch, so on an iPad a
  * drag moved nothing. The tracker only does the arithmetic; the canvas applies the steps (`graph.tsx`).

@@ -1,0 +1,148 @@
+/*
+  The command palette (`shell/CommandPalette.tsx`): 680 px wide, 96 px from the top, at most 584 px high. Paper and
+  ink, dashed separators, square corners; the highlighted row is a 1 px ink outline on the chip tone; matches are
+  marked with the accent wash. Tokens of `styles.css` only.
+*/
+.x-pal-layer {
+  position: fixed; z-index: 90; inset: 0;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 96px 16px 16px;
+  /* Dark in both themes: a wash of ink would lighten the dark page behind the palette. */
+  background: rgb(20 20 20 / 32%);
+}
+.x-pal {
+  display: flex; flex-direction: column;
+  width: 680px; max-width: 100%; max-height: min(584px, 100%);
+  border: 1px solid var(--ink); background: var(--bg); color: var(--ink);
+  font: 400 13px/1.4 var(--font);
+}
+.x-pal kbd {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  border: 1px solid var(--line-strong); background: transparent; color: var(--muted);
+  font: 500 10.5px/1 var(--mono);
+}
+
+/* Head: the field, the scope, Esc. */
+.x-pal-head {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  height: 52px; padding: 0 14px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+.x-pal-head > .x-icon { color: var(--muted); }
+.x-pal input.x-pal-input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: var(--ink); caret-color: var(--accent-fill);
+  font: 400 16px/1.4 var(--font); letter-spacing: -0.015em;
+}
+.x-pal-input::placeholder { color: var(--muted); }
+/* The field is the dialog's one text field and holds the focus for as long as the list is used: the dialog's ink border marks it. */
+.x-pal input.x-pal-input:focus, .x-pal input.x-pal-input:focus-visible { outline: 0; border: 0; }
+.x-pal-crumb {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 45%;
+  height: 26px; padding: 0 8px;
+  border: 1px solid var(--line-strong); border-radius: 0; background: transparent; color: var(--ink);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.x-pal-crumb:hover { border-color: var(--ink); }
+.x-pal-crumb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-pal-scope { position: relative; display: inline-flex; flex: none; max-width: 40%; }
+.x-pal-scope select {
+  appearance: none; min-width: 0; max-width: 100%;
+  height: 26px; padding: 0 24px 0 8px;
+  border: 1px solid var(--ink); border-radius: 0; background: var(--bg); color: var(--ink);
+  font: inherit; font-size: 12px; text-overflow: ellipsis; cursor: pointer;
+}
+.x-pal-scope select:disabled { border-color: var(--line-strong); color: var(--muted); cursor: default; }
+/* The chevron: a pixel glyph in the hand of the frame's icons. */
+.x-pal-chevron { position: absolute; top: 50%; right: 8px; width: 10px; height: 10px; margin-top: -5px; color: var(--ink); pointer-events: none; }
+.x-pal-scope select:disabled + .x-pal-chevron { color: var(--muted); }
+.x-pal-esc {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-height: 26px; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer;
+}
+.x-pal-esc:hover kbd { border-color: var(--ink); color: var(--ink); }
+.x-pal-esc > .x-nav-icon { display: none; }
+
+/* What the search found nothing for; empty (and without height) otherwise. */
+.x-pal-status { flex: none; margin: 0; padding: 0 14px; color: var(--muted); font-size: 12.5px; }
+.x-pal-status:not(:empty) { padding: 12px 14px 4px; }
+
+/* The list. */
+.x-pal-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 6px; }
+.x-pal-label {
+  display: flex; align-items: center; gap: 6px;
+  height: 26px; margin-top: 4px; padding: 0 14px;
+  color: var(--muted); font: 500 10.5px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase;
+}
+.x-pal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-pal-name::before { content: "/ "; }
+/* The record a section's actions are for, as it is written: a name in capitals is another name. */
+.x-pal-of { letter-spacing: 0; text-transform: none; color: var(--ink); }
+.x-pal-row {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 10px; align-items: center;
+  height: 34px; padding: 0 14px; cursor: pointer;
+}
+.x-pal-row > .x-icon { color: var(--muted); }
+.x-pal-row[aria-selected="true"] { background: var(--chip); outline: 1px solid var(--ink); outline-offset: -1px; }
+.x-pal-row[aria-disabled="true"] { cursor: default; }
+.x-pal-row[aria-disabled="true"] .x-pal-text { color: var(--muted); }
+.x-pal-row[data-danger="true"] .x-pal-text { color: var(--danger); }
+.x-pal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-pal-text mark { background: var(--accent-wash); color: inherit; }
+.x-pal-meta { color: var(--muted); }
+.x-pal-id { font: 400 11px/1 var(--mono); }
+.x-pal-extra {
+  display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px;
+  color: var(--muted); font: 400 11px/1 var(--mono); white-space: nowrap;
+}
+.x-pal-extra > span, .x-pal-extra > time { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.x-pal-extra > time { font: 400 12px/1 var(--font); }
+.x-pal-space::after { content: " ·"; }
+.x-pal-do { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.x-pal-tag {
+  display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 5px;
+  background: var(--chip); color: var(--muted);
+  font: 500 10px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase;
+}
+/* A section whose read is under way keeps one row's height. */
+.x-pal-wait { cursor: default; }
+.x-pal-wait .x-icon { border-color: var(--line-strong); }
+.x-pal-bar { width: 38%; height: 8px; background: var(--chip); }
+
+/* Foot: the keys, or the question of a verb that confirms. */
+.x-pal-foot {
+  display: flex; align-items: center; gap: 14px; flex: none;
+  min-height: 36px; padding: 0 14px;
+  border-top: 1px dashed var(--line-strong);
+  color: var(--muted); font-size: 12px;
+}
+.x-pal-foot > span { display: inline-flex; align-items: center; gap: 5px; }
+.x-pal-foot > span kbd + kbd { margin-left: -2px; }
+.x-pal-foot[data-asking="true"] { display: block; padding: 10px 14px; color: var(--ink); }
+
+@media (forced-colors: active) {
+  .x-pal-row[aria-selected="true"] { outline-color: Highlight; }
+  .x-pal-text mark { background: Mark; color: MarkText; }
+}
+
+/* A narrow window: the palette takes the width, starts near the top and leaves room for the keyboard. */
+@media (max-width: 767.98px) {
+  .x-pal-layer { padding: 8px; }
+  .x-pal { max-height: min(584px, 100dvh - 16px); }
+  .x-pal-extra { max-width: 120px; }
+  .x-pal-scope { max-width: 34%; }
+  /* In the view of a record or a setting the scope is not chosen: its room is the filter's. */
+  .x-pal-scope:has(> select:disabled) { display: none; }
+}
+
+/* Touch: rows and controls are 44 px; the key hints say nothing to a finger. */
+@media (pointer: coarse) {
+  .x-pal-head { height: 56px; }
+  .x-pal-row { height: 44px; }
+  .x-pal-scope select, .x-pal-crumb { height: 44px; }
+  .x-pal-esc { min-width: 44px; min-height: 44px; margin-right: -12px; }
+  .x-pal-foot:not([data-asking="true"]) { display: none; }
+  .x-pal-row kbd, .x-pal-esc > kbd { display: none; }
+  .x-pal-esc > .x-nav-icon { display: block; }
+}

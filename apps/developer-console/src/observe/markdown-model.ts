@@ -203,6 +203,8 @@ function blockToken(token: Token, options: MdOptions, tight: boolean): MdBlock |
       }
     }
     case "hr": return { kind: "hr" }
+    // A task item's marker: the item's `checked` already says it, so its `[x]` is not text.
+    case "checkbox": return undefined
     // 块级 HTML 照原样当一段文字。
     case "html": return { kind: "paragraph", children: [{ kind: "text", text: withoutTrailingNewlines(token.raw) }] }
     default:

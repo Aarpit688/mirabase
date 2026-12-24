@@ -51,7 +51,9 @@ test("writes the client configs for the API in MIRABASE_API_URL without the key"
     assert.equal(onlyServer(config).url, "http://127.0.0.1:4010/mcp");
   }
   assert.equal(onlyServer(claude).headers.Authorization, "Bearer ${AGENT_KEY}");
-  assert.equal(onlyServer(cursor).headers.Authorization, "Bearer ${env:AGENT_KEY}");
+  // Cursor's Agents Window does not pass on a name that ends in _KEY: the entry names a copy, and stdout has the line that sets it.
+  assert.equal(onlyServer(cursor).headers.Authorization, "Bearer ${env:AGENT_AUTH}");
+  assert.ok(stdout.includes('export AGENT_AUTH="$AGENT_KEY"'));
 
   // VS Code reads .mcp.json too, and its default agent loads no server that asks for its key.
   assert.ok(!existsSync(join(cwd, ".vscode")));

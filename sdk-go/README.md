@@ -12,6 +12,9 @@ go get github.com/mirabase/mirabase/sdk-go@v0.11.8
 The module lives in a subdirectory of the repository, so Go resolves that version from a tag with the prefix `sdk-go/`
 (sdk-go/v0.11.8), not from the repository's `v*` tags.
 
+On `main`, this README can describe functions that no release has yet: the [changelog](CHANGELOG.md) lists them under
+"Unreleased". [pkg.go.dev](https://pkg.go.dev/github.com/mirabase/mirabase/sdk-go) shows what each version has.
+
 From a checkout, in the directory of your own module (the one with your `go.mod`; `go mod init <name>` creates
 one):
 
@@ -61,7 +64,7 @@ func main() {
 
 Three results are easy to misread. A memory made with `Memories.Create` is not in `Search` unless the params set
 `IncludeMemory` (`Memories.List` with `Q` matches memory text literally). A write can be searchable before it is
-indexed: a long file is then found by its first 64 KiB only, so check the processing state before you trust a search
+indexed: it is then matched by words only, and a file over 64 KiB is not found yet, so check the processing state before you trust a search
 right after a write. And `Answer` returns without an error and with `Status == "abstained"` when it has no answer, for
 example `Reason == "deadline_exceeded"` after 20 seconds on a slow local model: read `Status` every time. A server you
 run gets more time with `MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` ([API, what a search returns](../docs/api.md#what-a-search-returns-and-what-an-answer-can-be)).
@@ -277,8 +280,12 @@ only the error is enough to report a problem. `Action` names the next step (`top
 
 ## Retries
 
-A failed call is retried up to 3 times with full-jitter exponential backoff (0.5 s base, 8 s cap), or after the
-`Retry-After` the service sent (seconds or an HTTP date; longer than `WithMaxRetryAfter` is returned instead).
+A failed call is retried up to 3 times with full-jitter exponential backoff (0.5 s base, 8 s cap). After a
+`Retry-After` from the service (seconds or an HTTP date) the SDK waits that long plus the backoff, so clients that were
+refused together do not come back together; one longer than `WithMaxRetryAfter` is returned as the error instead.
+`WithRequestTimeout` and `WithRequestMaxRetries` given to `Files.Upload`, or to `Files.Write` for a file over 16 MiB,
+apply to every request of the upload. Four parts of 16 MiB share the connection, and in the completion the service reads
+the whole file, so leave time for both.
 Only calls that cannot apply twice are retried on a connection error or a 5xx: reads, and calls that carry an
 `Idempotency-Key`. The SDK generates that key once per call and sends the same key on every attempt: a retried write
 replays the first result, and a retried `Search`, `Context` or `Answer` is not charged again (the service remembers a

@@ -6,6 +6,8 @@ import { forAudience, readMemoryProcessings, reportsMemoryState, type DistillAva
 import { developerFailure, type DeveloperFailure } from "./resources/developer-failure.js"
 import { entryVisibility, visibleVersionSql } from "../entries/entry-store.js"
 import { errorCodeOf } from "../processing-contracts/error-code.js"
+import { contextContentKindsSql } from "../entries/agent-memory-policy.js"
+import { failedButServed } from "../fresh-text/buffer.js"
 
 /**
  * The processing status of one write, pinned to the version that write produced, not to the latest version. Write
@@ -14,7 +16,8 @@ import { errorCodeOf } from "../processing-contracts/error-code.js"
  *
  * Two milestones:
  * - `searchable`: the main chain reached publish (`versions.status = 'published'`), or the fresh buffer is serving
- *   retrieval for it (`entry_fresh_text`);
+ *   retrieval for it (`entry_fresh_text`), which it also does for a `failed` version whose text was read and only
+ *   the indexing gave up;
  * - `processed`: searchable, and the follow-up jobs of this version (vector index write, relations, classification,
  *   summary, memory distillation) have all ended. A distillation parked until the next period (`jobs.parked`) does not
  *   block it: `processed` means nothing more happens without outside action, and `degraded` and `enrichments` give the
@@ -93,7 +96,7 @@ export type WriteStatusFacts = {
   readonly publishedAt: Date | null
   readonly latestVersionId: string
   readonly currentVersionId: string | null
-  /** Whether the fresh buffer holds this version. */
+  /** Whether the fresh buffer holds this version; for a failed one also that search reads it there (not memories). */
   readonly fresh: boolean
   /** Unfinished jobs of this version (`queued`, `running`, `not_configured`). */
   readonly active: readonly WriteStatusJob[]
@@ -174,7 +177,8 @@ export function writeStatusOf(facts: WriteStatusFacts): WriteStatus {
     case "failed": {
       const error = developerFailure(errorCode(facts.versionError), facts.versionError ?? undefined)
       const retryable = !PERMANENT_FAILURES.has(error.code) && facts.latestVersionId === facts.versionId
-      return done("failed", { error, retryable })
+      const searchable = facts.fresh && facts.latestVersionId === facts.versionId && failedButServed(facts.versionStatus, facts.versionError)
+      return done("failed", { error, retryable, searchable })
     }
     case "discarded":
       return done("discarded", facts.versionError === null ? {} : { error: developerFailure(errorCode(facts.versionError), facts.versionError) })
@@ -277,7 +281,8 @@ export async function readWriteStatuses(
   const versions = (await queryable.query<VersionRow>(
     `/* write-status */ SELECT ver.id AS version_id, e.id AS entry_id, ver.status, ver.error, ver.published_at, e.latest_version_id,
             e.current_version_id, e.source_type,
-            EXISTS (SELECT 1 FROM entry_fresh_text AS fresh WHERE fresh.entry_id = e.id AND fresh.version_id = ver.id) AS fresh
+            EXISTS (SELECT 1 FROM entry_fresh_text AS fresh WHERE fresh.entry_id = e.id AND fresh.version_id = ver.id
+                      AND (ver.status <> 'failed' OR ${contextContentKindsSql("e")})) AS fresh
        ${scope.from}
        JOIN versions AS ver ON ver.entry_id = e.id
       WHERE ${clauses.join(" AND ")}`,
@@ -332,7 +337,8 @@ export async function readSettlements(queryable: Queryable, tenant: string, vers
   const versions = (await queryable.query<VersionRow>(
     `/* write-status */ SELECT ver.id AS version_id, e.id AS entry_id, ver.status, ver.error, ver.published_at, e.latest_version_id,
             e.current_version_id, e.source_type,
-            EXISTS (SELECT 1 FROM entry_fresh_text AS fresh WHERE fresh.entry_id = e.id AND fresh.version_id = ver.id) AS fresh
+            EXISTS (SELECT 1 FROM entry_fresh_text AS fresh WHERE fresh.entry_id = e.id AND fresh.version_id = ver.id
+                      AND (ver.status <> 'failed' OR ${contextContentKindsSql("e")})) AS fresh
        FROM versions AS ver JOIN entries AS e ON e.id = ver.entry_id AND e.tenant = $1
       WHERE ver.id = ANY($2::text[])`,
     [tenant, ids],

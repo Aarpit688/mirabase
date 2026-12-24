@@ -394,9 +394,9 @@ describe("no leakage", () => {
 describe("forget requests", () => {
   test("a date stated in a sentence a forget request covers is not listed, nor counted in the language; undo brings it back", async () => {
     const at = await open()
-    const plan = await write(at, "/plans/launch.md", "# Plan\n\nThe launch is on 2026-12-24.\nThe review is on 2026-10-05.\n")
+    const plan = await write(at, "/plans/launch.md", "# Plan\n\nThe launch is on 2031-05-17.\nThe review is on 2026-10-05.\n")
     const before = await ok<Dossier>(await send(at, "GET", byId(plan)))
-    expect(before.time.stated).toMatchObject({ in_text: ["2026-12-24", "2026-10-05"] })
+    expect(before.time.stated).toMatchObject({ in_text: ["2031-05-17", "2026-10-05"] })
     const said = await send(at, "POST", `${SPACE}/ingest`, { kind: "conversation", session_id: "s-1", messages: [
       { role: "user", content: "Please forget the launch date.", timestamp: LATER },
       { role: "assistant", content: "Noted.", timestamp: LATER },
@@ -405,25 +405,25 @@ describe("forget requests", () => {
     await processUntilIdle(at.fixture.engine)
     const masked = await ok<Dossier>(await send(at, "GET", byId(plan)))
     expect(masked.time.stated).toMatchObject({ in_text: ["2026-10-05"] })
-    expect(JSON.stringify(masked)).not.toContain("2026-12-24")
+    expect(JSON.stringify(masked)).not.toContain("2031-05-17")
     // The same by path: the rule is the read's, not the route's.
-    expect(JSON.stringify(await ok<Dossier>(await send(at, "GET", byPath("/plans/launch.md"))))).not.toContain("2026-12-24")
+    expect(JSON.stringify(await ok<Dossier>(await send(at, "GET", byPath("/plans/launch.md"))))).not.toContain("2031-05-17")
     const listed = await ok<{ data: { id: string }[] }>(await send(at, "GET", `/v2/forget-requests?space_id=${TREE_SPACE}`))
     expect(listed.data).toHaveLength(1)
     await ok(await send(at, "POST", `/v2/forget-requests/${encodeURIComponent(listed.data[0]?.id ?? "")}/undo`))
-    expect((await ok<Dossier>(await send(at, "GET", byId(plan)))).time.stated).toMatchObject({ in_text: ["2026-12-24", "2026-10-05"] })
+    expect((await ok<Dossier>(await send(at, "GET", byId(plan)))).time.stated).toMatchObject({ in_text: ["2031-05-17", "2026-10-05"] })
   })
 
   test("with forget requests only reported, the dates are listed as stored", async () => {
     const at = await open({ ...ON, MIRABASE_MEMORY_DIRECTIVES: "report" })
-    const plan = await write(at, "/plans/launch.md", "# Plan\n\nThe launch is on 2026-12-24.\n")
+    const plan = await write(at, "/plans/launch.md", "# Plan\n\nThe launch is on 2031-05-17.\n")
     const said = await send(at, "POST", `${SPACE}/ingest`, { kind: "conversation", session_id: "s-1", messages: [
       { role: "user", content: "Please forget the launch date.", timestamp: LATER },
       { role: "assistant", content: "Noted.", timestamp: LATER },
     ] })
     expect(said.status).toBe(202)
     await processUntilIdle(at.fixture.engine)
-    expect((await ok<Dossier>(await send(at, "GET", byId(plan)))).time.stated).toMatchObject({ in_text: ["2026-12-24"] })
+    expect((await ok<Dossier>(await send(at, "GET", byId(plan)))).time.stated).toMatchObject({ in_text: ["2031-05-17"] })
   })
 })
 

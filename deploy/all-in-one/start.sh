@@ -73,10 +73,36 @@ fi
 # shellcheck disable=SC1091 # written above, on the first start
 . "$STATE/db.env"
 
-# Stops what has started, in order: the engine (and waits for it), the model server, then PostgreSQL. Every step
-# tolerates failure: under `set -e` a nonzero `wait` (143 after TERM) or a `kill` of a process that already exited would
-# otherwise end the script here and skip the clean PostgreSQL shutdown. A nonzero engine status other than the TERM it
-# was just sent is kept in `status`.
+# wait_at_most SECONDS PID: waits for a child and returns its status; kills it when it has not exited by then. Without
+# the limit one slow or frozen child would use up the time `docker stop` gives, and PostgreSQL would be killed.
+wait_at_most() {
+  ( sleep "$1"; kill -KILL "$2" 2> /dev/null ) &
+  killer_pid=$!
+  wait_status=0
+  wait "$2" 2> /dev/null || wait_status=$?
+  kill -TERM "$killer_pid" 2> /dev/null || true
+  return "$wait_status"
+}
+# How long the engine may take after a TERM: its own drain time (the longer of the two settings) and 3 s to close. With
+# the image's 2 s that is 5 s, half of what `docker stop` gives; the rest is PostgreSQL's. Jobs of an engine that was
+# killed run again once their lease expires.
+engine_limit() {
+  limit=0
+  # Unquoted, so that spaces around a value are dropped, as the engine drops them; expr, because $(( )) reads 08 as octal.
+  # shellcheck disable=SC2086
+  for seconds in ${MIRABASE_WORKER_DRAIN_SECONDS:-} ${MIRABASE_HTTP_DRAIN_SECONDS:-}; do
+    case "$seconds" in *[!0-9]*) continue ;; esac
+    [ "$seconds" -le "$limit" ] || limit=$seconds
+  done
+  # shellcheck disable=SC2003
+  expr "$limit" + 3
+}
+
+# Stops what has started, in order: the engine (and waits for it, up to engine_limit), then PostgreSQL. The model server
+# is told to stop just before PostgreSQL and waited for only after it: it holds nothing that a kill could damage. Every
+# step tolerates failure: under `set -e` a nonzero `wait` (143 after TERM) or a `kill` of a process that already exited
+# would otherwise end the script here and skip the clean PostgreSQL shutdown. A nonzero engine status other than the TERM
+# it was just sent is kept in `status`.
 engine_pid=""
 ollama_pid=""
 fetch_pid=""
@@ -91,7 +117,7 @@ stop() {
   if [ -n "$engine_pid" ]; then
     kill -TERM "$engine_pid" 2> /dev/null || true
     engine_status=0
-    wait "$engine_pid" 2> /dev/null || engine_status=$?
+    wait_at_most "$(engine_limit)" "$engine_pid" || engine_status=$?
     engine_pid=""
     # During a TERM or INT the engine's own status says nothing about a failure (Ctrl-C under `docker run -it` also
     # reaches it directly and it may exit 130).
@@ -101,12 +127,14 @@ stop() {
   fi
   if [ -n "$ollama_pid" ]; then
     kill -TERM "$ollama_pid" 2> /dev/null || true
-    wait "$ollama_pid" 2> /dev/null || true
-    ollama_pid=""
   fi
   if [ "$pg_started" = 1 ]; then
     run_as postgres pg_ctl -D "$PGDATA" -m fast -w stop > /dev/null 2>&1 || true
     pg_started=0
+  fi
+  if [ -n "$ollama_pid" ]; then
+    wait_at_most 1 "$ollama_pid" || true
+    ollama_pid=""
   fi
 }
 # A TERM or INT (docker stop, Ctrl-C) stops everything and exits with the status recorded so far, 0 if none. Any other

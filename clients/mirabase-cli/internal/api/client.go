@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -287,13 +288,20 @@ func RetryAfterOf(err error) time.Duration {
 const MaxRetryAfter = 60 * time.Second
 
 // RetryWait is how long to wait before trying err again: the server's Retry-After when it is longer than backoff, else
-// backoff. ok is false when the server asked for more than MaxRetryAfter; the caller then returns err.
+// backoff, with a random part on top. ok is false when the server asked for more than MaxRetryAfter; the caller then
+// returns err.
 func RetryWait(err error, backoff time.Duration) (wait time.Duration, ok bool) {
 	ra := RetryAfterOf(err)
 	if ra > MaxRetryAfter {
 		return 0, false
 	}
-	return max(ra, backoff), true
+	return Spread(max(ra, backoff)), true
+}
+
+// Spread adds up to half of wait to it at random. A busy server names the same second to everyone it refuses; without a
+// random part they would all return at once and be refused again.
+func Spread(wait time.Duration) time.Duration {
+	return wait + rand.N(max(wait, 0)/2+1)
 }
 
 type reqOpts struct {

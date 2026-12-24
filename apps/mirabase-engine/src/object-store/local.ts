@@ -61,6 +61,7 @@ import {
   multipartSigningExpiry,
   normalizeMediaType,
   type ObjectStoreValidationOptions,
+  type ValidatedUpload,
   requiredUploadHeaders,
   uploadByteLimit,
   validateCleanupLimit,
@@ -337,21 +338,17 @@ export class LocalObjectStore implements ObjectStore {
     const expected = validateCompleteInput(input.expectedMediaType, input.expectedContentLength, undefined, this.validation)
     if (input.parts.length === 0) throw invalidUpload("multipart completion requires at least one part", "parts")
     const session = await this.readSession(input.multipartUploadId)
-    if (session === undefined) {
-      // The session is gone: an earlier merge succeeded but its response, or the database write after it, was lost.
-      // An object of the declared length and type is that merge's result.
-      const meta = await this.readMeta(objectRef)
-      if (meta.contentLength === expected.contentLength && meta.mediaType === expected.mediaType) {
-        return { objectRef, mediaType: expected.mediaType, contentLength: expected.contentLength, checksumSha256: undefined }
-      }
-      throw uploadNotFound(objectRef)
-    }
+    if (session === undefined) return this.mergedObject(objectRef, expected)
     if (session.objectRef !== objectRef) throw uploadNotFound(objectRef)
     const sorted = [...input.parts].sort((left, right) => left.partNumber - right.partNumber)
     const dir = this.sessionDir(input.multipartUploadId)
     for (const part of sorted) {
       const stored = await this.readPartETag(input.multipartUploadId, part.partNumber)
-      if (stored === undefined) throw invalidUpload(`part ${part.partNumber} was never uploaded`, "parts")
+      if (stored === undefined) {
+        // Another completion may have merged and removed the parts since the session was read.
+        if (await this.readSession(input.multipartUploadId) === undefined) return this.mergedObject(objectRef, expected)
+        throw invalidUpload(`part ${part.partNumber} was never uploaded`, "parts")
+      }
       if (unquoteETag(part.eTag) !== stored) throw uploadIntegrityMismatch()
     }
     const contentLength = await this.io(async () => {
@@ -382,7 +379,7 @@ export class LocalObjectStore implements ObjectStore {
         await rm(staged, { force: true })
       }
     })
-    await this.io(() => rm(dir, { recursive: true, force: true }))
+    await this.removeSession(input.multipartUploadId)
     return { objectRef, mediaType: expected.mediaType, contentLength, checksumSha256: undefined }
   }
 
@@ -390,7 +387,7 @@ export class LocalObjectStore implements ObjectStore {
     if (input.signal?.aborted) throw input.signal.reason ?? new Error("multipart abort interrupted")
     this.ownedRef(input.tenantId, input.objectRef)
     if (!SESSION_ID_PATTERN.test(input.multipartUploadId)) return
-    await this.io(() => rm(this.sessionDir(input.multipartUploadId), { recursive: true, force: true }))
+    await this.removeSession(input.multipartUploadId)
   }
 
   async openServerObjectWriter(input: ObjectStoreServerObjectInput): Promise<ObjectStoreServerObjectWriter> {
@@ -626,6 +623,26 @@ export class LocalObjectStore implements ObjectStore {
       if (isMissing(error)) return undefined
       throw objectStoreRequestFailed(error)
     }
+  }
+
+  /** Removes `session.json` before the parts, so a part missing from an open session was never uploaded. */
+  private async removeSession(multipartUploadId: string): Promise<void> {
+    const dir = this.sessionDir(multipartUploadId)
+    await this.io(async () => {
+      await rm(join(dir, "session.json"), { force: true })
+      await rm(dir, { recursive: true, force: true })
+    })
+  }
+
+  /**
+   * The answer to a completion whose session is gone: a merge succeeded, but its response or the database write after
+   * it was lost, or another completion has just merged the parts. An object of the declared length and type is that
+   * merge's result.
+   */
+  private async mergedObject(objectRef: string, expected: ValidatedUpload): Promise<ObjectStoreCompletedUpload> {
+    const meta = await this.readMeta(objectRef)
+    if (meta.contentLength !== expected.contentLength || meta.mediaType !== expected.mediaType) throw uploadNotFound(objectRef)
+    return { objectRef, mediaType: expected.mediaType, contentLength: expected.contentLength, checksumSha256: undefined }
   }
 
   private async readPartETag(multipartUploadId: string, partNumber: number): Promise<string | undefined> {

@@ -12,7 +12,7 @@ const keptTotal = (spaceId: string | undefined): number | undefined => {
 /**
  * Whether a Space holds nothing at all, for the pages that do not read its content themselves (Context, Tasks, Request
  * logs): an empty Space gets the shared get-started state there, instead of a form or a list that can only come back
- * empty. The answer is the processing summary's, the one the Overview and Files keep for the tab, so a page opened after
+ * empty. The answer is the processing summary's, the one Home and Files keep for the tab, so a page opened after
  * them knows it from its first frame. `undefined` until it is known; a read that fails counts as "not empty", so the page
  * shows itself as usual.
  */

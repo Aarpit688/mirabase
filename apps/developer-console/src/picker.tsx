@@ -154,7 +154,7 @@ export function SpacePicker({ spaces, current, onChange, keyLabel = false, align
  * The Space a page shows, as the mono meta row under its title: `/ SPACE <name>`, shown even with one Space. With
  * several Spaces the name is the Space picker, labelled. While the list loads, a skeleton of the same height holds the
  * place; once the read has failed, a dash takes it, never a lasting skeleton (the page shows the error). Every
- * Space-scoped page (Overview, Files, Knowledge, Memory, Context, Tasks) uses this one control.
+ * Space-scoped page (Home, Files, Knowledge, Memory, Context) uses this one control.
  */
 export function SpaceMeta({ spaces, current, onChange, loading = false, failed = false }: {
   readonly spaces: readonly Space[] | undefined

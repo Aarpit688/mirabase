@@ -9,7 +9,7 @@ import { packContext } from "../context-pack.js"
 import type { EntryDuplicates } from "../entry-duplicates.js"
 import { contextPassages, firstSentence } from "../context-passages.js"
 import type { EvidenceLedger } from "../evidence-ledger.js"
-import { freshHitPacked, type FreshTextHit } from "../fresh-text.js"
+import { freshHitPacked, splitFreshLead, type FreshTextHit } from "../fresh-text.js"
 import type { ChunkHit } from "../chunk-hit.js"
 import { compactItemBlock, compactMemoryBlock, compactTaskMemoryBlock, renderCompactContext } from "./compact-render.js"
 import { needTerms, reserveNeedEvidence, uncoveredNeeds, type CoverageNeed } from "./coverage.js"
@@ -71,6 +71,8 @@ export type RoutedItem = {
   readonly is_current_version?: boolean
   readonly flags?: readonly RoutedContextFlag[]
   readonly freshness?: "pending_index"
+  /** With `freshness`: indexing gave up, so only the words of this version are searched until it is reprocessed. */
+  readonly index_failed?: true
   readonly memory_kind?: string
   readonly change?: ChangeFact
   /** The distilled memory this source text supports. The source text is the evidence; this is the conclusion. */
@@ -203,7 +205,7 @@ export type AssembleInput = {
   readonly packId: string
   /** Authorized hits, including table projections. */
   readonly hits: readonly ChunkHit[]
-  /** Independent reranked needs or clauses, for allocating full passages within the knowledge budget. */
+  /** Independent needs or clauses, for allocating full passages within the knowledge budget. */
   readonly coverageNeeds?: readonly CoverageNeed[]
   /** Chunks from task retrieval: `knowledge` and task-matched memories come only from these. */
   readonly taskChunkIds: ReadonlySet<string>
@@ -487,7 +489,7 @@ function freshItemOf(hit: FreshTextHit, paths: AssembleInput["paths"], times: As
     entry_id: hit.entryId, version_id: hit.versionId, space_id: hit.spaceId, title: hit.title, text: hit.text,
     citation_id: "c0", source: "knowledge", ...pathOf(paths.get(hit.entryId)), ...passageTimeFields(times?.get(hit.versionId)),
     ...statedDateFields(statedDates?.(hit.entryId, hit.versionId, hit.text)),
-    freshness: hit.freshness, detail: "full", selected_by: "fresh_buffer",
+    freshness: hit.freshness, ...(hit.indexFailed === undefined ? {} : { index_failed: true as const }), detail: "full", selected_by: "fresh_buffer",
   }
 }
 
@@ -790,6 +792,11 @@ function fitWhole(plan: PackMetering, items: readonly RoutedItem[], cap: number)
   return { kept, omitted: items.length - kept.length }
 }
 
+/** Fresh-buffer items ahead of the indexed passages, and the ones whose indexing gave up that follow them. */
+function freshOrder(items: readonly RoutedItem[]): { readonly lead: readonly RoutedItem[]; readonly rest: readonly RoutedItem[] } {
+  return splitFreshLead(items, (item) => item.index_failed === true)
+}
+
 function demandOf(values: readonly number[], relevantValues: readonly number[]): SourceDemand {
   const sum = (list: readonly number[]): number => list.reduce((total, value) => total + value, 0)
   return { total: sum(values), relevant: sum(relevantValues) }
@@ -1035,7 +1042,7 @@ function chooseWholeSheets(input: AssembleInput, reserved: Readonly<Record<Conte
   const taken = emptySources<number>(() => 0)
   for (const source of CONTEXT_SOURCES) taken[source] = reserved[source]
   taken.memory += viewTokens
-  taken.knowledge += fitWhole(input.plan, freshItems, caps.knowledge - reserved.knowledge).kept.reduce((total, item) => total + itemTokens(input.plan, item), 0)
+  taken.knowledge += fitWhole(input.plan, freshOrder(freshItems).lead, caps.knowledge - reserved.knowledge).kept.reduce((total, item) => total + itemTokens(input.plan, item), 0)
   // Aggregate questions the server did not compute (its rule reader refused the wording, `tables/aggregate-question.ts`):
   // the whole table is the only evidence a total can be taken from, and narrowed rows give a partial sum. Such a table
   // is given whole whenever the request holds it (within 85% of the content budget, after everything taken first),
@@ -1310,6 +1317,19 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
   return uncoveredNeeds(needs, trial.items).every((index) => gaps.includes(index)) ? trial : first
 }
 
+/** In a newly populated Space almost every task hit is also a recent change. Keep the pins for
+ * explicit requests and standing rules. Only let a repeated lexical task hit yield its slot in
+ * the local trial, where the final coverage checks still apply. */
+function protectedForTrial(input: AssembleInput, hits: readonly ChunkHit[]): ReadonlySet<string> {
+  if (input.plan.tier !== "fast" || input.plan.purpose === "audit" || input.changes.size === 0) return input.pinnedChunkIds
+  const keep = new Set(input.pinnedChunkIds)
+  for (const hit of hits) {
+    if (input.changes.has(hit.entry_id) && !input.namedEntryIds.has(hit.entry_id)
+        && input.selectedBy?.get(hit.chunk_id) === "task") keep.delete(hit.chunk_id)
+  }
+  return keep
+}
+
 function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContext {
   const computed = chooseComputed(given)
   const entities = chooseEntityCards(given, computed.tokens)
@@ -1324,14 +1344,15 @@ function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContex
   }), emptySources<number>(() => 0)))
 
   const skills = fitWhole(plan, skillItems, caps.skills)
-  const fresh = fitWhole(plan, freshItems, caps.knowledge - lead.knowledge)
+  const freshSplit = freshOrder(freshItems)
+  const fresh = fitWhole(plan, freshSplit.lead, caps.knowledge - lead.knowledge)
   const packs = emptySources<SourcePack>(() => ({ items: [], omitted: 0, maxOmittedScore: null }))
   for (const source of CONTEXT_SOURCES) {
     if (source === "skills") continue
     const taken = lead[source] + (source === "memory" ? viewTokens : source === "knowledge" ? fresh.kept.reduce((total, item) => total + itemTokens(plan, item), 0) : 0)
     const hits = source === "knowledge" ? withSpilledNamedHits(input, split, packs.files) : split.hits[source]
     const offered = source === "knowledge" && reserveSlots !== undefined
-      ? reserveNeedEvidence(hits, input.coverageNeeds ?? [], reserveSlots, input.pinnedChunkIds) : hits
+      ? reserveNeedEvidence(hits, input.coverageNeeds ?? [], reserveSlots, protectedForTrial(input, hits), plan.tier === "fast") : hits
     const pack = packSource(input, source, offered, caps[source] - taken)
     if (offered === hits) packs[source] = pack
     else {
@@ -1344,12 +1365,16 @@ function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContex
     }
   }
 
+  const tokensOf = (items: readonly RoutedItem[]): number => items.reduce((total, item) => total + itemTokens(plan, item), 0)
+  const freshAfter = fitWhole(plan, freshSplit.rest,
+    caps.knowledge - lead.knowledge - tokensOf(fresh.kept) - tokensOf(packs.knowledge.items.map(({ item }) => item)))
+
   const perSource = emptySources<SlicedItem[]>(() => [])
   for (const source of CONTEXT_SOURCES) {
     // Computed aggregates lead their source: items over budget are removed from the end, so they go last.
     const first = computed.items[source].map((item) => ({ item }))
     perSource[source] = source === "skills" ? skills.kept.map((item) => ({ item }))
-      : source === "knowledge" ? [...first, ...entities.items.map((item) => ({ item })), ...fresh.kept.map((item) => ({ item })), ...packs.knowledge.items]
+      : source === "knowledge" ? [...first, ...entities.items.map((item) => ({ item })), ...fresh.kept.map((item) => ({ item })), ...packs.knowledge.items, ...freshAfter.kept.map((item) => ({ item }))]
         : [...first, ...packs[source].items]
   }
   // A source's usage is measured once for the over-budget test and once for the report, on the same text, and removing
@@ -1379,10 +1404,10 @@ function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContex
   }
 
   const omittedOf = (source: ContextSource): number => computed.dropped[source] + (source === "skills" ? skills.omitted
-    : source === "knowledge" ? packs.knowledge.omitted + fresh.omitted + split.belowFloor + entities.dropped
+    : source === "knowledge" ? packs.knowledge.omitted + fresh.omitted + freshAfter.omitted + split.belowFloor + entities.dropped
       : source === "changes" ? packs.changes.omitted + split.changesBelowFloor : packs[source].omitted)
   const plannedCount = (source: ContextSource): number =>
-    source === "skills" ? skills.kept.length : computed.items[source].length + packs[source].items.length + (source === "knowledge" ? fresh.kept.length + entities.items.length : 0)
+    source === "skills" ? skills.kept.length : computed.items[source].length + packs[source].items.length + (source === "knowledge" ? fresh.kept.length + freshAfter.kept.length + entities.items.length : 0)
   // Number of aggregates delivered: they lead their sources and items are removed from the end, so the ones that remain
   // are the first ones.
   const computedDelivered = (items: readonly RoutedItem[]): number => CONTEXT_SOURCES.reduce((total, source) =>

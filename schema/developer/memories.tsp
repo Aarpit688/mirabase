@@ -458,7 +458,7 @@ namespace MirabaseDev {
       @query mode?: "forget" | "erase",
       ...DevRequestHeaders,
     ):
-      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevMemoryForgetReceipt; } | DevWriteErrors;
+      { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevMemoryForgetReceipt; } | DevUnchargedWriteErrors;
 
     @post
     @route("/{memory_id}/restore")

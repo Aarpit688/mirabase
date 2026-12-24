@@ -48,9 +48,11 @@ you pass `--branch`; main changes only when you merge it (`mirabase branch merge
 (`/`) of the Space: `<dir>/a/b.md` is `/a/b.md`. `mirabase help` prints the usage
 and `mirabase <command> --help` a command's flags.
 
-`drain` exits with 0 when everything is uploaded, 1 when a write was abandoned or authentication was refused, 2 when
-`--timeout` ran out, and 3 when a write made here was overwritten by another machine, or a file changed on both sides
-and sync kept both (yours as "name (conflict host time).ext").
+`drain` and `sync --once` exit with 0 when everything is uploaded, 1 when the server refused a write, sync could not
+sync a path or authentication was refused, 2 when `--timeout` ran out or the change feed could not be read to its end,
+and 3 when a write made here was overwritten by another machine, or a file differed on both sides and sync kept both
+(yours as "name (conflict host time).ext"). Each path is printed with the reason. `sync` never overwrites or deletes a
+local file whose content is not on the server: it keeps a refused file and sends it again.
 
 A command line that cannot be run as written (a missing argument or `--space`, an unknown `git` subcommand) exits
 with 2; other failures, such as a server refusal or a missing `MIRABASE_API_KEY`, exit with 1.

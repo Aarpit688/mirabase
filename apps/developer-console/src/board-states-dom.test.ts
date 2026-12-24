@@ -25,24 +25,28 @@ for (const name of DOM_GLOBALS) {
   Object.defineProperty(globalThis, name, { value: (window as unknown as Record<string, unknown>)[name], configurable: true, writable: true })
 }
 Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true })
+// The address model (`x/open.ts`) listens on the window for moves.
+for (const name of ["addEventListener", "removeEventListener", "dispatchEvent"] as const) {
+  const method = (window as unknown as Record<string, (...args: unknown[]) => unknown>)[name]
+  Object.defineProperty(globalThis, name, { value: (...args: unknown[]) => method?.apply(window, args), configurable: true, writable: true })
+}
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let server: ViteDevServer
 let resetSpaceStore: () => void = () => {}
 let createRoot: typeof import("react-dom/client").createRoot
 let i18n: I18n
-let pages: { DataView: ComponentType<Props>; Knowledge: ComponentType<Props>; Tasks: ComponentType<Props>; Context: ComponentType<Props> }
+let pages: { Files: ComponentType<Props>; Knowledge: ComponentType<Props>; Context: ComponentType<Props> }
 
 before(async () => {
   ;({ createRoot } = await import("react-dom/client"))
   server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "silent", optimizeDeps: { noDiscovery: true }, cacheDir: "node_modules/.vite/test-board-states-dom" })
   i18n = await server.ssrLoadModule("/src/i18n.ts") as I18n
   ;({ resetSpaceStore } = await server.ssrLoadModule("/src/space-store.ts") as typeof import("./space-store.ts"))
-  const data = await server.ssrLoadModule("/src/pages/DataView.tsx") as { DataView: ComponentType<Props> }
+  const data = await server.ssrLoadModule("/src/pages/Files.tsx") as { Files: ComponentType<Props> }
   const knowledge = await server.ssrLoadModule("/src/pages/Knowledge.tsx") as { Knowledge: ComponentType<Props> }
-  const tasks = await server.ssrLoadModule("/src/pages/Tasks.tsx") as { Tasks: ComponentType<Props> }
   const context = await server.ssrLoadModule("/src/pages/Context.tsx") as { Context: ComponentType<Props> }
-  pages = { DataView: data.DataView, Knowledge: knowledge.Knowledge, Tasks: tasks.Tasks, Context: context.Context }
+  pages = { Files: data.Files, Knowledge: knowledge.Knowledge, Context: context.Context }
 })
 after(async () => {
   await server.close()
@@ -122,40 +126,24 @@ function fakeBackend(options: Options = {}) {
   return { api: (options.client ?? createApi)("https://api.test", fetchImpl), requests, failing }
 }
 
-test("one failing audit or key read does not stop the Files page from reading the files", async () => {
-  const { api } = fakeBackend({ failing: { "GET /v2/audit/events": 500, "GET /v2/api-keys": 429 } })
-  const host = await mount("en", pages.DataView, { api, lens: "files" })
+// The Files page is given its Space by the frame (`PageProps`) and reads the files only: no key, no audit event.
+const FILES_PROPS = { session: { role: "owner" }, space: SPACE, spaces: "ready", features: new Set(["knowledge_map"]) } as const
+
+test("the Files page reads the files and nothing of the account: a failing audit or key read cannot stop it", async () => {
+  const { api, requests } = fakeBackend({ failing: { "GET /v2/audit/events": 500, "GET /v2/api-keys": 429 } })
+  const host = await mount("en", pages.Files, { api, ...FILES_PROPS })
   await until("files table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
   assert.equal(host.querySelector('[role="alert"]'), null)
-})
-
-test("a failed key read is said, not drawn as no keys", async () => {
-  const { api } = fakeBackend({ failing: { "GET /v2/api-keys": 500 } })
-  const host = await mount("en", pages.DataView, { api, lens: "files" })
-  await until("files table", () => host.querySelector('input[aria-label="Select a.md"]') !== null)
-  assert.match(text(host), /API keys could not be read/u)
-  const healthy = fakeBackend()
-  document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-  resetSpaceStore()
-  const again = await mount("en", pages.DataView, { api: healthy.api, lens: "files" })
-  await until("files table", () => again.querySelector('input[aria-label="Select a.md"]') !== null)
-  assert.doesNotMatch(text(again), /could not be read/u)
-})
-
-test("an expired session on the key read is an error, not an empty list", async () => {
-  // The page tells `ApiError` apart with `instanceof`, so the client has to come from the same module graph as the page.
-  const { createApi: pageApi } = await server.ssrLoadModule("/src/api.ts") as { createApi: typeof createApi }
-  const { api } = fakeBackend({ failing: { "GET /v2/api-keys": 401 }, client: pageApi })
-  const host = await mount("en", pages.DataView, { api, lens: "files" })
-  await until("error", () => host.querySelector('[role="alert"]') !== null)
+  assert.deepEqual(requests.filter((route) => route === "GET /v2/audit/events" || route === "GET /v2/api-keys"), [])
 })
 
 test("a failed read of the files says so with a Retry button instead of drawing an empty Space", async () => {
-  const { api, failing, requests } = fakeBackend({ failing: { "GET /v2/entries": 502 } })
-  const host = await mount("en", pages.DataView, { api, lens: "files" })
+  // The page tells `ApiError` apart with `instanceof`, so the client has to come from the same module graph as the page.
+  const { createApi: pageApi } = await server.ssrLoadModule("/src/api.ts") as { createApi: typeof createApi }
+  const { api, failing, requests } = fakeBackend({ failing: { "GET /v2/entries": 502 }, client: pageApi })
+  const host = await mount("en", pages.Files, { api, ...FILES_PROPS })
   await until("error", () => host.querySelector('[role="alert"]') !== null)
-  assert.equal(host.querySelector(".lens-empty, .get-started-empty"), null, "no empty-Space prompt beside an error")
-  assert.doesNotMatch(text(host), /Upload source files/u)
+  assert.doesNotMatch(text(host), /No files yet|Drop files here/u, "no empty-Space prompt beside an error")
   const before = requests.filter((route) => route === "GET /v2/entries").length
   delete failing["GET /v2/entries"]
   await click(button(host, "Retry"))
@@ -164,13 +152,13 @@ test("a failed read of the files says so with a Retry button instead of drawing 
   assert.equal(host.querySelector('[role="alert"]'), null)
 })
 
-test("an account with no Space says so on Files, Knowledge, Tasks and Context instead of loading forever", async () => {
-  for (const [name, props] of [["DataView", { lens: "files" }], ["Knowledge", {}], ["Tasks", {}], ["Context", { session: {} }]] as const) {
+test("an account with no Space says so on Files, Knowledge and Context instead of loading forever", async () => {
+  for (const [name, props] of [["Files", { session: { role: "owner" }, space: undefined, spaces: "none", features: new Set(["knowledge_map"]) }], ["Knowledge", { session: { role: "owner" }, space: undefined, spaces: "none", features: new Set(["knowledge_map"]) }], ["Context", { session: {} }]] as const) {
     const { api } = fakeBackend({ spaces: [] })
     const host = await mount("en", pages[name], { api, ...props })
     await until(`${name} no-Space note`, () => /This account has no Space/u.test(text(host)))
     assert.doesNotMatch(text(host), /Loading…/u, `${name} still says Loading`)
-    assert.equal(host.querySelector(".skeleton, .tasks-skeleton, [aria-busy='true']"), null, `${name} still shows a skeleton`)
+    assert.equal(host.querySelector(".skeleton, [aria-busy='true']"), null, `${name} still shows a skeleton`)
     act(() => { root?.unmount() })
     root = undefined
     document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
@@ -178,8 +166,9 @@ test("an account with no Space says so on Files, Knowledge, Tasks and Context in
   }
 })
 
+// Knowledge is given its Space by the frame (`PageProps`), which reads the list and offers the Retry.
 test("a failed read of the Space list gets a Retry button that reads it again", async () => {
-  for (const name of ["Knowledge", "Tasks", "Context"] as const) {
+  for (const name of ["Context"] as const) {
     const { api, requests } = fakeBackend({ spacesFailOnce: true })
     const host = await mount("en", pages[name], { api, session: {} })
     await until(`${name} error`, () => host.querySelector('[role="alert"]') !== null)

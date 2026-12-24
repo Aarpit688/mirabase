@@ -168,7 +168,9 @@ type ownRecord struct {
 	ETags     []string `json:"etags"`
 	SHA       string   `json:"sha256,omitempty"`
 	Confirmed bool     `json:"confirmed"`
-	At        int64    `json:"at"`
+	// Seq is the journal number of the last write here that the server accepted.
+	Seq uint64 `json:"seq,omitempty"`
+	At  int64  `json:"at"`
 }
 
 const maxOwnETags = 16
@@ -207,6 +209,17 @@ func loadPersisted(stateDir string) *persisted {
 		p.Own = map[string]*ownRecord{}
 	}
 	return p
+}
+
+// ResetBranchState forgets what the state directory holds about the previous branch when the directory moves to
+// another one. The numbers and hashes of the accepted writes stay: they tell sync which local files that branch has.
+func ResetBranchState(stateDir string) error {
+	p := loadPersisted(stateDir)
+	p.Cursor = ""
+	for k, rec := range p.Own {
+		p.Own[k] = &ownRecord{SHA: rec.SHA, Seq: rec.Seq, At: rec.At}
+	}
+	return savePersisted(stateDir, p)
 }
 
 func savePersisted(stateDir string, p *persisted) error {

@@ -1,6 +1,6 @@
 /**
  * A Word, PowerPoint or Excel file drawn in the preview (`office-runtime.ts`), with a small bar: the previous and next
- * page, slide or sheet, where the reader is, and zoom for documents and slides. Loaded lazily by `file-preview.tsx`,
+ * page, slide or sheet, where the reader is, and zoom for documents and slides. Loaded lazily by `file-preview.ts`,
  * so neither this nor the library is in the main bundle. The viewer is taken down when the file or version changes or
  * the preview closes, also when that happens while it is still opening.
  */

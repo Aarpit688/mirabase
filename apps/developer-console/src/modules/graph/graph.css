@@ -1,2 +1,0 @@
-/* The graph on the Overview: a fixed height (`.graph-compact`), the card of the pinned node beside it or floating. */
-.overview-graph .split-main > .memory-graph { border: 0; background: transparent; }

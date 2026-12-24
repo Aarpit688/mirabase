@@ -180,10 +180,10 @@ namespace MirabaseDev {
     debt_tokens?: int64;
 
     /**
-     * True while a debt blocks the account: writes, searches, context requests, answers and model work answer 402
-     * `balance_insufficient`, as they do when no tokens are left. Listing, reading, downloading, exporting and deleting
-     * stored data go on. Unpaid storage alone blocks only after a grace period (`storage_grace_until`); any other debt
-     * blocks at once. Data is never deleted for want of payment.
+     * True while a debt blocks the account: writes, searches, context requests, context feedback, table aggregates,
+     * answers and model work answer 402 `balance_insufficient`, as they do when no tokens are left. Listing, reading,
+     * downloading, exporting and deleting stored data go on. Unpaid storage alone blocks only after a grace period
+     * (`storage_grace_until`); any other debt blocks at once. Data is never deleted for want of payment.
      */
     writes_blocked?: boolean;
 
@@ -266,7 +266,7 @@ namespace MirabaseDev {
   }
 
   /**
-   * Prepaid tokens. Operations marked `x-mirabase-feature: billing` exist only on deployments that sell tokens;
+   * Prepaid tokens. Operations marked `x-mirabase-feature: billing` exist only on deployments that sell prepaid tokens;
    * elsewhere they are 404.
    */
   @tag("Billing")
@@ -279,7 +279,7 @@ namespace MirabaseDev {
     @doc("""
       The account's token balance, debt, rate tier and price sheet. Requires `tenant_admin`, `knowledge:manage` and a
       key without Space or metadata restrictions (in the console: the team's owner or an admin); anything else is 403.
-      Only on deployments that sell tokens; elsewhere 404.
+      Only on deployments that sell prepaid tokens; elsewhere 404.
       """)
     @summary("Read the token balance")
     balance(...DevRequestHeaders): { @statusCode _: 200; ...DevRateLimitHeaders; @body body: DevBillingBalance; } | DevReadErrors;
@@ -290,8 +290,8 @@ namespace MirabaseDev {
     @extension("x-mirabase-capability", "none")
     @extension("x-mirabase-feature", "billing")
     @doc("""
-      Every change of the balance, newest first. Same access as the balance. Only on deployments that sell tokens;
-      elsewhere 404.
+      Every change of the balance, newest first. Same access as the balance. Only on deployments that sell prepaid
+      tokens; elsewhere 404.
       """)
     @summary("List the token ledger")
     ledger(...DevPageQuery, ...DevRequestHeaders):
@@ -307,7 +307,8 @@ namespace MirabaseDev {
       purchase links it). The provider is the Merchant of Record: it issues the invoice and also emails it to the buyer.
       Same access as the balance. 404 `not_found` for a payment that is not this account's paid purchase (whoever's it
       is), 404 `receipt_not_available` when the provider has no invoice for it yet, 503 `payment_provider_unavailable`
-      when the provider cannot be reached or does not return a PDF. Only on deployments that sell tokens; elsewhere 404.
+      when the provider cannot be reached or does not return a PDF. Only on deployments that sell prepaid tokens;
+      elsewhere 404.
       """)
     @summary("Download a purchase invoice")
     invoice(
@@ -325,7 +326,7 @@ namespace MirabaseDev {
     @doc("""
       The payment provider's credit note for one of the account's refunds, as a PDF download (`receipt_url` of a
       `refund` ledger entry links it). Same access and errors as the invoice; 404 `not_found` for a refund that is not
-      on this account's ledger. Only on deployments that sell tokens; elsewhere 404.
+      on this account's ledger. Only on deployments that sell prepaid tokens; elsewhere 404.
       """)
     @summary("Download a refund credit note")
     creditNote(
