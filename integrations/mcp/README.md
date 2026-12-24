@@ -57,7 +57,7 @@ It then shows the plan, asks once before writing, and for Claude Code offers to 
 | Gemini CLI | `httpUrl` with `"oauth": { "enabled": true }`, or `/mcp auth mirabase` | `httpUrl` and an `Authorization` header with `$AGENT_KEY` |
 
 **Several agents.** With sign-in, each application signs in on its own and the console lists each connection under
-Connected agents, with its Spaces and permissions; revoking one leaves the others. With keys, give each agent its own
+Agents, with its Spaces and permissions; revoking one leaves the others. With keys, give each agent its own
 key and run the installer once per application with its own variable:
 
 ```sh

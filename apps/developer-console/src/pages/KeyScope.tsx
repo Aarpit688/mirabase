@@ -1,12 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
-import type { ApiKey, Space } from "../api.ts"
-import { lookup, useI18n } from "../i18n.ts"
+import { useI18n } from "../i18n.ts"
 import {
   draftProblems, SCOPE_MAX_KEYS, SCOPE_MAX_VALUES, scopeLines, scopeOfDraft,
   type KeyProblem, type MetadataScope, type ScopeDraftRow, type ValueProblem,
 } from "../metadata-scope.ts"
-import { CopyButton, formatDate, Rich, Time } from "../ui.tsx"
 
 /** 表单里的一行。每一格有自己的编号：增删之后“哪一格被碰过”不会错位。 */
 export type ScopeRow = {
@@ -179,67 +177,5 @@ export function ScopeFields({ rows, onChange, showAll = false }: {
         {rows.length >= SCOPE_MAX_KEYS && <span className="muted small">{t("keys.scopeMaxKeys")}</span>}
       </div>
     </div>
-  )
-}
-
-export type KeyStatus = "revoked" | "expired" | "active"
-
-export function statusOf(key: ApiKey): KeyStatus {
-  if (key.revoked_at !== undefined) return "revoked"
-  if (key.expires_at !== undefined && new Date(key.expires_at).getTime() <= Date.now()) return "expired"
-  return "active"
-}
-
-/**
- * 一把 Key 的全部设置。在列表里就地展开，跟在那一行下面：不盖住别的列，手机上也是同一个位置。
- * 焦点留在打开它的名称上（那个按钮带 `aria-expanded`）；Esc 或关闭按钮收起。
- */
-export function KeyDetail({ apiKey, spaces, onClose }: {
-  readonly apiKey: ApiKey
-  readonly spaces: readonly Space[]
-  readonly onClose: () => void
-}) {
-  const { t, language } = useI18n()
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose() }
-    window.addEventListener("keydown", onKey)
-    return () => { window.removeEventListener("keydown", onKey) }
-  }, [onClose])
-  const status = statusOf(apiKey)
-  const spaceName = (id: string): string => spaces.find((space) => space.id === id)?.name ?? id
-  return (
-    <section className="key-detail" id={`key-detail-${apiKey.id}`} aria-label={`${t("keys.detail")} ${apiKey.name}`}>
-      <dl>
-        <dt>{t("detail.state")}</dt><dd><span className={`badge badge-${status}`}>{t(`keys.${status}`)}</span></dd>
-        <dt>{t("keys.capabilities")}</dt>
-        <dd>{apiKey.capabilities.map((capability) => <div key={capability}>{lookup(language, `cap.${capability}`, capability)}</div>)}</dd>
-        <dt>{t("nav.spaces")}</dt>
-        <dd>
-          {apiKey.allowed_space_ids === undefined
-            ? t("keys.allSpaces")
-            : apiKey.allowed_space_ids.map((id) => <div key={id}>{spaceName(id)}</div>)}
-        </dd>
-        {apiKey.metadata_scope !== undefined && (
-          <><dt>{t("keys.metadataScope")}</dt><dd><ScopeSummary scope={apiKey.metadata_scope} /></dd></>
-        )}
-        <dt>{t("common.created")}</dt><dd>{formatDate(apiKey.created_at, language)}</dd>
-        <dt>{t("keys.lastUsed")}</dt>
-        <dd>{apiKey.last_used_at === undefined ? t("keys.neverUsed") : <Time value={apiKey.last_used_at} seconds />}</dd>
-        {apiKey.expires_at !== undefined && <><dt>{t("keys.expiresOn")}</dt><dd><Time value={apiKey.expires_at} seconds /></dd></>}
-        {apiKey.revoked_at !== undefined && <><dt>{t("keys.revoked")}</dt><dd><Time value={apiKey.revoked_at} seconds /></dd></>}
-        {(apiKey.revealable === true || apiKey.reveal_unavailable !== undefined) && (
-          <>
-            <dt>{t("keys.reveal")}</dt>
-            <dd>{apiKey.revealable === true ? t("keys.revealAvailable") : t(`keys.reveal.${apiKey.reveal_unavailable ?? "not_configured"}`)}</dd>
-          </>
-        )}
-      </dl>
-      {apiKey.metadata_scope !== undefined && <p className="note small"><Rich text={t("keys.scopeLimits")} /></p>}
-      <div className="row">
-        {/* The id is never primary text: a copy button labelled with its name. */}
-        <CopyButton value={apiKey.id} label={t("keys.copyId")} />
-        <button type="button" className="button button-quiet button-small" onClick={onClose}>{t("detail.close")}</button>
-      </div>
-    </section>
   )
 }

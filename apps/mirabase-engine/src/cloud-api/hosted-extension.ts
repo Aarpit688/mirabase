@@ -7,7 +7,7 @@ import type { AuthServices } from "../access/auth/index.js"
 import type { DeveloperFeatures } from "./developer-routes.js"
 import type { CloudHonoEnv } from "./http.js"
 import type { CloudApiOptions } from "./options.js"
-import type { ConsoleRoutePath } from "../contracts/console-links.js"
+import type { ConsoleLink } from "../contracts/console-links.js"
 import type { GuideRoute } from "./mcp/agent-guide.js"
 
 /**
@@ -69,7 +69,7 @@ export type HostedExtension = {
    * The console pages an agent's hints may point at, by name (`agent-guide.ts` `GuideRoute`): only those this edition's
    * console has. A page that is absent here is never linked, so no hint sends a person to a route that does not exist.
    */
-  readonly links?: Readonly<Partial<Record<GuideRoute, ConsoleRoutePath>>> | undefined
+  readonly links?: Readonly<Partial<Record<GuideRoute, ConsoleLink>>> | undefined
   /** MCP OAuth (design 02, `MIRABASE_MCP_OAUTH=on`, needs the console). Absent: `/mcp` takes API keys only, as before. */
   readonly mcpOAuth?: HostedMcpOAuth | undefined
 }

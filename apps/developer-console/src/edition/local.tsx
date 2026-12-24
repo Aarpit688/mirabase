@@ -9,39 +9,42 @@
  * system (sign-in, billing, connected apps) are not in this build. Who may use this engine is on Members (`/team`,
  * `pages/Members.tsx`), which reads the engine's principals.
  */
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 
 import { ApiError, createApi, type Api, type Session } from "../api.ts"
 import { sentenceGap, useI18n } from "../i18n.ts"
-import { LocalAgentHosts } from "../pages/LocalAgentHosts.tsx"
-import { AuthFrame, BootShell, errorText, PageHeader, Skeleton, StateBlock, usePageTitle } from "../ui.tsx"
-import { issueLocalAgentKey, localFetch, localPage, localRequest, localRole, type LocalStatus } from "./local-transport.ts"
-import type { AgentConnectProps, ConsoleProps, Edition, EditionPageProps, PageFilter } from "./types.ts"
+import type { AgentSourcesInput, AgentSourcesRead, ConnectPanelProps } from "../pages/agents/contract.ts"
+import { AuthFrame, BootShell, errorText, Skeleton, StateBlock, usePageTitle } from "../ui.tsx"
+import { issueLocalAgentKey, localFetch, localPage, localRequest, localRole, type LocalAgentHost, type LocalStatus } from "./local-transport.ts"
+import type { ConsoleProps, Edition, EditionPageProps, PageFilter } from "./types.ts"
 
-// The edition's pages and its connect form are read when first drawn, like the shared pages (`App.tsx`).
-const ConnectedAgents = lazy(() => import("../pages/ConnectedAgents.tsx").then((module) => ({ default: module.ConnectedAgents })))
+// The edition's page and its connect panel are read when first drawn, like the shared pages (`App.tsx`).
 const Members = lazy(() => import("../pages/Members.tsx").then((module) => ({ default: module.Members })))
-const Processing = lazy(() => import("../pages/Processing.tsx").then((module) => ({ default: module.Processing })))
-const LazyAgentConnect = lazy(() => import("../pages/LocalAgentConnect.tsx").then((module) => ({ default: module.LocalAgentConnect })))
+const LazyConnectPanel = lazy(() => import("../pages/agents/LocalConnectPanel.tsx").then((module) => ({ default: module.LocalConnectPanel })))
 
-/** The connect form sits inside a page: while it is read, its place is held, and the page around it stays. */
-function LocalAgentConnect(props: AgentConnectProps) {
-  return <Suspense fallback={<Skeleton height={160} />}><LazyAgentConnect {...props} /></Suspense>
+/** The panel "Connect agent" of the Agents page: read when it is first opened. */
+function LocalConnectPanel(props: ConnectPanelProps) {
+  return <Suspense fallback={<Skeleton height={160} />}><LazyConnectPanel {...props} /></Suspense>
 }
 
-/**
- * The pages of this edition: every shared page (`App.tsx`), the members, the connected agents and the processing
- * queue. Tasks is listed only where the engine has task records (`routeShown`). Billing and Connected apps need the
- * account system and are not here.
- */
-const LOCAL_ROUTES: ReadonlySet<string> = new Set(["/", "/quickstart", "/files", "/knowledge", "/memory", "/context", "/keys", "/spaces", "/team", "/reviews", "/usage", "/connections", "/processing", "/logs"])
+/** The rows of Agents here: principals and keys, and the agents found on this computer. No `/v2/oauth` request is made. */
+async function localAgentSources(input: AgentSourcesInput): Promise<AgentSourcesRead> {
+  const { readAgentSources } = await import("../pages/agents/sources.ts")
+  return readAgentSources(input, {
+    signIn: false,
+    found: async () => (await localRequest<{ readonly data: readonly LocalAgentHost[] }>(localPage, "/api/agents")).data
+      .map(({ host, name, status }) => ({ host, name, status })),
+  })
+}
+
+/** The pages of this edition: every shared page (`App.tsx`) and the members. Billing needs the account system and is not here. */
+const LOCAL_ROUTES: ReadonlySet<string> = new Set(["/", "/files", "/knowledge", "/memory", "/context", "/agents", "/activity", "/reviews", "/spaces", "/team", "/usage"])
 
 /**
- * Pages a key that does not administer the engine cannot use: Quickstart, API keys, Members and Connected agents issue
- * keys and change principals and memberships, and request logs are read by administrators only. The same pages
- * Mirabase Cloud keeps from a Member.
+ * Pages a key that does not administer the engine cannot use: Agents and Members issue keys and change principals and
+ * memberships, and the request log and the queue of Activity are read by administrators only.
  */
-const ADMIN_ONLY: ReadonlySet<string> = new Set(["/quickstart", "/keys", "/team", "/connections", "/logs"])
+const ADMIN_ONLY: ReadonlySet<string> = new Set(["/agents", "/activity", "/team"])
 
 type Problem = "noKey" | "badKey" | "unreachable" | "other"
 type Boot =
@@ -106,40 +109,11 @@ function usePageFilter(_api: Api, session: Session): PageFilter {
 }
 
 /**
- * Connected agents here: the agents that use API keys, by Space (`pages/ConnectedAgents.tsx`), beside what is configured
- * on this computer, and the form that connects one. The MCP sign-in of Mirabase Cloud is not part of this build, so no
- * `/v2/oauth` request is ever made. The page's how-to names "Connect another agent", which brings the form into view.
- */
-function LocalConnections({ api, session }: Pick<EditionPageProps, "api" | "session">) {
-  const { t } = useI18n()
-  const [issuedAt, setIssuedAt] = useState(0)
-  const connect = useRef<HTMLDivElement>(null)
-  const toConnect = () => {
-    connect.current?.scrollIntoView?.({ block: "start" })
-    connect.current?.querySelector<HTMLElement>("button, a, input, select")?.focus({ preventScroll: true })
-  }
-  return (
-    <>
-      <PageHeader route="/connections" subtitle={t("page.connections.purposeLocal")} />
-      <ConnectedAgents
-        key={issuedAt} api={api} session={session} manages signIn={false}
-        account={localPage.apiUrl.replace(/^https?:\/\//u, "")} aside={<LocalAgentHosts />} onConnect={toConnect}
-      />
-      <div ref={connect} id="connect-agent">
-        <LocalAgentConnect api={api} session={session} allowKey onIssued={() => { setIssuedAt(Date.now()) }} />
-      </div>
-    </>
-  )
-}
-
-/**
  * `/team` here is Members: the principals of this engine (`GET /v2/principals`), not the accounts of a Cloud team.
- * Nothing on it asks for `/v2/team`. Agents are managed on the Connected agents page.
+ * Nothing on it asks for `/v2/team`. Agents are managed on the Agents page.
  */
 function Page({ api, route, session, navigate }: EditionPageProps) {
-  if (route === "/connections") return <LocalConnections api={api} session={session} />
-  if (route === "/processing") return <Processing api={api} />
-  if (route === "/team") return <Members api={api} session={session} navigate={navigate} connectionsPath="/connections" />
+  if (route === "/team") return <Members api={api} session={session} navigate={navigate} connectionsPath="/agents" />
   return null
 }
 
@@ -179,12 +153,13 @@ export const edition: Edition = {
   Console,
   usePageFilter,
   navLabels: { "/team": "nav.members" },
-  purposes: { "/team": "page.members.purpose", "/connections": "page.connections.purposeLocal" },
+  purposes: { "/team": "page.members.purpose" },
   limited: { title: "route.limited.keyTitle", body: "route.limited.keyBody" },
   Page,
-  Onboarding: undefined,
-  AgentConnect: LocalAgentConnect,
   issueAgentKey: issueLocalAgentKey,
+  agentSources: localAgentSources,
+  ConnectPanel: LocalConnectPanel,
+  processingQueue: true,
   UsageBilling: undefined,
   // `mirabase web` forwards with its key: uploads, folders and edits go through it (`local-transport.ts`).
   fileWrites: true,

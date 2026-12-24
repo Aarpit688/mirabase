@@ -1,4 +1,4 @@
-// Connected agents: the join of API key agents and MCP connections into one list (agents-model.ts) and the requests of
+// The agents of the account: the join of API key agents and MCP connections into one list (agents-model.ts) and the requests of
 // each action (access-api.ts).
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -6,8 +6,8 @@ import { test } from "node:test"
 import { createAccessApi, isRefused, type AccessKey, type LastRequest, type Principal, type SpaceMember } from "./access-api.ts"
 import {
   accessOf, addSpaceStep, agentKeyName, agentKeyParts, agentOfConnection, agentOfKeyAgent, allowWritesPlan, buildAgents, canAllowWrites,
-  disconnectPlan, finishAgents, groupBoxes, groupBySpace, keyAgentName, keysLimitSpaces, needsWriteKey, newKeyBase, olderConnections,
-  otherKeys, readAgents, readOnlyPlan, reviewPlan, runSteps, sortConnections, writeSummary, type Agent, type AgentsInput,
+  disconnectPlan, finishAgents, groupBySpace, keyAgentName, keysLimitSpaces, needsWriteKey, newKeyBase, olderConnections,
+  otherKeys, readAgents, readOnlyPlan, reviewPlan, runSteps, sortConnections, type Agent, type AgentsInput,
   type ConnectedAgent,
 } from "./agents-model.ts"
 import type { McpConnection, Space } from "./api.ts"
@@ -456,15 +456,6 @@ test("connections sort by last use; the older of two connections of one agent an
   assert.equal(older.get("old")?.id, "new")
 })
 
-test("groupBoxes: same key, one box with a count; at most the limit, the rest counted", () => {
-  const items = ["a", "b", "c", "d", "e"].map((id, index) => ({ id, key: index < 3 ? "x" : id }))
-  const grouped = groupBoxes(items, (item) => item.key, 2)
-  assert.deepEqual(grouped.boxes.map((box) => [box.first.id, box.count]), [["a", 3], ["d", 1]])
-  assert.equal(grouped.hidden, 1)
-  assert.equal(grouped.members.get("c"), "a")
-})
-
-
 // ---- One list of every connected agent ----
 
 const SPACE_IDS = new Set(["col_a", "col_b", "col_c"])
@@ -546,13 +537,6 @@ test("groupBySpace: every-Space agents first, then each Space in the account's o
     ["all", ["mcp:all"]], ["col_a", ["key:two"]], ["col_b", ["key:two"]], ["none", ["mcp:none"]],
   ])
   assert.deepEqual(empty, ["col_c"], "a revoked agent reaches nothing")
-})
-
-test("writeSummary counts MCP connections that can write, and those that were connected without write access", () => {
-  assert.deepEqual(writeSummary([
-    agent("mcp:a", { access: "read_write" }), agent("mcp:b", { reason: "not_granted" }), agent("mcp:c", { reason: "account_off" }),
-    agent("key:d", { kind: "key", access: "read_write" }), agent("mcp:e", { status: "revoked", access: "revoked" }),
-  ]), { total: 3, writable: 1, notGranted: 1 })
 })
 
 test("a key Connect an agent issued is shown by its client's name; any other key keeps its own", () => {

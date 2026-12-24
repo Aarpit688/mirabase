@@ -125,7 +125,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - From this version on, every release carries the installer: `https://github.com/mirabase/mirabase/releases/latest/download/install.sh` is the one of the newest final release, listed in its checksum file and covered by its signed build provenance. For a copy you downloaded, `gh attestation verify install.sh --repo mirabase/mirabase` checks that a workflow of this repository signed it, and `gh release verify-asset install.sh --repo mirabase/mirabase` that it is the one of the latest release. Like the script on `main`, it installs the latest release unless `MIRABASE_VERSION` is set.
 - Console: a new frame around every page. The sidebar holds the Space switcher (filter by name, New Space; key `S`),
   Search, the five pages of a Space (Home, Files, Knowledge, Memory, Context) and the account pages, with a count
-  beside Files (failed), Memory (to review) and API keys (expiring within 7 days). It is a rail of icons on a narrower
+  beside Files (failed), Memory (to review) and Agents (keys that expire within 7 days). It is a rail of icons on a narrower
   window and a bottom bar on a phone. Help (key `?`) links the docs of the page in view and lists the keyboard
   shortcuts; the account menu holds the theme (Light, Dark, System), the language and Sign out.
 - Console: Search (`Ctrl K` or `⌘K`) finds files by name and path, and memories and facts by their text, in the Space
@@ -152,6 +152,17 @@ Template for each release. Keep the headings in this order and leave out the emp
   how many were done; after a Forget, Undo brings back those that can be restored. Add memory writes one by hand.
 - Console: the record that is open is part of the address (`?open=file:<id>`, `?open=memory:<id>`), so a link to it can
   be copied and Back closes it.
+- Console: Agents lists every agent and every API key in one list, with what each may do, when it was last seen and when
+  it expires. It takes the place of Connected agents, API keys and Quickstart. An agent or a key opens beside the list
+  with its access, its requests and writes, and its credential, where a key is shown again, rotated or replaced.
+  Connect agent sets up a client in one panel and says when its first request arrives; New API key issues a key and
+  shows a first call with it.
+- Console: Activity lists recent requests, with filters by agent, status, operation and client, a live mode and an
+  export of the loaded rows. A request opens with its stages, what the agent received and what to do about its error.
+  Changes lists what was changed in the account, and Queue what is being processed, where the engine has one. It takes
+  the place of Request logs and Processing.
+- Console: Context shows the items an agent receives beside the exact text, compares up to three token budgets, copies
+  the request as code and opens a stored run.
 - Console: an upload that meets the request rate limit (429 `rate_limited`) waits as long as the engine asks and goes on,
   up to five times per file, instead of failing.
 
@@ -244,6 +255,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   row of its own under the description.
 - API document: `packs` on the billing price sheet is no longer deprecated. It lists the one-time top-ups on sale, and
   is empty on a deployment that sells none.
+- Console: the connect flow with every client is on Agents, and `/?start=<client>` opens it there for that client. It was
+  on the Overview.
+- MCP: hints that send a person to the console name the Agents page and what to set there.
 - Self-hosting on Kubernetes: the helper pod of `scripts/self-host-k8s.sh` uses `postgres:17-alpine` when
   `MIRABASE_OPS_PG_IMAGE` names no image; it used `postgres:17`. An image you name yourself has to be Alpine-based for
   `sslmode=verify-full`, because the Debian one contains no public certificate authorities.
@@ -261,7 +275,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Console: a page's title and its button stand in one bar at the top of the page, on every width. Its docs link
   moved to Help, and the line that said what the page is for is gone.
 - Console: old addresses keep working: `?select=`, `?preview=`, `?tab=trash`, `?tab=lifecycle` and `/?node=` open the
-  same file, memory or view at its new address.
+  same file, memory or view at its new address, and `/connections`, `/keys`, `/quickstart`, `/logs`, `/processing` and
+  `/playground` open Agents, Activity or Context.
 - SDKs (TypeScript, Python, Go): the timeout and the number of retries given to one `files.write` (`Files.Write` and
   `Files.Upload` in Go) now apply to every request of the upload of a file over 16 MiB: the parts, the completion and
   the cancellation after a failure. Before, only the request that opens the upload used them. The SDKs send four parts of
@@ -347,23 +362,19 @@ Template for each release. Keep the headings in this order and leave out the emp
   `.env`; before, the next start went back to the old one. The READMEs and the upgrade guide mention the line.
 - Starter: step 5 of the demo waits for the context pack to have the edited file, as step 4 does for search. It asked
   once, so on a slow machine it could end with "The edited version is not in the pack yet".
-- Console: Connected agents lists a person's own API key once an agent has used it (the request log holds a request made
+- Console: Agents lists a person's own API key as an agent once an agent has used it (the request log holds a request made
   with it over MCP), whatever the key is called; before, such a key was hidden unless its name started with "Agent · ".
-  The person's other working keys are behind "Show other API keys", each with its last client, because requests from an
-  SDK, the CLI or another HTTP client do not show whether an agent sent them.
-- Console: Connected agents names Codex, Cursor and the other clients it knows by product, not by the name they send over
+  The person's other keys are in the group API keys, because requests from an SDK, the CLI or another HTTP client do not
+  show whether an agent sent them.
+- Console: Agents names Codex, Cursor and the other clients it knows by product, not by the name they send over
   MCP (`codex-mcp-client`); shows an agent whose writes all wait for review as "Writes need review" when it can also
-  propose memories, and on Mirabase Cloud too; lists your own key without a Space limit once, under "All Spaces"; no
-  longer counts an agent whose key expired as active; and gives one count of agents per Space in the diagram and the
-  table, also above the 20 agents the diagram draws.
-- Console: Connected agents no longer shows a team member's key as "Writes need review": a person's key writes directly,
+  propose memories, and on Mirabase Cloud too; and no longer counts an agent whose key expired as active.
+- Console: Agents no longer shows a team member's key as "Writes need review": a person's key writes directly,
   whatever the write mode of that person's membership. If the team list cannot be read, no key is shown as reviewed; on
-  Mirabase Cloud, neither is a key issued with another API key, whose details say that review could not be confirmed. An
-  agent with a Space that could not be read is no longer called read-only or under review, and an agent in a Space you
-  are not a member of is listed under "Spaces not read" instead of "No Spaces". "No agent is
-  connected" is shown only when every read succeeded; otherwise the page names the part that failed and the reason. A
-  Member without connections is told that agents with API keys are visible to Owners and Admins only. An agent under
-  review says in its details that the files it creates are written directly. `claude-code-router` keeps its own name.
+  Mirabase Cloud, neither is a key issued with another API key. An agent with a Space that could not be read is no
+  longer called read-only or under review, and says "some Spaces not read". The page says that there are no agents only
+  when every read succeeded; otherwise it names the part that failed and the reason. An agent under review says in its
+  details that the files it creates are written directly. `claude-code-router` keeps its own name.
 - Docs: verifying a release image on ghcr.io with cosign 3 needs `--new-bundle-format=false`; the self-hosting guide and the release notes now say so.
 - TypeScript SDK: `tree.snapshot()` and `usage()` now stop with `pagination_cursor_repeated` if the server repeats a page cursor.
 - Webhooks: added shared test vectors under `sdk/test-vectors/webhooks/` across the TypeScript, Python and Go SDKs and the engine. TypeScript now rejects `U+FEFF` padding, headers over 1024 characters, leading-zero timestamps, and unpadded or whitespace-containing Standard Webhooks secrets; Python and Go now reject bare `t` tokens, `U+0085` padding, headers over 1024 characters, and leading-zero timestamps; the engine now rejects `U+FEFF` padding and whitespace around `=`.

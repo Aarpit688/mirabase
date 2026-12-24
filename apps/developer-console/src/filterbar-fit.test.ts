@@ -31,7 +31,11 @@ test("the sizes this test measures with are the stylesheet's", () => {
   assert.equal(px(rule(".x-chip"), "gap"), 6)
   assert.equal(px(rule(".x-seg > *"), "padding"), 9)
   assert.match(rule(":root"), /--x-pad: 20px/u)
-  // What does not fit scrolls inside the left group; the right group never shrinks and never leaves the bar.
+  // From 768 px on what does not fit goes to a second line: a filter that is set must not be out of sight.
+  const wide = css.slice(css.indexOf("@media (min-width: 768px)", css.indexOf(".x-filterbar-right:empty")), css.indexOf(".x-field {"))
+  assert.match(wide, /\.x-filterbar:has\(> \.x-filterbar-left\) \{ height: auto; min-height: 40px; \}/u)
+  assert.match(wide, /\.x-filterbar-left \{ flex-wrap: wrap; height: auto;.*overflow: visible; \}/u)
+  // On a phone the bar scrolls; the right group never shrinks and never leaves the bar.
   assert.match(rule(".x-filterbar-left"), /flex: 1 1 auto;.*min-width: 0;.*overflow-x: auto/u)
   assert.match(rule(".x-filterbar-right"), /flex: none/u)
 })

@@ -15,7 +15,7 @@ import { NextLink } from "./modules/kit/AppLink.tsx"
 import { PageBoundary } from "./page-boundary.tsx"
 import { Frame } from "./shell/Frame.tsx"
 import { forgetWork, signOutWith } from "./shell/sign-out.ts"
-import { bindStore } from "./shell/store.ts"
+import { bindStore, dropOldQueries } from "./shell/store.ts"
 import { FRAME_STRINGS } from "./shell/strings.ts"
 import { adoptSpaceParam, followLink, useCurrentSpace, watchRedirects } from "./x/open.ts"
 import type { PageProps } from "./x/types.ts"
@@ -27,12 +27,11 @@ import type { PageProps } from "./x/types.ts"
 const Home = lazy(() => import("./pages/Home.tsx").then((module) => ({ default: module.Home })))
 const Files = lazy(() => import("./pages/Files.tsx").then((module) => ({ default: module.Files })))
 const Memory = lazy(() => import("./pages/Memory.tsx").then((module) => ({ default: module.Memory })))
-const Keys = lazy(() => import("./pages/Keys.tsx").then((module) => ({ default: module.Keys })))
 const Knowledge = lazy(() => import("./pages/Knowledge.tsx").then((module) => ({ default: module.Knowledge })))
-const Logs = lazy(() => import("./pages/Logs.tsx").then((module) => ({ default: module.Logs })))
 const Reviews = lazy(() => import("./pages/Reviews.tsx").then((module) => ({ default: module.Reviews })))
 const Context = lazy(() => import("./pages/Context.tsx").then((module) => ({ default: module.Context })))
-const Quickstart = lazy(() => import("./pages/Quickstart.tsx").then((module) => ({ default: module.Quickstart })))
+const Agents = lazy(() => import("./pages/Agents.tsx").then((module) => ({ default: module.Agents })))
+const Activity = lazy(() => import("./pages/Activity.tsx").then((module) => ({ default: module.Activity })))
 const Spaces = lazy(() => import("./pages/Spaces.tsx").then((module) => ({ default: module.Spaces })))
 const Usage = lazy(() => import("./pages/Usage.tsx").then((module) => ({ default: module.Usage })))
 // The Source chain drawer holds the pages, so it is read with the first page, beside it.
@@ -41,8 +40,7 @@ const ChainHost = lazy(() => import("./pages/SourceChain.tsx").then((module) => 
 /**
  * The application every edition shares: the API client, the router, the shell (sidebar and pages) and the language.
  * What comes before the shell (sign-in, or reading which key the local server holds) and the pages only one edition
- * has (Team, Billing and Connected apps on Mirabase Cloud; the processing queue locally) are the edition's (`#edition`,
- * see `edition/types.ts`).
+ * has (Team and Billing on Mirabase Cloud, Members locally) are the edition's (`#edition`, see `edition/types.ts`).
  */
 export const API_URL = edition.apiUrl
 
@@ -62,6 +60,7 @@ void prefetchMcpSignIn(api)
 if (typeof location !== "undefined") {
   const moved = redirectOf(new URL(location.href))
   if (moved !== undefined) history.replaceState(history.state, "", moved)
+  dropOldQueries()
 }
 
 /** The page the address opens; `undefined` for an address the console has no page for. */
@@ -151,7 +150,7 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   useEffect(() => { loadSpaces(api).catch(() => undefined) }, [account])
   // When this person was last here, for Home's "last visit" (`visit.ts`).
   useVisitKeeper(session.principal_id)
-  // Which pages this session sees is the edition's call (role, billing, connected apps: `edition/hosted.tsx`; what the
+  // Which pages this session sees is the edition's call (role, billing: `edition/hosted.tsx`; what the
   // key may manage: `edition/local.tsx`).
   const pageFilter = edition.usePageFilter(api, session)
   // The optional features of the deployment (`features.ts`); `undefined` until the handshake document is read.
@@ -168,7 +167,7 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
   const blocked = blockedState(current, allowed, features)
   const label = route === undefined ? undefined : t(edition.navLabels?.[route] ?? routeEntry(route).label)
   usePageTitle(blocked === undefined ? label : blocked.kind === "notFound" ? t("route.notFound.title") : t(current === undefined ? "route.notFound.title" : edition.navLabels?.[current] ?? routeEntry(current).label))
-  // 页面里的链接（请求日志里的“在测试台中打开”）带查询串，走这一条：地址栏换掉，再让路由按 popstate 同步。
+  // 版本页面（`edition.Page`）里带查询串的链接走这一条：地址栏换掉，再让路由按 popstate 同步。
   const navigate = useCallback((path: string) => {
     if (navigateTo(path)) scrollTo(0, 0)
   }, [])
@@ -199,12 +198,11 @@ function Shell({ session, onSignOut, onSession, onClosed }: ShellProps) {
           {route === "/files" && <Files {...page} />}
           {route === "/knowledge" && <Knowledge {...page} />}
           {route === "/memory" && <Memory {...page} />}
-          {route === "/context" && <Context api={api} session={session} />}
-          {route === "/keys" && <Keys api={api} session={session} />}
+          {route === "/context" && <Context {...page} />}
+          {route === "/agents" && <Agents {...page} />}
+          {route === "/activity" && <Activity {...page} />}
           {route === "/spaces" && <Spaces api={api} session={session} />}
           {route === "/reviews" && <Reviews api={api} session={session} />}
-          {route === "/logs" && <Logs api={api} session={session} navigate={navigate} />}
-          {route === "/quickstart" && <Quickstart api={api} session={session} />}
           {route === "/usage" && <Usage api={api} manages={managesTeam(session)} />}
           {route !== undefined && <edition.Page api={api} route={route} session={session} features={features} navigate={navigate} onSignOut={signOut} onSession={onSession} onClosed={onClosed} />}
         </Suspense>

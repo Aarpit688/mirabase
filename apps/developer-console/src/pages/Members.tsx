@@ -11,7 +11,7 @@
  * engine removes a member only for the Space's owner. Memberships in other Spaces stay and are named after the
  * removal. The principal itself stays (the engine has no delete for principals, so files and memories keep their
  * author): a person with no live key and no Space membership is shown faded as "No access", and issuing a key gives
- * access back. Agents are listed and managed on the Connected agents page.
+ * access back. Agents are listed and managed on the Agents page.
  *
  * A person is added with one form (a name, which is the first key's name, and the capabilities): the principal is
  * created only when that form is submitted, together with the key, so cancelling leaves nothing behind. Members are
@@ -143,7 +143,7 @@ function CapabilityForm({ title, hint, named = false, blocked, offered, initial,
 export function Members({ api, session, connectionsPath, navigate }: {
   readonly api: Api
   readonly session: Session
-  /** The Connected agents page of this edition, when it has one: agents are managed there. */
+  /** The Agents page of this edition, when it has one: agents are managed there. */
   readonly connectionsPath?: string | undefined
   readonly navigate: (path: string) => void
 }) {

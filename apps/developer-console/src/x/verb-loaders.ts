@@ -11,4 +11,7 @@ export const VERB_LOADERS: Readonly<Partial<Record<OpenKind, () => Promise<reado
   memory: () => import("../pages/memory/verbs.ts").then((module) => module.MEMORY_VERBS),
   fact: () => import("../pages/knowledge/verbs.ts").then((module) => module.FACT_VERBS),
   table: () => import("../pages/knowledge/verbs.ts").then((module) => module.TABLE_VERBS),
+  agent: () => import("../pages/agents/verbs.ts").then((module) => module.AGENT_VERBS),
+  key: () => import("../pages/agents/verbs.ts").then((module) => module.KEY_VERBS),
+  request: () => import("../pages/activity/verbs.ts").then((module) => module.REQUEST_VERBS),
 }

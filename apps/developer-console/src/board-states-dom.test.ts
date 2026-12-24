@@ -97,14 +97,12 @@ type Options = {
   readonly spaces?: readonly Space[]
   /** Answers per route, first match wins; a number is the status of an error reply. Read once per request. */
   readonly failing?: { [route: string]: number }
-  readonly spacesFailOnce?: boolean
   readonly client?: typeof createApi
 }
 
 function fakeBackend(options: Options = {}) {
   const requests: string[] = []
   const failing = { ...options.failing }
-  let spacesFailed = options.spacesFailOnce !== true
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(String(input))
@@ -112,10 +110,7 @@ function fakeBackend(options: Options = {}) {
     requests.push(route)
     const status = failing[route]
     if (status !== undefined) return json({ error: { code: "bad_gateway", message: "unexpected response" } }, status)
-    if (route === "GET /v2/spaces") {
-      if (!spacesFailed) { spacesFailed = true; return json({ error: { code: "bad_gateway", message: "unexpected response" } }, 502) }
-      return json({ data: options.spaces ?? [SPACE] })
-    }
+    if (route === "GET /v2/spaces") return json({ data: options.spaces ?? [SPACE] })
     if (route === "GET /v2/api-keys" || route === "GET /v2/audit/events" || route === "GET /v2/memories") return json({ data: [] })
     if (route === "GET /v2/whoami") return json({ tenant_id: "t", principal: { id: "prn_me" }, effective_capabilities: ["knowledge:read", "knowledge:write"] })
     if (route === `GET /v2/spaces/${SPACE.id}/tree`) return json({ data: [{ path: "/a.md", name: "a.md", kind: "file", updated_at: STAMP, entry_id: "ent_a", size_bytes: 1200, media_type: "text/markdown" }] })
@@ -153,7 +148,7 @@ test("a failed read of the files says so with a Retry button instead of drawing 
 })
 
 test("an account with no Space says so on Files, Knowledge and Context instead of loading forever", async () => {
-  for (const [name, props] of [["Files", { session: { role: "owner" }, space: undefined, spaces: "none", features: new Set(["knowledge_map"]) }], ["Knowledge", { session: { role: "owner" }, space: undefined, spaces: "none", features: new Set(["knowledge_map"]) }], ["Context", { session: {} }]] as const) {
+  for (const [name, props] of [["Files", { session: { role: "owner" }, space: undefined, spaces: "none", features: new Set(["knowledge_map"]) }], ["Knowledge", { session: { role: "owner" }, space: undefined, spaces: "none", features: new Set(["knowledge_map"]) }], ["Context", { session: { role: "owner" }, space: undefined, spaces: "none", features: new Set(["knowledge_map"]) }]] as const) {
     const { api } = fakeBackend({ spaces: [] })
     const host = await mount("en", pages[name], { api, ...props })
     await until(`${name} no-Space note`, () => /This account has no Space/u.test(text(host)))
@@ -167,16 +162,3 @@ test("an account with no Space says so on Files, Knowledge and Context instead o
 })
 
 // Knowledge is given its Space by the frame (`PageProps`), which reads the list and offers the Retry.
-test("a failed read of the Space list gets a Retry button that reads it again", async () => {
-  for (const name of ["Context"] as const) {
-    const { api, requests } = fakeBackend({ spacesFailOnce: true })
-    const host = await mount("en", pages[name], { api, session: {} })
-    await until(`${name} error`, () => host.querySelector('[role="alert"]') !== null)
-    await click(button(host, "Retry"))
-    await until(`${name} second read`, () => requests.filter((route) => route === "GET /v2/spaces").length >= 2 && host.querySelector('[role="alert"]') === null)
-    act(() => { root?.unmount() })
-    root = undefined
-    document.body.innerHTML = '<main id="main" tabindex="-1"><div id="root"></div></main>'
-    resetSpaceStore()
-  }
-})

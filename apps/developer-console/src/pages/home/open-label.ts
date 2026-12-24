@@ -1,6 +1,6 @@
 /**
  * What a link to another page is called on Home: `Open` and the page's own name, the one the sidebar writes, so a
- * link never promises a page by a name the console does not use (`Open API keys`, `Open Request logs`).
+ * link never promises a page by a name the console does not use (`Open Agents`, `Open Activity`).
  */
 import { useCallback } from "react"
 

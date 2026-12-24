@@ -3,7 +3,7 @@ import type { MetadataScope } from "./metadata-scope.ts"
 import type { OnboardingState, ServerStep } from "./onboarding.ts"
 import type { SpaceProcessingSummary } from "./processing.ts"
 import { HISTORY_LISTS, MEMORY_LISTS, type Entry, type HistoryList, type KnowledgeState, type ListKind, type Memory, type MemoryList, type Snapshot, type TreeItem } from "./space-data.ts"
-import type { RequestLog, RequestLogFilters, RequestLogPage, RetrievalTrace } from "./observe/types.ts"
+import type { AuditEvent, AuditFilters, RequestLog, RequestLogFilters, RequestLogPage, RetrievalTrace } from "./observe/types.ts"
 
 export type AuthConfig = {
   readonly github: boolean
@@ -1084,14 +1084,25 @@ export function createApi(
     },
 
     /** 请求流水和检索轨迹：只给团队的 Owner 和 Admin，会话读得到（服务端白名单里有这三条）。 */
-    requestLogs: (filters: RequestLogFilters, cursor?: string) => {
-      const query = new URLSearchParams({ limit: "50" })
+    requestLogs: (filters: RequestLogFilters, cursor?: string, limit = 50) => {
+      const query = new URLSearchParams({ limit: String(limit) })
       for (const [name, value] of Object.entries(filters)) if (typeof value === "string" && value !== "") query.set(name, value)
       if (cursor !== undefined) query.set("cursor", cursor)
       return json<RequestLogPage>(`/v2/request-logs?${query.toString()}`)
     },
     requestLog: (id: string) => json<RequestLog>(`/v2/request-logs/${encodeURIComponent(id)}`),
     retrievalTrace: (id: string) => json<RetrievalTrace>(`/v2/retrieval/traces/${encodeURIComponent(id)}`),
+    /**
+     * What was done in the account, newest first, 100 a page (the server's maximum). Only for an administrator whose
+     * key names no Spaces: anyone else is answered 403, and an engine without the route 404. Reading a page adds an
+     * event of its own (`audit.read`), so it is not for polling.
+     */
+    auditEvents: (filters: AuditFilters, cursor?: string) => {
+      const query = new URLSearchParams({ limit: "100" })
+      for (const [name, value] of Object.entries(filters)) if (typeof value === "string" && value !== "") query.set(name, value)
+      if (cursor !== undefined) query.set("cursor", cursor)
+      return json<Page<AuditEvent>>(`/v2/audit/events?${query.toString()}`)
+    },
 
     /**
      * 一个 Space 的三样东西各读几页：目录树、Entry（带解析状态）、记忆（带出处）。

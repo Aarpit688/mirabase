@@ -96,6 +96,6 @@ test("a refusal names who can grant access, and the console's own limit names th
   for (const language of ["en", "zh"] as const) {
     assert.match(sentence(language, "forbidden"), language === "en" ? /Ask an administrator/u : /管理员/u)
     assert.match(sentence(language, "capability"), language === "en" ? /Ask an administrator/u : /管理员/u)
-    assert.match(sentence(language, "api_key_required"), language === "en" ? /API keys page/u : /API Key 页/u)
+    assert.match(sentence(language, "api_key_required"), language === "en" ? /create one in Agents/u : /在 Agent 页创建/u)
   }
 })

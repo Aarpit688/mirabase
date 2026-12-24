@@ -21,14 +21,14 @@ a, button, summary, select, label, [role="button"] { touch-action: manipulation;
      the sign-in card's 15px, the layout picker). */
   input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: max(1rem, 16px) !important; }
 
-  .button, .button-small, .button-link, .choice label, .pg-code .choice label, .segments button, .ml-state,
+  .button, .button-small, .button-link, .choice label, .segments button, .ml-state,
   .module-link, .module-more, input:not([type="checkbox"], [type="radio"]), .select, .page-meta select,
-  .picker-trigger, .toolbar .search, .kn-select select, .kn-aggregate select, .kn-aggregate input, .kn-budget input,
+  .picker-trigger, .toolbar .search, .kn-select select, .kn-aggregate select, .kn-aggregate input,
   /* A table drawn as cards on a phone sets its row actions to 40 with a longer selector. */
   .table-cards .actions-row .button { min-height: 44px; }
   .button-icon, .segments button { min-width: 44px; }
   .button-icon { width: 44px; }
-  /* Lists of links and rows (Quickstart's further reading, the Profile's memories): one target per 44px row. */
+  /* Lists of links and rows (the Profile's memories): one target per 44px row. */
   .links { gap: 0; }
   .links a { display: inline-flex; align-items: center; min-height: 44px; }
   .skip { display: inline-flex; align-items: center; min-height: 44px; }
@@ -47,9 +47,9 @@ a, button, summary, select, label, [role="button"] { touch-action: manipulation;
 
   /* Controls inside text and rows: the hit area grows to 44 around the control, centred, without moving anything.
      A native checkbox draws no `::before`, so a pick box's hit area is on the label around it (`.pick-hit`). */
-  .logs-open, .key-open, .kn-stat, .kn-strip a, .overview-next, .onboard-toggle, .lx-disclosure-button, .kn-topic-pick,
+  .kn-stat, .kn-strip a, .overview-next, .onboard-toggle, .lx-disclosure-button, .kn-topic-pick,
   .kr-list-head, .kn-fact-text { position: relative; }
-  .logs-open::before, .key-open::before, .kn-stat::before, .kn-strip a::before, .overview-next::before,
+  .kn-stat::before, .kn-strip a::before, .overview-next::before,
   .onboard-toggle::before, .lx-disclosure-button::before, .kn-topic-pick::before, .kr-list-head::before,
   .kn-fact-text::before {
     content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2));
@@ -70,6 +70,5 @@ a, button, summary, select, label, [role="button"] { touch-action: manipulation;
 
   /* Names cut short with an ellipsis show the whole of themselves under a finger: the tooltip (`title`) that holds the
      rest needs a mouse. A source name that opens its details on a tap stays on one line; the details give the path. */
-  .module-row-label, .page-meta-value, .kn-source.is-static, .account-email, .pg-where { white-space: normal; overflow-wrap: anywhere; }
-  @media (min-width: 721px) { .logs-table td { height: 44px; } }
+  .module-row-label, .page-meta-value, .kn-source.is-static, .account-email { white-space: normal; overflow-wrap: anywhere; }
 }

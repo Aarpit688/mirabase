@@ -837,7 +837,7 @@ mirabase web --open
 1. `./scripts/self-host.sh up` 生成机密配置、启动服务栈并保存根密钥。首次启动会下载引擎镜像和 610 MiB 的嵌入模型。如需带自动 HTTPS 的域名，请在首次运行 `up` 之前把 `MIRABASE_DOMAIN` 写入 `.env`（见下方“生产环境”）。
 2. `./scripts/self-host.sh models` 配置用于提取记忆和回答的模型：请先导出一个提供商密钥（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY` 等）或启动 Ollama。脚本在改动任何配置前都会先询问；不配置模型也能按语义检索。
 3. `eval "$(./scripts/self-host.sh client-env)"` 把 API 地址和根密钥加载到当前 shell，供 CLI 和 SDK 使用。根密钥拥有全部权限：只在这个 shell 中管理 Mirabase，并为每个 Agent 签发单独的密钥（见下方“生产环境”）。
-4. `mirabase web --open` 在运行它的机器上启动控制台（`http://127.0.0.1:4011`）并在浏览器中打开：查看文件及其版本、记忆及其来源、Agent 针对某个问题会收到什么、已连接的 Agent 及其 Space、密钥、成员和处理队列。请先安装 CLI：`brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli`。如果引擎部署在服务器上，请在自己的电脑上用服务器的 API 地址和一把密钥运行它。
+4. `mirabase web --open` 在运行它的机器上启动控制台（`http://127.0.0.1:4011`）并在浏览器中打开：查看文件及其版本、记忆及其来源、Agent 针对某个问题会收到什么、Agent 及其 Space 和密钥、成员、最近的请求和处理队列。请先安装 CLI：`brew tap mirabase/tap && brew trust --tap mirabase/tap && brew install mirabase/tap/mirabase` 或 `npm install -g @mirabase/cli`。如果引擎部署在服务器上，请在自己的电脑上用服务器的 API 地址和一把密钥运行它。
 
 先在本机验证？[快速开始](#快速开始)中的入门环境一条命令即可启动。`./scripts/self-host.sh doctor` 可随时检查前置条件、容器和模型（[自托管](docs/self-hosting.md#docker-compose-one-machine)）。
 

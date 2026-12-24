@@ -9,16 +9,20 @@ import { useEffect, useRef, useSyncExternalStore } from "react"
  */
 const held = new Set<{ readonly message: string }>()
 
-/** Holds the page while `unsaved` is true; `message` is what the console asks when the user changes page. */
-export function useUnsavedWork(unsaved: boolean, message: string): void {
+/**
+ * Holds the page while `unsaved` is true; `message` is what the console asks when the user changes page. Without one
+ * only the browser asks, before the tab closes: for work whose change of page is asked about by `useMayLeave`, so that
+ * nobody is asked twice.
+ */
+export function useUnsavedWork(unsaved: boolean, message?: string): void {
   useEffect(() => {
     if (!unsaved) return
-    const work = { message }
-    held.add(work)
+    const work = message === undefined ? undefined : { message }
+    if (work !== undefined) held.add(work)
     const ask = (event: BeforeUnloadEvent) => { event.preventDefault() }
     window.addEventListener("beforeunload", ask)
     return () => {
-      held.delete(work)
+      if (work !== undefined) held.delete(work)
       window.removeEventListener("beforeunload", ask)
     }
   }, [unsaved, message])

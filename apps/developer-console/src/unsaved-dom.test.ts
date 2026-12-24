@@ -154,9 +154,9 @@ test("changing page inside the console asks first when work would be lost, and s
 
 test("with nothing to lose, changing page does not ask", async () => {
   const asked = answerConfirm(false)
-  nav.navigateTo("/keys")
+  nav.navigateTo("/agents")
   assert.equal(asked.length, 0)
-  assert.equal(location.pathname, "/keys")
+  assert.equal(location.pathname, "/agents")
 })
 
 test("the wordmark asks first too: No keeps the page, Yes goes Home", async () => {

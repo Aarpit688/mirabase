@@ -384,7 +384,7 @@ export function waitText(t: Translate, seconds: number | undefined): string {
 
 /**
  * The state of a file as the console names it, everywhere: the Files row, the filter chips, the file card, the
- * progress legend, Home, the setup dialog, Quickstart and Knowledge. `parsing` is also the merged cell when queued
+ * progress legend, Home, the setup dialog and Knowledge. `parsing` is also the merged cell when queued
  * and parsing cannot be told apart; `searchable` covers memories still being extracted (the file card adds that as a
  * sub-stage).
  */

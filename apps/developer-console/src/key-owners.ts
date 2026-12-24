@@ -3,7 +3,7 @@
  *
  * The console reads people from the team list (`GET /v2/team/members`, Mirabase Cloud) or from the principals
  * (`GET /v2/principals`, a self-hosted engine read with an administrator key). An agent has no name of its own: it is
- * called by its newest live key, as on the Connected agents page (`agents-model.ts`). Ids are never the visible name.
+ * called by its newest live key, as on the Agents page (`agents-model.ts`). Ids are never the visible name.
  */
 import type { Principal } from "./access-api.ts"
 import type { ApiKey, Session, TeamMember, TeamRole } from "./api.ts"

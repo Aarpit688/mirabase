@@ -1,6 +1,6 @@
 /*
-  检索测试台和请求日志。与 styles.css 同一张纸：米白底、墨色字、发丝线、直角、虚线分隔、8 像素的方块表示状态。
-  单独一个文件，类名都带 pg- / logs- / obs- 前缀，不改别的页面。
+  状态方块、几个通用的小类，和文件正文里的 Markdown。与 styles.css 同一张纸：米白底、墨色字、发丝线、直角、虚线分隔、
+  8 像素的方块表示状态。
 */
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -10,103 +10,11 @@
 
 /* 状态方块：8 像素，绿是成功，墨是跳转，橙是客户端错误，红是服务端错误。 */
 .pixel { display: inline-block; flex: none; width: 8px; height: 8px; background: var(--ink); }
-.pixel-ok, .status-ok .pixel { background: var(--ok); }
-.status-redirect .pixel { background: var(--muted); }
-.status-client .pixel { background: var(--accent); }
-.status-server .pixel { background: var(--danger); }
+.pixel-ok { background: var(--ok); }
 .status { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
-.status-server { color: var(--danger); }
-
-.obs-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.obs-chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px;
-  border: 1px solid var(--line-strong); background: var(--surface); font-size: 0.75rem; line-height: 1.6; white-space: nowrap;
-}
-.obs-chip-strong { border-color: var(--ink); }
-.obs-chip-accent { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-code.obs-chip { max-width: 100%; border-color: transparent; background: var(--code-wash); white-space: normal; overflow-wrap: anywhere; }
-
-/* Test requests (Context page) */
-.pg-key-held { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); font-size: 0.875rem; }
-.pg-key-note { flex-basis: 100%; }
-.pg-key-form { align-items: flex-end; }
-.pg-key-field { flex: 1 1 260px; }
-.pg-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 24px; align-items: start; }
-.pg-form { min-width: 0; }
-.pg-query {
-  width: 100%; min-height: 84px; padding: 10px 12px; resize: vertical;
-  border: 1px solid var(--line-strong); border-radius: 0; background: var(--surface); color: inherit; font: inherit; line-height: 1.6;
-}
-.pg-query:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; border-color: var(--ink); }
-.pg-query[aria-invalid="true"] { border-color: var(--danger); }
-.pg-spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; max-height: 200px; overflow-y: auto; }
-/* A Space name is one line, cut with an ellipsis; the full name is the label's title. */
-.pg-spaces .check { min-width: 0; }
-.pg-spaces .check span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The Mode radios and their "?" on one line. */
-.pg-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.pg-space-pick { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.pg-space-filter { max-width: 280px; min-height: 32px; font-size: 0.8125rem; }
-.pg-scope > p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pg-code-note:not([data-shown]) { visibility: hidden; }
-.pg-options { border-top: 1px dashed var(--line-strong); padding-top: 12px; }
-.pg-options > summary { cursor: pointer; font-size: 0.875rem; font-weight: 500; list-style: none; }
-.pg-options > summary::-webkit-details-marker { display: none; }
-.pg-options > summary::before { content: "+"; display: inline-block; width: 1.25em; }
-.pg-options[open] > summary::before { content: "−"; }
-.pg-options > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.pg-options-body { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
-.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px 16px; }
-.pg-weights { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
-.pg-checks { gap: 8px 20px; }
-.pg-side { min-width: 0; }
-.pg-recent { display: flex; flex-direction: column; }
-.pg-recent li + li { border-top: 1px dashed var(--line-strong); }
-.pg-recent-item {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; width: 100%; padding: 8px 0;
-  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
-}
-.pg-recent-item .small { grid-column: 2; }
-.pg-recent-mode { color: var(--muted); font-size: 0.75rem; line-height: 1.6; }
-.pg-recent-query { overflow: hidden; font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
-.pg-recent-item:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (hover: hover) and (pointer: fine) { .pg-recent-item:hover .pg-recent-query { text-decoration: underline; text-underline-offset: 3px; } }
-.pg-code .choice label { min-height: 32px; padding: 0 12px; font-size: 0.8125rem; }
-
-.pg-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 24px; font-size: 0.8125rem; }
-.pg-facts > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pg-facts dt { color: var(--muted); }
-.pg-facts dd { min-width: 0; overflow-wrap: anywhere; }
-.pg-facts code { font-size: 0.75rem; }
-.pg-summary { display: flex; flex-direction: column; gap: 12px; }
-
-.pg-answer-text { font-size: 0.9375rem; line-height: 1.8; }
-.pg-cite-link { margin: 0 1px; color: var(--accent); font-size: 0.8125rem; text-decoration: none; vertical-align: super; }
-.pg-cite-link:focus-visible { text-decoration: underline; }
-@media (hover: hover) and (pointer: fine) { .pg-cite-link:hover { text-decoration: underline; } }
-.pg-cite-link.is-unknown { color: var(--muted); }
-.pg-sentences td.prose-cell { white-space: normal; overflow-wrap: anywhere; }
-.pg-sentences td .pg-cite-link { vertical-align: baseline; margin-right: 6px; }
-.pg-sentences { min-width: 0 !important; }
-
-.pg-hit { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); background: var(--surface); outline: none; }
-.pg-hit:focus-visible, .pg-hit-focused { border-color: var(--ink); box-shadow: inset 2px 0 0 var(--ink); }
-.pg-hit-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; font-size: 0.875rem; }
-.pg-rank { font: 400 14px/1 var(--pixel, var(--font)); color: var(--muted); }
-.pg-cite { padding: 1px 5px; background: var(--code-wash); font-size: 0.75rem; }
-.pg-where { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.pg-score { justify-self: end; color: var(--muted); font-size: 0.8125rem; }
-.pg-text { min-width: 0; margin: 0; padding: 10px 12px; border-left: 2px solid var(--line-strong); background: var(--bg); font-size: 0.8125rem; line-height: 1.7; overflow-wrap: anywhere; }
-.pg-text mark, .pg-version-text mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; }
-.pg-text .md-code, .pg-text .md-pre { background: var(--surface); }
-.pg-text .md-pre mark, .pg-text .md-code mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; }
-.pg-memory { padding-left: 12px; border-left: 2px solid var(--accent); }
-.pg-explain { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 6px 16px; padding-top: 10px; border-top: 1px dashed var(--line-strong); font-size: 0.8125rem; line-height: 1.6; }
-.pg-explain dt { color: var(--muted); }
-.pg-explain dd { min-width: 0; }
 
 /*
-  回答和命中原文里的 Markdown（`observe/Markdown.tsx`）。与页面同一张纸：等宽字、直角、发丝线、虚线分隔；
+  文件正文里的 Markdown（`observe/Markdown.tsx`）。与页面同一张纸：等宽字、直角、发丝线、虚线分隔；
   字号跟着容器走（回答 15px、原文 13px），块之间的距离按 em 算。
 */
 .md { min-width: 0; overflow-wrap: anywhere; }
@@ -150,98 +58,9 @@ ol.md-list { list-style: decimal; }
 .md-table th { background: var(--wash); font-weight: 500; white-space: nowrap; }
 .md-table .md-center { text-align: center; }
 .md-table .md-right { text-align: right; font-variant-numeric: tabular-nums; }
-.md-table .pg-cite-link, .md-h .pg-cite-link { vertical-align: baseline; font-size: 0.8em; }
 .md-compact > :not(:first-child), .md-compact .md-quote > :not(:first-child) { margin-top: 0.45em; }
 .md-compact > .md-h:not(:first-child) { margin-top: 0.8em; }
 .md-compact .md-h1 { font-size: 1.1em; }
 .md-compact .md-h2 { font-size: 1.05em; }
 
-/* 文件版本：宽屏停靠右侧，窄屏从底部升起。 */
-.pg-version {
-  position: fixed; top: calc(var(--header) + 16px); right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40;
-  display: flex; flex-direction: column; gap: 10px; width: min(560px, calc(100vw - 32px)); padding: 16px;
-  border: 1px solid var(--ink); background: var(--bg); outline: none;
-  animation: pg-rise 160ms var(--ease) both;
-}
-.pg-version-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pg-version-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pg-version-text { flex: 1; margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--line); background: var(--surface); font-size: 0.8125rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-@keyframes pg-rise { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .pg-version { animation: none; } }
-
-/* Request logs */
-.logs-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; align-items: start; }
-.logs-filter { min-width: 0; }
-.logs-filter .picker { display: flex; }
-.logs-filter .picker-anchor { flex: 1; }
-.logs-filter .picker-trigger { justify-content: space-between; width: 100%; max-width: none; min-height: 40px; }
-/* The note under a filter (retention, the error code hint) has its line reserved, so nothing moves when it appears. */
-.logs-note { display: block; min-height: 1.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.logs-filter input[aria-invalid="true"] { border-color: var(--danger); }
-.logs-code-filter { grid-column: span 2; }
-.logs-code-filter input { max-width: 360px; }
-.logs-filter .logs-note.field-error { margin: 0; line-height: 1.5; }
-.logs-clear-slot .button { align-self: flex-start; min-height: 40px; }
-.logs-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; margin-top: 8px; }
-.logs-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.logs-table table { min-width: 0; }
-.logs-table td { padding: 8px 12px; vertical-align: middle; }
-.logs-table tbody tr:not(.logs-skeleton) { cursor: pointer; }
-/* The open row: an outline drawn on its cells, so the sticky first cell does not hide it. */
-.logs-table tbody tr.is-selected td { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink); }
-.logs-table tbody tr.is-selected td:first-child { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink), inset 2px 0 0 var(--ink); }
-.logs-table tbody tr.is-selected td:last-child { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink), inset -1px 0 0 var(--ink); }
-@media (hover: hover) and (pointer: fine) { .logs-table tbody tr:not(.is-selected):not(.logs-skeleton):hover { background: var(--wash); } }
-/* A reload keeps the rows, dimmed, until the new page arrives. */
-.logs-table[data-reloading] tbody { opacity: 0.55; transition: opacity 120ms ease-out; }
-.logs-time { text-align: left; font-variant-numeric: tabular-nums; }
-.logs-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.logs-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.logs-route { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.logs-route code { font-size: 0.8125rem; white-space: nowrap; }
-.logs-key { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.num-col, .logs-latency { text-align: right; font-variant-numeric: tabular-nums; }
-.logs-code { white-space: nowrap; }
-.logs-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
-/* Details: a column beside the list in the page's flow (sticky while the list scrolls), never over it. */
-.logs-detail {
-  position: sticky; top: calc(var(--header) + 16px); display: flex; flex-direction: column; gap: 12px; min-width: 0;
-  max-height: calc(100dvh - var(--header) - 32px); padding: 16px; overflow-y: auto; border: 1px solid var(--ink); background: var(--bg); outline: none;
-}
-.logs-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.logs-detail-head h2 { margin: 0; font-size: 1rem; }
-.logs-dl { display: flex; flex-direction: column; margin: 0; font-size: 0.8125rem; line-height: 1.6; }
-.logs-dl-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 12px; padding: 6px 0; }
-.logs-dl-row + .logs-dl-row { border-top: 1px dashed var(--line-strong); }
-.logs-dl dt { color: var(--muted); }
-.logs-dl dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.logs-dl code { font-size: 0.75rem; }
-.logs-trace { padding-top: 12px; border-top: 1px dashed var(--line-strong); }
-@media (min-width: 1180px) {
-  .logs-body[data-detail] { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
-  /* Beside the open detail the table is narrower: the Client column goes (the detail names the client), so the last
-     column is no longer cut off mid-word. */
-  .logs-body[data-detail] .logs-table th:nth-child(6), .logs-body[data-detail] .logs-table td:nth-child(6) { display: none; }
-}
-@media (max-width: 1179px) {
-  .logs-detail { position: static; max-height: none; }
-}
-
-@media (max-width: 1100px) {
-  .pg-layout { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 720px) {
-  .pg-hit-head { grid-template-columns: auto auto minmax(0, 1fr); }
-  .pg-hit-head .pg-score { grid-column: 3; grid-row: 1; }
-  .pg-hit-head .pg-where { grid-column: 1 / -1; grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
-  .pg-explain { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .pg-explain dd + dt { margin-top: 6px; }
-  .pg-version { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 75dvh; padding-bottom: calc(16px + env(safe-area-inset-bottom)); border-width: 1px 0 0; }
-  .logs-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .logs-foot { flex-wrap: wrap; }
-}
-
-/* “使用 API Key”：高级选项，一行勾选，打开时下面才出现 Key 的输入。 */
-.pg-advanced { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); }
-.pg-advanced .pg-key { margin-top: 6px; }
+.num-col { text-align: right; font-variant-numeric: tabular-nums; }

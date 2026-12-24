@@ -30,7 +30,7 @@ type People = {
 }
 
 /**
- * The people and agents of the account, to name the principals on the Keys page and in Space access. Mirabase Cloud:
+ * The people and agents of the account, to name the principals on the Agents page and in Space access. Mirabase Cloud:
  * the team list (a console session cannot list principals). A self-hosted engine: the principals (no team there).
  * Agents are named by their keys: pass the key list when the page holds it, otherwise it is read here. Any part that
  * is refused is left out; the directory then knows less, and the engine still decides every action.

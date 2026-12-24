@@ -30,7 +30,7 @@ test("a key for Claude's web connector goes to the lean address; everything else
 test("a suggested name is the agent mark, the client and the day, numbered when the name is in use", () => {
   const now = new Date("2026-12-18T09:00:00Z")
   assert.equal(suggestKeyName("cursor", now), "Agent · cursor · 2026-12-18")
-  assert.ok(isAgentKeyName(suggestKeyName("cursor", now)), "Connected agents recognises the key by its name")
+  assert.ok(isAgentKeyName(suggestKeyName("cursor", now)), "the Agents page recognises the key by its name")
   assert.equal(suggestKeyName("cursor", now, ["Agent · cursor · 2026-12-18"]), "Agent · cursor · 2026-12-18 (2)")
   assert.equal(suggestKeyName("cursor", now, ["Agent · cursor · 2026-12-18", "Agent · cursor · 2026-12-18 (2)"]), "Agent · cursor · 2026-12-18 (3)")
 })

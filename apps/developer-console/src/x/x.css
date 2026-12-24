@@ -90,6 +90,11 @@
 .x-filterbar-left > * { flex: none; }
 .x-filterbar-right { display: flex; flex: none; align-items: center; gap: 12px; }
 .x-filterbar-right:empty { display: none; }
+/* Beside an open inspector the bar is narrow: what does not fit goes to a second line, never out of sight. */
+@media (min-width: 768px) {
+  .x-filterbar:has(> .x-filterbar-left) { height: auto; min-height: 40px; }
+  .x-filterbar-left { flex-wrap: wrap; height: auto; padding: 5px 0; overflow: visible; }
+}
 .x-field { position: relative; display: inline-flex; align-items: center; gap: 8px; }
 .x-field > .x-icon { position: absolute; left: 8px; color: var(--muted); pointer-events: none; }
 .x-field > .x-kbd { position: absolute; left: 176px; pointer-events: none; }
@@ -355,7 +360,7 @@ a.x-crumb, .x-back { flex: none; max-width: 40%; overflow: hidden; color: var(--
   .x-pagebar-actions .x-button { height: 36px; padding: 0 12px; }
   .x-pagebar-actions .button { min-height: 36px; height: 36px; padding: 0 12px; }
   .x-pagebar-actions .button-icon { width: 36px; min-width: 36px; padding: 0; }
-  .x-pagebar-actions .x-button:not([data-primary="true"]) { display: none; }
+  .x-pagebar-actions .x-button:not([data-primary="true"], [data-phone="true"]) { display: none; }
   .x-filterbar, .x-selectionbar { height: 44px; }
   .x-filterbar { padding-right: 0; }
   .x-filterbar-right { gap: 6px; padding-right: 16px; }

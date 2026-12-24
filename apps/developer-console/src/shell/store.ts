@@ -27,7 +27,7 @@ let values: Record<string, unknown> = {}
 let storage: Store | undefined
 const listeners = new Set<() => void>()
 
-function browserStore(): Store | undefined {
+function browserStorage(): Storage | undefined {
   try {
     return typeof localStorage === "undefined" ? undefined : localStorage
   } catch {
@@ -50,12 +50,23 @@ function tell(): void {
 }
 
 /** Ties the kept values to the signed-in account; another account starts from its own. `store` is for tests. */
-export function bindStore(owner: string, store: Store | undefined = browserStore()): void {
+export function bindStore(owner: string, store: Store | undefined = browserStorage()): void {
   if (owner === account && store === storage) return
   account = owner
   storage = store
   values = owner === "" ? {} : read(store, owner)
   tell()
+}
+
+/** Where older consoles kept the last questions asked on the retrieval playground: one value, later one per account. */
+const OLD_QUERIES = "mirabase-console-playground-recent"
+
+/** Removes those questions: no page reads them any more, so they have no reason to stay in this browser. */
+export function dropOldQueries(store: Pick<Storage, "key" | "length" | "removeItem"> | undefined = browserStorage()): void {
+  try {
+    const names = Array.from({ length: store?.length ?? 0 }, (_, at) => store?.key(at) ?? "")
+    for (const name of names) if (name === OLD_QUERIES || name.startsWith(`${OLD_QUERIES}:`)) store?.removeItem(name)
+  } catch { /* a storage that cannot be read holds nothing to remove */ }
 }
 
 /** Sign-out: the account's values leave this browser. */

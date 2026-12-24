@@ -116,7 +116,8 @@ const THEMES: readonly { readonly choice: ThemeChoice; readonly label: "pal.them
 
 const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   "/": "home", "/files": "file", "/knowledge": "knowledge", "/memory": "memory", "/context": "context",
-  "/quickstart": "agent", "/connections": "agent", "/keys": "key", "/logs": "activity", "/processing": "activity", "/reviews": "check",
+  "/agents": "agent", "/activity": "activity",
+  "/reviews": "check",
   "/spaces": "space", "/team": "person", "/usage": "settings", "/billing": "settings",
 }
 
@@ -362,7 +363,7 @@ function PaletteDialog({ onClose, api, session, space, features, routes, current
         },
       }] : []),
     ]
-    // A request id or a key that was pasted: the page it belongs on, by that page's own name.
+    // A request id or a key that was pasted: the page it belongs on, by that page's own name, with the id looked up there.
     const pasted = pastedId(query)
     const page = pasted === undefined ? undefined : pastedPage(pasted)
     const first = offered?.items[0]
@@ -373,7 +374,7 @@ function PaletteDialog({ onClose, api, session, space, features, routes, current
     }
     const goto: OwnGroup = {
       id: "goto", label: s("pal.goto"),
-      rows: page !== undefined ? pages.filter((row) => row.id === `route:${page}`) : [...filterPaletteItems(pages, query), ...filtered],
+      rows: page !== undefined ? pages.filter((row) => row.id === `route:${page.path}`).map((row) => ({ ...row, run: () => { go(page.href) } })) : [...filterPaletteItems(pages, query), ...filtered],
     }
     const actions: OwnGroup = { id: "actions", label: s("pal.actions"), rows: filterPaletteItems([...creates, ...settings], query) }
     const inOrder = query === "" ? [ofRecord, actions, goto] : [{ id: "ask", label: s("pal.ask"), rows: ask }, goto, ofRecord, actions]

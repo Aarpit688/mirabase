@@ -22,6 +22,14 @@ export const RECORD_PARAMS = ["open", "tab", "at", "from", "version", "diff", "d
 export type RecordParam = (typeof RECORD_PARAMS)[number]
 
 /**
+ * The parameters of the panels that stand in the inspector's place on Agents: `connect=<1 | code | client>` (connect
+ * an agent), `new=key` (create an API key) and `replace=<key id>` (the key the new one replaces). The place holds one
+ * thing: opening, stepping to or closing a record removes them, and no filter or verb carries them on.
+ */
+export const PANEL_PARAMS = ["connect", "new", "replace"] as const
+export type PanelParam = (typeof PANEL_PARAMS)[number]
+
+/**
  * `open=<kind>:<id>` and what goes with it: `tab=<name>`, `at=<evidence or memory id>` (a place inside an open file),
  * `from=<kind>:<id>` (the record this one was opened from: the crumb and the list Previous / Next step through),
  * `version=<id>` and `diff=<id>` (a file's Content tab), `do=<verb id>` (the form of a verb that needs input).
@@ -65,11 +73,12 @@ export function readOpen(search: URLSearchParams): OpenRef | undefined {
   return { ...record, ...rest }
 }
 
-/** The parameters of an open record: all of `RECORD_PARAMS`, those the record does not carry removed. */
-function openPatch(ref: OpenRef | undefined): Readonly<Record<RecordParam, string | undefined>> {
+/** The parameters of an open record: all of `RECORD_PARAMS`, those the record does not carry removed, and no panel. */
+function openPatch(ref: OpenRef | undefined): Readonly<Record<RecordParam | PanelParam, string | undefined>> {
   return {
     open: ref === undefined ? undefined : NO_ID.has(ref.kind) ? ref.kind : `${ref.kind}:${ref.id}`,
     tab: ref?.tab, at: ref?.at, from: ref?.from, version: ref?.version, diff: ref?.diff, do: ref?.do,
+    connect: undefined, new: undefined, replace: undefined,
   }
 }
 
@@ -93,13 +102,16 @@ export function hrefOf(route: string, ref: OpenRef, keep?: URLSearchParams): str
 /** The page a record of each kind is opened on (the palette, Continue, a link from another page). */
 export const KIND_ROUTES: Readonly<Record<OpenKind, string>> = {
   file: "/files", memory: "/memory", profile: "/memory", fact: "/knowledge", table: "/knowledge",
-  agent: placeHref("agents"), key: placeHref("agents.keys"), request: placeHref("activity"),
+  agent: placeHref("agents"), key: placeHref("agents"), request: placeHref("activity"),
   space: placeHref("settings.spaces"), person: placeHref("settings.team"),
 }
 
+/** Records of the account, not of a Space: on their pages `space=` is a filter of the list, so a link to one names none. */
+const ACCOUNT_KINDS: ReadonlySet<OpenKind> = new Set(["agent", "key", "request"])
+
 /** The address of a record on its own page, in a Space. */
 export function recordHref(ref: OpenRef, spaceId: string | undefined): string {
-  const keep = new URLSearchParams(spaceId === undefined ? {} : { space: spaceId })
+  const keep = new URLSearchParams(spaceId === undefined || ACCOUNT_KINDS.has(ref.kind) ? {} : { space: spaceId })
   return hrefOf(KIND_ROUTES[ref.kind], ref, keep)
 }
 
@@ -117,7 +129,7 @@ export function withFilters(href: string, current: { readonly pathname: string; 
   const next = new URLSearchParams(mark < 0 ? "" : address.slice(mark + 1))
   const now = new URLSearchParams(current.search)
   if (next.get("space") !== now.get("space")) return href
-  const record: readonly string[] = RECORD_PARAMS
+  const record: readonly string[] = [...RECORD_PARAMS, ...PANEL_PARAMS]
   for (const [name, value] of now) if (!record.includes(name) && !next.has(name)) next.append(name, value)
   return `${route}${queryText(next)}${hash}`
 }
@@ -143,9 +155,10 @@ export function replaceAddress(href: string): void {
 
 /**
  * The parameters a move away from the open record, its form or the Space would lose work on (`useMayLeave`). `do` is
- * the form of a verb (Correct, Rename): closing it with typed text asks like leaving the record does.
+ * the form of a verb (Correct, Rename): closing it with typed text asks like leaving the record does. So does leaving a
+ * panel with a form in it or with a key on screen that is shown once.
  */
-const GUARDED: readonly string[] = ["open", "space", "do"]
+const GUARDED: readonly string[] = ["open", "space", "do", ...PANEL_PARAMS]
 
 /**
  * Changes parameters of the current address. `undefined` or `""` removes one. A change pushes a history entry;

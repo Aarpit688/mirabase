@@ -159,7 +159,7 @@ async function open(data: Data = {}, options: { readonly language?: Language; re
   const chosen: Language[] = []
   const language = options.language ?? "en"
   const context = i18n.LanguageContext as Context<{ language: Language; t: import("./i18n.ts").Translate; setLanguage: (language: Language) => void }>
-  const routes = ROUTES.filter((route) => (options.routes ?? ["/", "/files", "/knowledge", "/memory", "/context", "/keys", "/logs", "/quickstart", "/spaces", "/usage"]).includes(route.path))
+  const routes = ROUTES.filter((route) => (options.routes ?? ["/", "/files", "/knowledge", "/memory", "/context", "/agents", "/activity", "/spaces", "/usage"]).includes(route.path))
   const props = {
     open: true, onClose: () => { closed += 1 }, api, session: { ...SESSION, role: options.role ?? "owner" }, space: "space" in options ? options.space : SPACES[0],
     features: new Set(options.features ?? ["knowledge_map"]), routes, current: "/files",
@@ -442,10 +442,10 @@ test("without a Space the palette searches every Space and offers no question an
 
 test("a pasted request id or key offers the page it belongs on, by that page's name; a file id resolves to the file", async () => {
   const { host, calls, closed } = await open({ files: [fileOf("ent_0a1b2c3d", "/support/refund-policy.md")] })
-  for (const [pasted, page] of [["rql_0a1b2c3d4e", "Request logs"], ["mb_live_a1b2c3d4e5f6g7h8", "API keys"]] as const) {
+  for (const [pasted, page] of [["rql_0a1b2c3d4e", "Activity"], ["mb_live_a1b2c3d4e5f6g7h8", "Agents"]] as const) {
     await type(host, pasted)
     await settle(700)
-    // The page does not look the id up, so no row says that it does.
+    // The palette does not look the id up, so no row says that it did.
     assert.deepEqual(labels(host), [page])
     assert.equal(host.querySelector('[role="status"]')?.textContent, "")
   }

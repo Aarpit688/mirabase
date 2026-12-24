@@ -109,15 +109,3 @@ export async function runRetrieval(
   if (final === undefined) throw new ApiError(500, "stream_incomplete", "the answer stream ended without a final event")
   return { status: response.status, ms: Math.round(performance.now() - started), requestId, body: final }
 }
-
-/** 引文所在的那一版正文（解析出的文字）。打开文件版本时用，找到引文就标出来。 */
-export async function readVersionText(apiUrl: string, key: string, entryId: string, versionId: string, signal?: AbortSignal): Promise<string> {
-  const response = await fetch(`${apiUrl}/v2/entries/${encodeURIComponent(entryId)}/content?view=text&version=${encodeURIComponent(versionId)}`, {
-    credentials: "omit",
-    headers: { authorization: `Bearer ${key}` },
-    ...(signal === undefined ? {} : { signal }),
-  })
-  if (!response.ok) throw await errorOf(response)
-  const body = await response.json() as { text?: unknown }
-  return typeof body.text === "string" ? body.text : ""
-}

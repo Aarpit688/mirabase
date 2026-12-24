@@ -205,7 +205,7 @@ test("安全：图片不加载，画成链接或替代文字", () => {
 })
 
 test("渲染器和测试台不拼 HTML 字符串", () => {
-  for (const file of ["src/observe/Markdown.tsx", "src/observe/markdown-model.ts", "src/pages/Playground.tsx"]) {
+  for (const file of ["src/observe/Markdown.tsx", "src/observe/markdown-model.ts", "src/pages/Context.tsx", "src/pages/context/PromptPane.tsx"]) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
     assert.ok(!source.includes("dangerouslySetInnerHTML"), file)
     assert.ok(!/\binnerHTML\b/u.test(source), file)

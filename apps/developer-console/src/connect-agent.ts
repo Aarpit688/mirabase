@@ -1,5 +1,5 @@
 /**
- * The model of "Connect an agent", shared by both editions (`modules/connect/ConnectAgent.tsx` draws it):
+ * The model of "Connect agent", shared by both editions (`pages/agents/ConnectPanel.tsx` draws it):
  *
  * 1. the client the agent runs in (`connect-clients.ts`),
  * 2. how it signs in: OAuth, where the engine has MCP sign-in and the client supports it, or an API key made for this
@@ -98,7 +98,7 @@ export function agentAddress(apiUrl: string, client: ConnectClient, method: Conn
 
 /**
  * The name a new key is offered under: the agent mark both editions give agent keys (`agentKeyName`), the client's id
- * (when one was chosen) and the day, so the Connected agents page recognises the key and tells two agents apart. A name
+ * (when one was chosen) and the day, so the Agents page recognises the key and tells two agents apart. A name
  * already in use (a key that exists, or one this flow made) is given the next number (`Agent · cursor · 2026-12-18 (2)`).
  */
 export function suggestKeyName(clientId: string | undefined, now: Date, taken: readonly string[] = []): string {
@@ -175,7 +175,7 @@ export async function issueAgentKey(
   }
   if (request.role === "editor_review") throw new AgentKeysUnavailable("review")
   const now = input.now ?? new Date()
-  // A person's key is an agent's only by its name: it carries the agent mark, so Connected agents lists it.
+  // A person's key is an agent's only by its name: it carries the agent mark, so Agents lists it as one.
   const name = markedAgentKeyName(request.name)
   const issued: IssuedKey = await api.createKey({
     actor_id: input.principalId,
@@ -184,6 +184,6 @@ export async function issueAgentKey(
     allowed_space_ids: request.space_ids,
     ...(input.expiresInDays === undefined ? {} : { expires_at: new Date(now.getTime() + input.expiresInDays * 86_400_000).toISOString() }),
   })
-  if (issued.token === undefined) throw new Error("The key was created, but its value is not in the response. Revoke it on the API keys page and create another.")
+  if (issued.token === undefined) throw new Error("The key was created, but its value is not in the response. Revoke it in Agents and create another.")
   return { name, token: issued.token, keyId: issued.id, personal: true }
 }

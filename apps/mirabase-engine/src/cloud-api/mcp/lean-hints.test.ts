@@ -13,7 +13,7 @@ import type { CloudMcpResourceContext } from "./resource-bridge.js"
 // cases that are hard to reach with a real library (a memory view with no hit, a blocked grant, a hostile Space name) are
 // exact.
 
-const HOSTED: AgentGuideEdition = { consoleUrl: "https://console.example", links: { connections: "/connections", memory: "/memory", billing: "/billing" } }
+const HOSTED: AgentGuideEdition = { consoleUrl: "https://console.example", links: { connections: "/agents", memory: "/memory", billing: "/billing" } }
 const LANES = { servesReads: true, servesWrites: true }
 const PROTOCOL = { structuredOutput: true, inputErrorsAsToolResults: true }
 const ZERO: LibraryCounts = { items: 0, processing: 0, blocked_by_balance: 0 }
@@ -114,17 +114,17 @@ describe("mira_list_spaces", () => {
     const own = await run("mira_list_spaces", {}, context(spaces(["Plain"]), { ...ZERO, items: 1 }, auth({ capabilities: ["knowledge:read"], blocked: "connection_read_only" })))
     const connection = hintOf(own.lines[0])
     expect(connection.code).toBe("read_only")
-    expect(connection.say.en).toContain("Allow writes")
-    expect(connection.say.zh).toContain("允许写入")
+    expect(connection.say.en).toContain("open Agents, choose this connection and set it to Read and write")
+    expect(connection.say.zh).toContain("读取和写入")
     expect(connection.say.en).not.toMatch(/Disconnect|Connect it again|tick/u)
-    expect(connection.link).toBe("https://console.example/connections")
+    expect(connection.link).toBe("https://console.example/agents")
 
     const account = await run("mira_list_spaces", {}, context(spaces(["Plain"]), { ...ZERO, items: 1 }, auth({ capabilities: ["knowledge:read"], blocked: "account_writes_disabled" })))
     const off = hintOf(account.lines[0])
     expect(off.code).toBe("writes_disabled")
     expect(off.say.en).toContain("Owner or Admin")
     expect(off.say.en).not.toMatch(/Disconnect|Connect it again|tick/u)
-    expect(off.link).toBe("https://console.example/connections")
+    expect(off.link).toBe("https://console.example/agents")
   })
 })
 

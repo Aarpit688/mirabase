@@ -18,7 +18,7 @@ import { stringsProblems } from "./x/strings-check.ts"
 
 const ITEMS: readonly PaletteItem[] = [
   { id: "route:/", group: "Start", label: "Overview", meta: "/", keywords: "/ nav.overview", run: () => {} },
-  { id: "route:/keys", group: "Manage", label: "API keys", meta: "/keys", keywords: "/keys nav.keys", run: () => {} },
+  { id: "route:/agents", group: "Manage", label: "Agents", meta: "/agents", keywords: "/agents nav.agents api key", run: () => {} },
   { id: "route:/files", group: "Data", label: "Files", meta: "/files", keywords: "/files nav.files", run: () => {} },
   { id: "action:theme", group: "Actions", label: "Switch to light mode", keywords: "theme dark light", run: () => {} },
 ]
@@ -29,7 +29,7 @@ test("filterPaletteItems returns all items for an empty query, in the given orde
 })
 
 test("filterPaletteItems matches by label prefix, route path, and action keywords", () => {
-  assert.deepEqual(filterPaletteItems(ITEMS, "api").map((item) => item.id), ["route:/keys"])
+  assert.deepEqual(filterPaletteItems(ITEMS, "api").map((item) => item.id), ["route:/agents"])
   assert.deepEqual(filterPaletteItems(ITEMS, "/files").map((item) => item.id), ["route:/files"])
   assert.deepEqual(filterPaletteItems(ITEMS, "dark").map((item) => item.id), ["action:theme"])
   assert.deepEqual(filterPaletteItems(ITEMS, "nonexistent"), [])
@@ -85,10 +85,10 @@ test("a pasted id is told from ordinary text, and only the visible prefix of a k
   for (const text of ["refund", "ent_", "ent_ab", "two words ent_0a1b2c3d", "xyz_0a1b2c3d", "ent 0a1b2c3d"]) assert.equal(pastedId(text), undefined, text)
 })
 
-test("a pasted request id or key belongs on a page, which is offered as it is; a file or memory id is read instead", () => {
-  assert.equal(pastedPage({ kind: "log", id: "rql_1234" }), "/logs")
-  assert.equal(pastedPage({ kind: "request", id: "req_1234" }), "/logs")
-  assert.equal(pastedPage({ kind: "key", id: "mb_live_a1b2" }), "/keys")
+test("a pasted request id or key belongs on a page, which opens on what it finds; a file or memory id is read instead", () => {
+  assert.deepEqual(pastedPage({ kind: "log", id: "rql_1234" }), { path: "/activity", href: "/activity?q=rql_1234" })
+  assert.deepEqual(pastedPage({ kind: "request", id: "req_1234" }), { path: "/activity", href: "/activity?q=req_1234" })
+  assert.deepEqual(pastedPage({ kind: "key", id: "mb_live_a1b2" }), { path: "/agents", href: "/agents?kind=key&q=mb_live_a1b2" })
   assert.equal(pastedPage({ kind: "file", id: "ent_1234" }), undefined)
   assert.equal(pastedPage({ kind: "memory", id: "mem_1234" }), undefined)
 })
@@ -114,7 +114,7 @@ test("the create rows: a file and a memory in the Space in view, a Space in the 
     "new:file": { href: "/files?space=col_1&new=file" },
     "new:memory": { href: "/memory?space=col_1&open=memory:new" },
     "new:space": { newSpace: true },
-    "new:agent": { href: "/quickstart" },
+    "new:agent": { href: "/agents?connect=1" },
   })
   for (const row of CREATE_ROWS) assert.equal(row.target(undefined) === undefined, row.needsSpace, row.id)
   // Someone whose writes start in a folder uploads there and starts the file there.
@@ -122,7 +122,7 @@ test("the create rows: a file and a memory in the Space in view, a Space in the 
   assert.deepEqual(own["new:upload"], { upload: { spaceId: "col_1", folder: "/drafts" } })
   assert.deepEqual(own["new:file"], { href: "/files?space=col_1&new=file&path=/drafts" })
   // A key is made on its page: the page is found by the words for making one.
-  const keys = { id: "route:/keys", group: "Account", label: "API keys", keywords: `api key token ${PAGE_KEYWORDS["/keys"] ?? ""}`, run: () => {} }
+  const keys = { id: "route:/agents", group: "Account", label: "Agents", keywords: `api key token ${PAGE_KEYWORDS["/agents"] ?? ""}`, run: () => {} }
   assert.deepEqual(filterPaletteItems([keys], "new api key"), [keys])
 })
 

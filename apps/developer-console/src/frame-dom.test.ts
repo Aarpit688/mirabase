@@ -212,7 +212,7 @@ test("the sidebar's order: Search, the Space switcher, the Space's pages, the ac
   assert.equal(text(side.querySelector(".x-acct-name")), "lin@example.test")
 })
 
-test("counts: failed files in red on Files, memories to review in blue on Memory, expiring keys in red; none elsewhere, none at zero", async () => {
+test("counts: failed files in red on Files, memories to review in blue on Memory, expiring keys in red on Agents; none elsewhere, none at zero", async () => {
   const host = await mount(1440)
   assert.equal(text(count(host, "/files")), "2")
   assert.equal(count(host, "/files")?.getAttribute("data-tone"), "bad")
@@ -222,8 +222,8 @@ test("counts: failed files in red on Files, memories to review in blue on Memory
   assert.equal(text(count(host, "/memory")), "1")
   assert.equal(count(host, "/memory")?.getAttribute("data-tone"), "info")
   assert.equal(count(host, "/memory")?.getAttribute("aria-label"), "1 memory to review")
-  assert.equal(text(count(host, "/keys")), "1", "one of three keys expires within seven days")
-  assert.equal(count(host, "/keys")?.getAttribute("data-tone"), "bad")
+  assert.equal(text(count(host, "/agents")), "1", "one of three keys expires within seven days")
+  assert.equal(count(host, "/agents")?.getAttribute("data-tone"), "bad")
   assert.equal(host.querySelectorAll(".sidebar-count").length, 3, "no other page has a count")
   assert.equal(count(host, "/"), null, "Home has no guide badge")
   const css = readFileSync(new URL("./shell/frame.css", import.meta.url), "utf8")
@@ -238,7 +238,7 @@ test("counts: a list not read to its end is a lower bound; failed files set asid
   const host = await mount(1280, { api: partial, session: { ...SESSION, role: "member" } })
   assert.equal(count(host, "/files"), null, "both failed files of this Space were set aside")
   assert.equal(text(count(host, "/memory")), "1+")
-  assert.equal(count(host, "/keys"), null)
+  assert.equal(count(host, "/agents"), null)
   assert.ok(!partial.calls.includes("listKeys"), "a member's keys are not read for the count")
   assert.equal(link(host, "/memory")?.getAttribute("data-short"), "Memory")
   assert.equal(link(host, "/memory")?.getAttribute("title"), "Memory", "the rail names the page in full")
@@ -477,7 +477,8 @@ test("the frame's strings: three languages with the same keys, and rail labels o
       assert.ok(strings.labelWidth(s(fixed)) <= strings.BRIEF_MAX, `${language} ${fixed}: “${s(fixed)}”`)
     }
   }
-  assert.equal(strings.briefLabel("Knowledge", "Know."), "Knowledge", "a label that fits is not shortened")
+  assert.equal(strings.briefLabel("Archivos", "Arch."), "Archivos", "a label that fits is not shortened")
+  assert.equal(strings.briefLabel("Actividad", "Activ."), "Activ.", "nine characters touch the frame around the page in view")
   assert.equal(strings.briefLabel("Connected agents", "Agents"), "Agents")
   assert.equal(strings.labelWidth("上下文"), 6)
 })

@@ -2,8 +2,8 @@
  * The seam between the two builds of this console. The self-hosted console is the Cloud console's code, not a second
  * interface: every change to a shared page reaches both.
  *
- * - `hosted` (`edition/hosted.tsx`): Mirabase Cloud. Accounts, sign-in, terms, invitations, team, billing and connected
- *   apps, on top of the shared pages.
+ * - `hosted` (`edition/hosted.tsx`): Mirabase Cloud. Accounts, sign-in, terms, invitations, team and billing, on top of
+ *   the shared pages.
  * - `local` (`edition/local.tsx`): the console `mirabase web` serves on this machine. No account: the CLI holds one API
  *   key and forwards every request with it, so the page never sees a key or a cookie.
  *
@@ -15,12 +15,9 @@
 import type { ComponentType } from "react"
 
 import type { Api, Session } from "../api.ts"
-import type { Board, OnboardingData } from "../board.tsx"
 import type { AgentKeyRequest, IssuedForAgent } from "../connect-agent.ts"
-import type { ConnectClientId } from "../connect-clients.ts"
 import type { MessageKey } from "../i18n.ts"
-import type { OnboardingStep, Progress } from "../onboarding.ts"
-import type { ProcessingState } from "../progress.tsx"
+import type { AgentSources, ConnectPanelProps } from "../pages/agents/contract.ts"
 import type { RoutePath } from "../routes.ts"
 
 export type ShellProps = {
@@ -45,34 +42,6 @@ export type EditionPageProps = ShellProps & {
   /** The optional features of the deployment; `undefined` until read. */
   readonly features: ReadonlySet<string> | undefined
   readonly navigate: (path: string) => void
-}
-
-export type OnboardingProps = {
-  readonly api: Api
-  readonly session: Session
-  readonly board: Board
-  readonly onboarding: OnboardingData
-  readonly progress: Progress
-  readonly processing: ProcessingState
-  /** Which of the four layers (Files, Knowledge, Memory, Context) hold something, for the dialog's layer picture. */
-  readonly lit: readonly boolean[]
-  readonly step: OnboardingStep
-  readonly onStep: (step: OnboardingStep) => void
-  readonly onClose: () => void
-  /** The AI tool a connect intent named (`/?start=<tool>`): the dialog's connect step opens on it. */
-  readonly initialTool?: ConnectClientId | undefined
-}
-
-export type AgentConnectProps = {
-  readonly api: Api
-  readonly session: Session
-  readonly allowKey: boolean
-  /** Called after a key was issued, so a list of keys beside the form can be read again. */
-  readonly onIssued?: () => void
-  /** `false`: the panel sits under a heading that already says "Connect an agent" (Quickstart's step 4). */
-  readonly heading?: boolean
-  /** The client a connect intent named (`/?start=<tool>`): the flow opens on it. */
-  readonly initialClient?: ConnectClientId | undefined
 }
 
 export type HomeSetupProps = {
@@ -112,7 +81,7 @@ export type Edition = {
    * where Mirabase Cloud has Team (accounts).
    */
   readonly navLabels?: Partial<Record<RoutePath, MessageKey>>
-  /** Purpose lines this edition words differently (the local Members and Connected agents), see `routes.ts`. */
+  /** Purpose lines this edition words differently (the local Members), see `routes.ts`. */
   readonly purposes?: Partial<Record<RoutePath, MessageKey>>
   /**
    * What a page this session may not open says, when the reason is not a team role: the local edition's pages need an
@@ -123,18 +92,16 @@ export type Edition = {
   readonly usePageFilter: (api: Api, session: Session) => PageFilter
   /** The pages only this edition has (`App.tsx` draws the shared ones). Draws nothing for a route that is a shared page. */
   readonly Page: ComponentType<EditionPageProps>
-  /** The first-use checklist and its dialog; an edition without accounts has none. */
-  readonly Onboarding: ComponentType<OnboardingProps> | undefined
   /**
-   * "Connect an agent" (`modules/connect/ConnectAgent.tsx`): the client, how it signs in (OAuth or a key for this agent
-   * alone), and the steps. Drawn on Home, Quickstart, API keys and Connected agents.
-   */
-  readonly AgentConnect: ComponentType<AgentConnectProps>
-  /**
-   * Issues a key for one agent with the edition's own recipe (the first-run block's one-click setup prompt). Unset: the
+   * Issues a key for one agent with the edition's own recipe ("Connect agent"). Unset: the
    * API's (`issueAgentKey` in `connect-agent.ts`).
    */
   readonly issueAgentKey?: (request: AgentKeyRequest) => Promise<IssuedForAgent>
+  /**
+   * Whether there is a processing queue to show (`GET /v2/queue`, for an administrator's key): the view Queue of
+   * Activity. Unset: no.
+   */
+  readonly processingQueue?: boolean
   /** The prepaid-token section of the Usage page; an edition without billing has none. Calls `onReady` once read. */
   readonly UsageBilling: ComponentType<{ readonly api: Api; readonly onReady: () => void }> | undefined
   /**
@@ -183,6 +150,18 @@ export type Edition = {
    * the steps from the account's milestones. `onDone` is called when the third step is done.
    */
   readonly HomeSetup?: ComponentType<HomeSetupProps>
+  /**
+   * The rows of the Agents page: agents that signed in, agents with keys of their own, API keys, and what was found on
+   * this computer. Unset: the shared read (`readAgentSources` in `pages/agents/sources.ts`), sign-ins included where
+   * the deployment has them.
+   */
+  readonly agentSources?: AgentSources
+  /**
+   * The panel "Connect agent" on the Agents page (`connect=` of its address). Unset: the shared panel
+   * (`pages/agents/ConnectPanel.tsx`), which signs an agent in where the deployment has that, and creates keys with
+   * `issueAgentKey`.
+   */
+  readonly ConnectPanel?: ComponentType<ConnectPanelProps>
   /** Whether the sidebar offers to sign out. */
   readonly signOut: boolean
   /** A line for the sidebar's account block when there is no account to name: the engine the console is connected to. */

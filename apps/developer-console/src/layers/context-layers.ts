@@ -1,26 +1,15 @@
 /**
- * The context compiler's choices, as pure functions: which layer each item of a pack came from, at which detail, and
- * what share of the token budget it took. `ContextStrip.tsx` draws them; `layers.test.ts` tests them.
+ * The context compiler's choices, as pure functions: what kind of thing each item of a pack is, how long a text is in
+ * tokens, and what a routing rule says. `pages/context/` draws them; `layers.test.ts` tests them.
  *
  * What the API gives (`schema/developer/retrieval.tsp`): per item `source`, `selected_by`, `detail`, `flags`; per
- * source `route.sources[].used` (exact tokens); `tokens_used`, `budget_tokens`, `route.unused_tokens`. Per-item tokens
- * are not in the response, so an item's share is its source's exact `used`, split across the source's items by text
- * length. The view says so ("≈").
+ * source `route.sources[].used` (exact tokens). Per-item tokens are not in the response.
  */
 
 import { COMPUTED_TABLE_PREFIX } from "../knowledge-model.ts"
 
 export const ITEM_KINDS = ["file", "fact", "table", "memory", "profile", "change", "skill"] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
-
-/** The product layer an item kind belongs to. Skills and the agent profile are the agent's own files. */
-export type ProductLayer = "files" | "knowledge" | "memory"
-export const LAYER_OF_KIND: Readonly<Record<ItemKind, ProductLayer>> = {
-  file: "files", table: "files", change: "files", skill: "files", fact: "knowledge", memory: "memory", profile: "memory",
-}
-
-/** A one-letter mark per kind, drawn on the strip so a segment is readable without its colour. */
-export const KIND_MARK: Readonly<Record<ItemKind, string>> = { file: "F", fact: "K", table: "T", memory: "M", profile: "P", change: "C", skill: "S" }
 
 export type PackItem = {
   readonly citation_id: string
@@ -33,17 +22,9 @@ export type PackItem = {
   readonly flags?: readonly { readonly type: string }[]
 }
 
-export type PackRoute = {
-  readonly rules_fired: readonly string[]
-  readonly sources?: readonly { readonly source: string; readonly budget: number; readonly used: number; readonly picked: number; readonly omitted: number; readonly why: string }[]
-  readonly unused_tokens?: number
-}
-
-export type Pack = { readonly items: readonly PackItem[]; readonly tokens_used: number; readonly budget_tokens: number; readonly route: PackRoute }
-
 /**
  * Which kind an item is. `selected_by` decides first (a knowledge fact or a computed table is a passage's replacement);
- * a computed table total is also known by its first words. The strip and the Inspect list both group by this.
+ * a computed table total is also known by its first words. The Context page groups by this.
  */
 export function kindOf(item: Pick<PackItem, "source" | "selected_by"> & { readonly text?: string }): ItemKind {
   if (item.selected_by === "knowledge") return "fact"
@@ -66,59 +47,6 @@ export function estimateTokens(text: string): number {
   for (const char of text) if (/[　-鿿가-힯＀-￯]/u.test(char)) cjk += 1
   const rest = [...text].length - cjk
   return Math.max(1, cjk + Math.ceil(rest / 4))
-}
-
-export type ItemShare = {
-  readonly item: PackItem
-  readonly kind: ItemKind
-  readonly layer: ProductLayer
-  /** Tokens attributed to the item: exact for the source, split by length inside it. */
-  readonly tokens: number
-  /** Share of the budget, 0 to 1. */
-  readonly share: number
-}
-
-export type PackShares = {
-  readonly items: readonly ItemShare[]
-  /** The pack's own envelope and the memory view: `tokens_used` minus what the items took. Never negative. */
-  readonly other: number
-  readonly unused: number
-  readonly budget: number
-  readonly used: number
-}
-
-/**
- * Each item's share of the budget. With `route.sources`, a source's `used` is split across its items by estimated
- * length (sums are exact per source); without it, each item's own estimate is used and capped by `tokens_used`.
- */
-export function packShares(pack: Pack): PackShares {
-  const budget = Math.max(pack.budget_tokens, pack.tokens_used, 1)
-  const estimates = pack.items.map((item) => estimateTokens(item.text))
-  const sources = pack.route.sources
-  const tokens = pack.items.map((item, index) => {
-    const own = estimates[index] ?? 0
-    const source = sources?.find((entry) => entry.source === item.source)
-    if (source === undefined) return own
-    const total = pack.items.reduce((sum, other, at) => (other.source === item.source ? sum + (estimates[at] ?? 0) : sum), 0)
-    return total === 0 ? 0 : (source.used * own) / total
-  })
-  let sum = tokens.reduce((total, value) => total + value, 0)
-  const scale = sum > pack.tokens_used && sum > 0 ? pack.tokens_used / sum : 1
-  const items = pack.items.map((item, index): ItemShare => {
-    const kind = kindOf(item)
-    const value = Math.round((tokens[index] ?? 0) * scale)
-    return { item, kind, layer: LAYER_OF_KIND[kind], tokens: value, share: value / budget }
-  })
-  sum = items.reduce((total, item) => total + item.tokens, 0)
-  const unused = pack.route.unused_tokens ?? Math.max(0, pack.budget_tokens - pack.tokens_used)
-  return { items, other: Math.max(0, pack.tokens_used - sum), unused, budget, used: pack.tokens_used }
-}
-
-/** Tokens per product layer, in a fixed order, for the summary line. */
-export function layerTotals(shares: PackShares): Readonly<Record<ProductLayer, number>> {
-  const totals: Record<ProductLayer, number> = { files: 0, knowledge: 0, memory: 0 }
-  for (const item of shares.items) totals[item.layer] += item.tokens
-  return totals
 }
 
 // ---- rules in plain words ----

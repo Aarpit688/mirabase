@@ -39,7 +39,7 @@ func TestConsolePageCarriesTheTokenAndTheEngineAddressButNoKey(t *testing.T) {
 	srv := newConsoleServer(t, api.New(`http://127.0.0.1:4010/"><x`, key))
 
 	// The page itself, and the console's own addresses, which the page's router reads.
-	for _, target := range []string{"/", "/files", "/memory", "/keys", "/processing", "/files?state=failed"} {
+	for _, target := range []string{"/", "/files", "/memory", "/agents", "/activity?view=queue", "/keys", "/files?state=failed"} {
 		rec := request(srv, http.MethodGet, target, "", nil)
 		page := rec.Body.String()
 		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {

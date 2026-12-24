@@ -112,7 +112,7 @@ test("once the Space has data the checklist is one line: progress and the next s
   assert.equal((host.querySelector("#onboard-steps") as unknown as HTMLElement).hidden, false)
   assert.equal(toggle.textContent, "Hide steps")
   assert.ok(host.querySelector(".try-saying"))
-  assert.match(host.querySelector("li.is-done .onboard-link")?.textContent ?? "", /View the connection in Connected agents/u)
+  assert.match(host.querySelector("li.is-done .onboard-link")?.textContent ?? "", /View the connection in Agents/u)
 })
 
 test("a Member's checklist names the two steps they can do as links, with their numbers, and who creates API keys", async () => {
@@ -125,7 +125,7 @@ test("a Member's checklist names the two steps they can do as links, with their 
   assert.deepEqual(rows.map((row) => row.querySelector(".onboard-number")?.textContent), ["01", "03"])
   assert.deepEqual(rows.map((row) => row.querySelector(".onboard-name")?.textContent), ["Connect an agent", "Ask a question"])
   assert.equal(host.querySelector("ol button"), null, "the rows are not buttons")
-  assert.deepEqual([...host.querySelectorAll(".onboard-link a")].map((link) => link.getAttribute("href")), ["/connections", "/context"])
+  assert.deepEqual([...host.querySelectorAll(".onboard-link a")].map((link) => link.getAttribute("href")), ["/agents", "/context"])
   assert.match(host.textContent ?? "", /An Owner or Admin creates API keys\./u)
 })
 

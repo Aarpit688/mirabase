@@ -175,7 +175,7 @@ describe("limits and caps reach the agent as tool results", () => {
 
   test.each([
     ["balance", "balance_insufficient", "/billing"], ["grant_daily", "balance_insufficient", "/billing"],
-    ["budget", "budget_exceeded", "/billing"], ["key_limit", "key_token_limit_reached", "/keys"],
+    ["budget", "budget_exceeded", "/billing"], ["key_limit", "key_token_limit_reached", "/agents"],
   ] as const)("a tool call refused by the %s cap is a failed tool result that says which cap", async (cap: SpendCap, code, _page) => {
     const refusing: AnswerProvider = { async generateAnswer() { throw new BalanceInsufficientError("answer", cap) } }
     const capped = await createApiKeyFixture({

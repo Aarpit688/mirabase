@@ -62,8 +62,6 @@ test("the pluralizer picks the English word by count", () => {
   assert.equal(t("files.total", { n: 1, size: "4 KiB" }), "1 file · 4 KiB")
   assert.equal(t("files.total", { n: 2, size: "4 KiB" }), "2 files · 4 KiB")
   assert.equal(t("process.settled", { x: 1, n: 3 }), "1 of 3 files is searchable.")
-  assert.equal(observeTranslator("en")("logs.shown", { n: 1 }), "1 request shown")
-  assert.equal(observeTranslator("en")("logs.shown", { n: 12 }), "12 requests shown")
   assert.equal(layerTranslator("en")("kr.count", { n: 1, total: 4 }), "The 1 fact with the most sources, of 4")
 })
 

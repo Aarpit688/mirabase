@@ -9,6 +9,10 @@ import { MESSAGES, translator, type MessageKey } from "./i18n.ts"
 import { LAYER_STRINGS } from "./layers/strings.ts"
 import { OBSERVE_STRINGS } from "./observe/strings.ts"
 import { GRAPH_STRINGS } from "./graph-strings.ts"
+import { ACTIVITY_STRINGS } from "./pages/activity/strings.ts"
+import { CONNECT_STRINGS } from "./pages/agents/connect.strings.ts"
+import { AGENTS_STRINGS } from "./pages/agents/strings.ts"
+import { CONTEXT_STRINGS } from "./pages/context/strings.ts"
 import { FILES_STRINGS } from "./pages/files/strings.ts"
 import { HOME_STRINGS } from "./pages/home/strings.ts"
 import { KNOWLEDGE_STRINGS } from "./pages/knowledge/strings.ts"
@@ -43,7 +47,7 @@ const NEVER: readonly { readonly lang: "en" | "zh"; readonly term: RegExp; reado
   { lang: "en", term: /\bdossier\b/iu, why: "the source drawer is Source details" },
   { lang: "zh", term: /排队或提取中|已索引/u, why: "processing states are 排队中, 解析中, 可搜索, 已就绪, 失败" },
   { lang: "en", term: /\bDisconnect/u, why: "an agent's access is revoked: Revoke access" },
-  { lang: "en", term: /\bquick start\b|\bQuick start\b/u, why: "the page is Quickstart" },
+  { lang: "en", term: /\bquick start\b|\bQuick start\b/u, why: "one word, in the docs and in the console" },
   { lang: "en", term: /\bWrite with review\b|\bPropose changes\b/u, why: "file write modes are Writes need review and Writes apply directly" },
   { lang: "en", term: /\bpropose changes\b/iu, why: "the write mode is Writes need review" },
   { lang: "zh", term: /提议更改/u, why: "the write mode is 写入需审核" },
@@ -84,32 +88,36 @@ test("one name per processing state, in every place that names one", () => {
 })
 
 test("access, keys and agents: one word each", () => {
-  for (const key of ["keys.access", "connections.access", "local.agent.access"] as const) assert.equal(t.zh(key), "访问范围", key)
+  // What an agent or a key may do is one word in the filter and in the column.
+  assert.equal(AGENTS_STRINGS.zh["filter.access"], AGENTS_STRINGS.zh["col.access"])
+  assert.equal(AGENTS_STRINGS.zh["col.access"], "权限")
   assert.equal(t.en("access.writeMode.proposal"), "Writes need review")
   assert.equal(t.zh("access.writeMode.proposal"), "写入需审核")
   assert.equal(t.en("access.writeMode.direct"), "Writes apply directly")
   assert.equal(t.zh("access.writeMode.direct"), "写入直接生效")
-  assert.equal(t.zh("connections.revoked"), "已吊销")
-  assert.equal(t.zh("connections.revokedAt"), "吊销时间")
-  assert.equal(t.zh("connections.permissions"), t.zh("keys.capabilities"))
+  assert.equal(AGENTS_STRINGS.zh["status.revoked"], "已吊销")
+  assert.equal(AGENTS_STRINGS.en["status.revoked"], "Revoked")
   assert.equal(t.zh("nav.spaces"), "Space")
   assert.equal(t.zh("nav.reviews"), "审核")
-  assert.equal(t.en("agentKeys.disconnect"), "Revoke access")
-  assert.equal(t.zh("agentKeys.disconnect"), "吊销访问权限")
+  assert.equal(t.en("verb.revokeAccess"), "Revoke access")
+  assert.equal(t.zh("verb.revokeAccess"), "吊销访问权限")
 })
 
 test("one English word for 已被取代, and Agent 画像 for the agent profile", () => {
-  const replaced = [...zh].filter(([, value]) => value === "已被取代").map(([key]) => key)
-  assert.ok(replaced.length >= 3)
-  for (const key of replaced) assert.equal(en.get(key), "Replaced", key)
+  // In the big table and in the tables of the pages.
+  const all: Readonly<Record<string, Pick<Tables, "en" | "zh">>> = { ...PAGE_TABLES, main: { en: MESSAGES.en, zh: MESSAGES.zh } }
+  const replaced = Object.entries(all).flatMap(([name, table]) => Object.entries(table.zh).filter(([, value]) => value === "已被取代").map(([key]) => [`${name}.${key}`, table.en[key]] as const))
+  assert.ok(replaced.length >= 4)
+  for (const [key, english] of replaced) assert.equal(english, "Replaced", key)
   assert.equal(t.en("kn.d.replacedFacts"), "Replaced facts")
   assert.equal(t.zh("kn.by.agent_profile"), "Agent 画像")
   assert.deepEqual([...zh].filter(([, value]) => /档案/u.test(value)).map(([key]) => key), [])
 })
 
-test("the setup page is Quickstart, and the four layers keep their names", () => {
-  assert.equal(t.en("nav.quickstart"), "Quickstart")
-  assert.equal(t.en("kn.empty.quickstart"), "Open Quickstart")
+test("the pages of the account and the four layers keep their names", () => {
+  assert.deepEqual([t.en("nav.agents"), t.en("nav.activity")], ["Agents", "Activity"])
+  assert.deepEqual([t.zh("nav.agents"), t.zh("nav.activity")], ["Agent", "活动"])
+  assert.equal(t.en("kn.empty.connect"), "Connect agent")
   assert.deepEqual(["layer.files", "layer.knowledge", "layer.memory", "layer.context"].map((key) => t.en(key as MessageKey)), ["Files", "Knowledge", "Memory", "Context"])
   assert.deepEqual(["layer.files", "layer.knowledge", "layer.memory", "layer.context"].map((key) => t.zh(key as MessageKey)), ["文件", "知识", "记忆", "上下文"])
 })
@@ -126,7 +134,8 @@ test("purpose lines say how to use each page, one short line each", () => {
     "page.knowledge.purpose": ["Browse the facts, tables and topics extracted from files; select a topic to filter its facts.", "浏览从文件中提取的事实、表格和主题，选择主题可筛选其事实。"],
     "page.memory.purpose": ["Review the memories extracted from files and conversations; select one to see its sources.", "查看从文件和对话中提炼的记忆，选择一条可查看其来源。"],
     "page.context.purpose": ["Enter a question to preview the context an agent receives, or test API requests.", "输入问题，预览 Agent 收到的上下文，或测试 API 请求。"],
-    "page.logs.purpose": ["Inspect recent API requests and select one for its details; bodies are not stored.", "查看最近的 API 请求，选择一条可查看详情；不保存请求和响应内容。"],
+    "page.agents.purpose": ["Review the agents and API keys that can use this account, and connect another agent.", "查看可使用本账号的 Agent 和 API Key，并连接新的 Agent。"],
+    "page.activity.purpose": ["Inspect recent API requests and changes to the account; bodies are not stored.", "查看最近的 API 请求和账号中的变更；不保存请求和响应内容。"],
   } as const
   for (const [key, [english, chinese]] of Object.entries(purposes) as [MessageKey, readonly [string, string]][]) {
     assert.equal(t.en(key), english, key)
@@ -138,12 +147,10 @@ test("purpose lines say how to use each page, one short line each", () => {
 test("agents are never apps, capabilities are never raw codes, and the two languages agree", () => {
   assert.equal(t.en("connections.notMirabase"), "Name mentions Mirabase; not an official Mirabase agent")
   assert.equal(t.zh("connections.unverifiedHint"), "未验证：名称由 Agent 自行提供，Mirabase 无法确认发布方。")
-  assert.equal(t.zh("page.connections.purpose"), "查看可访问本账号的 Agent 及各自可修改的内容。")
   assert.doesNotMatch(t.en("route.limited.keyBody"), /knowledge:manage/u)
   assert.match(t.zh("route.limited.keyBody"), /“管理 Space”能力/u)
   assert.equal(t.en("agentKeys.keyScoped", { tags: "a" }), "Metadata scope: a")
   assert.equal(t.zh("agentKeys.keyScoped", { tags: "a" }), "元数据范围：a")
-  assert.doesNotMatch(t.zh("quickstart.step1.body"), /检索|权限/u)
   assert.equal(t.zh("consent.title", { name: "Claude" }), "将 Claude 连接到 Mirabase")
   assert.equal(t.zh("kn.dossier.title"), "来源详情")
   assert.equal(t.en("kn.skip.other"), "reason not recorded")
@@ -154,21 +161,18 @@ test("agents are never apps, capabilities are never raw codes, and the two langu
   assert.equal(t.zh("kn.skip.other"), "原因未记录")
 })
 
-test("wording in the layer and request-log tables", () => {
+test("wording in the tables of the layers, of Context and of Activity", () => {
   const layer = LAYER_STRINGS
-  const observe = OBSERVE_STRINGS
   assert.equal(layer.en["ml.proposals.docs"], "Read about memory proposals")
   assert.equal(layer.zh["cx.src.agent_profile"], "Agent 画像")
   assert.equal(layer.zh["cx.val.coding"], "编程")
-  assert.equal(observe.zh["pg.purpose.coding"], "编程")
   for (const key of ["ml.ended.replaced", "ml.ended.superseded", "ml.ended.rejected", "ml.ended.forgotten"] as const) assert.match(layer.zh[key], /^\{date\} \S/u, key)
-  assert.deepEqual([observe.en["pg.run.search"], observe.en["pg.run.context"], observe.en["pg.run.answer"]], ["Run search", "Retrieve context", "Generate answer"])
-  assert.deepEqual([observe.zh["pg.run.search"], observe.zh["pg.run.context"], observe.zh["pg.run.answer"]], ["执行搜索", "检索上下文", "生成回答"])
-  assert.equal(observe.en["logs.source.token"], "MCP connections")
-  assert.equal(observe.zh["logs.source.token"], "MCP 连接")
-  // The Credential cell and the request detail name MCP requests the way the filter does.
-  assert.equal(observe.en["logs.auth.token"], "MCP connection")
-  assert.equal(observe.zh["logs.auth.token"], "MCP 连接")
+  assert.deepEqual([CONTEXT_STRINGS.en["mode.context"], CONTEXT_STRINGS.en["mode.search"]], ["Context", "Search"])
+  assert.deepEqual([CONTEXT_STRINGS.zh["mode.context"], CONTEXT_STRINGS.zh["mode.search"]], ["上下文", "搜索"])
+  // The sentence of a request names its sign-in the way the filter does.
+  assert.equal(ACTIVITY_STRINGS.en["source.token"], "Agent sign-ins")
+  assert.equal(ACTIVITY_STRINGS.en["r.signIn.token"], "agent sign-in")
+  assert.equal(ACTIVITY_STRINGS.zh["source.token"], ACTIVITY_STRINGS.zh["r.signIn.token"])
 })
 
 test("context retrievals are never called context requests; the local limited note names the capability in one line", () => {
@@ -183,16 +187,17 @@ test("context retrievals are never called context requests; the local limited no
   }
   assert.match(t.en("local.limited.body"), /Manage Spaces/u)
   assert.match(t.zh("local.limited.body"), /“管理 Space”/u)
-  // The local API keys note names the capability, not its code.
-  for (const language of ["en", "zh"] as const) assert.doesNotMatch(t[language]("keys.adminOnly.local"), /knowledge:manage/u)
-  assert.match(t.en("keys.adminOnly.local"), /the Manage Spaces capability/u)
-  assert.match(t.zh("keys.adminOnly.local"), /“管理 Space”能力/u)
+  // The page that needs an administrator's key names the capability, not its code.
+  for (const language of ["en", "zh"] as const) assert.doesNotMatch(t[language]("route.limited.keyBody"), /knowledge:manage/u)
+  assert.match(t.en("route.limited.keyBody"), /the Manage Spaces capability/u)
+  assert.match(t.zh("route.limited.keyBody"), /“管理 Space”能力/u)
 })
 
 // ---- The tables of the pages, the frame and the shared parts ----
 
 type Tables = Readonly<Record<"en" | "zh" | "es", Readonly<Record<string, string>>>>
 const PAGE_TABLES: Readonly<Record<string, Tables>> = {
+  activity: ACTIVITY_STRINGS, agents: AGENTS_STRINGS, connect: CONNECT_STRINGS, context: CONTEXT_STRINGS,
   files: FILES_STRINGS, frame: FRAME_STRINGS, graph: GRAPH_STRINGS, home: HOME_STRINGS, knowledge: KNOWLEDGE_STRINGS,
   memory: MEMORY_STRINGS, palette: PALETTE_STRINGS, shared: X_STRINGS, layers: LAYER_STRINGS, observe: OBSERVE_STRINGS,
 }

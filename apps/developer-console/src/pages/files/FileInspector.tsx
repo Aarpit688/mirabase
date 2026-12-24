@@ -118,6 +118,8 @@ type FileInspectorProps = PageProps & {
   readonly openRef: OpenRef
   /** The file as the list has it; `undefined` when the list does not hold it (a deep link). */
   readonly entry: Entry | undefined
+  /** Goes up when a verb of the page changed this file: one read by id is read again. */
+  readonly changes?: number
   /** Told the file this inspector read by id, so the page's verbs act on it. */
   readonly onEntry: (entry: Entry | undefined) => void
   readonly caps: Capabilities
@@ -149,7 +151,7 @@ export function FileInspector(p: FileInspectorProps) {
       (error: unknown) => { if (live) setRead({ state: "error", error }) },
     )
     return () => { live = false }
-  }, [api, id, listed === undefined, turn])
+  }, [api, id, listed === undefined, turn, p.changes])
   const entry = listed ?? read.entry
 
   // ---- The dossier: versions, counts, usage. One read. ----

@@ -16,8 +16,8 @@ This package is the TypeScript client for the Mirabase Developer API (`https://a
 version files, search them, compile a context pack within a token budget, get answers with citations, keep memories,
 and give each end user a Space of their own.
 
-**Get an API key.** On Mirabase Cloud, sign in to the [console](https://console.mirabase.io), create a key on the API
-keys page and run `export MIRABASE_API_KEY=mb_live_...`; the free plan needs no card. The engine is open source
+**Get an API key.** On Mirabase Cloud, sign in to the [console](https://console.mirabase.io), create a key in Agents
+and run `export MIRABASE_API_KEY=mb_live_...`; the free plan needs no card. The engine is open source
 (Apache-2.0): to [run it yourself](https://mirabase.io/developers/self-hosting), use a key it issued and set
 `MIRABASE_API_URL` to its address.
 

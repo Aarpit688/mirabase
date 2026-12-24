@@ -31,8 +31,8 @@ test("every page has a one-line purpose in both languages and, where its docs ar
 })
 
 test("addresses: a page, an alias, or no page at all (not the Overview in its place)", () => {
-  assert.equal(knownRoute("/keys"), "/keys")
-  assert.equal(knownRoute("/keys/"), "/keys")
+  assert.equal(knownRoute("/agents"), "/agents")
+  assert.equal(knownRoute("/agents/"), "/agents")
   assert.equal(knownRoute("/playground"), ALIASES["/playground"])
   assert.equal(knownRoute("/nope"), undefined)
   assert.equal(knownRoute("/"), "/")

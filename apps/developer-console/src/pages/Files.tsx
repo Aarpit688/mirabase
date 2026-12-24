@@ -136,6 +136,8 @@ export function Files(props: FilesProps) {
   }, [inTrash, space, found.rows, filtered, files.entries, files.folders, files.byId, files.complete, openFolders, address, s])
 
   // ---- Verbs ----
+  // An open file the list does not hold is read again by its inspector: the list has no newer state for it.
+  const [openChanges, setOpenChanges] = useState(0)
   const done = useCallback((change: VerbChange) => {
     const gone = change.removed ?? []
     if (gone.length > 0) {
@@ -145,6 +147,7 @@ export function Files(props: FilesProps) {
       setTicked((now) => (gone.some((id) => now.has(id)) ? new Set([...now].filter((id) => !gone.includes(id))) : now))
       if (ref?.kind === "file" && gone.includes(ref.id)) set({ open: undefined, tab: undefined, at: undefined, from: undefined, version: undefined, diff: undefined, do: undefined }, { replace: true })
     }
+    if (ref?.kind === "file" && change.changed?.includes(ref.id) === true) setOpenChanges((now) => now + 1)
     if (change.reload === true || (change.changed?.length ?? 0) > 0) { files.reload(); trash.reload() }
   }, [files.drop, files.reload, trash.drop, trash.reload, ref, set])
   const scope = useMemo<VerbScope>(() => ({ api, spaceId: space?.id, caps, done }), [api, space?.id, caps, done])
@@ -460,7 +463,7 @@ export function Files(props: FilesProps) {
           : ref?.kind === "file" && ref.id !== "new" && space !== undefined
             ? (
               <FileInspector
-                {...props} id={ref.id} openRef={ref} entry={openEntry} onEntry={setReadEntry} caps={caps} verbs={openVerbs} mapped={mapped}
+                {...props} id={ref.id} openRef={ref} entry={openEntry} changes={openChanges} onEntry={setReadEntry} caps={caps} verbs={openVerbs} mapped={mapped}
                 onStep={stepFile} onLearned={setLearned} onChanged={() => { files.reload() }} keep={keep}
               />
             )

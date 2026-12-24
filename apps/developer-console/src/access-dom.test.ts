@@ -191,21 +191,21 @@ test("Members lists the principals with role, capabilities, live keys and Spaces
   assert.equal(text(ana.querySelectorAll("td")[3] ?? null), "2")
   assert.match(text(ana), /Handbook \(Space editor\)/u)
   for (const label of ["Issue key", "Change capabilities", "Remove access"]) assert.ok(hasButton(ana, label), label)
-  // An agent is managed on Connected agents; without that page's path there is no link and no button.
+  // An agent is managed on the Agents page; without that page's path there is no link and no button.
   assert.equal(row(host, "prn_bot").querySelectorAll(".col-actions button, .col-actions a").length, 0)
   // (e) Nothing here asks the account system.
   assert.ok(!fake.calls.some((call) => call.path.startsWith("/v2/team")))
   assert.deepEqual(fake.writes(), [])
 })
 
-test("an agent's row links to Connected agents where the edition has that page", async () => {
+test("an agent's row links to Agents where the edition has that page", async () => {
   const fake = membersEngine()
   const went: string[] = []
-  const host = await mount(Members, { api: fake.api, session: SESSION, navigate: (path: string) => { went.push(path) }, connectionsPath: "/connections" })
+  const host = await mount(Members, { api: fake.api, session: SESSION, navigate: (path: string) => { went.push(path) }, connectionsPath: "/agents" })
   const link = row(host, "prn_bot").querySelector("a")
-  assert.equal(link?.getAttribute("href"), "/connections")
+  assert.equal(link?.getAttribute("href"), "/agents")
   await click(link as unknown as Element)
-  assert.deepEqual(went, ["/connections"])
+  assert.deepEqual(went, ["/agents"])
 })
 
 test("adding a person is one form: a name and capabilities; one submit sends POST /v2/principals, then the first key; the key is shown once", async () => {
@@ -575,7 +575,7 @@ test("where proposals are not served to this sign-in (a Cloud console session), 
 test("the local edition has /team (Members) and /reviews; its /team page is Members and asks nothing of /v2/team", async () => {
   const { edition } = local
   assert.equal(edition.name, "local")
-  for (const path of ["/team", "/reviews", "/spaces", "/connections"]) assert.equal(edition.hasRoute(path), true, path)
+  for (const path of ["/team", "/reviews", "/spaces", "/agents"]) assert.equal(edition.hasRoute(path), true, path)
   for (const path of ["/billing"]) assert.equal(edition.hasRoute(path), false, path)
   assert.equal(edition.navLabels?.["/team"], "nav.members")
   assert.ok(routes.ROUTES.some((route) => route.path === "/reviews" && route.group === "nav.manage"))
@@ -584,8 +584,8 @@ test("the local edition has /team (Members) and /reviews; its /team page is Memb
     api: fake.api, route: "/team", session: SESSION, features: undefined, navigate: () => undefined, onSignOut: () => undefined, onSession: () => undefined, onClosed: () => undefined,
   })
   assert.equal(text(host.querySelector("h1")), "Members")
-  // This edition has Connected agents, so an agent's row links there.
-  assert.equal(row(host, "prn_bot").querySelector("a")?.getAttribute("href"), "/connections")
+  // This edition has the Agents page, so an agent's row links there.
+  assert.equal(row(host, "prn_bot").querySelector("a")?.getAttribute("href"), "/agents")
   assert.ok(fake.calls.some((call) => call.path.startsWith("/v2/principals")))
   assert.ok(!fake.calls.some((call) => call.path.startsWith("/v2/team")))
 })

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "node:test"
 
-import { bindStore, clearStore, dropRecent, LIST_MAX, pushRecent, recent, RECENT_MAX, STORE_MAX_CHARS, STORE_PREFIX, stored } from "./shell/store.ts"
+import { bindStore, clearStore, dropOldQueries, dropRecent, LIST_MAX, pushRecent, recent, RECENT_MAX, STORE_MAX_CHARS, STORE_PREFIX, stored } from "./shell/store.ts"
 
 function memory(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -98,4 +98,11 @@ test("recent: newest first, each record once, twenty in all, a missing record dr
   assert.notEqual(recent()[0]?.id, "new", "the form of a new record is not a record")
   pushRecent({ kind: "fact", id: "mem_1" }, "s2")
   assert.equal(recent()[0]?.space, "s2", "the Space it was opened in, for its link under Continue")
+})
+
+test("the questions an older console kept are removed, for every account; nothing else is", () => {
+  const { data, ...rest } = memory({ "mirabase-console-playground-recent": "[]", "mirabase-console-playground-recent:t1:alice": "[]", [`${STORE_PREFIX}:t1:alice`]: "{}", theme: "dark" })
+  dropOldQueries({ ...rest, key: (at) => [...data.keys()][at] ?? null, get length() { return data.size } })
+  assert.deepEqual([...data.keys()], [`${STORE_PREFIX}:t1:alice`, "theme"])
+  assert.doesNotThrow(() => dropOldQueries({ removeItem: rest.removeItem, key: () => { throw new Error("denied") }, length: 1 }))
 })

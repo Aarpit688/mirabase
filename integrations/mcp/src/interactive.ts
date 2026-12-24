@@ -90,7 +90,7 @@ export function closingLines(steps: readonly InstallStep[], closing: Closing): s
       lines.push("  Claude:", ...connector.claude.map((step, index) => `    ${String(index + 1)}. ${step}`));
       lines.push("  ChatGPT:", ...connector.chatgpt.map((step, index) => `    ${String(index + 1)}. ${step}`));
     }
-    lines.push("", "Each application signs in on its own. The console lists each connection under Connected agents, where its access can be changed or revoked.");
+    lines.push("", "Each application signs in on its own. The console lists each connection under Agents, where its access can be changed or revoked.");
     return lines;
   }
   const keyEnv = options.keyEnv ?? "MIRABASE_API_KEY";

@@ -1,9 +1,6 @@
 import type { ExplainSummary, ResultHit, RouteReport } from "./types.ts"
 
-/**
- * 检索测试台的纯函数：表单到请求体、请求体到三种代码、结果归一、关键词高亮、回答里的引用号。不碰网络和 DOM，
- * `observe.test.ts` 直接测。
- */
+/** 一次检索的纯函数：表单到请求体、请求体到三种代码、结果归一、关键词高亮、回答里的引用号。不碰网络和 DOM。 */
 
 export const MODES = ["search", "context", "answer"] as const
 export type Mode = (typeof MODES)[number]
@@ -255,80 +252,6 @@ export function answerParts(answer: string): readonly AnswerPart[] {
   }
   if (last < answer.length) parts.push({ kind: "text", text: answer.slice(last) })
   return parts
-}
-
-/** 原文里引文所在的位置：先找整段，找不到找第一行（引文可能被收窄成几行），都找不到就没有。 */
-export function quoteSpan(content: string, quote: string): readonly [number, number] | undefined {
-  const exact = quote.trim()
-  if (exact === "") return undefined
-  const at = content.indexOf(exact)
-  if (at >= 0) return [at, at + exact.length]
-  const first = exact.split("\n").map((line) => line.trim()).find((line) => line.length >= 8)
-  if (first === undefined) return undefined
-  const lineAt = content.indexOf(first)
-  return lineAt >= 0 ? [lineAt, lineAt + first.length] : undefined
-}
-
-export type RecentQuery = { readonly mode: Mode; readonly query: string; readonly spaceIds: readonly string[]; readonly at: string }
-
-export const RECENT_KEY = "mirabase-console-playground-recent"
-export const RECENT_MAX = 8
-
-/** The storage key of one account's recent queries: another account signed in on the same browser never reads them. */
-export function recentKey(owner: string): string {
-  return owner === "" ? RECENT_KEY : `${RECENT_KEY}:${owner}`
-}
-
-/**
- * Removes every account's recent queries except `owner`'s (all of them when `owner` is empty: signed out), the unkeyed
- * copy of older consoles included. Runs when the signed-in account changes.
- */
-export function forgetRecentExcept(storage: Pick<Storage, "key" | "length" | "removeItem"> | undefined, owner: string): void {
-  if (storage === undefined) return
-  try {
-    const keep = owner === "" ? undefined : recentKey(owner)
-    const doomed: string[] = []
-    for (let index = 0; index < storage.length; index += 1) {
-      const key = storage.key(index)
-      if (key !== null && (key === RECENT_KEY || key.startsWith(`${RECENT_KEY}:`)) && key !== keep) doomed.push(key)
-    }
-    for (const key of doomed) storage.removeItem(key)
-  } catch {
-    // Storage that cannot be read (private mode) holds nothing to remove.
-  }
-}
-
-/**
- * The recent queries kept in this browser for one account (`key`): question, mode and Spaces, never the key or the
- * results. `spaces`, when given, drops the Spaces the account no longer has.
- */
-export function readRecent(storage: Pick<Storage, "getItem"> | undefined, key: string = RECENT_KEY, spaces?: ReadonlySet<string>): readonly RecentQuery[] {
-  try {
-    const raw = storage?.getItem(key)
-    if (raw === null || raw === undefined) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.flatMap((item: unknown) => {
-      if (typeof item !== "object" || item === null) return []
-      const { mode, query, spaceIds, at } = item as Record<string, unknown>
-      if (!MODES.includes(mode as Mode) || typeof query !== "string" || typeof at !== "string") return []
-      const ids = Array.isArray(spaceIds) ? spaceIds.filter((id): id is string => typeof id === "string" && (spaces === undefined || spaces.has(id))) : []
-      return [{ mode: mode as Mode, query, spaceIds: ids, at }]
-    }).slice(0, RECENT_MAX)
-  } catch {
-    return []
-  }
-}
-
-export function rememberRecent(storage: Pick<Storage, "getItem" | "setItem"> | undefined, entry: RecentQuery, key: string = RECENT_KEY): readonly RecentQuery[] {
-  const same = (item: RecentQuery): boolean => item.mode === entry.mode && item.query === entry.query && item.spaceIds.join(",") === entry.spaceIds.join(",")
-  const next = [entry, ...readRecent(storage, key).filter((item) => !same(item))].slice(0, RECENT_MAX)
-  try {
-    storage?.setItem(key, JSON.stringify(next))
-  } catch {
-    // Storage that is full or unavailable (private mode, quota) does not stop the page.
-  }
-  return next
 }
 
 /** 流式回答的事件：`event:` 名和 `data:` 的 JSON。按行切，跨块的半行留到下一块。 */

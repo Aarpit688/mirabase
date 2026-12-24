@@ -1,0 +1,112 @@
+/* Activity: the feed of requests and changes, the inspector of a request, the queue. The frame of the list, its foot
+   and its keys' hints are the shared ones (x/x.css); the grid of a row is this page's: the time comes first. */
+.x-act-page { min-width: 0; }
+.x-act-main > .x-act-feed-box { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+.x-act-feed-box > .x-list { flex: 1 1 auto; }
+.x-act-live > .x-dot { background: var(--muted); }
+.x-act-live[aria-pressed="true"] { border-color: var(--ink); }
+.x-act-live[aria-pressed="true"] > .x-dot { background: var(--ok); }
+.x-act-paused { font-size: 12px; color: var(--muted); }
+.x-act-notes { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 7px var(--x-pad); border-bottom: 1px dashed var(--x-hair); font-size: 12px; }
+.x-act-notes[data-empty="true"] { padding: 0; border: 0; }
+.x-act-bad { color: var(--danger); }
+.x-act-muted { color: var(--muted); }
+.x-act-own { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.x-list-foot > .x-act-own { flex: 0 1 auto; }
+
+/* ---- The feed ---- */
+.x-list.x-act-feed { --x-row: 32px; }
+.x-act-requests { --x-act-cols: 64px 34px minmax(0, 1fr) 150px 110px 56px 20px; }
+.x-act-changes { --x-act-cols: 64px minmax(0, 200px) minmax(0, 1fr) minmax(0, 220px); }
+.x-list.x-act-feed :is(table, thead, tbody) { display: block; }
+.x-list.x-act-feed tr { display: grid; grid-template-columns: var(--x-act-cols); column-gap: 12px; padding: 0 var(--x-pad); }
+.x-list.x-act-feed tr > :first-child { grid-column-start: auto; }
+.x-list.x-act-feed tbody tr[data-row] { content-visibility: auto; contain-intrinsic-block-size: var(--x-row); }
+.x-list.x-act-feed tbody tr[data-row]:has([aria-expanded="true"]) { content-visibility: visible; }
+.x-list.x-act-feed tr.x-act-day, .x-list.x-act-feed tr.x-row-pending { display: flex; }
+.x-list.x-act-feed tr.x-act-day { height: 28px; }
+.x-list.x-act-feed tr.x-act-day > th { color: var(--muted); font: 400 12px/1 var(--font); letter-spacing: 0; text-transform: none; }
+.x-list.x-act-feed tr.x-row-pending > td { flex: 1 1 auto; }
+.x-list.x-act-feed :is(td.x-act-c-time, td.x-act-c-status) { font: 400 11px/1 var(--mono); letter-spacing: 0; }
+.x-list.x-act-feed td.x-act-c-latency { font-size: 12.5px; }
+.x-list.x-act-feed :is(td.x-act-c-operation, td.x-act-c-client) { font: 400 11.5px/1.4 var(--mono); letter-spacing: 0; }
+.x-list.x-act-feed td.x-act-c-status > [data-bad="true"] { color: var(--danger); font-weight: 500; }
+.x-list.x-act-feed :is(td.x-act-c-agent, td.x-act-c-actor, td.x-act-c-what) { gap: 8px; color: var(--ink); font-size: 13px; }
+.x-list.x-act-feed :is(td.x-act-c-agent, td.x-act-c-actor) > .x-icon { color: var(--muted); }
+.x-list.x-act-feed td > .x-mono { font-size: 11.5px; }
+.x-act-after { color: var(--muted); }
+.x-list.x-act-feed td > .x-act-reason { flex: none; color: var(--danger); font-size: 12px; }
+
+/* ---- The inspector ---- */
+.x-act-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.x-act-status[data-bad="true"] { color: var(--danger); }
+.x-act-sec h3 { margin: 16px 0 6px; color: var(--muted); font: 400 10.5px/1.3 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+.x-act-sec:first-child h3 { margin-top: 0; }
+.x-act-sec-n { letter-spacing: 0; text-transform: none; }
+.x-act-help { margin: 6px 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.x-act-strip { display: flex; gap: 1px; height: 10px; background: var(--tone-4); }
+.x-act-strip > i { flex: none; min-width: 2px; }
+:is(.x-act-strip, .x-act-legend) i[data-tone="0"] { background: var(--ink); }
+:is(.x-act-strip, .x-act-legend) i[data-tone="1"] { background: var(--accent); }
+:is(.x-act-strip, .x-act-legend) i[data-tone="2"] { background: var(--tone-1); }
+:is(.x-act-strip, .x-act-legend) i[data-tone="3"] { background: var(--tone-2); }
+:is(.x-act-strip, .x-act-legend) i[data-tone="4"] { background: var(--tone-3); }
+:is(.x-act-strip, .x-act-legend) i[data-tone="5"] { border: 1px solid var(--ink); background: var(--bg); }
+.x-act-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; padding: 0; color: var(--muted); font-size: 12px; list-style: none; }
+.x-act-legend > li { display: inline-flex; align-items: center; gap: 6px; }
+.x-act-legend i { flex: none; width: 8px; height: 8px; }
+.x-act-legend b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
+.x-act-stages { margin: 0; font-size: 12.5px; }
+.x-act-stages > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.x-act-stages dt { min-width: 0; overflow-wrap: anywhere; }
+.x-act-stages dd { display: flex; flex: none; gap: 10px; margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.x-act-stages [data-bad="true"] { color: var(--danger); }
+.x-act-files { margin: 0; padding: 0; list-style: none; }
+.x-act-files > li { display: flex; align-items: center; gap: 8px; min-height: 30px; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
+.x-act-files .x-icon { color: var(--muted); }
+.x-act-files .x-row-link { white-space: nowrap; }
+.x-act-files .x-row-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.x-act-items { flex: none; margin-left: auto; color: var(--muted); font-size: 12px; }
+
+/* ---- The queue ---- */
+.x-act-queue { padding: 16px var(--x-pad) 32px; }
+.x-act-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 20px; margin: 0; }
+.x-act-figures dt { color: var(--muted); font-size: 12px; }
+.x-act-figures dd { margin: 2px 0 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.x-act-spaces { overflow-x: auto; }
+.x-act-spaces table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.x-act-spaces :is(th, td) { height: 32px; padding: 0 12px 0 0; border: 0; border-bottom: 1px dashed var(--line); background: none; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; text-align: left; vertical-align: middle; white-space: nowrap; }
+.x-act-spaces thead th { font-size: 11px; }
+.x-act-spaces tbody th { color: var(--ink); font: 400 13px/1.4 var(--font); letter-spacing: 0; text-transform: none; }
+.x-act-spaces tbody tr:last-child > :is(th, td) { border-bottom: 1px dashed var(--line); }
+.x-act-spaces [data-bad="true"] { color: var(--danger); }
+
+@container (max-width: 699px) {
+  .x-act-requests { --x-act-cols: 64px 34px minmax(0, 1fr) 150px 56px 20px; }
+  .x-list.x-act-feed .x-act-c-client { display: none; }
+}
+@container (max-width: 559px) {
+  .x-act-requests { --x-act-cols: 64px 34px minmax(0, 1fr) 56px 20px; }
+  .x-act-changes { --x-act-cols: 64px minmax(0, 130px) minmax(0, 1fr); }
+  .x-list.x-act-feed :is(.x-act-c-operation, .x-act-c-object) { display: none; }
+}
+
+/* ---- Phone: two lines. Who and what it asked; the time and the status at the side. ---- */
+@media (max-width: 767px) {
+  .x-list.x-act-feed { --x-row: 52px; }
+  .x-act-main > .x-act-feed-box, .x-act-feed-box > .x-list { overflow: visible; }
+  .x-list.x-act-feed tbody tr[data-row] { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 12px; row-gap: 3px; }
+  .x-list.x-act-feed tbody tr[data-row] > td { display: none; }
+  .x-list.x-act-feed tbody tr[data-row] > :is(td.x-act-c-agent, td.x-act-c-what) { display: flex; grid-area: 1 / 1; font-size: 14.5px; line-height: 1.25; }
+  .x-list.x-act-feed tbody tr[data-row] > :is(td.x-act-c-operation, td.x-act-c-actor) { display: flex; grid-area: 2 / 1; color: var(--muted); font-size: 12px; }
+  .x-list.x-act-feed tbody tr[data-row] > td.x-act-c-time { display: flex; grid-area: 1 / 2; justify-content: flex-end; }
+  .x-list.x-act-feed tbody tr[data-row] > td.x-act-c-status { display: flex; grid-area: 2 / 2; justify-content: flex-end; font-size: 12px; }
+  .x-list.x-act-feed td.x-act-c-operation { padding-left: 22px; }
+  .x-act-notes .x-link, .x-list-foot .x-link, .x-act-sec > .x-link { min-height: 44px; }
+  .x-list.x-act-feed .x-list-foot { flex-wrap: wrap; height: auto; min-height: 44px; }
+  .x-act-files > li, .x-act-spaces tbody :is(th, td) { min-height: 44px; height: 44px; }
+  .x-act-files .x-row-link, .x-act-spaces .x-row-link { display: block; min-width: 44px; line-height: 44px; }
+  .x-act-spaces :is(th, td) { padding-right: 8px; }
+  .x-act-spaces thead th { font-size: 10px; letter-spacing: 0; }
+  .x-act-sec .x-kv { align-items: baseline; }
+}

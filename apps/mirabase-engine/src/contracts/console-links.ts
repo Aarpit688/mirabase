@@ -7,10 +7,12 @@
 
 /** The pages of the console (`apps/developer-console/src/routes.ts`). Which of them an edition has is its own choice. */
 export const CONSOLE_ROUTE_PATHS = [
-  "/", "/quickstart", "/files", "/knowledge", "/memory", "/context", "/keys", "/spaces", "/team", "/reviews",
-  "/usage", "/billing", "/connections", "/logs", "/processing",
+  "/", "/files", "/knowledge", "/memory", "/context", "/agents", "/activity", "/reviews", "/spaces", "/team",
+  "/usage", "/billing",
 ] as const
 export type ConsoleRoutePath = (typeof CONSOLE_ROUTE_PATHS)[number]
+/** A page, or one view of it: `/activity?view=queue`. */
+export type ConsoleLink = ConsoleRoutePath | `${ConsoleRoutePath}?${string}`
 
 /** A record the console can open: a file on the Files page, a memory on the Memory page. */
 export type RecordRef = { readonly kind: "file" | "memory"; readonly id: string }

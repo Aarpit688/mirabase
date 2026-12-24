@@ -1,6 +1,5 @@
 /*
-  The layer views (src/layers/): memory lifecycle (ml-), context composition (cx-), file history (fh-, rc-), knowledge
-  relations (kr-). Paper and ink with dashed hairlines like the rest of the console; the accent is only for hover, focus
+  The layer views (src/layers/): memory lifecycle (ml-), file history (fh-, rc-), knowledge relations (kr-). Paper and ink with dashed hairlines like the rest of the console; the accent is only for hover, focus
   and selection. States and kinds are told by glyphs, letters, line styles and patterns as well as tone, never by colour
   alone. Below 640px the time and relation graphs give way to lists.
 */
@@ -98,59 +97,9 @@
 .ml-step[data-current] .ml-step-text { color: var(--ink); }
 .ml-arrow { padding-top: 1px; color: var(--muted); font-family: var(--mono); }
 
-/* ---- context composition ---- */
-.cx { display: grid; gap: 10px; margin: 12px 0 16px; padding: 14px 0; border-top: 1px dashed var(--line-strong); border-bottom: 1px dashed var(--line-strong); }
-/* The composition heading is a sub-section title (`section-title is-sub`); its token count sits at the right end. */
-.section-title.cx-title { display: flex; align-items: baseline; gap: 12px; margin-top: 0; }
-.cx-title .cx-title-tokens { margin-left: auto; text-transform: none; }
-.cx-subtitle { margin: 0 0 6px; font: 500 0.6875rem/1.4 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
-.cx-bar { display: flex; height: 26px; border: 1px solid var(--line-strong); overflow: hidden; }
-.cx-seg { display: grid; place-items: center; min-width: 2px; flex-grow: 0; flex-shrink: 0; border-right: 1px solid var(--bg); background: var(--tone-1); color: var(--bg); }
-.cx-seg-mark { font: 600 0.625rem/1 var(--mono); }
-/* Layers by tone and pattern: files solid dark, knowledge diagonal, memory dotted, agent files light. */
-.cx-seg[data-kind="file"], .cx-seg[data-kind="table"], .cx-seg[data-kind="change"] { background: var(--tone-1); }
-.cx-seg[data-kind="change"] { background: var(--tone-2); }
-.cx-seg[data-kind="fact"] { background: repeating-linear-gradient(135deg, var(--ink) 0 3px, var(--tone-2) 3px 6px); }
-.cx-seg[data-kind="memory"], .cx-seg[data-kind="profile"] { background: radial-gradient(var(--ink) 1.2px, var(--tone-3) 1.4px) 0 0 / 5px 5px; color: var(--ink); }
-.cx-seg[data-kind="skill"] { background: var(--tone-3); color: var(--ink); }
-.cx-seg[data-detail="pointer"], .cx-seg[data-detail="card"] { opacity: 0.6; }
-.cx-seg-other { background: var(--tone-3); }
-.cx-seg-unused { flex-grow: 1; background: repeating-linear-gradient(135deg, transparent 0 7px, var(--line) 7px 8px); }
-.cx-seg[data-active] { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cx-summary { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
-.cx-key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--line-strong); }
-.cx-key[data-layer="files"] { background: var(--tone-1); }
-.cx-key[data-layer="knowledge"] { background: repeating-linear-gradient(135deg, var(--ink) 0 2px, var(--tone-2) 2px 4px); }
-.cx-key[data-layer="memory"] { background: radial-gradient(var(--ink) 1px, var(--tone-3) 1.2px) 0 0 / 4px 4px; }
-.cx-key[data-layer="other"] { background: var(--tone-3); }
-.cx-key[data-layer="unused"] { background: transparent; }
-.cx-items { display: grid; margin: 0; padding: 0; list-style: none; }
-.cx-items li {
-  display: grid; grid-template-columns: 34px 132px auto minmax(90px, 0.6fr) minmax(0, 1fr) 56px; align-items: center; gap: 8px;
-  padding: 5px 4px; border-bottom: 1px dashed var(--line); font-size: 0.8125rem;
-}
-.cx-items li[data-active] { background: var(--accent-wash); }
-.cx-items li:focus-visible { outline-offset: -2px; }
-.cx-cite { color: var(--muted); font-family: var(--mono); font-size: 0.75rem; }
-.cx-kind { display: inline-flex; align-items: center; gap: 6px; font: 500 0.6875rem/1.2 var(--mono); letter-spacing: 0.02em; text-transform: uppercase; }
-.cx-kind-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--ink); font-size: 0.625rem; }
-.cx-kind[data-kind="fact"] .cx-kind-mark { background: repeating-linear-gradient(135deg, var(--tone-3) 0 2px, transparent 2px 4px); }
-.cx-kind[data-kind="memory"] .cx-kind-mark, .cx-kind[data-kind="profile"] .cx-kind-mark { border-style: dotted; }
-.cx-why { color: var(--muted); }
-.cx-name { overflow: hidden; color: var(--muted); font-family: var(--mono); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
-.cx-tokens { text-align: right; }
-.cx-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.cx-rules ul, .cx-sources ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
-.cx-rules li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.cx-sources li { display: grid; grid-template-columns: 84px 64px minmax(0, 1fr); align-items: center; gap: 2px 8px; }
-.cx-source-name { font: 500 0.6875rem/1 var(--mono); text-transform: uppercase; }
-.cx-source-bar { height: 8px; border: 1px solid var(--line-strong); }
-.cx-source-bar span { display: block; height: 100%; background: var(--ink); }
-
 /* ---- file history ---- */
 .fh { margin-top: 16px; }
 .fh { margin-top: 12px; }
-.cx-tokens abbr { text-decoration: none; cursor: help; }
 
 .rc { margin: 4px 0 12px; }
 /* The section title draws the rule above the list. */
@@ -207,18 +156,11 @@
   .ml-lane-text { white-space: normal; }
   .ml-lane-detail[hidden] { display: block; }
   .ml-lane-detail { padding-left: 24px; }
-  .cx-items li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-  .cx-items .cx-tokens { margin-left: auto; }
-  .cx-items .cx-why { order: 5; }
-  .cx-items .kn-tag { order: 4; }
-  .cx-items .cx-name { order: 6; flex-basis: 100%; padding-left: 38px; }
-  .cx-items li::after { content: ""; flex-basis: 100%; order: 3; }
-  .cx-items .kn-tag { margin-left: 38px; }
   /* The legend explains the graph: it goes with it. */
   .kr-graph, .kr-legend { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ml-state, .cx-items li { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; }
+  .ml-state { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; }
 }
 
 /* Click-to-expand details (owner 2026-12-04: fewer words on screen, details on click). */

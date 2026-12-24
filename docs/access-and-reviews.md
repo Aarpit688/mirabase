@@ -23,7 +23,7 @@ The principal that the root key belongs to is the engine's Owner (role `tenant_a
 
 Start the console with the root key (`eval "$(./scripts/self-host.sh client-env)"`, then `mirabase web`) and open **Members**.
 
-Each row is a principal: its ID, whether it is a person or an agent, its capabilities, how many live API keys it has, the Spaces it is a member of, and when it was added. The Owner's row cannot be changed. Agents are listed here; where the console has a Connected agents page, their row links to it.
+Each row is a principal: its ID, whether it is a person or an agent, its capabilities, how many live API keys it has, the Spaces it is a member of, and when it was added. The Owner's row cannot be changed. Agents are listed here; where the console has an Agents page, their row links to it.
 
 | Action | What the console sends |
 |---|---|

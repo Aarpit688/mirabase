@@ -138,7 +138,7 @@ export function developerScopeDenied(id: JsonRpcId, capability: Capability, auth
     return toolFailure({ id }, {
       code: "insufficient_scope", type: developerErrorType(403), status: 403, request_id: requestId, retryable: false,
       message: grant.writes_blocked === "connection_read_only"
-        ? "This connection is read only: the user can allow writes for it in the Mirabase console (Connected agents)."
+        ? "This connection is read only: the user can allow writes for it in the Mirabase console (Agents)."
         : "MCP writes are turned off for this account: an Owner or Admin can turn them on in the Mirabase console.",
       remediation: { action: "ask_user_to_allow_writes", doc_url: remediationFor("insufficient_scope")?.doc_url ?? "" },
     }, readOnlyHint(env, grant.writes_blocked))

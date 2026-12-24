@@ -1,4 +1,4 @@
-import { CONSOLE_ROUTE_PATHS, recordHref, type ConsoleRoutePath, type RecordRef } from "../../contracts/console-links.js"
+import { CONSOLE_ROUTE_PATHS, recordHref, type ConsoleLink, type ConsoleRoutePath, type RecordRef } from "../../contracts/console-links.js"
 import { COMPACT_HEADER } from "../../recall/context-router/compact-render.js"
 
 /**
@@ -190,8 +190,8 @@ export function withHintLine(hint: Hint, text: string): string {
 /** The console pages a hint can point at. */
 export const GUIDE_ROUTES = ["connections", "keys", "billing", "memory", "files", "processing"] as const
 export type GuideRoute = (typeof GUIDE_ROUTES)[number]
-export const GUIDE_ROUTE_PATH: Readonly<Record<GuideRoute, ConsoleRoutePath>> = {
-  connections: "/connections", keys: "/keys", billing: "/billing", memory: "/memory", files: "/files", processing: "/processing",
+export const GUIDE_ROUTE_PATH: Readonly<Record<GuideRoute, ConsoleLink>> = {
+  connections: "/agents", keys: "/agents?kind=key", billing: "/billing", memory: "/memory", files: "/files", processing: "/activity?view=queue",
 }
 
 /**
@@ -200,7 +200,7 @@ export const GUIDE_ROUTE_PATH: Readonly<Record<GuideRoute, ConsoleRoutePath>> = 
  */
 export type AgentGuideEdition = {
   readonly consoleUrl: string
-  readonly links: Readonly<Partial<Record<GuideRoute, ConsoleRoutePath>>>
+  readonly links: Readonly<Partial<Record<GuideRoute, ConsoleLink>>>
 }
 
 export function guideLink(edition: AgentGuideEdition | undefined, route: GuideRoute): string | undefined {
@@ -245,8 +245,8 @@ const SAVE_STEPS: Readonly<Record<McpHost, Steps>> = {
     zh: ["设置 › 应用和连接器 › 移除 Mirabase", "重新添加（开发者模式）", "授权页允许保存到资料库"],
   },
   terminal: {
-    en: ["Run the sign-in again and allow saving", "Or connect with a key that can write (the \"API keys\" page of the console)"],
-    zh: ["重新登录并允许保存", "或者改用可写的密钥连接（控制台的「API Key」页）"],
+    en: ["Run the sign-in again and allow saving", "Or connect with a key that can write (the \"Agents\" page of the console, New API key)"],
+    zh: ["重新登录并允许保存", "或者改用可写的密钥连接（控制台的「Agent」页，新建 API Key）"],
   },
   unknown: {
     en: ["Disconnect Mirabase in your AI tool", "Connect it again and allow saving", "If it connects with a key, use a key that can write"],
@@ -256,8 +256,8 @@ const SAVE_STEPS: Readonly<Record<McpHost, Steps>> = {
 
 /** An edition with no console (self-hosted) names the page by its label there; no host can have used OAuth. */
 const SELF_HOSTED_SAVE: Say = {
-  en: "Open the \"API keys\" page of your Mirabase console, issue this agent a key that can write, then connect with that key.",
-  zh: "请在你的 Mirabase 控制台打开「API Key」页，给这个 Agent 发一个可写的密钥，再用它重新连接。",
+  en: "Open the \"Agents\" page of your Mirabase console, issue this agent an API key that can write, then connect with that key.",
+  zh: "请在你的 Mirabase 控制台打开「Agent」页，给这个 Agent 发一个可写的 API Key，再用它重新连接。",
 }
 
 function numbered(steps: readonly string[], separator: string): string {
@@ -274,7 +274,7 @@ export function readOnlySteps(host: McpHost, edition: AgentGuideEdition | undefi
 /** A capability that is not a scope of write access: the connection has to be authorized again with it. */
 export function missingCapabilitySteps(host: McpHost, edition: AgentGuideEdition | undefined): Say {
   return edition === undefined
-    ? { en: "Use a key that has it (the \"API keys\" page of your Mirabase console).", zh: "请换一个有这项权限的密钥（Mirabase 控制台的「API Key」页）。" }
+    ? { en: "Use a key that has it (the \"Agents\" page of your Mirabase console, New API key).", zh: "请换一个有这项权限的密钥（Mirabase 控制台的「Agent」页，新建 API Key）。" }
     : readOnlySteps(host, edition)
 }
 

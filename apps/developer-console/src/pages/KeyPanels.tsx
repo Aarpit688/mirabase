@@ -4,7 +4,6 @@ import { CAPABILITIES, type Api, type ApiKey, type Capability, type IssuedKey, t
 import { htmlLang, lookup, useI18n } from "../i18n.ts"
 import { draftIsValid, type MetadataScope } from "../metadata-scope.ts"
 import { QUICKSTART_KEY_DAYS } from "../onboarding.ts"
-import { NextLink } from "../modules/kit/AppLink.tsx"
 import { CodeBlock, ErrorNote, formatTimestamp, RevealPanel, useErrorText } from "../ui.tsx"
 import { emptyScopeRow, NAME_MARK, Named, scopeDraft, ScopeFields, scopeOfRows, ScopeSummary, type ScopeRow } from "./KeyScope.tsx"
 
@@ -15,13 +14,13 @@ import { emptyScopeRow, NAME_MARK, Named, scopeDraft, ScopeFields, scopeOfRows, 
 export const FORM_CAPABILITIES: readonly Capability[] = CAPABILITIES.filter((capability) => capability !== "knowledge:manage")
 
 /**
- * The setup dialog's key (an edition that has one): what the New API key form ticks, never Manage Spaces. Quickstart's
- * key is narrower still (`quickstartKey` in `onboarding.ts`: read, answer and write).
+ * The setup dialog's key (an edition that has one): what the New API key form ticks, never Manage Spaces. The key that
+ * Connect agent makes for a person's own code is narrower still (`QUICKSTART_CAPABILITIES`: read, answer and write).
  */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = FORM_CAPABILITIES
 
 /**
- * The key a setup dialog creates: `DEFAULT_CAPABILITIES`, and it expires after the Quickstart key's 90 days, so each
+ * The key a setup dialog creates: `DEFAULT_CAPABILITIES`, and it expires after `QUICKSTART_KEY_DAYS`, so each
  * pass through setup does not leave a key that works forever.
  */
 export function setupKey(actorId: string, name: string, now: Date = new Date()): NewKey {
@@ -47,15 +46,12 @@ export function endOfLocalDay(day: string): string {
 
 /**
  * The secret appears here once and is gone when the component unmounts: it is kept in no state store and no storage.
- * `nextStep`: after the key, the line that puts it to use (an environment variable and the named link to the first
- * call on Quickstart).
  */
-export function TokenReveal({ issued, awaitingApproval, title, nextStep = false, children }: {
+export function TokenReveal({ issued, awaitingApproval, title, children }: {
   readonly issued: IssuedKey
   readonly awaitingApproval: boolean
   /** The panel's title; "Copy this key now" unless the caller names the key (a rotation). */
   readonly title?: ReactNode
-  readonly nextStep?: boolean
   readonly children?: ReactNode
 }) {
   const { t } = useI18n()
@@ -66,13 +62,6 @@ export function TokenReveal({ issued, awaitingApproval, title, nextStep = false,
         : <>
           <p className="muted">{t(issued.revealable === true ? "keys.tokenBodyRevealable" : "keys.tokenBody")}</p>
           <CodeBlock code={issued.token} label={t("code.key")} wrap />
-          {nextStep && (
-            <>
-              <p className="muted">{t("keys.nextStep")}</p>
-              <CodeBlock code={`export MIRABASE_API_KEY=${issued.token}`} label={t("keys.envLabel")} wrap />
-              <p><NextLink href="/quickstart">{t("keys.firstCall")}</NextLink></p>
-            </>
-          )}
         </>}
       {awaitingApproval && <p className="note note-warning">{t("approval.pending")}</p>}
       {children}
@@ -175,7 +164,7 @@ export function KeyForm({ api, principalId, spaces, base, heading, grantable, re
 }) {
   const { t, language } = useI18n()
   const errorText = useErrorText()
-  /** Issuing a restricted key from `base` (the Keys page), not a key whose heading the caller words (Connected agents). */
+  /** Issuing a restricted key from `base`, not a key whose heading the caller words. */
   const restricting = base !== undefined && heading === undefined
   const offered = base?.capabilities ?? grantable ?? CAPABILITIES
   const offeredSpaces = useMemo(

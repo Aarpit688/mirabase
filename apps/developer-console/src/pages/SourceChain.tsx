@@ -91,16 +91,6 @@ export function useChain(): ChainControl {
   return useContext(ChainContext)
 }
 
-/** A source named on a page: its name, a button that opens its chain. */
-export function SourceLink({ entryId, label, className = "kn-source" }: { readonly entryId: string; readonly label: string; readonly className?: string }) {
-  const chain = useChain()
-  return (
-    <button type="button" className={className} title={label} onClick={() => { chain.open({ kind: "file", entryId, label }) }}>
-      {label}
-    </button>
-  )
-}
-
 /** The button under a file or a memory in a detail card. */
 export function ChainButton({ subject }: { readonly subject: ChainSubject }) {
   const { t } = useI18n()

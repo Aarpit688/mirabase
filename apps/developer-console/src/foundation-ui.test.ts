@@ -37,9 +37,9 @@ function render(language: Language, node: ReactNode): string {
 
 test("the page header: title and purpose from routes.ts, a docs link at the end of the line, an action slot that is always drawn", () => {
   const PageHeader = ui.PageHeader as ComponentType<Record<string, unknown>>
-  const html = render("en", createElement(PageHeader, { route: "/keys" }))
-  assert.match(html, /<h1>API keys<\/h1>/u)
-  assert.match(html, /<p class="lead">Create and revoke API keys for your code and agents\. <a class="text-link" href="https:\/\/mirabase\.io\/developers\/authentication" target="_blank" rel="noopener noreferrer">Read the docs<span aria-hidden="true"> ↗<\/span>/u)
+  const html = render("en", createElement(PageHeader, { route: "/agents" }))
+  assert.match(html, /<h1>Agents<\/h1>/u)
+  assert.match(html, /<p class="lead">Review the agents and API keys that can use this account, and connect another agent\. <a class="text-link" href="https:\/\/mirabase\.io\/developers\/agents" target="_blank" rel="noopener noreferrer">Read the docs<span aria-hidden="true"> ↗<\/span>/u)
   assert.match(html, /<div class="page-actions"><\/div><\/header>$/u)
   const zh = render("zh", createElement(PageHeader, { route: "/files", space: createElement("span", null, "S"), action: createElement("button", null, "Go") }))
   assert.match(zh, /<h1>文件<\/h1><div class="page-meta-row"><span>S<\/span><\/div><p class="lead">/u)
@@ -119,16 +119,16 @@ test("an armed destructive button names the action and says what confirming does
 test("an address the session cannot open says why, on its own address, with a way back", () => {
   const { blockedState, BlockedPage } = app
   const features = new Set<string>()
-  assert.equal(blockedState("/keys", true, features, () => true), undefined)
+  assert.equal(blockedState("/agents", true, features, () => true), undefined)
   assert.deepEqual(blockedState(undefined, false, features, () => true), { kind: "notFound", title: "route.notFound.title" })
-  assert.deepEqual(blockedState("/keys", false, features, () => true), { kind: "limited", title: "route.limited.title" })
+  assert.deepEqual(blockedState("/agents", false, features, () => true), { kind: "limited", title: "route.limited.title" })
   assert.deepEqual(blockedState("/billing", false, features, (path) => path !== "/billing"), { kind: "unavailable", title: "route.billing.title" })
   assert.deepEqual(blockedState("/reviews", false, features, (path) => path !== "/reviews"), { kind: "unavailable", title: "route.reviews.title" })
-  assert.deepEqual(blockedState("/processing", false, features, (path) => path !== "/processing"), { kind: "unavailable", title: "route.unavailable.title" })
-  const limited = render("en", createElement(BlockedPage, { state: { kind: "limited", title: "route.limited.title" }, label: "API keys", route: "/keys", team: "Acme" }))
-  assert.match(limited, /<h1>API keys<\/h1>/u)
+  assert.deepEqual(blockedState("/activity", false, features, (path) => path !== "/activity"), { kind: "unavailable", title: "route.unavailable.title" })
+  const limited = render("en", createElement(BlockedPage, { state: { kind: "limited", title: "route.limited.title" }, label: "Agents", route: "/agents", team: "Acme" }))
+  assert.match(limited, /<h1>Agents<\/h1>/u)
   // The page's own header: the same purpose line and docs link as when the page opens.
-  assert.match(limited, /<p class="lead">Create and revoke API keys for your code and agents\. <a [^>]*>Read the docs/u)
+  assert.match(limited, /<p class="lead">Review the agents and API keys that can use this account, and connect another agent\. <a [^>]*>Read the docs/u)
   if (/administrator key/u.test(limited)) {
     // The local edition (the upstream run): the reason is the key `mirabase web` holds, not a team role.
     assert.match(limited, /This page needs an administrator key\./u)

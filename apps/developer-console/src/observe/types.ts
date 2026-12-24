@@ -42,6 +42,12 @@ export type RetrievalTrace = {
   readonly kind: "search" | "context" | "answer"
   readonly created_at: string
   readonly principal_id?: string
+  /** The key that asked, and the client it named, where the trace holds them. */
+  readonly key_id?: string
+  readonly client?: string
+  readonly client_name?: string
+  readonly client_version?: string
+  /** Searches only: what a context or answer request asked is not stored. */
   readonly query?: string
   readonly citations: readonly { readonly entry_id: string; readonly version_id: string; readonly citation_id?: string; readonly source?: string }[]
   readonly summary: {
@@ -113,4 +119,32 @@ export type RouteReport = {
   readonly rules_fired: readonly string[]
   readonly sources: readonly { readonly source: string; readonly budget: number; readonly used: number; readonly picked: number; readonly omitted: number; readonly why: string }[]
   readonly unused_tokens: number
+}
+
+/**
+ * One event of the audit log (`GET /v2/audit/events`). It names records by id: no title, no path. `action` is a word of
+ * the server's (`entry.read`, `api_key.revoke`); a word this console does not know is shown as it is.
+ */
+export type AuditEvent = {
+  readonly id: string
+  readonly action: string
+  readonly outcome: "allowed" | "denied" | "failed"
+  readonly principal_id: string
+  readonly key_id?: string
+  readonly space_id?: string
+  readonly resource_kind: string
+  readonly resource_id?: string
+  readonly version_id?: string
+  readonly request_id?: string
+  readonly client?: string
+  readonly client_name?: string
+  readonly client_version?: string
+  readonly created_at: string
+}
+
+/** The filters the audit log takes. It has none for the action or the time. */
+export type AuditFilters = {
+  readonly space_id?: string
+  readonly key_id?: string
+  readonly actor_id?: string
 }

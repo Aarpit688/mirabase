@@ -145,11 +145,6 @@ export function selectionLabel(selectedBy: string, look: (key: string, fallback:
   return label.replaceAll("{n}", n === undefined ? "" : String(n)).replace(/\s{2,}/gu, " ").trim()
 }
 
-/** Where an Inspect item came from: its path, its web address, or its title. */
-export function originOf(item: Pick<ContextItem, "path" | "url" | "title">): string {
-  return item.path ?? item.url ?? item.title
-}
-
 // ---- the map ----
 
 export type SpaceState = "empty" | "off" | "quota" | "extracting" | "ready"

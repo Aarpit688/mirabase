@@ -1,0 +1,91 @@
+/*
+ * The panels "Connect agent" and "New API key" and their last step (`pages/agents/ConnectPanel.tsx`, `NewKey.tsx`,
+ * `FirstCall.tsx`, `connect-parts.tsx`). Classes start with `x-con-`. Tokens of styles.css only.
+ */
+.x-con-panel { min-width: 0; font-size: 13px; line-height: 1.5; }
+:where(.x-con-panel) p { margin: 0; }
+.x-con-text { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.x-con-hint { display: block; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.x-con-note { padding: 10px 12px; border: 1px dashed var(--line-strong); font-size: 12.5px; }
+/* Stays in sight while the foot asks: the key may be scrolled away. */
+.x-con-leave { position: sticky; z-index: 1; top: 0; padding: 10px 12px; border: 1px dashed var(--danger); background: var(--surface); font-size: 12.5px; }
+.x-con-error { color: var(--danger); font-size: 12.5px; overflow-wrap: anywhere; }
+.x-con-panel > * + * { margin-top: 14px; }
+
+/* The one text for any agent: the only box with a solid border. */
+.x-con-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px; border: 1px solid var(--line-strong); }
+.x-con-prompt > p { flex: 1 1 150px; }
+.x-con-panel > .x-con-lab { margin: 18px 0 8px; }
+.x-con-panel > .x-con-lab + * { margin-top: 0; }
+.x-con-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.x-con-tile { min-width: 0; min-height: 34px; padding: 6px 8px; border: 1px solid var(--x-hair); border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
+.x-con-tile[aria-checked="true"] { border-color: var(--ink); font-weight: 500; }
+.x-con-tile[aria-disabled="true"] { color: var(--muted); cursor: default; }
+@media (hover: hover) and (pointer: fine) { .x-con-tile:hover:not([aria-disabled="true"]) { border-color: var(--ink); } }
+
+.x-con-step { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.x-con-panel > .x-con-step { margin-top: 20px; }
+.x-con-step > * { max-width: 100%; }
+.x-con-step-head { display: flex; align-self: stretch; align-items: center; gap: 10px; min-height: 24px; }
+.x-con-step-head h3 { flex: 1 1 auto; min-width: 0; margin: 0; font: 500 13px/1.4 var(--font); letter-spacing: 0; text-transform: none; }
+.x-con-n { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line-strong); color: var(--muted); font: 400 10.5px/1 var(--mono); }
+.x-con-copy { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 1px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font: 500 10.5px/1 var(--mono); letter-spacing: 0.035em; text-transform: uppercase; cursor: pointer; touch-action: manipulation; }
+@media (hover: hover) and (pointer: fine) { .x-con-copy:hover { border-color: var(--x-hair); color: var(--ink); } }
+
+/* A code box is as wide as its panel; a long line scrolls inside it. */
+.x-con-code { align-self: stretch; width: 100%; margin: 0; padding: 10px 12px; overflow-x: auto; border: 1px dashed var(--line-strong); background: var(--bg); color: var(--ink); font: 400 11.5px/1.55 var(--mono); letter-spacing: 0; white-space: pre; overscroll-behavior-x: contain; }
+.x-con-named { align-self: stretch; min-width: 0; }
+.x-con-named-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; color: var(--muted); font-size: 12px; }
+.x-con-named-head > span { min-width: 0; overflow-wrap: anywhere; }
+.x-con-steps, .x-con-needs { margin: 0; padding: 0 0 0 18px; font-size: 12.5px; overflow-wrap: anywhere; }
+.x-con-steps { list-style: lower-alpha; }
+.x-con-needs { list-style: square; color: var(--muted); font-size: 12px; }
+.x-con-steps li + li, .x-con-needs li + li { margin-top: 4px; }
+
+/* One setting a line: its name at the left, its control at the right. */
+.x-con-row { display: flex; align-self: stretch; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; padding: 3px 0; border-bottom: 1px dashed var(--x-hair); }
+.x-con-select { min-width: 0; max-width: 240px; height: 26px; padding: 0 6px; border: 1px solid var(--x-hair); border-radius: 0; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; text-overflow: ellipsis; }
+.x-con-select:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: -1px; }
+
+.x-con-secret:focus { outline: none; }
+.x-con-secret-box { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 2px 6px 2px 8px; border: 1px solid var(--line-strong); }
+.x-con-secret-box code { flex: 1 1 auto; min-width: 0; padding: 4px 0; overflow-x: auto; background: none; font: 400 12px/1.5 var(--mono); white-space: nowrap; }
+.x-con-created { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+
+.x-con-wait { display: flex; align-self: stretch; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 28px; }
+.x-con-wait > [role="status"] { flex: 1 1 0; min-width: 150px; overflow-wrap: anywhere; }
+.x-con-every { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.x-con-foot { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* The form of a new key. */
+.x-con-form { display: flex; flex-direction: column; gap: 16px; }
+.x-con-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.x-con-field > :is(label:not(.check), legend, .x-con-label) { display: block; margin-bottom: 6px; padding: 0; font-size: 12px; color: var(--muted); }
+.x-con-form input:not([type="checkbox"], [type="radio"]) { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.x-con-form input.x-con-date { max-width: 200px; }
+.x-con-field > :is(.x-con-hint, .x-con-error, .x-con-text) { margin-top: 6px; }
+.x-con-form .check { align-items: flex-start; padding: 2px 0; font-size: 13px; }
+.x-con-form .check > input { margin-top: 2px; }
+.x-con-form .check > span { min-width: 0; overflow-wrap: anywhere; }
+.x-con-spaces { margin: 6px 0 0 26px; }
+.x-con-ticks { margin-top: 6px; }
+.x-con-ticks[data-scroll] { max-height: 232px; overflow-y: auto; }
+.x-con-scope { margin-top: 8px; }
+/* The shared labels scope is made for a wide page: one column here, with its own small labels. */
+.x-con-scope .scope-head { display: none; }
+.x-con-scope .scope-row { grid-template-columns: minmax(0, 1fr); }
+.x-con-scope .scope-label { display: block; margin-bottom: 4px; }
+
+@media (max-width: 767px) {
+  .x-con-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (pointer: coarse) {
+  .x-con-tile, .x-con-select, .x-con-copy, .x-con-form input:not([type="checkbox"], [type="radio"]), .x-con-panel .x-link { min-height: 44px; }
+  .x-con-copy { min-width: 44px; }
+  .x-con-form .check { min-height: 44px; align-items: center; }
+  .x-con-form .check > input { margin-top: 0; }
+  .x-con-row { min-height: 52px; }
+  /* Below 16 px a phone zooms into a field that takes the focus. */
+  .x-con-select, .x-con-form input:not([type="checkbox"], [type="radio"]) { font-size: 16px; }
+}
+@media (forced-colors: active) { .x-con-tile[aria-checked="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }

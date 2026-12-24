@@ -31,7 +31,7 @@ function pathOf(href: string): string {
   return end === -1 ? href : href.slice(0, end)
 }
 
-/** A named next step inside the console: the step's name and "→" ("Open Quickstart →"). */
+/** A named next step inside the console: the step's name and "→" ("Connect agent →"). */
 export function NextLink({ href, className = "text-link next-link", children }: { readonly href: string; readonly className?: string; readonly children: ReactNode }) {
   return <AppLink href={href} className={className}>{children}<span aria-hidden="true"> →</span></AppLink>
 }

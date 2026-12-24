@@ -70,43 +70,50 @@ test("a redirected address is not redirected again", () => {
   for (const [, wanted] of TABLE) if (wanted !== undefined) assert.equal(all(wanted), undefined, wanted)
 })
 
-test("a row is switched on only when its page has landed; the rows of batches 2 and 3 are data, not switched on", () => {
+test("a row is switched on only when its page reads the new address; the rows to Settings are data, not switched on", () => {
   const only = (needs: readonly RedirectNeed[]) => new Set(needs)
   assert.equal(redirectOf(at("/files?tab=trash"), only([])), undefined)
   assert.equal(redirectOf(at("/files?tab=trash"), only(["files"])), "/files?view=trash")
   assert.equal(redirectOf(at("/files?tab=trash"), only(["memory"])), undefined)
   assert.equal(redirectOf(at("/memory?select=memory:m"), only(["files"])), undefined)
   assert.equal(redirectOf(at("/?node=memory:m"), only(["memory"])), "/memory?open=memory:m")
-  assert.equal(redirectOf(at("/?node=file:f"), only(["memory"])), undefined, "the Files page of today does not read open=")
+  assert.equal(redirectOf(at("/?node=file:f"), only(["memory"])), undefined, "the row to Files is off here")
   assert.equal(redirectOf(at("/keys"), only(["files", "memory"])), undefined)
-  assert.equal(redirectOf(at("/usage"), only(["files", "memory", "batch2"])), undefined)
-  // By default the rows of batch 1 are on: the new Files and Memory pages are in.
+  assert.equal(redirectOf(at("/usage"), only(["files", "memory", "agents"])), undefined)
+  assert.equal(redirectOf(at("/usage"), only(["settings"])), "/settings/usage")
+  // By default every row is on but those to Settings.
   assert.equal(redirectOf(at("/files?tab=trash")), "/files?view=trash")
   assert.equal(redirectOf(at("/memory?tab=lifecycle")), "/memory?view=timeline")
   assert.equal(redirectOf(at("/tasks?space=s1")), "/files?space=s1&path=/.mirabase/tasks/&view=flat")
-  assert.equal(redirectOf(at("/keys")), undefined)
+  assert.equal(redirectOf(at("/keys")), "/agents?kind=key")
+  assert.equal(redirectOf(at("/quickstart")), "/agents?connect=code")
+  assert.equal(redirectOf(at("/connections")), "/agents")
+  assert.equal(redirectOf(at("/logs?key=key_1")), "/activity?agent=key_1")
+  assert.equal(redirectOf(at("/processing")), "/activity?view=queue")
+  for (const kept of ["/spaces", "/team", "/usage", "/billing"]) assert.equal(redirectOf(at(kept)), undefined, kept)
 })
 
-test("batch 1 keeps every page of today at its old address; the five Space pages lead the list", () => {
+test("the five Space pages lead the list; a page that moved is no page any more, the others keep their address", () => {
   assert.deepEqual(ROUTES.slice(0, 5).map((route) => route.path), ["/", "/files", "/knowledge", "/memory", "/context"])
-  for (const old of ["/quickstart", "/keys", "/connections", "/logs", "/processing", "/reviews", "/spaces", "/team", "/usage", "/billing"]) {
-    assert.equal(knownRoute(old), old, old)
-  }
+  for (const path of ["/agents", "/activity", "/reviews", "/spaces", "/team", "/usage", "/billing"]) assert.equal(knownRoute(path), path, path)
+  for (const old of ["/quickstart", "/keys", "/connections", "/logs", "/processing"]) assert.equal(knownRoute(old), undefined, old)
   assert.equal(knownRoute("/playground"), "/context")
-  assert.equal(knownRoute("/settings/usage"), undefined, "Settings arrives with batch 3")
+  assert.equal(knownRoute("/settings/usage"), undefined, "there is no Settings page yet")
   assert.equal(knownRoute("/files/x"), undefined)
   assert.equal(sectionOf("/settings/usage"), "usage")
   assert.equal(sectionOf("/settings"), undefined)
   for (const path of ["/", "/files", "/knowledge", "/memory", "/context"]) assert.ok(SPACE_ROUTES.has(path), path)
 })
 
-test("places: where Agents, Activity and Settings are today", () => {
-  assert.equal(placeHref("activity"), "/logs")
-  // Written with the final page's names; the Logs page of today reads `key=` and `status=5xx`.
-  assert.equal(placeHref("activity", { agent: "key_1", status: undefined }), "/logs?key=key_1")
-  assert.equal(placeHref("activity", { agent: "key_1", status: "failed", range: "7d" }), "/logs?key=key_1&status=5xx&range=7d")
+test("places: where Agents, Activity and the pages about the account are", () => {
+  assert.equal(placeHref("activity"), "/activity")
+  assert.equal(placeHref("activity", { agent: "key_1", status: undefined }), "/activity?agent=key_1")
+  assert.equal(placeHref("activity", { agent: "key_1", status: "failed", range: "7d" }), "/activity?agent=key_1&status=failed&range=7d")
+  assert.equal(placeHref("agents.connect"), "/agents?connect=1")
+  assert.equal(placeHref("agents.keys"), "/agents?kind=key")
+  assert.equal(placeHref("agents.newKey"), "/agents?new=key")
   assert.equal(placeHref("settings.usage"), "/usage")
-  assert.equal(placePath("agents.newKey"), "/keys")
+  assert.equal(placePath("agents.newKey"), "/agents")
   for (const place of ["agents", "agents.connect", "agents.keys", "agents.newKey", "activity", "settings.spaces", "settings.team", "settings.usage"] as const) {
     assert.notEqual(knownRoute(placePath(place)), undefined, place)
   }
@@ -122,6 +129,6 @@ test("the page key: a Space page is drawn again when its Space changes, not when
   const moved = pageTurn(switched, "/memory", "s2")
   assert.notEqual(pageKey(moved), pageKey(switched))
   // An account page does not follow the Space.
-  const logs = pageTurn(moved, "/logs", "s2")
-  assert.equal(pageKey(pageTurn(logs, "/logs", "s3")), pageKey(logs))
+  const activity = pageTurn(moved, "/activity", "s2")
+  assert.equal(pageKey(pageTurn(activity, "/activity", "s3")), pageKey(activity))
 })

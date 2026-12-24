@@ -98,7 +98,7 @@ export function localFiles(root) {
       const target = resolveFrom(test, name)
       if (target !== undefined) named.add(target)
     }
-    // Paths in strings: `ssrLoadModule("/src/pages/Keys.tsx")`, `readFileSync(new URL("./styles.css", …))`.
+    // Paths in strings: `ssrLoadModule("/src/pages/Agents.tsx")`, `readFileSync(new URL("./styles.css", …))`.
     for (const match of text.matchAll(/["'`](\/src\/[^"'`\s]+|\.{1,2}\/[^"'`\s]+)["'`]/gu)) {
       const path = match[1].startsWith('/src/') ? match[1].slice(1) : posix.normalize(posix.join(posix.dirname(test), match[1]))
       if (existsSync(join(root, path)) && statSync(join(root, path)).isFile()) named.add(path)

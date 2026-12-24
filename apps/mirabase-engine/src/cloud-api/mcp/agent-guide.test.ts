@@ -9,12 +9,12 @@ import { COMPACT_HEADER } from "../../recall/context-router/compact-render.js"
 import { developerMcpInstructions } from "./developer-register.js"
 import { availableLeanMcpTools, leanMcpInstructions } from "./lean-tools.js"
 import {
-  agentGuideJson, AGENT_GUIDE, escapeHintLines, forAgentCompactText, gettingStartedHint, guideLink, HINT_CODES, HINT_SAY, makeHint, mcpHostOf,
+  agentGuideJson, AGENT_GUIDE, escapeHintLines, forAgentCompactText, gettingStartedHint, GUIDE_ROUTE_PATH, guideLink, HINT_CODES, HINT_SAY, makeHint, mcpHostOf,
   missHint, readOnlySteps, recordLink, renderHintLine, tryAsking, withHintLine, type AgentGuideEdition, type TryNeeds,
 } from "./agent-guide.js"
 import { errorHint, missingCapabilityHint, readOnlyHint } from "./error-hints.js"
 
-const HOSTED: AgentGuideEdition = { consoleUrl: "https://console.example/", links: { billing: "/billing", connections: "/connections", keys: "/keys", memory: "/memory", files: "/files" } }
+const HOSTED: AgentGuideEdition = { consoleUrl: "https://console.example/", links: { billing: "/billing", connections: "/agents", keys: "/agents?kind=key", memory: "/memory", files: "/files" } }
 const ALL: ReadonlySet<TryNeeds> = new Set<TryNeeds>(["remember", "save", "search", "list"])
 const JSON_PATH = resolve(import.meta.dirname, "../../../../../docs/agent-guide.json")
 
@@ -76,7 +76,7 @@ describe("agent guide", () => {
       errorHint({ code: "balance_insufficient", message: "Out of balance.", cap: "balance" }, {}),
     ].map((hint) => JSON.stringify(hint)).join("\n")
     expect(hints).not.toMatch(/https?:|billing|UTC|"link"/iu)
-    expect(readOnlySteps("terminal", undefined).en).toContain("API keys")
+    expect(readOnlySteps("terminal", undefined).en).toContain("\"Agents\" page")
     expect(guideLink(undefined, "billing")).toBeUndefined()
     expect(recordLink(undefined, { kind: "file", id: "x" })).toBeUndefined()
   })
@@ -197,7 +197,7 @@ describe("agent guide", () => {
       const hint = errorHint({ code, message: `Server says ${cap}.`, cap }, { guide: HOSTED })
       expect(hint, code).toMatchObject({ code: "spend_cap", say: { en: `Server says ${cap}.` }, data: { code, cap } })
       expect(hint?.retry, `${code} has no retry`).toBeUndefined()
-      expect(routeOf(hint?.link ?? ""), code).toBe(cap === "key_limit" ? "/keys" : "/billing")
+      expect(routeOf(hint?.link ?? ""), code).toBe(cap === "key_limit" ? "/agents" : "/billing")
     }
     expect(errorHint({ code: "rate_limited", message: "m", retry_after_seconds: 7 }, {})?.retry).toEqual({ after_seconds: 7 })
     expect(errorHint({ code: "rate_limited", message: "m", retry_after_seconds: 999_999 }, {})?.retry).toEqual({ after_seconds: 3600 })
@@ -206,10 +206,14 @@ describe("agent guide", () => {
     expect(errorHint({ code: "not_found", message: "m" }, {})).toBeUndefined()
   })
 
+  test("every page a hint can point at is a page the console has", () => {
+    for (const link of Object.values(GUIDE_ROUTE_PATH)) expect(routeOf(link), link).not.toBe("/")
+  })
+
   test("read-only and missing-capability hints carry the steps for the host", () => {
     expect(readOnlyHint({ guide: HOSTED, host: "chatgpt" }).say.en).toContain("Apps & Connectors")
     expect(readOnlyHint({ guide: HOSTED, host: "claude-ai" }).say.en).toContain("Connectors")
-    expect(readOnlyHint({}).say.en).toContain("API keys")
+    expect(readOnlyHint({}).say.en).toContain("\"Agents\" page")
     const missing = missingCapabilityHint("knowledge:answer", { guide: HOSTED, host: "terminal" })
     expect(missing).toMatchObject({ code: "missing_capability", data: { scope: "knowledge:answer" } })
     expect(missing.say.en).toContain("knowledge:answer")

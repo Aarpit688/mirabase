@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { estimateTokens, KIND_MARK, kindOf, kindOfSource, LAYER_OF_KIND, layerTotals, packShares, ruleParts, type Pack } from "./layers/context-layers.ts"
+import { estimateTokens, kindOf, kindOfSource, ruleParts } from "./layers/context-layers.ts"
 import { historyOfDossier, historyOfListedVersions, historySteps, recentChanges, recordsWriteKind, withWriters, writerOf } from "./layers/file-history.ts"
 import { RELATION_ROW, relationCounts, relationGraph, relationRow } from "./layers/knowledge-relations.ts"
 import {
@@ -172,11 +172,7 @@ test("lanes put memories with a life event first and share one clamped time axis
 
 // ---- context compiler ----
 
-const pack = (items: Pack["items"], route: Partial<Pack["route"]> = {}, used = 1000, budget = 4000): Pack =>
-  ({ items, tokens_used: used, budget_tokens: budget, route: { rules_fired: [], ...route } })
-const item = (citation_id: string, source: string, selected_by: string, text: string, detail = "full") => ({ citation_id, source, selected_by, text, detail })
-
-test("each item is attributed to one layer by selected_by first, then source", () => {
+test("each item is of one kind, by selected_by first, then source", () => {
   assert.equal(kindOf({ source: "knowledge", selected_by: "task" }), "file")
   assert.equal(kindOf({ source: "knowledge", selected_by: "knowledge" }), "fact")
   assert.equal(kindOf({ source: "knowledge", selected_by: "computed_table" }), "table")
@@ -185,39 +181,13 @@ test("each item is attributed to one layer by selected_by first, then source", (
   assert.equal(kindOf({ source: "agent_profile", selected_by: "agent_profile" }), "profile")
   assert.equal(kindOf({ source: "changes", selected_by: "recent_change" }), "change")
   assert.equal(kindOf({ source: "skills", selected_by: "skill_index" }), "skill")
-  assert.equal(LAYER_OF_KIND.fact, "knowledge")
-  assert.equal(LAYER_OF_KIND.profile, "memory")
-  assert.equal(LAYER_OF_KIND.table, "files")
 })
 
 test("a trace's knowledge source is drawn as knowledge facts, not files", () => {
   assert.equal(kindOfSource("knowledge"), "fact")
-  assert.equal(KIND_MARK[kindOfSource("knowledge")], KIND_MARK.fact)
   assert.equal(kindOfSource("files"), "file")
   assert.equal(kindOfSource("memory"), "memory")
   assert.equal(kindOfSource("agent_profile"), "profile")
-})
-
-test("token shares split each source's exact total by length and never exceed what the pack used", () => {
-  const shares = packShares(pack([
-    item("c1", "knowledge", "task", "a".repeat(400)),
-    item("c2", "knowledge", "knowledge", "a".repeat(100)),
-    item("c3", "memory", "standing", "short"),
-  ], { sources: [
-    { source: "knowledge", budget: 3000, used: 500, picked: 2, omitted: 0, why: "filled" },
-    { source: "memory", budget: 500, used: 40, picked: 1, omitted: 0, why: "filled" },
-  ], unused_tokens: 3000 }, 600))
-  assert.deepEqual(shares.items.map((share) => share.tokens), [400, 100, 40])
-  assert.equal(shares.other, 60)
-  assert.equal(shares.unused, 3000)
-  assert.equal(shares.items[0]?.share, 0.1)
-  assert.deepEqual(layerTotals(shares), { files: 400, knowledge: 100, memory: 40 })
-  // Without route sources: own estimates, scaled down to tokens_used when they would exceed it.
-  const bare = packShares(pack([item("c1", "knowledge", "task", "a".repeat(4000))], {}, 100, 4000))
-  assert.equal(bare.items[0]?.tokens, 100)
-  assert.equal(bare.other, 0)
-  assert.equal(bare.unused, 3900)
-  assert.equal(packShares(pack([], {}, 0, 0)).budget, 1)
 })
 
 test("token estimates count CJK characters one each and the rest by four", () => {

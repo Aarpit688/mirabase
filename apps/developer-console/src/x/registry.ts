@@ -70,7 +70,28 @@ export const VERBS = {
   table: [
     { id: "buildRequest", label: "verb.buildRequest" },
   ],
-  agent: [], key: [], request: [], space: [], person: [], profile: [],
+  agent: [
+    { id: "openActivity", label: "verb.openActivity" },
+    { id: "copyConnect", label: "verb.copyConnect" },
+    { id: "copyId", label: "verb.copyId" },
+    { id: "revoke", label: "verb.revokeAccess", danger: true },
+  ],
+  key: [
+    { id: "openActivity", label: "verb.openActivity" },
+    { id: "show", label: "verb.showKey" },
+    { id: "rotate", label: "verb.rotateKey" },
+    { id: "replace", label: "verb.replaceKey" },
+    { id: "restrict", label: "verb.restrictKey" },
+    { id: "copyId", label: "verb.copyId" },
+    { id: "revoke", label: "verb.revokeAccess", danger: true },
+  ],
+  request: [
+    { id: "openRun", label: "verb.openRun" },
+    { id: "openAgent", label: "verb.openAgent" },
+    { id: "filterAgent", label: "verb.filterAgent" },
+    { id: "copyRequestId", label: "verb.copyRequestId" },
+  ],
+  space: [], person: [], profile: [],
 } as const satisfies Readonly<Record<OpenKind, readonly VerbInfo[]>>
 
 /** Why a verb cannot run now, as visible text: a key of the frame's table, or the page's own string by language. */
@@ -102,6 +123,7 @@ export type Verb<T> = {
   /**
    * `true`: a button in the inspector's foot. Only for a verb that changes the record, and for at most three of a
    * record's verbs (`FOOT_MAX`): the foot is the same in every language. Every other verb is in the foot's menu.
+   * A link that opens the related record (the run of a request, its agent) may stand there too.
    */
   readonly foot?: boolean
 }

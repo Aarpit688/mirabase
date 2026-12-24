@@ -92,9 +92,9 @@ export function vscodeInstallLink(apiUrl: string): string {
 }
 
 const KEY_STEP: LocalText = {
-  en: "Make an agent key in the console (API keys) with the access the tool needs, and keep it out of chats and shared files.",
-  zh: "在控制台（API Key）里建一把 Agent 用的 Key，权限只给这个工具要用的，不要放进聊天或共享文件。",
-  es: "Crea una clave de agente en la consola (Claves de API) con el acceso que necesita la herramienta, y no la pongas en chats ni archivos compartidos.",
+  en: "Make an agent key in the console (Agents) with the access the tool needs, and keep it out of chats and shared files.",
+  zh: "在控制台（Agent 页）里建一把 Agent 用的 Key，权限只给这个工具要用的，不要放进聊天或共享文件。",
+  es: "Crea una clave de agente en la consola (Agentes) con el acceso que necesita la herramienta, y no la pongas en chats ni archivos compartidos.",
 }
 
 /** The step after the approval, for every client that signs in: without Write the agent reads and saves nothing. */
@@ -307,8 +307,8 @@ export const CONNECT_CLIENTS: readonly ConnectClient[] = [
     returnsTo: [],
     manualCheck: false,
     steps: () => [
-      { en: "Make an API key in the console (API keys).", zh: "在控制台（API Key）里建一把 Key。", es: "Crea una clave de API en la consola (Claves de API)." },
-      { en: "Write a note and ask a question with the first-run commands in Quickstart.", zh: "用快速开始里的命令写入一条笔记并提问。", es: "Escribe una nota y haz una pregunta con los comandos de primer uso de Inicio rápido." },
+      { en: "Make an API key in the console (Agents, New API key).", zh: "在控制台（Agent 页，新建 API Key）里建一把 Key。", es: "Crea una clave de API en la consola (Agentes, Nueva clave de API)." },
+      { en: "Write a note and ask a question with the commands in Connect agent, My own code.", zh: "用“连接 Agent”里“我自己的代码”的命令写入一条笔记并提问。", es: "Escribe una nota y haz una pregunta con los comandos de Conectar agente, Mi propio código." },
     ],
   },
 ]

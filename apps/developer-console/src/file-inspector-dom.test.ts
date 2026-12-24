@@ -282,6 +282,23 @@ test("a file whose indexing failed says whether search still finds it, and reads
   assert.equal(requests.includes("GET /v2/entries/ent_x/processing"), false)
 })
 
+test("Reprocess on a failed file the list does not hold reads the file again: the note goes", async () => {
+  const lost = fileOf("ent_far", "/specs/far.md", { knowledge: { state: "failed", error: { code: "embedding_unavailable", message: "x" } } })
+  let queued = false
+  kit.reset("/files?open=file:ent_far")
+  const { api, requests } = engine({ routes: {
+    "GET /v2/entries/ent_far": () => json(queued ? { ...lost, knowledge: { state: "queued" } } : lost),
+    "GET /v2/entries/ent_far/dossier": () => json(dossierOf(lost)),
+    "POST /v2/entries/ent_far/reprocess": () => { queued = true; return json({ job_id: "job_1" }, 202) },
+  } })
+  await kit.mount("en", Files, { api, ...PAGE_PROPS })
+  await until("the note", () => inspector().querySelector(".x-f-failed") !== null)
+  await click(control("Reprocess", inspector()))
+  await until("the request", () => requests.includes("POST /v2/entries/ent_far/reprocess"))
+  await until("the note to go", () => inspector().querySelector(".x-f-failed") === null)
+  assert.equal(footVerbs().includes("Reprocess"), false)
+})
+
 const contentProps = (api: unknown, entry: unknown, embeds: boolean): Props => ({
   api, entry, versions: [], version: undefined, diff: false, onVersion: () => undefined, onDiff: () => undefined, at: undefined,
   mapped: false, embeds, download: undefined, keep: new URLSearchParams(), onRefused: () => undefined,

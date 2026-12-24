@@ -109,14 +109,12 @@ type Loaded = {
   readonly App: ComponentType
   readonly Usage: ComponentType<Props>
   readonly Knowledge: ComponentType<Props>
-  readonly Keys: ComponentType<Props>
-  readonly Quickstart: ComponentType<Props>
   readonly createApi: typeof import("./api.ts").createApi
   readonly resetSpaceStore: () => void
 }
 const LAZY_MODULES = [
-  "Home", "Files", "Memory", "Keys", "Knowledge", "Logs", "Reviews", "Context", "Quickstart", "Spaces", "Usage", "SourceChain",
-  "ConnectedAgents", "LocalAgentConnect", "Members", "Processing",
+  "Home", "Files", "Memory", "Knowledge", "Reviews", "Context", "Agents", "Activity", "Spaces", "Usage", "SourceChain", "Members",
+  "agents/AgentList", "agents/AgentInspector", "agents/LocalConnectPanel", "agents/NewKey", "activity/QueueView",
 ].map((page) => `/src/pages/${page}.tsx`)
 
 async function load(): Promise<Loaded> {
@@ -133,9 +131,7 @@ async function load(): Promise<Loaded> {
   const { App } = await server.ssrLoadModule("/src/App.tsx") as { App: ComponentType }
   const { Usage } = await server.ssrLoadModule("/src/pages/Usage.tsx") as { Usage: ComponentType<Props> }
   const { Knowledge } = await server.ssrLoadModule("/src/pages/Knowledge.tsx") as { Knowledge: ComponentType<Props> }
-  const { Keys } = await server.ssrLoadModule("/src/pages/Keys.tsx") as { Keys: ComponentType<Props> }
-  const { Quickstart } = await server.ssrLoadModule("/src/pages/Quickstart.tsx") as { Quickstart: ComponentType<Props> }
-  return { i18n, edition, App, Usage, Knowledge, Keys, Quickstart, createApi, resetSpaceStore }
+  return { i18n, edition, App, Usage, Knowledge, createApi, resetSpaceStore }
 }
 
 before(async () => {
@@ -207,12 +203,11 @@ const engineApi = (loaded: Loaded) => loaded.createApi(ENGINE, async (input, ini
   return engine(method, url.pathname)
 })
 const OWNER = { account_id: "ten_local", tenant_id: "ten_local", principal_id: "prn_root", role: "owner" }
-const MEMBER = { ...OWNER, principal_id: "prn_agent", role: "member" }
 
 test("the local edition has the shared Cloud pages, and none of the account system's", async () => {
   const { edition } = await load()
   assert.equal(edition.name, "local")
-  for (const path of ["/", "/quickstart", "/files", "/knowledge", "/memory", "/context", "/keys", "/spaces", "/team", "/reviews", "/connections", "/usage", "/processing", "/logs"]) {
+  for (const path of ["/", "/files", "/knowledge", "/memory", "/context", "/agents", "/activity", "/reviews", "/spaces", "/team", "/usage"]) {
     assert.equal(edition.hasRoute(path), true, path)
   }
   for (const path of ["/billing"]) assert.equal(edition.hasRoute(path), false, path)
@@ -221,7 +216,7 @@ test("the local edition has the shared Cloud pages, and none of the account syst
 
 test("the sidebar lists the shared pages; task records are a folder of Files, not a page", async () => {
   const without = await openConsole("/spaces")
-  assert.deepEqual(navLabels(without.host), ["Home", "Files", "Knowledge", "Memory", "Context", "Quickstart", "Connected agents", "API keys", "Request logs", "Processing", "Reviews", "Spaces", "Members", "Usage"])
+  assert.deepEqual(navLabels(without.host), ["Home", "Files", "Knowledge", "Memory", "Context", "Agents", "Activity", "Reviews", "Spaces", "Members", "Usage"])
   act(() => { root?.unmount() })
   root = undefined
   document.body.innerHTML = '<div id="root"></div>'
@@ -255,7 +250,7 @@ test("the sidebar's account block names the engine's version and the CLI's, read
 })
 
 test("each shared page opens from its address", async () => {
-  const titles: Readonly<Record<string, RegExp>> = { "/": /Home/u, "/files": /Files/u, "/quickstart": /Quickstart/u, "/knowledge": /Knowledge/u, "/memory": /Memory/u, "/usage": /Usage/u }
+  const titles: Readonly<Record<string, RegExp>> = { "/": /Home/u, "/files": /Files/u, "/agents": /Agents/u, "/activity": /Activity/u, "/knowledge": /Knowledge/u, "/memory": /Memory/u, "/usage": /Usage/u }
   for (const [path, title] of Object.entries(titles)) {
     if (root !== undefined) act(() => { root?.unmount() })
     document.body.innerHTML = '<div id="root"></div>'
@@ -263,41 +258,6 @@ test("each shared page opens from its address", async () => {
     await until(`${path} to draw its title`, () => title.test(host.querySelector("main h1")?.textContent ?? ""))
     assert.equal(location.pathname, path)
   }
-})
-
-test("switching request logs with the trace open clears the previous trace error", async () => {
-  const created_at = "2026-12-01T00:00:00Z"
-  const log = {
-    created_at, method: "POST", route: "POST /v2/retrieval/search", status: 200,
-    auth: "api_key", duration_ms: 10, principal_id: "prn_root", client: "node",
-  }
-  routes = {
-    "GET /v2/request-logs": () => json(200, { data: [
-      { ...log, id: "first", request_id: "req_1", trace_id: "trc_gone" },
-      { ...log, id: "second", request_id: "req_2", trace_id: "trc_found" },
-    ], retention_days: 14 }),
-    "GET /v2/retrieval/traces/trc_gone": notFound,
-    "GET /v2/retrieval/traces/trc_found": () => json(200, {
-      id: "trc_found", kind: "search", created_at, query: "Library hours", citations: [], summary: {},
-    }),
-  }
-  const { host } = await openConsole("/logs")
-  await until("both requests", () => host.querySelectorAll("[data-log]").length === 2)
-  const click = async (selector: string) => {
-    const button = host.querySelector<HTMLButtonElement>(selector)
-    assert.ok(button, selector)
-    await act(async () => { button.click() })
-  }
-  await click('[data-log="first"]')
-  // The trace button, not the "Technical details" disclosure that also has aria-expanded.
-  const traceButton = [...host.querySelectorAll<HTMLButtonElement>(".logs-detail button[aria-expanded]")].find((button) => button.textContent === "View trace")
-  assert.ok(traceButton, "View trace button")
-  await act(async () => { traceButton.click() })
-  assert.ok(host.querySelector('.logs-detail [role="alert"]'))
-  await click('[data-log="second"]')
-  assert.ok(requests.includes("GET /v2/retrieval/traces/trc_found"))
-  assert.match(host.querySelector('.logs-detail')?.textContent ?? "", /Library hours/u)
-  assert.equal(host.querySelector('.logs-detail [role="alert"]'), null)
 })
 
 test("Usage: limits, usage and 30 days of history from the engine; no plan, no billing section, an unenforced quota reads No limit", async () => {
@@ -366,91 +326,25 @@ test("Knowledge with the layer off: one state names the setting and links the co
   }
 })
 
-test("Quickstart: the key flow with the engine's own address, and nothing about sign-in or accounts", async () => {
-  const loaded = await load()
-  const host = await mountPage(loaded, loaded.Quickstart, { api: engineApi(loaded), session: OWNER })
-  await until("the steps", () => host.querySelectorAll("ol.steps > li").length === 4 && !host.querySelector("div[hidden]"))
-  const text = textOf(host)
-  assert.ok([...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Create API key"), "step 1 offers a key")
-  assert.match(text, /http:\/\/127\.0\.0\.1:4010/u)
-  assert.doesNotMatch(text, /api\.mirabase\.io/u)
-  assert.doesNotMatch(text, /sign[ -]?in|signed in|log ?in|account|OAuth/iu)
-  // The agent panel is the local one: the client, then a key for that agent alone (no sign-in method to choose).
-  const flow = host.querySelector("section.agent-connect")
-  assert.ok(flow, "the connect flow")
-  // Step 4's heading already says "Connect an agent": the flow has no heading of its own, only a label.
-  assert.equal(flow.querySelectorAll("h2").length, 0)
-  assert.equal(flow.getAttribute("aria-label"), "Connect an agent")
-  assert.equal(flow.getAttribute("aria-labelledby"), null)
-  const code = [...host.querySelectorAll(".agent-connect .connect-tile")].find((tile) => /Claude Code/u.test(tile.textContent ?? "")) as unknown as HTMLElement
-  await act(async () => { code.click() })
-  await until("the key form follows the client", () => host.querySelector("form.agent-connect-key") !== null)
-  assert.equal(host.querySelector(".connect-methods"), null, "a self-hosted engine has keys only")
-  assert.doesNotMatch(textOf(host), /OAuth|sign[ -]?in/iu)
-  // The offered name is the one both editions give agent keys, so Connected agents recognises it.
-  const { AGENT_KEY_NAME_PREFIX } = await server.ssrLoadModule("/src/agents-model.ts") as typeof import("./agents-model.ts")
-  const offered = (host.querySelector("form.agent-connect-key input") as unknown as HTMLInputElement | null)?.value ?? ""
-  assert.ok(offered.startsWith(AGENT_KEY_NAME_PREFIX), offered)
-  assert.match(offered, /^Agent · claude-code · \d{4}-\d{2}-\d{2}$/u)
-  // Next leads to the developer docs' own pages under /developers. mirabase.io answers every /docs address with a
-  // redirect to the docs home, so a /docs/<page> link would lose the page. The second link is the self-hosting page,
-  // not the authentication page, which is about console sign-in and accounts.
-  const links = [...host.querySelectorAll("section[aria-labelledby='quickstart-next'] a")]
-  assert.deepEqual(links.map((link) => link.getAttribute("href")), ["https://mirabase.io/developers/quickstart", "https://mirabase.io/developers/self-hosting", "https://mirabase.io/developers/api"])
-  // External docs: the text, "↗" and the words a screen reader says instead of the arrow.
-  assert.equal(links[1]?.textContent, "Run and configure the engine ↗ (opens in a new tab)")
-})
-
-test("Quickstart while it loads: only the placeholder shows; the steps stay out of the layout until everything is read", async () => {
-  const loaded = await load()
-  // The page's own `.stack` rules: a flex display would otherwise override the browser's [hidden] rule.
-  const css = (await import("node:fs")).readFileSync(new URL("./styles.css", import.meta.url), "utf8")
-  const rules = css.split("\n").filter((line) => line.startsWith(".stack ") || line.startsWith(".stack[hidden]"))
-  assert.ok(rules.some((line) => line.startsWith(".stack[hidden]")), "styles.css hides a hidden .stack")
-  const style = document.createElement("style")
-  style.textContent = rules.join("\n")
-  document.head.appendChild(style)
-  let release: () => void = () => undefined
-  const keysRead = new Promise<void>((resolve) => { release = resolve })
-  const api = loaded.createApi(ENGINE, async (input, init) => {
-    const url = new URL(String(input))
-    const method = (init?.method ?? "GET").toUpperCase()
-    if (url.pathname === "/v2/api-keys") await keysRead
-    return engine(method, url.pathname)
-  })
-  try {
-    const host = await mountPage(loaded, loaded.Quickstart, { api, session: OWNER })
-    await until("the placeholder", () => host.querySelector(".page-pending") !== null)
-    const steps = host.querySelector("ol.steps")?.parentElement as HTMLElement | null | undefined
-    assert.ok(steps, "the steps are in the page, held back")
-    assert.equal(steps.hidden, true)
-    assert.equal(window.getComputedStyle(steps as never).display, "none", "the hidden steps take no room under the placeholder")
-    release()
-    await until("the steps", () => host.querySelector(".page-pending") === null && !steps.hidden)
-    assert.equal(window.getComputedStyle(steps as never).display, "flex")
-  } finally {
-    release()
-    style.remove()
-  }
-})
-
 test("the role comes from the key: an administrator's un-narrowed key is the Owner", async () => {
+  // The old address of the API keys opens Agents with the keys alone.
   const { host } = await openConsole("/keys")
-  await until("the Keys page", () => /API keys/u.test(host.querySelector("main h1")?.textContent ?? ""))
-  assert.ok([...host.querySelectorAll("main button")].some((button) => button.textContent?.trim() === "New key"), "New key")
-  assert.ok(host.querySelector("main section.agent-connect"), "the connect flow on the Keys page")
-  assert.ok(navLabels(host).includes("API keys"))
+  await until("the Agents page", () => location.pathname === "/agents" && /Agents/u.test(host.querySelector("main h1")?.textContent ?? ""))
+  assert.equal(new URLSearchParams(location.search).get("kind"), "key")
+  const offers = (label: string) => [...host.querySelectorAll("main button, main a")].some((item) => item.textContent?.trim() === label)
+  await until("New API key and Connect agent", () => offers("New API key") && offers("Connect agent"))
+  assert.ok(navLabels(host).includes("Agents") && navLabels(host).includes("Activity"))
   act(() => { root?.unmount() })
   root = undefined
   document.body.innerHTML = '<div id="root"></div>'
   const home = await openConsole("/")
   await until("Get started on Home, with the step that connects an agent", () => home.host.querySelector('main [data-testid="setup"] [data-step="3"] a') !== null)
-  assert.equal(home.host.querySelector('main [data-testid="setup"] [data-step="3"] a')?.getAttribute("href"), "/quickstart")
+  assert.equal(home.host.querySelector('main [data-testid="setup"] [data-step="3"] a')?.getAttribute("href"), "/agents?connect=1")
 })
 
-test("an agent's key, a key limited to Spaces or a metadata scope, and a key without knowledge:manage are Members: no key management, no agent form", async () => {
+test("an agent's key, a key limited to Spaces or a metadata scope, and a key without knowledge:manage are Members: no key management, no way to connect an agent", async () => {
   for (const [name, whoami] of [["agent", AGENT_WHOAMI], ["allowed_space_ids", SPACE_KEY_WHOAMI], ["metadata_scope", SCOPED_KEY_WHOAMI], ["no knowledge:manage", NO_MANAGE_WHOAMI]] as const) {
-    for (const path of ["/", "/keys", "/quickstart", "/logs"]) {
+    for (const path of ["/", "/agents?new=key", "/agents?connect=1", "/activity"]) {
       if (root !== undefined) act(() => { root?.unmount() })
       root = undefined
       document.body.innerHTML = '<div id="root"></div>'
@@ -461,42 +355,24 @@ test("an agent's key, a key limited to Spaces or a metadata scope, and a key wit
       // The pages an administrator's key has are not listed; their addresses stay and say the page needs an
       // administrator key. Home draws without them.
       const labels = navLabels(host)
-      for (const hidden of ["Quickstart", "API keys", "Request logs"]) assert.ok(!labels.includes(hidden), `${name}: ${hidden}`)
-      for (const kept of ["Home", "Files", "Knowledge", "Memory", "Context", "Spaces", "Usage", "Processing"]) assert.ok(labels.includes(kept), `${name}: ${kept}`)
+      for (const hidden of ["Agents", "Activity"]) assert.ok(!labels.includes(hidden), `${name}: ${hidden}`)
+      for (const kept of ["Home", "Files", "Knowledge", "Memory", "Context", "Reviews", "Spaces", "Usage"]) assert.ok(labels.includes(kept), `${name}: ${kept}`)
       if (path === "/") await until(`${name}: Home`, () => host.querySelector('main [data-block="space"]') !== null)
       else await until(`${name} ${path}: the note`, () => /This page needs an administrator key\./u.test(textOf(host)))
-      if (path === "/keys") {
+      if (path.startsWith("/agents")) {
         // The blocked page keeps the page's own title, in the frame's bar above the note (Help holds the docs link).
         const title = host.querySelector("main .x-pagebar h1")
-        assert.equal(title?.textContent, "API keys", `${name}: title`)
+        assert.equal(title?.textContent, "Agents", `${name}: title`)
         const block = host.querySelector("main .state-block")
         assert.ok(block !== null && title !== null && (title.compareDocumentPosition(block as unknown as Node) & 4) !== 0, `${name}: title above the note`)
       }
-      assert.equal(host.querySelector('.agent-connect, [data-testid="setup"] a[href="/quickstart"]'), null, `${name} ${path}: no connect flow, no step that leads to one`)
-      assert.ok(![...host.querySelectorAll("button")].some((button) => /^(?:New key|Create key|Issue key)$/u.test(button.textContent?.trim() ?? "")), `${name} ${path}: no key button`)
+      assert.equal(host.querySelector('.x-con-panel, [data-testid="setup"] a[href^="/agents"]'), null, `${name} ${path}: no connect flow, no step that leads to one`)
+      assert.ok(![...host.querySelectorAll("button")].some((button) => /^(?:New API key|Create key(?: and copy)?|Connect agent)$/u.test(button.textContent?.trim() ?? "")), `${name} ${path}: no key button`)
       assert.doesNotMatch(textOf(host), /Owner|Admin\b|Member|team/u)
       // The request logs, an administrator's, are not asked for.
       assert.ok(!requests.includes("GET /v2/request-logs"), `${name} ${path}: ${requests.join(", ")}`)
     }
   }
-})
-
-test("the Keys page itself offers nothing to a Member, and says which key to start with", async () => {
-  routes = { "GET /v2/api-keys": forbidden }
-  const loaded = await load()
-  const host = await mountPage(loaded, loaded.Keys, { api: engineApi(loaded), session: MEMBER })
-  await act(async () => { await pause(50) })
-  assert.equal(host.querySelectorAll("button").length, 0)
-  assert.equal(host.querySelector("form"), null)
-  assert.equal(textOf(host), "API keysCreate and revoke API keys for your code and agents. Read the docs ↗ (opens in a new tab)This key cannot manage API keys. Start mirabase web with an administrator key that has the Manage Spaces capability and is not limited to Spaces or metadata.")
-  assert.ok(!requests.includes("GET /v2/api-keys"))
-  const zh = await (async () => {
-    act(() => { root?.unmount() })
-    document.body.innerHTML = '<div id="root"></div>'
-    return mountPage(loaded, loaded.Keys, { api: engineApi(loaded), session: MEMBER }, "zh")
-  })()
-  assert.match(textOf(zh), /当前 Key 无权管理 API Key。请使用具有“管理 Space”能力/u)
-  assert.doesNotMatch(textOf(zh), /knowledge:manage/u)
 })
 
 test("switching the language keeps the signed-in console: no new boot, the shell stays mounted", async () => {
@@ -556,7 +432,7 @@ test("the local Home of an empty Space is Get started: three steps, an agent as 
   assert.equal(host.querySelector('main [data-testid="home-bar-note"]')?.textContent, "0 of 3 done", "the key the console was started with is not a connected agent")
   assert.deepEqual([...setup.querySelectorAll('[data-step="1"] .x-seg [role="radio"]')].map((way) => [way.textContent, way.getAttribute("aria-checked")]), [["Upload files", "true"], ["Write a note", "false"], ["Let an agent write", "false"]])
   // One way in: the full connect flow is on its own page, and the root key's variable is never offered to an agent.
-  assert.equal(host.querySelector("main .agent-connect"), null)
+  assert.equal(host.querySelector("main .x-con-panel"), null)
   assert.ok(!/MIRABASE_API_KEY/u.test(textOf(host)))
   assert.equal(host.querySelectorAll('main [data-block="needs"], main [data-block="activity"]').length, 0, "no feed beside the steps")
 })
@@ -572,7 +448,7 @@ test("the empty Files page of the local console says so once and offers the uplo
 })
 
 test("/?start on the local console puts the person on the step and is removed from the address", async () => {
-  for (const [address, step] of [["/?start", "1"], ["/?start=add", "1"], ["/?start=connect", "3"]] as const) {
+  for (const [address, step] of [["/?start", "1"], ["/?start=add", "1"]] as const) {
     fresh()
     routes = {}
     const { host } = await openConsole(address)
@@ -594,15 +470,18 @@ const WITH_FILE = {
   [`GET /v2/spaces/${SPACE}/processing`]: () => json(200, { space_id: SPACE, counts: READY, memory: { pending: 0 }, failures: [] }),
 }
 
-test("a connect intent that names an AI tool opens the connect flow on that tool, whatever the Space holds", async () => {
+test("a connect intent opens the panel that connects an agent, on the AI tool it names, whatever the Space holds", async () => {
   for (const [name, engineRoutes] of [["empty", {}], ["with content", WITH_FILE]] as const) {
     fresh()
     routes = engineRoutes
-    const { host } = await openConsole("/?start=codex")
-    await until(`${name}: the Codex flow`, () => host.querySelector("main .agent-connect")?.getAttribute("data-client") === "codex")
-    assert.equal(location.pathname, "/quickstart", name)
-    assert.equal(new URLSearchParams(location.search).get("connect"), "codex", name)
-    assert.equal(new URLSearchParams(location.search).has("start"), false, name)
+    for (const [address, start] of [["/?start=codex", "codex"], ["/?start=connect", "1"], ["/quickstart?connect=codex#agent", "codex"]] as const) {
+      fresh()
+      const { host } = await openConsole(address)
+      await until(`${name} ${address}: the panel`, () => host.querySelector(".x-con-panel")?.getAttribute("data-start") === start)
+      assert.equal(location.pathname, "/agents", name)
+      assert.equal(new URLSearchParams(location.search).get("connect"), start, name)
+      assert.equal(new URLSearchParams(location.search).has("start"), false, name)
+    }
   }
 })
 
@@ -635,19 +514,18 @@ test("the local console pointed at Mirabase Cloud shows the Cloud steps in its h
   meta.setAttribute("content", "https://api.mirabase.io")
   try {
     routes = {}
-    const { host } = await openConsole("/quickstart?connect=claude")
-    await until("the Claude flow", () => host.querySelector("main .agent-connect")?.getAttribute("data-client") === "claude")
-    const flow = () => textOf(host.querySelector("main .agent-connect") as unknown as HTMLElement)
+    const { host } = await openConsole("/agents?connect=claude")
+    const panel = () => host.querySelector(".x-con-panel") as unknown as HTMLElement | null
+    await until("the Claude steps", () => panel()?.getAttribute("data-start") === "claude")
+    const flow = () => textOf(panel() as HTMLElement)
     assert.match(flow(), /https:\/\/api\.mirabase\.io\/mcp/u)
-    assert.doesNotMatch(flow(), /\/mcp\/lean/u, "OAuth is the default on Cloud; no key address")
-    assert.match(flow(), /approve on the Mirabase page that opens/u, "approval is on Cloud, not on this local page")
-    const pressed = [...host.querySelectorAll('main .connect-methods .connect-tile[aria-pressed="true"]')].map((tile) => tile.textContent ?? "")
-    assert.equal(pressed.length, 1)
-    assert.match(pressed[0] ?? "", /Sign in with OAuth/u)
-    const chatgpt = [...host.querySelectorAll("main .connect-tile")].find((tile) => /ChatGPT/u.test(tile.textContent ?? "")) as unknown as HTMLElement
+    assert.doesNotMatch(flow(), /\/mcp\/lean/u, "signing in is the default on Cloud; no key address")
+    assert.equal(panel()?.getAttribute("data-method"), "oauth")
+    const chatgpt = host.querySelector('[data-option="chatgpt"]') as unknown as HTMLElement
     await act(async () => { chatgpt.click() })
+    await until("the ChatGPT steps", () => panel()?.getAttribute("data-start") === "chatgpt")
     assert.doesNotMatch(flow(), /cannot connect to this engine/u)
-    assert.match(flow(), /ChatGPT cannot send an API key/u)
+    assert.doesNotMatch(flow(), /Use an API key instead/u, "ChatGPT cannot send an API key")
   } finally {
     meta.setAttribute("content", ENGINE)
   }

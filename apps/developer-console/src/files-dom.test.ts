@@ -262,7 +262,7 @@ test("where the console adds no content, the empty Space leads to connecting an 
     await until("the empty state", () => document.querySelector(".x-list-state .state-block") !== null)
     const empty = document.querySelector(".x-list-state .state-block") as unknown as HTMLElement
     assert.equal(empty.querySelector(".state-title")?.textContent, "No files yet.")
-    assert.equal(control("Connect an agent", empty).getAttribute("href"), "/quickstart")
+    assert.equal(control("Connect an agent", empty).getAttribute("href"), "/agents?connect=1")
     assert.doesNotMatch(text(empty), /Drop files/u)
     const upload = document.querySelector('button[data-primary="true"]') as unknown as HTMLButtonElement
     assert.equal(upload.disabled, true)

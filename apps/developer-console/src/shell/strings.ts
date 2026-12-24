@@ -43,7 +43,7 @@ const en = {
   "help.on": "On",
   "help.off": "Off",
   "help.keys.palette": "Open search and actions",
-  "help.keys.filter": "Focus the filter",
+  "help.keys.filter": "Focus the filter or the question",
   "help.keys.move": "Move the row focus",
   "help.keys.open": "Open the focused row",
   "help.keys.select": "Select the row",
@@ -78,11 +78,8 @@ const en = {
   "short./knowledge": "Know.",
   "short./memory": "Memory",
   "short./context": "Context",
-  "short./quickstart": "Start",
-  "short./connections": "Agents",
-  "short./keys": "Keys",
-  "short./logs": "Logs",
-  "short./processing": "Queue",
+  "short./agents": "Agents",
+  "short./activity": "Activity",
   "short./reviews": "Reviews",
   "short./spaces": "Spaces",
   "short./team": "Team",
@@ -134,7 +131,7 @@ export const FRAME_STRINGS: StringTables<FrameKey> = {
     "help.on": "开",
     "help.off": "关",
     "help.keys.palette": "打开搜索与操作",
-    "help.keys.filter": "聚焦筛选框",
+    "help.keys.filter": "聚焦筛选框或问题框",
     "help.keys.move": "移动行焦点",
     "help.keys.open": "打开当前行",
     "help.keys.select": "选中当前行",
@@ -169,11 +166,8 @@ export const FRAME_STRINGS: StringTables<FrameKey> = {
     "short./knowledge": "知识",
     "short./memory": "记忆",
     "short./context": "上下文",
-    "short./quickstart": "开始",
-    "short./connections": "Agent",
-    "short./keys": "API Key",
-    "short./logs": "日志",
-    "short./processing": "队列",
+    "short./agents": "Agent",
+    "short./activity": "活动",
     "short./reviews": "审核",
     "short./spaces": "Space",
     "short./team": "团队",
@@ -220,7 +214,7 @@ export const FRAME_STRINGS: StringTables<FrameKey> = {
     "help.on": "Activados",
     "help.off": "Desactivados",
     "help.keys.palette": "Abrir la búsqueda y las acciones",
-    "help.keys.filter": "Ir al filtro",
+    "help.keys.filter": "Ir al filtro o a la pregunta",
     "help.keys.move": "Mover el foco de fila",
     "help.keys.open": "Abrir la fila con el foco",
     "help.keys.select": "Seleccionar la fila",
@@ -255,11 +249,8 @@ export const FRAME_STRINGS: StringTables<FrameKey> = {
     "short./knowledge": "Conoc.",
     "short./memory": "Memoria",
     "short./context": "Contexto",
-    "short./quickstart": "Guía",
-    "short./connections": "Agentes",
-    "short./keys": "Claves",
-    "short./logs": "Registro",
-    "short./processing": "Cola",
+    "short./agents": "Agentes",
+    "short./activity": "Activ.",
     "short./reviews": "Revisión",
     "short./spaces": "Spaces",
     "short./team": "Equipo",
@@ -284,8 +275,10 @@ export function labelWidth(text: string): number {
 }
 
 export const BRIEF_MAX = 9
+/** Nine characters are as wide as the frame around the page in view, so a page's own label is used up to eight. */
+const OWN_LABEL_MAX = BRIEF_MAX - 1
 
-/** The label under an icon (rail, phone bar): the page's own label when it fits nine characters, else its short form. */
+/** The label under an icon of the rail: the page's own label when it fits, else its short form. */
 export function briefLabel(label: string, short: string | undefined): string {
-  return labelWidth(label) <= BRIEF_MAX || short === undefined ? label : short
+  return labelWidth(label) <= OWN_LABEL_MAX || short === undefined ? label : short
 }

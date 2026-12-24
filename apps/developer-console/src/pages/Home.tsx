@@ -312,7 +312,7 @@ function SpaceHome({ api, session, space, features, demo }: {
   useEffect(() => {
     if (tool === undefined) return
     set({ start: undefined }, { replace: true })
-    followLink(`${placeHref("agents.connect", { connect: tool })}#agent`)
+    followLink(placeHref("agents.connect", { connect: tool }))
   }, [tool, set])
   const capsRead = caps.known || waited
   // Where a file added here lands: the top of the Space, or the folder this person's writes are limited to.

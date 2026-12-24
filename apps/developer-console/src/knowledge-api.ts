@@ -522,6 +522,9 @@ export type ContextItem = {
   readonly detail: "full" | "pointer" | "card"
   readonly selected_by: string
   readonly newer_source?: string
+  /** Found by its words only, because its meaning is not indexed yet; `index_failed`: indexing it failed. */
+  readonly freshness?: string
+  readonly index_failed?: boolean
 }
 
 export type ContextPack = {
@@ -538,25 +541,12 @@ export type ContextPack = {
     readonly unused_tokens?: number
   }
   readonly pending_processing?: unknown
-}
-
-export type InspectRequest = {
-  readonly question: string
-  readonly spaceId: string
-  readonly tier: "fast" | "standard" | "deep"
-  readonly budgetTokens?: number
-}
-
-/** The body the Inspect box sends. `render: "json"` and `detail: "full"`: the page lays out `items` itself. */
-export function inspectBody(request: InspectRequest): Readonly<Record<string, unknown>> {
-  return {
-    task: request.question,
-    space_ids: [request.spaceId],
-    tier: request.tier,
-    render: "json",
-    detail: "full",
-    ...(request.budgetTokens === undefined ? {} : { budget_tokens: request.budgetTokens }),
-  }
+  /** The text an agent receives and its tokens; with `render: "compact"` or `"text"`. */
+  readonly rendered?: { readonly text: string; readonly tokens: number }
+  /** What was found and did not fit. `max_score` is `null` when nothing left out has a score. */
+  readonly omitted?: { readonly count: number; readonly max_score: number | null }
+  /** Set when the request asked for the state at a time (`as_of`). */
+  readonly as_of?: { readonly time: string }
 }
 
 // ---- the client ----
@@ -654,7 +644,6 @@ export function knowledgeApi(api: Pick<Api, "baseUrl" | "fetch">) {
     processing: (spaceId: string) => call<SpaceProcessing>(`${space(spaceId)}/processing`),
     failed: (spaceId: string, cursor?: string) => call<{ readonly data: readonly FailedSource[]; readonly next_cursor?: string }>(
       `/v2/entries?space_id=${encodeURIComponent(spaceId)}&state=failed&limit=${String(PAGE_LIMIT)}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),
-    inspect: (request: InspectRequest) => call<ContextPack>("/v2/retrieval/context", { method: "POST", body: inspectBody(request) }),
     /** The memories distilled from one source (`GET /v2/memories?entry_id=`, session-readable). */
     memoriesOf: (entryId: string, cursor?: string) => call<{ readonly data: readonly Memory[]; readonly next_cursor?: string }>(
       `/v2/memories?entry_id=${encodeURIComponent(entryId)}&limit=${String(PAGE_LIMIT)}${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`),

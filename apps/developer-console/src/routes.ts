@@ -2,16 +2,14 @@
  * The console's pages and the sidebar, in one place the tests can read without mounting the app.
  *
  * The five pages of one Space come first: Home, then the chain the service builds (files are stored, knowledge is
- * extracted from them, memories are distilled from both, context is what an agent receives). The account's pages follow.
+ * extracted from them, memories are distilled from both, context is what an agent receives). The account's pages
+ * follow: Agents (with the API keys), Activity (with the processing queue), Reviews, and the pages about the account
+ * itself. Task records are a folder of the Files page. The old addresses of all of them still open the right page
+ * (`REDIRECTS`).
  *
- * Batch 1 of the redesign: the Space pages are final. The account group still lists the pages of today at their old
- * addresses, in the order of the three pages that take them over (Agents: Quickstart, Connected agents, API keys;
- * Activity: Request logs, Processing; then Reviews; Settings: Spaces, Team, Usage, Billing). Task records are a folder
- * of the Files page (`REDIRECTS`). `PLACES` names where the final pages are today.
- *
- * Both editions share every page here except four: Team, Billing and Connected apps are Mirabase Cloud's
- * (`edition/hosted.tsx`), and the processing queue is the local edition's (`edition/local.tsx`). `edition.hasRoute`
- * says which of them an edition has.
+ * Both editions share every page here except two: Team and Billing are Mirabase Cloud's (`edition/hosted.tsx`); the
+ * local edition has Members at the address of Team (`edition/local.tsx`). `edition.hasRoute` says which of them an
+ * edition has.
  */
 import type { MessageKey } from "./i18n.ts"
 
@@ -38,13 +36,10 @@ export const ROUTES = [
   { path: "/knowledge", label: "nav.knowledge", group: "nav.data", purpose: "page.knowledge.purpose", docs: "/concepts#knowledge", keywords: "facts tables topics entities 事实 表格 主题" },
   { path: "/memory", label: "nav.memory", group: "nav.data", purpose: "page.memory.purpose", docs: "/memory", keywords: "memories profile forget 记忆 画像 遗忘" },
   { path: "/context", label: "nav.context", group: "nav.data", purpose: "page.context.purpose", docs: "/retrieval", keywords: "retrieval search answer playground inspect 检索 搜索 回答" },
-  { path: "/quickstart", label: "nav.quickstart", group: "nav.manage", purpose: "page.quickstart.purpose", docs: "/quickstart", keywords: "start setup getting started onboarding 上手 开始" },
-  // Only where the deployment has MCP OAuth (`GET /v2/oauth/settings` is not 404), see `Shell`.
-  { path: "/connections", label: "nav.connections", group: "nav.manage", purpose: "page.connections.purpose", docs: "/agents", keywords: "mcp oauth agent app client connection 连接 应用" },
-  { path: "/keys", label: "nav.keys", group: "nav.manage", purpose: "page.keys.purpose", docs: "/authentication", keywords: "api key token secret credential 密钥 凭据" },
-  { path: "/logs", label: "nav.logs", group: "nav.manage", purpose: "page.logs.purpose", docs: "/errors", keywords: "logs requests audit errors trace 日志 请求" },
-  // Only in the local edition (`edition.hasRoute`): the processing queue of the engine `mirabase web` talks to.
-  { path: "/processing", label: "nav.processing", group: "nav.manage", purpose: "page.processing.purpose", docs: "/processing", keywords: "queue jobs workers 队列 任务" },
+  // The agents and API keys of the account in one list, with the panels that connect an agent and create a key.
+  { path: "/agents", label: "nav.agents", group: "nav.manage", purpose: "page.agents.purpose", docs: "/agents", keywords: "agents mcp oauth api key secret credential connect connected client token quickstart setup getting started agente clave conectar 连接 密钥 凭据 客户端 上手 开始" },
+  // The requests of the account, what changed in it, and the processing queue where the edition has one.
+  { path: "/activity", label: "nav.activity", group: "nav.manage", purpose: "page.activity.purpose", docs: "/errors", keywords: "activity requests logs audit changes errors trace processing queue jobs actividad solicitudes cambios cola 活动 请求 日志 变更 队列 任务" },
   // File changes proposed by agents that write in proposal mode, waiting for a decision (`pages/Reviews.tsx`).
   { path: "/reviews", label: "nav.reviews", group: "nav.manage", purpose: "page.reviews.purpose", docs: "/permissions", keywords: "review proposals approve reject 提案 批准 驳回" },
   { path: "/spaces", label: "nav.spaces", group: "nav.manage", purpose: "page.spaces.purpose", docs: "/permissions", keywords: "space access members 空间 访问" },
@@ -71,7 +66,7 @@ export const GROUP_LABELS = { "nav.data": "nav.space", "nav.manage": "nav.accoun
 export const SPACE_ROUTES: ReadonlySet<string> = new Set(["/", "/files", "/knowledge", "/memory", "/context"])
 
 /** Pages with a list, a graph or a table wider than the text pages: the actions of a Space need the width. Leaves with the old frame. */
-export const WIDE: ReadonlySet<string> = new Set(["/", "/files", "/knowledge", "/memory", "/context", "/logs", "/spaces"])
+export const WIDE: ReadonlySet<string> = new Set(["/", "/files", "/knowledge", "/memory", "/context", "/agents", "/activity", "/spaces"])
 
 /**
  * Old addresses that still open a page. The retrieval playground became the Context page; links from request logs
@@ -133,41 +128,27 @@ export function pageKey(turn: PageTurn): string {
 }
 
 /**
- * Where the pages of the next batches are today. A link to Agents, Activity or Settings is written with `placeHref`,
- * so it opens the page that does the job now and the final page once its batch has landed (one table to change).
+ * Where a link to a part of an account page goes. Written with `placeHref`, so an address is changed in one table: the
+ * three about the account itself still have a page each, and move when they become one page (`REDIRECTS`).
  */
-type PlaceEntry = {
-  readonly now: string
-  readonly then: string
-  /** While `now` is in force: the final page's parameter names as the page of today reads them. */
-  readonly params?: Readonly<Record<string, string>>
-  /** The same for values, by final parameter name. */
-  readonly values?: Readonly<Record<string, Readonly<Record<string, string>>>>
-}
-
 export const PLACES = {
-  agents: { now: "/connections", then: "/agents" },
-  "agents.connect": { now: "/quickstart", then: "/agents?connect=1" },
-  "agents.keys": { now: "/keys", then: "/agents?kind=key" },
-  "agents.newKey": { now: "/keys", then: "/agents?new=key" },
-  // The Logs page of today filters by `key=` and knows `status=5xx`, not `agent=` and `status=failed`.
-  activity: { now: "/logs", then: "/activity", params: { agent: "key" }, values: { status: { failed: "5xx" } } },
-  "settings.spaces": { now: "/spaces", then: "/settings/spaces" },
-  "settings.team": { now: "/team", then: "/settings/team" },
-  "settings.usage": { now: "/usage", then: "/settings/usage" },
-} as const satisfies Readonly<Record<string, PlaceEntry>>
+  agents: "/agents",
+  "agents.connect": "/agents?connect=1",
+  "agents.keys": "/agents?kind=key",
+  "agents.newKey": "/agents?new=key",
+  activity: "/activity",
+  "settings.spaces": "/spaces",
+  "settings.team": "/team",
+  "settings.usage": "/usage",
+} as const satisfies Readonly<Record<string, string>>
 
 export type Place = keyof typeof PLACES
 
-/**
- * The address of a place, with extra parameters written as the final page names them
- * (`placeHref("activity", { agent: id, status: "failed" })`); today they are translated for the page of today.
- */
+/** The address of a place, with extra parameters: `placeHref("activity", { agent: id, status: "failed" })`. */
 export function placeHref(place: Place, params: Readonly<Record<string, string | undefined>> = {}): string {
-  const entry: PlaceEntry = PLACES[place]
-  const url = new URL(entry.now, "https://console.invalid")
+  const url = new URL(PLACES[place], "https://console.invalid")
   for (const [name, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") url.searchParams.set(entry.params?.[name] ?? name, entry.values?.[name]?.[value] ?? value)
+    if (value !== undefined && value !== "") url.searchParams.set(name, value)
   }
   return `${url.pathname}${queryText(url.searchParams)}`
 }
@@ -181,15 +162,15 @@ export function queryText(params: URLSearchParams): string {
   return text === "" ? "" : `?${text}`
 }
 
-/** The page a place is on today, for `edition.hasRoute` and the page filter. */
+/** The page a place is on, for `edition.hasRoute` and the page filter. */
 export function placePath(place: Place): string {
-  return new URL(PLACES[place].now, "https://console.invalid").pathname
+  return new URL(PLACES[place], "https://console.invalid").pathname
 }
 
 // ---- Old addresses ----
 
-/** What a redirect waits for: the Files or Memory page of batch 1 (both are in), or a later batch. */
-export type RedirectNeed = "files" | "memory" | "batch2" | "batch3"
+/** The pages a redirect leads to: a row is switched on once they read their new addresses (`LIVE_REDIRECTS`). */
+export type RedirectNeed = "files" | "memory" | "agents" | "settings"
 
 type Redirect = {
   /** The old address as the table of the specification writes it. */
@@ -232,7 +213,7 @@ const MEMORY_STATUS: Readonly<Record<string, string>> = {
 
 /**
  * Every row of the redirect table, in the order they are tried. A row keeps the parameters it does not name. The rows
- * of batch 1 are switched on (`LIVE_REDIRECTS`), the rows of batches 2 and 3 with their batch.
+ * that are switched on are in `LIVE_REDIRECTS`.
  */
 export const REDIRECTS: readonly Redirect[] = [
   { from: "/?node=memory:<id>", needs: "memory", apply: (url) => nodeTo(url, "memory", "/memory") },
@@ -298,60 +279,61 @@ export const REDIRECTS: readonly Redirect[] = [
     return to(url, "/files")
   } },
 
-  // ---- Batch 2: Agents, Activity, Context ----
-  { from: "/?start=<client>", needs: "batch2", apply: (url) => {
+  // ---- Agents, Activity and Context ----
+  { from: "/?start=<client>", needs: "agents", apply: (url) => {
     const start = path(url) === "/" ? url.searchParams.get("start") : null
     if (start === null || start === "" || start === "add" || start === "ask") return false
     url.searchParams.delete("start")
     url.searchParams.set("connect", start === "connect" ? "1" : start)
     return to(url, "/agents")
   } },
-  { from: "/quickstart", needs: "batch2", apply: (url) => {
+  { from: "/quickstart", needs: "agents", apply: (url) => {
     if (path(url) !== "/quickstart") return false
-    url.searchParams.set("connect", url.hash === "#agent" ? "1" : "code")
+    if (!url.searchParams.has("connect")) url.searchParams.set("connect", url.hash === "#agent" ? "1" : "code")
     url.hash = ""
     return to(url, "/agents")
   } },
-  { from: "/keys", needs: "batch2", apply: (url) => {
+  { from: "/keys", needs: "agents", apply: (url) => {
     if (path(url) !== "/keys") return false
     url.searchParams.set("kind", "key")
     return to(url, "/agents")
   } },
-  { from: "/connections", needs: "batch2", apply: (url) => path(url) === "/connections" && to(url, "/agents") },
-  { from: "/logs?key=<id>&route=<name>", needs: "batch2", apply: (url) => {
+  { from: "/connections", needs: "agents", apply: (url) => path(url) === "/connections" && to(url, "/agents") },
+  { from: "/logs?key=<id>&route=<name>", needs: "agents", apply: (url) => {
     if (path(url) !== "/logs") return false
     moveParam(url, "key", "agent")
     moveParam(url, "route", "operation")
+    moveParam(url, "code", "error")
     return to(url, "/activity")
   } },
-  { from: "/playground?trace=<id>", needs: "batch2", apply: (url) => {
+  { from: "/playground?trace=<id>", needs: "agents", apply: (url) => {
     if (path(url) !== "/playground" && !(path(url) === "/context" && url.searchParams.has("trace"))) return false
     moveParam(url, "trace", "run")
     return to(url, "/context")
   } },
-  { from: "/processing", needs: "batch2", apply: (url) => {
+  { from: "/processing", needs: "agents", apply: (url) => {
     if (path(url) !== "/processing") return false
     url.searchParams.set("view", "queue")
     return to(url, "/activity")
   } },
 
-  // ---- Batch 3: Settings ----
-  { from: "/spaces", needs: "batch3", apply: (url) => path(url) === "/spaces" && to(url, "/settings/spaces") },
-  { from: "/team", needs: "batch3", apply: (url) => (path(url) === "/team" || path(url) === "/members") && to(url, "/settings/team") },
-  { from: "/usage", needs: "batch3", apply: (url) => (path(url) === "/usage" || path(url) === "/billing") && to(url, "/settings/usage") },
-  { from: "/settings", needs: "batch3", apply: (url) => path(url) === "/settings" && to(url, "/settings/spaces") },
+  // ---- One page for Spaces, Team, Usage and Billing: not there yet, so these rows are off ----
+  { from: "/spaces", needs: "settings", apply: (url) => path(url) === "/spaces" && to(url, "/settings/spaces") },
+  { from: "/team", needs: "settings", apply: (url) => (path(url) === "/team" || path(url) === "/members") && to(url, "/settings/team") },
+  { from: "/usage", needs: "settings", apply: (url) => (path(url) === "/usage" || path(url) === "/billing") && to(url, "/settings/usage") },
+  { from: "/settings", needs: "settings", apply: (url) => path(url) === "/settings" && to(url, "/settings/spaces") },
 ]
 
-/** The rows that are switched on: the new Files and Memory pages read their new addresses. */
-export const LIVE_REDIRECTS: ReadonlySet<RedirectNeed> = new Set(["files", "memory"])
+/** The rows that are switched on: every one but those to Settings. */
+export const LIVE_REDIRECTS: ReadonlySet<RedirectNeed> = new Set(["files", "memory", "agents"])
 
 /** Every need, for a test of the whole table. */
-export const ALL_REDIRECTS: ReadonlySet<RedirectNeed> = new Set(["files", "memory", "batch2", "batch3"])
+export const ALL_REDIRECTS: ReadonlySet<RedirectNeed> = new Set(["files", "memory", "agents", "settings"])
 
 /**
  * The new address of an old one (path, query and hash), or `undefined` when the address stays. Other parameters are
  * kept. Run before the first render and on `popstate`, applied with `replaceState` (`x/open.ts`). `live` names the
- * rows that are switched on: by default those of batch 1 (`LIVE_REDIRECTS`).
+ * rows that are switched on (`LIVE_REDIRECTS`).
  */
 export function redirectOf(url: URL, live: ReadonlySet<RedirectNeed> = LIVE_REDIRECTS): string | undefined {
   const next = new URL(url.href)

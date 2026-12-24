@@ -228,7 +228,7 @@ test("a key that expires leads to the page of the keys by that page's name, and 
   const host = await mount()
   const row = needs(host).find((item) => item.dataset["type"] === "key")
   const link = row?.querySelector("a")
-  assert.equal(link?.textContent?.trim(), "Open API keys")
+  assert.equal(link?.textContent?.trim(), "Open Agents")
   assert.equal(link?.getAttribute("href"), routes.placeHref("agents.keys"))
   assert.equal(row?.querySelector("button"), null)
   assert.deepEqual(calls.filter((call) => /rotate|createKey|revoke|deleteKey|updateKey/iu.test(call)), [])
@@ -360,7 +360,7 @@ test("the feed counts what agents that only read did in one row, and a link to t
   assert.equal(changed.length, 1)
   assert.match(changed[0]?.textContent ?? "", /importer made 1 change(?!s)/u)
   assert.ok(changed[0]?.querySelector("a")?.getAttribute("href")?.startsWith(routes.placeHref("activity", { agent: "importer" })))
-  assert.equal(host.querySelector('[data-block="activity"] .x-home-head a')?.textContent, "Open Request logs")
+  assert.equal(host.querySelector('[data-block="activity"] .x-home-head a')?.textContent, "Open Activity")
 })
 
 test("the log is read back to the start of the day of the last visit, so that its numbers are whole", async () => {

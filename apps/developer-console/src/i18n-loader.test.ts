@@ -39,7 +39,7 @@ test("a language whose file is not here yet reads as English, key by key, in all
     assert.equal(layerTranslator("zh")("ml.tab"), LAYER_STRINGS.en["ml.tab"])
     assert.equal(layerLookup("zh", "ml.tab", "fallback"), LAYER_STRINGS.en["ml.tab"])
     assert.equal(layerLookup("zh", "no.such.key", "fallback"), "fallback")
-    assert.equal(observeTranslator("zh")("pg.key"), OBSERVE_STRINGS.en["pg.key"])
+    assert.equal(observeTranslator("zh")("logs.client.unknown"), OBSERVE_STRINGS.en["logs.client.unknown"])
     assert.equal(observeLookup("zh", "no.such.key", "fallback"), "fallback")
     assert.deepEqual(MESSAGES.zh, MESSAGES.en)
     assert.equal(translator("es")("nav.files"), onDisk("es").i18n["nav.files"], "the other language is untouched")
@@ -55,7 +55,7 @@ test("a translator made before the file arrived uses it from then on", async () 
   assert.equal(await loadLanguage("zh"), true)
   assert.equal(t("nav.files"), ZH.i18n["nav.files"])
   assert.equal(layerTranslator("zh")("ml.tab"), ZH.layers["ml.tab"])
-  assert.equal(observeTranslator("zh")("pg.key"), ZH.observe["pg.key"])
+  assert.equal(observeTranslator("zh")("logs.client.unknown"), ZH.observe["logs.client.unknown"])
 })
 
 test("a key the file lacks reads as English; the keys it has are its own", async () => {
@@ -67,7 +67,7 @@ test("a key the file lacks reads as English; the keys it has are its own", async
     assert.equal(translator("zh")("nav.memory"), MESSAGES.en["nav.memory"])
     assert.equal(lookup("zh", "nav.memory", "fallback"), MESSAGES.en["nav.memory"])
     assert.equal(layerTranslator("zh")("ml.tab"), LAYER_STRINGS.en["ml.tab"])
-    assert.equal(observeTranslator("zh")("pg.key"), OBSERVE_STRINGS.en["pg.key"])
+    assert.equal(observeTranslator("zh")("logs.client.unknown"), OBSERVE_STRINGS.en["logs.client.unknown"])
   } finally {
     forgetLanguage("zh")
     await restore()

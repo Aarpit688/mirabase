@@ -24,6 +24,7 @@ import {
 } from "../../knowledge-model.ts"
 import { NextLink } from "../../modules/kit/AppLink.tsx"
 import { navigateTo } from "../../nav.ts"
+import { placeHref } from "../../routes.ts"
 import { GetStartedEmpty } from "../../modules/kit/GetStartedEmpty.tsx"
 import { canReprocess, failureReasonText, FILE_STATE_LABEL, processingSummaryText } from "../../processing.ts"
 import { CopyButton, formatDateTime, formatTimestamp, repoDocUrl, Rich, Skeleton, StateBlock, Time, useErrorText, useOverflowMark } from "../../ui.tsx"
@@ -546,7 +547,7 @@ export function AggregateBuilder({ client, table }: { readonly client: Knowledge
       <div className="row kn-aggregate-actions">
         <CopyButton value={aggregateRequestText(baseUrl, spaceId, table.entry_id, request)} label={t("kn.copyRequest")} primary />
         {!SESSION_TABLE_AGGREGATE && <span className="small muted">{t("kn.agg.keyOnly")}</span>}
-        {!SESSION_TABLE_AGGREGATE && <NextLink href="/keys">{t("empty.createKey")}</NextLink>}
+        {!SESSION_TABLE_AGGREGATE && <NextLink href={placeHref("agents.newKey")}>{t("empty.createKey")}</NextLink>}
       </div>
     </form>
   )
@@ -594,7 +595,7 @@ function Tables({ client, map }: { readonly client: KnowledgeApi; readonly map: 
     return (
       <StateBlock
         title={t("kn.empty.tables")}
-        action={addsContent(edition) ? <NextLink href="/files">{t("files.upload")}</NextLink> : <NextLink href="/quickstart">{t("kn.empty.quickstart")}</NextLink>}
+        action={addsContent(edition) ? <NextLink href="/files">{t("files.upload")}</NextLink> : <NextLink href={placeHref("agents.connect")}>{t("kn.empty.connect")}</NextLink>}
       >
         {t("kn.empty.tablesBody")}
       </StateBlock>
@@ -935,7 +936,7 @@ export function KnowledgeBody({ client, map, processing, topics = false, linking
         {map === undefined ? <SessionOverview processing={processing} /> : <Overview map={map} stripTime={processing?.as_of} />}
         {mapError ?? (access === "session" && (
           <p className="small muted kn-session-note">
-            {t("kn.sessionNote")} <NextLink href="/keys">{t("empty.createKey")}</NextLink>
+            {t("kn.sessionNote")} <NextLink href={placeHref("agents.newKey")}>{t("empty.createKey")}</NextLink>
           </p>
         ))}
         {mapError === undefined && offNote}

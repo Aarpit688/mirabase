@@ -60,7 +60,7 @@ export function quickstartSteps({ apiUrl, spaceId, token }: QuickstartInput): Qu
   }
 }
 
-/** The body of the context call that step 03 makes, in Quickstart and in the setup dialog alike. */
+/** The body of the context call that the first program makes. */
 function contextBody(spaceId: string): string {
   return JSON.stringify({ task: LAUNCH_QUESTION, space_ids: [spaceId] })
 }

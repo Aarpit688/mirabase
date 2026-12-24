@@ -60,17 +60,17 @@ export function errorHint(error: HintedError, env: HintEnv): Hint | undefined {
 export type WritesBlocked = "connection_read_only" | "account_writes_disabled"
 
 const CONNECTION_READ_ONLY_STEPS: Say = {
-  en: "In the Mirabase console, open Connected agents, choose this connection and click Allow writes.",
-  zh: "请在 Mirabase 控制台的「已连接的 Agent」里选中这个连接，点「允许写入」。",
+  en: "In the Mirabase console, open Agents, choose this connection and set it to Read and write.",
+  zh: "请在 Mirabase 控制台的「Agent」页选中这个连接，改为「读取和写入」。",
 }
 const ACCOUNT_WRITES_DISABLED_STEPS: Say = {
-  en: "An Owner or Admin can turn on Allow MCP writes under Connected agents in the Mirabase console.",
-  zh: "请账户的所有者或管理员在 Mirabase 控制台的「已连接的 Agent」里打开「允许 MCP 写入」。",
+  en: "An Owner or Admin can turn on Allow writes over MCP in the Mirabase console: open Agents, choose an agent that signed in, then Credential.",
+  zh: "请账户的所有者或管理员在 Mirabase 控制台的「Agent」页选中一个通过登录连接的 Agent，在「凭证」里打开「允许通过 MCP 写入」。",
 }
 
 /**
  * Writes are blocked for a connection that was granted `mcp:write`: reconnecting does not help. The connection's own switch
- * is turned on in the console (Connected agents); the account's switch only by an Owner or Admin.
+ * is turned on in the console (Agents); the account's switch only by an Owner or Admin.
  */
 export function writesBlockedHint(reason: WritesBlocked, env: HintEnv): Hint {
   const link = guideLink(env.guide, "connections")
