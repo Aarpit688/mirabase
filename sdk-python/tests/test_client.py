@@ -1022,8 +1022,39 @@ class Watch(Base):
         self.assertEqual(self.take(self.client().changes.watch(), 3), [1, 2, 3])
         requests = self.server.to("GET", CHANGES)
         self.assertNotIn("cursor", requests[0].query)
-        self.assertEqual(requests[0].query["wait"], "30")
+        self.assertEqual([request.query["wait"] for request in requests], ["0", "30", "30"])
         self.assertEqual([request.query.get("cursor") for request in requests[1:]], ["c1", "c2"])
+
+    def test_change_made_while_the_first_long_poll_is_lost_is_delivered(self) -> None:
+        # The feed as the service serves it: without a cursor a read starts at the newest change, so what came
+        # before is never returned. Each long poll sees one new change; the reply to the first is lost.
+        newest = 5
+        polls = 0
+
+        def reply(request) -> dict:
+            nonlocal newest, polls
+            cursor = request.query.get("cursor")
+            after = newest if cursor is None else int(cursor[1:])
+            if request.query["wait"] != "0":
+                polls += 1
+                newest += 1
+                if polls == 1:
+                    return {"drop": True}
+            return page(f"c{newest}", *range(after + 1, newest + 1))
+
+        self.server.route("GET", CHANGES, reply)
+        self.assertEqual(self.take(self.client().changes.watch(), 2), [6, 7])
+        requests = [(r.query.get("cursor"), r.query["wait"]) for r in self.server.to("GET", CHANGES)]
+        self.assertEqual(requests, [(None, "0"), ("c5", "30"), ("c5", "30")])
+
+    def test_first_read_is_retried_as_the_long_polls_are(self) -> None:
+        self.server.queue("GET", CHANGES, {"drop": True})
+        self.server.queue("GET", CHANGES, api_error(503, "unavailable"))
+        self.server.queue("GET", CHANGES, page("c1", 1))
+        self.server.queue("GET", CHANGES, page("c2", 2))
+        self.assertEqual(self.take(self.client().changes.watch(wait_seconds=20), 2), [1, 2])
+        requests = [(r.query.get("cursor"), r.query["wait"]) for r in self.server.to("GET", CHANGES)]
+        self.assertEqual(requests, [(None, "0"), (None, "0"), (None, "0"), ("c1", "20")])
 
     def test_list_sends_only_the_filters_it_is_given(self) -> None:
         self.server.queue("GET", CHANGES, page("c1"))
@@ -1082,6 +1113,7 @@ class Watch(Base):
         self.assertEqual(stream.cursor, "c7")
         self.take(stream, 2)
         self.assertEqual(self.server.to("GET", CHANGES)[0].query["cursor"], "c7")
+        self.assertEqual(self.server.to("GET", CHANGES)[0].query["wait"], "30")
         self.assertEqual(stream.cursor, "c8")
 
     def test_never_yields_a_sequence_twice(self) -> None:

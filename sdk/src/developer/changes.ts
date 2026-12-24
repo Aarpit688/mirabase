@@ -115,6 +115,9 @@ export class ChangesResource {
    * Follows the feed until `signal` aborts or the loop breaks, reconnecting from the last cursor after
    * any failure a retry can fix. Throws on an expired cursor (410) or lost access (401, 403).
    *
+   * Without `cursor`, a first read that does not wait takes the current position, and every long poll
+   * continues from there. The stream starts when that read succeeds.
+   *
    * @example
    * for await (const change of mb.changes.watch()) console.log(change.op, change.path);
    */
@@ -136,7 +139,7 @@ export class ChangesResource {
     advance: (cursor: string) => void,
   ): AsyncGenerator<Change | BranchChange, void, undefined> {
     const space = await this.context.spaceId(spaceOf(options));
-    const wait = options?.waitSeconds ?? LONG_POLL_SECONDS;
+    const longPoll = options?.waitSeconds ?? LONG_POLL_SECONDS;
     let failures = 0;
     // Branch event seq numbers run per source; one shared watermark would drop events of the other source.
     const lastSeq = new Map<string, number>();
@@ -144,6 +147,9 @@ export class ChangesResource {
     while (!stopped()) {
       const { cursor: _start, waitSeconds: _wait, ...rest } = options ?? {};
       const start = position();
+      // Without a cursor the service starts at the newest change, again on every retry: a long poll whose reply is
+      // lost would skip what changed meanwhile. So the first read does not wait, and the polls continue from its cursor.
+      const wait = start === undefined ? 0 : longPoll;
       let page: ChangeFeed | BranchChangeFeed;
       try {
         page = await this.list({

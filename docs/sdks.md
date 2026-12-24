@@ -35,6 +35,12 @@ const hits = await mb.search("when do we ship?");
 If the server repeats a `next_cursor` during a list, `mb.tree.snapshot()` or `mb.usage()`, the SDK stops
 with `pagination_cursor_repeated` instead of requesting the same page again.
 
+`mb.changes.watch()` follows the changes in a Space (in Python too) and reconnects after a dropped connection, a `5xx`
+or a retryable `429`. Without a `cursor` it first reads the feed once without waiting, to take the current position,
+then long-polls from there, so a lost reply to a long poll skips no change. The stream starts when that first read
+succeeds: earlier changes are not delivered. To miss nothing from a known point, pass the cursor of
+`mb.tree.snapshot()`, or the `stream.cursor` you saved.
+
 When [streaming an answer](../sdk/README.md#streaming-an-answer), call `stream.close()` to end the loop and discard
 buffered events. Aborting the caller's `signal` rejects the pending or next read with `signal.reason`.
 Both actions discard an undelivered answer even if the server returns a single JSON response.

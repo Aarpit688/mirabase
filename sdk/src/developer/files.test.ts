@@ -478,9 +478,44 @@ describe("changes.watch", () => {
     await expect(take(stream, 3)).resolves.toEqual([1, 2, 3]);
     const requests = server.to("GET", CHANGES);
     expect(requests[0]?.query.get("cursor")).toBeNull();
-    expect(requests[0]?.query.get("wait")).toBe("30");
+    expect(requests.map((request) => request.query.get("wait"))).toEqual(["0", "30", "30"]);
     expect(requests[1]?.query.get("cursor")).toBe("c1");
     expect(requests[2]?.query.get("cursor")).toBe("c2");
+    await stream.return?.();
+  });
+
+  test("a change made while the first long poll is lost is still delivered, and no older one is", async () => {
+    // The feed as the service serves it: without a cursor a read starts at the newest change, so what came before is
+    // never returned. Each long poll sees one new change; the reply to the first is lost.
+    let newest = 5;
+    let polls = 0;
+    server.route("GET", CHANGES, (request) => {
+      const cursor = request.query.get("cursor");
+      const after = cursor === null ? newest : Number(cursor.slice(1));
+      if (request.query.get("wait") !== "0") {
+        polls += 1;
+        newest += 1;
+        if (polls === 1) return { drop: true };
+      }
+      return page(`c${newest}`, ...Array.from({ length: newest - after }, (_, index) => after + index + 1));
+    });
+    const stream = mb.changes.watch();
+    await expect(take(stream, 2)).resolves.toEqual([6, 7]);
+    const requests = server.to("GET", CHANGES).map((request) => [request.query.get("cursor"), request.query.get("wait")]);
+    expect(requests).toEqual([[null, "0"], ["c5", "30"], ["c5", "30"]]);
+    await stream.return?.();
+  });
+
+  test("the first read is retried as the long polls are, and what it holds is delivered", async () => {
+    server
+      .queue("GET", CHANGES, { drop: true })
+      .queue("GET", CHANGES, apiError(503, "unavailable"))
+      .queue("GET", CHANGES, page("c1", 1))
+      .queue("GET", CHANGES, page("c2", 2));
+    const stream = mb.changes.watch({ waitSeconds: 20 });
+    await expect(take(stream, 2)).resolves.toEqual([1, 2]);
+    const requests = server.to("GET", CHANGES).map((request) => [request.query.get("cursor"), request.query.get("wait")]);
+    expect(requests).toEqual([[null, "0"], [null, "0"], [null, "0"], ["c1", "20"]]);
     await stream.return?.();
   });
 
@@ -537,6 +572,7 @@ describe("changes.watch", () => {
     expect(stream.cursor).toBe("c7");
     await take(stream, 2);
     expect(server.to("GET", CHANGES)[0]?.query.get("cursor")).toBe("c7");
+    expect(server.to("GET", CHANGES)[0]?.query.get("wait")).toBe("30");
     expect(stream.cursor).toBe("c8");
     await stream.return?.();
   });

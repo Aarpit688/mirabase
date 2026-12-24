@@ -593,6 +593,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Console: a key acts only on what the person chose. Delete and Backspace on Files, and `Y`, `N`, `E` and Delete on
   Memory, Knowledge and Home, do nothing until a row is chosen, ticked or open.
 - Console: a record opened by its link is changed in its own Space, also when another Space was in view.
+- TypeScript and Python SDKs: `changes.watch` without a cursor no longer skips changes when the reply to its first long
+  poll is lost. The retry sent no cursor either, which the service reads as "from now". The stream now takes its
+  position with a first read that does not wait (one more request), and every long poll continues from that cursor. It
+  still starts from now: earlier changes are not delivered.
 
 ### Security
 
