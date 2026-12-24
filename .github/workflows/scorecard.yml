@@ -13,9 +13,10 @@ on:
 
 permissions: read-all
 
+# A cancelled run marks its commit as failed, so the newest commit waits for the run in progress.
 concurrency:
   group: scorecard
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   analysis:

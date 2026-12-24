@@ -145,7 +145,8 @@ A release published while the repository has immutable releases on also carries 
    extraction). Set `checked_at`, update the table in that section, and set `verified_at` for each preset whose check
    passed; a preset that fails gets a new model in the same change. Paste one real check into the sample output of
    [Configuration](configuration.md#one-command).
-1. In one change to `main` (for now made in the maintainers' repository and exported, like every change:
+1. In one change to `main`, with the title `chore(release): X.Y.Z` (for now made in the maintainers' repository and
+   exported, like every change:
    [CONTRIBUTING.md](../CONTRIBUTING.md#how-approved-pull-requests-reach-main-for-now)): set the version everywhere
    `verify` checks (`python3 -I scripts/publish/guard.py versions --tag vX.Y.Z` lists what does not match), regenerate the API document and the SDK types, and move "Unreleased" in
    `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD` (and add `## X.Y.Z` to `sdk-go/CHANGELOG.md`). Run `uv lock` in
@@ -165,8 +166,10 @@ A release published while the repository has immutable releases on also carries 
    sets 0.11.0 everywhere and gets its own dated `## [0.11.0]` entry (`guard.py versions --tag v0.11.0` lists every
    file still on the candidate). Leave the Compose files alone: they build the image locally until step 4.
 2. Tag only after CI is green on that commit of `main`. `verify` waits up to 45 minutes for a CI run that is still
-   going, but refuses a commit whose CI runs have all ended without passing. Every push
-   to `main` gets its own CI run, which a later push does not cancel; if that run was cancelled or failed for a reason
+   going, but refuses a commit whose CI runs have all ended without passing. A commit on `main` whose subject starts
+   with `chore(release)` (step 1) gets a CI run of its own, which no later push cancels or replaces; of other commits
+   that reach `main` while a run is going, only the newest gets one. A commit with another subject may have had its
+   waiting run replaced: re-run it when no other run on `main` is going. If the run was cancelled or failed for a reason
    outside the commit (a runner, the network), open it and use "Re-run all jobs" (a job that got no runner starts again
    by itself, at most twice: `retry-lost-jobs.yml`); if the tag is already pushed and `verify` failed on it, re-run the
    release's failed jobs once CI is green.

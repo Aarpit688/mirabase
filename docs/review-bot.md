@@ -34,7 +34,7 @@ Run the event, pagination and Cloud-result tests with `node --test scripts/revie
 
 ## Dependency maintenance
 
-Two workflows act as this App so that what they do starts CI: a pull request opened, or a merge made, with the workflow token starts no workflow, and a release needs a CI run on the merged commit (`release.yml`, `verify`).
+Two workflows act as this App so that what they do starts CI: a pull request opened, or a merge made, with the workflow token starts no workflow, and a release needs a CI run on the release commit itself (`release.yml`, `verify`; [Releasing](releasing.md), step 2). Of other commits that reach `main` while a run is going, only the newest gets a run.
 
 - `.github/workflows/apk-pins-refresh.yml` opens one pull request a day when Alpine serves newer revisions of the packages pinned in the runtime images. Its commit is authored and signed off by the App's bot user (`<app-slug>[bot]`), so the DCO check passes. It is never merged automatically.
 - `.github/workflows/dependabot-auto-merge.yml` turns on auto-merge (squash) for a Dependabot pull request whose largest update is a patch version, and approves it as the App. Minor and major updates, the review client's updates (`scripts/review-bot/cli`) and the actions' updates (anything under `.github/`) wait for a maintainer.

@@ -9,12 +9,12 @@ on:
 permissions:
   contents: read
 
-# A pull request cancels its superseded run. A push to main never does, and gets a group of its own: a release needs a
-# successful run on the exact tagged commit (release.yml, `verify`), and one group per branch would cancel or drop the
-# run of a commit merged just before another.
+# A pull request cancels its superseded run. On main a run always ends; of the commits that arrive meanwhile only the
+# newest gets one, and GitHub leaves no mark on the others. A release needs a successful run on the exact tagged commit
+# (release.yml, `verify`), so a release commit on main, `chore(release): ...`, has a group of its own.
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: ci-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   lint:
@@ -313,12 +313,16 @@ jobs:
         working-directory: sdk-go
         run: go test -run='^$' -fuzz='^FuzzEncodeComponent$' -fuzztime=2000x -parallel=1 .
 
-  # Whether the change can affect the macOS job below: macOS runners are few, so a pull request asks for one only when it
-  # changes a file that job reads (the script lists them). A push to main and any doubt run it.
+  # Whether the macOS job below has something new to test: macOS runners are few, so a run asks for one only when a file
+  # that job reads (the script lists them) has changed: in a pull request since its base, on main since the last commit
+  # whose run passed. A run started by hand and any doubt run it.
   cli-release-changed:
     name: Does the change need the macOS build of the CLI?
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the last run on main that passed
     outputs:
       run: ${{ steps.changed.outputs.run }}
     steps:
@@ -330,6 +334,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }} # a pull request needs only git
         run: node scripts/quality/cli-release-needed.mjs >>"$GITHUB_OUTPUT"
 
   # GoReleaser with the release's configuration, without uploading anything, on macOS: the before hooks run the CLI's

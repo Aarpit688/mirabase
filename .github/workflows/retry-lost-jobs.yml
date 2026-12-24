@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          retries: 3 # GitHub's API answers with a server error now and then
           script: |
             const { owner, repo } = context.repo
             const { id: run_id, run_attempt } = context.payload.workflow_run
@@ -45,13 +46,16 @@ jobs:
             if (run.status !== 'completed' || run.run_attempt !== run_attempt) {
               return core.info('Someone started the run again already.')
             }
-            if (run.event !== 'push') {
-              // This run would cancel a newer one for the same pull request or branch (ci.yml, `concurrency`).
+            // This run would cancel a newer one for the same pull request or branch, or on main take the place of the one
+            // that waits; a newer run that has ended loses nothing there. Only a release commit has a group of its own
+            // (ci.yml, `concurrency`).
+            if (run.event !== 'push' || !run.head_commit?.message.startsWith('chore(release)')) {
               const { data } = await github.rest.actions.listWorkflowRuns({
                 owner, repo, workflow_id: run.workflow_id, event: run.event, branch: run.head_branch, per_page: 100,
               })
               const newer = data.workflow_runs.some(
-                (other) => other.run_number > run.run_number && other.head_repository?.id === run.head_repository?.id,
+                (other) => other.run_number > run.run_number && other.head_repository?.id === run.head_repository?.id &&
+                  (run.event !== 'push' || other.status !== 'completed'),
               )
               if (newer) return core.info('A newer run has taken its place.')
             }

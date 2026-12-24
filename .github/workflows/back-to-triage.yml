@@ -37,6 +37,7 @@ jobs:
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          retries: 3
           script: |
             const { owner, repo } = context.repo
             const issue_number = context.issue.number
@@ -64,6 +65,7 @@ jobs:
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          retries: 3
           script: |
             const { owner, repo } = context.repo
             const issue_number = context.issue.number
@@ -87,6 +89,7 @@ jobs:
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          retries: 3
           script: |
             // The pull request can change the workflow whose run started this one, its title included. So only what
             // GitHub records about that run is used: who pushed which commit to which branch, and when.

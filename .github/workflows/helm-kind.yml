@@ -33,9 +33,10 @@ on:
 permissions:
   contents: read
 
+# Not on main: a cancelled run marks its commit as failed.
 concurrency:
   group: helm-kind-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   install:

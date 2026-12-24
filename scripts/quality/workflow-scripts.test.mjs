@@ -2,7 +2,7 @@
 //
 // Two jobs that start when another workflow has finished (`workflow_run`). GitHub starts them only from the default
 // branch, so a pull request cannot try them; these tests run their `if` and their script against a stand-in for the
-// GitHub API.
+// GitHub API. And how the runs on main wait for each other, which a pull request cannot try either.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -61,6 +61,26 @@ test('a workflow that starts after another one names one that exists: GitHub doe
     const name = /^ {4}workflows: \[(.+)\]$/mu.exec(text)?.[1]
     assert.ok(name && names.includes(name), `${file} starts after "${name}"`)
   }
+})
+
+test('no push to main cancels a run there: GitHub marks the commit of a cancelled run as failed', () => {
+  const onMain = [...workflows].filter(([, text]) => /^ {2}push:\n(?: {4}.*\n)*? {4}branches: \[main\]$/mu.test(text))
+  assert.ok(onMain.length >= 4, onMain.map(([file]) => file).join(', '))
+  for (const [file, text] of onMain) {
+    const cancels = /^ {2}cancel-in-progress: (.+)$/mu.exec(text)?.[1] ?? 'false'
+    assert.ok(['false', "${{ github.ref != 'refs/heads/main' }}"].includes(cancels), `${file}: ${cancels}`)
+  }
+})
+
+test('ci.yml: a release commit on main has a group of its own, so its run waits for none and none takes its place', () => {
+  const group = /^ {2}group: ci-\$\{\{ (.+) \}\}$/mu.exec(workflows.get('ci.yml'))?.[1]
+  const startsWith = (text, start) => (text ?? '').startsWith(start)
+  const groupOf = (ref, event) => new Function('github', 'startsWith', `return ${group.replace('head_commit.', 'head_commit?.')}`)({ ref, sha: 'c3', event }, startsWith)
+  const main = 'refs/heads/main'
+  assert.equal(groupOf(main, { head_commit: { message: 'chore(release): 0.12.0 (#9)\n\nText' } }), 'c3')
+  assert.equal(groupOf(main, { head_commit: { message: 'fix: a typo (#8)' } }), main)
+  assert.equal(groupOf(main, {}), main) // started by hand
+  assert.equal(groupOf('refs/pull/9/merge', { pull_request: { title: 'chore(release): 0.12.0' } }), 'refs/pull/9/merge')
 })
 
 // A push by ada to her fork; a maintainer approved the run five hours later.
@@ -174,7 +194,17 @@ test('retry-lost-jobs: a newer run, or someone who started this one again, goes 
   assert.deepEqual(await withNewer(ciRun({ event: 'workflow_dispatch', head_branch: 'main' })), [])
   assert.deepEqual(await retry([lost(2)], ciRun(), ciRun({ run_attempt: 2 })), [])
   assert.deepEqual(await retry([lost(2)], ciRun(), ciRun({ status: 'in_progress' })), [])
-  // Another fork may use the same branch name, and each push to main has a run of its own.
+  // Another fork may use the same branch name.
   assert.deepEqual(await withNewer(ciRun(), { head_repository: { id: 2 } }), again(2))
-  assert.deepEqual(await withNewer(ciRun({ event: 'push', head_branch: 'main' })), again(2))
+  // On main the run would take the place of the newer one that waits, except for a release commit (ci.yml, `concurrency`).
+  const pushed = (message) => ciRun({ event: 'push', head_branch: 'main', head_commit: { message } })
+  assert.deepEqual(await retry([lost(2)], pushed('fix: a typo (#8)')), again(2))
+  for (const status of ['pending', 'queued', 'in_progress']) {
+    assert.deepEqual(await withNewer(pushed('fix: a typo (#8)'), { status }), [], status)
+  }
+  // A newer run on main that has ended cannot be replaced. On a pull request it still counts: its commit is the newer one.
+  assert.deepEqual(await withNewer(pushed('fix: a typo (#8)'), { status: 'completed' }), again(2))
+  assert.deepEqual(await withNewer(ciRun(), { status: 'completed' }), [])
+  assert.deepEqual(await withNewer(pushed('chore(release): 0.12.0 (#9)'), { status: 'pending' }), again(2))
+  assert.deepEqual(await withNewer(ciRun({ head_commit: { message: 'chore(release): 0.12.0' } })), [])
 })
