@@ -7,14 +7,13 @@ import type { ApiKey, BillingAlert, Capability } from "../../api.ts"
 import type { RequestLog } from "../../observe/types.ts"
 import type { Entry, Memory } from "../../space-data.ts"
 import { tallyOf, type Tally } from "../../tally.ts"
+import { dayNumber } from "../../time.ts"
 
 export const NEEDS_CAP = 2
 /** A key that expires within this many days asks to be replaced. */
 export const KEY_DAYS = 7
 /** A usage meter at or above this share is a row, unless an alert already says it. */
 export const USAGE_SHARE = 0.8
-
-const DAY_MS = 86_400_000
 
 export type FailCause = "rate" | "auth" | "server"
 
@@ -93,7 +92,7 @@ export function daysLeft(expiresAt: string | undefined, now: Date): number | und
   if (expiresAt === undefined) return undefined
   const at = Date.parse(expiresAt)
   if (Number.isNaN(at) || at <= now.getTime()) return undefined
-  return Math.floor((dayStart(new Date(at)).getTime() - dayStart(now).getTime()) / DAY_MS)
+  return dayNumber(new Date(at)) - dayNumber(now)
 }
 
 /** Why a request failed, for the rows of an agent that fails: 5xx, 401 / 403, 429. Anything else is not a failure here. */

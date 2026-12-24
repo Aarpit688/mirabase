@@ -98,7 +98,7 @@ export const AGE_WORDS: Readonly<Record<Language, { readonly now: string; readon
 }
 
 /** A date's local calendar day as a number: two dates are `n` calendar days apart. */
-function dayNumber(date: Date): number {
+export function dayNumber(date: Date): number {
   return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY)
 }
 
