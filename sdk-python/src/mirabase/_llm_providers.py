@@ -1,10 +1,12 @@
-"""Everything that differs between the two model APIs: finding the opening message of a turn in a request, placing
-context in a request, and reading text from replies and stream events. The memory layer in `_llm.py` knows no provider's
-fields."""
+"""Everything that knows the fields of the model APIs: finding the opening message of each turn in a request, placing
+context in a request, and reading text from replies and stream events. The memory layer in `_llm.py` knows none of
+them."""
 
 from __future__ import annotations
 
+import copy
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
@@ -22,12 +24,17 @@ def sequence(value: Any) -> list[Any]:
     return list(value) if isinstance(value, (list, tuple)) else []
 
 
-def _text_of(content: Any) -> str:
+_TEXT_PARTS = ("text", "input_text", "output_text")
+
+
+def _texts_of(content: Any) -> list[str]:
     if isinstance(content, str):
-        return content
-    return "\n".join(
-        text for part in sequence(content) if get(part, "type") == "text" and isinstance(text := get(part, "text"), str)
-    )
+        return [content]
+    return [
+        text
+        for part in sequence(content)
+        if get(part, "type") in _TEXT_PARTS and isinstance(text := get(part, "text"), str)
+    ]
 
 
 def _fingerprint(text: str) -> str:
@@ -38,35 +45,148 @@ def _fingerprint(text: str) -> str:
 
 @dataclass(frozen=True)
 class Turn:
-    """The opening message of the user's turn, and whether other messages (tool results, intermediate assistant replies)
-    already follow it."""
+    """The opening message of one turn of the user's, and whether other messages (tool results, intermediate assistant
+    replies) already follow it."""
 
     # None when the opening message has no text (an image only) or there is no user message.
     user_text: str | None
-    # True when this call continues a turn: messages follow the opening user message.
+    # True when messages follow the opening one: a call whose last turn is continued is a step of a tool loop.
     continued: bool
-    # Tells this turn from the others of its conversation: where the opening message sits and what it says.
-    # Text alone cannot tell apart two consecutive turns that both say "ok": the second turn's tool loop would be taken
-    # for a continuation of the first.
+    # Tells this turn from the others of its conversation: what its opening message says, and what the opening messages
+    # before it say. Its own text alone cannot tell apart two consecutive turns that both say "ok": the second turn's
+    # tool loop would be taken for a continuation of the first.
     id: str
+    # Where the opening message sits in the request.
+    index: int = -1
+    # A fingerprint of what the opening message says, on its own.
+    text: str = ""
+    # A fingerprint of the message right after it, None while nothing follows. After a caller dropped the start of the
+    # history, a "yes" can stand where another "yes" stood: what was answered to it tells them apart.
+    after: str | None = None
+    # How its context is added: as a part of this type, or, when None, to the end of its text.
+    part: str | None = None
 
 
 NO_TURN = Turn(None, False, "")
 
 
-def _turn_at(messages: list[Any], index: int) -> Turn:
-    text = _text_of(get(messages[index], "content")).strip()
-    return Turn(text or None, index < len(messages) - 1, f"{index}:{_fingerprint(text)}")
+def _opens_a_turn(message: Any) -> bool:
+    if get(message, "role") != "user":
+        return False
+    # Anthropic sends tool results as `user` messages too: one made only of `tool_result` blocks opens no turn.
+    blocks = sequence(get(message, "content"))
+    return not (blocks and all(get(block, "type") == "tool_result" for block in blocks))
+
+
+# Starts the fingerprint of a message with tool calls: the turn went on after it.
+CALLS = "calls."
+
+
+def message_fingerprint(message: Any) -> str:
+    """What a message says: its role, its text and the ids of its tool calls. Not the whole object: between two requests
+    callers move ``cache_control``, join the text blocks of a reply, drop thinking blocks and empty fields, and the
+    message is still the same one. White space does not count, because joining adds or removes it."""
+    content = get(message, "content")
+    ids = [get(message, "call_id"), get(message, "tool_call_id")]
+    ids += [get(call, "id") for call in sequence(get(message, "tool_calls"))]
+    for part in sequence(content):
+        ids += [get(part, "id") if get(part, "type") == "tool_use" else None, get(part, "tool_use_id")]
+    known = [one for one in ids if isinstance(one, str)]
+    kind = get(message, "role") or get(message, "type")
+    said = _fingerprint(json.dumps([str(kind), "".join("".join(_texts_of(content)).split()), known]))
+    return f"{CALLS}{said}" if known else said
+
+
+def _after(messages: Sequence[Any], index: int) -> str | None:
+    # Reasoning items of the Responses API are passed over: they say nothing that can be compared, and callers leave
+    # them out later.
+    following = (message for message in messages[index + 1 :] if get(message, "type") != "reasoning")
+    message = next(following, None)
+    return None if message is None else message_fingerprint(message)
+
+
+def _changed(value: Any, field: str, to: Any) -> Any:
+    """A copy of a dict or of a provider SDK object with one field changed."""
+    if isinstance(value, Mapping):
+        return {**value, field: to}
+    changed = copy.copy(value)
+    setattr(changed, field, to)
+    return changed
+
+
+# Content parts only the Responses form of a message has, where a text part is called `input_text`. `input_audio` is not
+# one of them: Chat Completions has it too, next to `text` parts.
+_RESPONSES_PARTS = ("input_text", "input_image", "input_file")
+
+
+def _part_for(content: Any, as_parts: bool) -> str | None:
+    if not isinstance(content, (list, tuple)):
+        return "text" if as_parts else None
+    return "input_text" if any(get(part, "type") in _RESPONSES_PARTS for part in content) else "text"
+
+
+@dataclass(frozen=True)
+class PlacedBlock:
+    """Context as it stands in a request: the text, and the form it was first sent in (see ``Turn.part``)."""
+
+    block: str
+    part: str | None
 
 
 class Provider:
-    def turn(self, request: dict[str, Any]) -> Turn:
-        raise NotImplementedError
+    # Whether context goes into a part of its own also when a message is a string.
+    as_parts = False
 
-    def inject(self, request: dict[str, Any], context: str) -> dict[str, Any]:
-        raise NotImplementedError
+    def turns(self, request: dict[str, Any]) -> list[Turn]:
+        """Every turn of the conversation in this request, oldest first. The last one is the turn being answered."""
+        messages = sequence(request.get("messages"))
+        found: list[Turn] = []
+        so_far = ""
+        for index, message in enumerate(messages):
+            if _opens_a_turn(message):
+                content = get(message, "content")
+                text = "\n".join(_texts_of(content)).strip()
+                own = _fingerprint(text)
+                so_far = _fingerprint(f"{so_far}\x00{own}")
+                after, part = _after(messages, index), _part_for(content, self.as_parts)
+                found.append(Turn(text or None, index < len(messages) - 1, so_far, index, own, after, part))
+        return found
+
+    @staticmethod
+    def _with_block(message: Any, placed: PlacedBlock) -> Any:
+        """A copy of a user message with a block at its end. The caller's message, and the list in it, stay as they are.
+
+        A block keeps the form it was first sent in, also when the caller has turned the text of a message into a list
+        with that one text, or back, to move a cache breakpoint: an API reads the two as the same thing, but not a text
+        with the block in it and a text with the block next to it."""
+        content, block, kind = get(message, "content"), placed.block, placed.part
+        if isinstance(content, str):
+            if kind is None:
+                return _changed(message, "content", f"{content}\n\n{block}")
+            return _changed(message, "content", [{"type": kind, "text": content}, {"type": kind, "text": block}])
+        if not isinstance(content, (list, tuple)):
+            return message
+        only = content[0] if len(content) == 1 else None
+        if kind is None and get(only, "type") in _TEXT_PARTS and isinstance(text := get(only, "text"), str):
+            return _changed(message, "content", [_changed(only, "text", f"{text}\n\n{block}")])
+        return _changed(message, "content", [*content, {"type": kind or _part_for(content, True), "text": block}])
+
+    def inject(self, request: dict[str, Any], blocks: Mapping[int, PlacedBlock]) -> dict[str, Any]:
+        """A request in which the user message at each index ends with its block of context.
+
+        The end of the user's own message, and not the system prompt, because providers cache a request as a prefix:
+        text that changes with every question must come after everything that stays the same."""
+        messages = request.get("messages")
+        if not blocks or not isinstance(messages, (list, tuple)):
+            return request
+        placed = [self._with_block(message, blocks[at]) if at in blocks else message for at, message in enumerate(messages)]
+        return {**request, "messages": placed}
 
     def reply_text(self, response: Any) -> str:
+        raise NotImplementedError
+
+    def reply_message(self, response: Any) -> Any:
+        """The assistant message in a reply, as the caller will put it into the next request, or None."""
         raise NotImplementedError
 
     def deltas(self) -> Callable[[Any], str]:
@@ -75,30 +195,14 @@ class Provider:
 
 
 class OpenAIChat(Provider):
-    def turn(self, request: dict[str, Any]) -> Turn:
-        messages = sequence(request.get("messages"))
-        for index in range(len(messages) - 1, -1, -1):
-            if get(messages[index], "role") == "user":
-                return _turn_at(messages, index)
-        return NO_TURN
-
-    def inject(self, request: dict[str, Any], context: str) -> dict[str, Any]:
-        if not isinstance(request.get("messages"), (list, tuple)):
-            return request
-        messages = list(request["messages"])
-        at = 0
-        while at < len(messages) and get(messages[at], "role") in ("system", "developer"):
-            at += 1
-        # Reasoning models use `developer` in place of `system`; follow whichever the request already uses and never mix
-        # the two.
-        role = "developer" if at > 0 and get(messages[at - 1], "role") == "developer" else "system"
-        messages.insert(at, {"role": role, "content": context})
-        return {**request, "messages": messages}
-
     def reply_text(self, response: Any) -> str:
         choices = sequence(get(response, "choices"))
         content = get(get(choices[0], "message"), "content") if choices else None
         return content if isinstance(content, str) else ""
+
+    def reply_message(self, response: Any) -> Any:
+        choices = sequence(get(response, "choices"))
+        return get(choices[0], "message") if choices else None
 
     def deltas(self) -> Callable[[Any], str]:
         def read(chunk: Any) -> str:
@@ -114,29 +218,8 @@ class OpenAIChat(Provider):
 
 
 class AnthropicMessages(Provider):
-    def turn(self, request: dict[str, Any]) -> Turn:
-        messages = sequence(request.get("messages"))
-        for index in range(len(messages) - 1, -1, -1):
-            if get(messages[index], "role") != "user":
-                continue
-            # Tool results are `user` messages too: one made only of `tool_result` blocks is not the opening message, so
-            # keep looking back.
-            blocks = sequence(get(messages[index], "content"))
-            if blocks and all(get(block, "type") == "tool_result" for block in blocks):
-                continue
-            return _turn_at(messages, index)
-        return NO_TURN
-
-    def inject(self, request: dict[str, Any], context: str) -> dict[str, Any]:
-        system = request.get("system")
-        if isinstance(system, str) and system:
-            return {**request, "system": f"{system}\n\n{context}"}
-        # Append after the last block so the caller's cache breakpoints on its own blocks are unaffected.
-        if isinstance(system, (list, tuple)):
-            return {**request, "system": [*system, {"type": "text", "text": context}]}
-        # None, an empty string, or the SDK's "not given" sentinel (all falsy). Anything else unrecognised is left
-        # alone.
-        return {**request, "system": context} if not system else request
+    # The API's own form of a message with two texts.
+    as_parts = True
 
     def reply_text(self, response: Any) -> str:
         text = ""
@@ -152,6 +235,10 @@ class AnthropicMessages(Provider):
             elif kind not in ("thinking", "redacted_thinking"):
                 apart = True
         return text
+
+    def reply_message(self, response: Any) -> Any:
+        content = get(response, "content")
+        return {"role": "assistant", "content": content} if isinstance(content, (list, tuple)) else None
 
     def deltas(self) -> Callable[[Any], str]:
         last: list[Any] = []

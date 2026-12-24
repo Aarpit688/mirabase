@@ -1,6 +1,7 @@
-// All differences between the two model APIs live in this file: finding the opening message of a turn, placing the
-// context in the request, and extracting text from replies and stream events. The memory layer in `llm.ts` knows no
-// vendor field.
+// The differences between the two model APIs: placing the context in the request, and extracting text from replies and
+// stream events. The memory layer in `llm.ts` knows no vendor field; which message gets which context is decided in
+// `context-turns.ts`.
+import { type PlacedBlock, withBlocks } from "./context-turns.js";
 
 export type Fields = Record<PropertyKey, unknown>;
 
@@ -8,70 +9,23 @@ export function isObject(value: unknown): value is Fields {
   return typeof value === "object" && value !== null;
 }
 
-/**
- * The opening message of the user's turn, and whether other messages (tool results, intermediate assistant replies)
- * already follow it.
- */
-export interface Turn {
-  /** Undefined when the opening message has no text (an image only) or there is no user message. */
-  readonly userText: string | undefined;
-  /** True when this call continues a turn: messages follow the opening user message. */
-  readonly continued: boolean;
-  /**
-   * Tells this turn from the others of its conversation: where the opening message sits and what it says. Text alone
-   * would not separate two consecutive turns with the same words: the tool loop of the later turn would be taken for a
-   * continuation of the earlier one.
-   */
-  readonly id: string;
+/** Both APIs keep the messages under the same name. */
+function inject(params: Fields, blocks: ReadonlyMap<number, PlacedBlock>): Fields {
+  if (!Array.isArray(params.messages) || blocks.size === 0) return params;
+  return { ...params, messages: withBlocks(params.messages, blocks) };
 }
 
 export interface Provider {
-  turn(params: Fields): Turn;
-  inject(params: Fields, context: string): Fields;
+  /** A copy of the request with each block at the end of its message, by the index of that message. */
+  inject(params: Fields, blocks: ReadonlyMap<number, PlacedBlock>): Fields;
+  /** Whether context goes into a part of its own also when a message is a text. */
+  readonly asParts: boolean;
   replyText(response: unknown): string;
+  /** The assistant message in a reply, as the caller will put it into the next request. */
+  replyMessage(response: unknown): unknown;
   /** A reader for one pass over a stream: the text an event adds, or "". */
   deltas(): (event: unknown) => string;
 }
-
-/**
- * Short fingerprint of a text (cyrb53). The turn is remembered by it rather than by the text, so long pasted text is
- * not kept in the wrapper. It is not a cryptographic hash and need not be: a collision only means one turn fetches
- * context one time fewer.
- */
-function fingerprint(text: string): string {
-  let high = 0xdeadbeef;
-  let low = 0x41c6ce57;
-  for (let index = 0; index < text.length; index += 1) {
-    const unit = text.charCodeAt(index);
-    high = Math.imul(high ^ unit, 2654435761);
-    low = Math.imul(low ^ unit, 1597334677);
-  }
-  high = Math.imul(high ^ (high >>> 16), 2246822507) ^ Math.imul(low ^ (low >>> 13), 3266489909);
-  low = Math.imul(low ^ (low >>> 16), 2246822507) ^ Math.imul(high ^ (high >>> 13), 3266489909);
-  return `${String(text.length)}.${(low >>> 0).toString(36)}${(high >>> 0).toString(36)}`;
-}
-
-function textOfParts(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  const texts: string[] = [];
-  for (const part of content) {
-    if (isObject(part) && part.type === "text" && typeof part.text === "string") texts.push(part.text);
-  }
-  return texts.join("\n");
-}
-
-function turnAt(messages: readonly unknown[], index: number): Turn {
-  const opening = messages[index];
-  const text = isObject(opening) ? textOfParts(opening.content).trim() : "";
-  return {
-    userText: text === "" ? undefined : text,
-    continued: index < messages.length - 1,
-    id: `${String(index)}:${fingerprint(text)}`,
-  };
-}
-
-const NO_TURN: Turn = { userText: undefined, continued: false, id: "" };
 
 /**
  * The last `limit` code points of `text`. Never cuts a surrogate pair in half: a lone half is not valid in the
@@ -89,33 +43,17 @@ export function lastCodePoints(text: string, limit: number): string {
 }
 
 export const openai: Provider = {
-  turn(params) {
-    const messages = Array.isArray(params.messages) ? params.messages : [];
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message: unknown = messages[index];
-      if (isObject(message) && message.role === "user") return turnAt(messages, index);
-    }
-    return NO_TURN;
-  },
-  inject(params, context) {
-    if (!Array.isArray(params.messages)) return params;
-    const messages: unknown[] = [...params.messages];
-    const instruction = (message: unknown) =>
-      isObject(message) && (message.role === "system" || message.role === "developer");
-    let at = 0;
-    while (at < messages.length && instruction(messages[at])) at += 1;
-    // Reasoning models use `developer` instead of `system`; follow whichever the request already uses and never mix
-    // both.
-    const before: unknown = messages[at - 1];
-    const role = isObject(before) && before.role === "developer" ? "developer" : "system";
-    messages.splice(at, 0, { role, content: context });
-    return { ...params, messages };
-  },
+  inject,
+  asParts: false,
   replyText(response) {
     if (!isObject(response) || !Array.isArray(response.choices)) return "";
     const first: unknown = response.choices[0];
     const message = isObject(first) ? first.message : undefined;
     return isObject(message) && typeof message.content === "string" ? message.content : "";
+  },
+  replyMessage(response) {
+    const first: unknown = isObject(response) && Array.isArray(response.choices) ? response.choices[0] : undefined;
+    return isObject(first) ? first.message : undefined;
   },
   deltas() {
     return (chunk) => {
@@ -131,30 +69,9 @@ export const openai: Provider = {
 };
 
 export const anthropic: Provider = {
-  turn(params) {
-    const messages = Array.isArray(params.messages) ? params.messages : [];
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message: unknown = messages[index];
-      if (!isObject(message) || message.role !== "user") continue;
-      // Tool results are `user` messages too: a message made only of `tool_result` blocks is not an opening message, so
-      // keep looking backwards.
-      const content = message.content;
-      const toolResultsOnly =
-        Array.isArray(content) &&
-        content.length > 0 &&
-        content.every((block: unknown) => isObject(block) && block.type === "tool_result");
-      if (!toolResultsOnly) return turnAt(messages, index);
-    }
-    return NO_TURN;
-  },
-  inject(params, context) {
-    const system = params.system;
-    if (system === undefined || system === null || system === "") return { ...params, system: context };
-    if (typeof system === "string") return { ...params, system: `${system}\n\n${context}` };
-    // Appended after the last block, so cache breakpoints the caller set on its own blocks are unaffected.
-    if (Array.isArray(system)) return { ...params, system: [...system, { type: "text", text: context }] };
-    return params;
-  },
+  inject,
+  // The API's own form of a message with two texts.
+  asParts: true,
   replyText(response) {
     if (!isObject(response) || !Array.isArray(response.content)) return "";
     let text = "";
@@ -170,6 +87,9 @@ export const anthropic: Provider = {
       }
     }
     return text;
+  },
+  replyMessage(response) {
+    return isObject(response) && Array.isArray(response.content) ? { role: "assistant", content: response.content } : undefined;
   },
   deltas() {
     let lastIndex: unknown;

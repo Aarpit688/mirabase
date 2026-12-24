@@ -198,12 +198,16 @@ function classify(prompt) {
   return JSON.stringify({ tags });
 }
 
+/** The context at the end of a message. */
+const CONTEXT = /<mirabase_context>\n(?:(?!<mirabase_context>)[\s\S])*<\/mirabase_context>\s*$/u;
+
 /**
  * The reply the stub gives to one chat request:
  * - a Mirabase answer request (the last message lists evidence as `[cN]` blocks and asks a question): the evidence
  *   sentence that shares the most words with the question, cited;
- * - a chat request with Mirabase context (`<mirabase_context>`, from a memory integration): the same, from the
- *   context, or a plain "nothing yet" when the context does not touch the question;
+ * - a chat request with Mirabase context (`<mirabase_context>`, from a memory integration, at the end of the user
+ *   messages or in a system message): the same, from the context, or a plain "nothing yet" when the context does not
+ *   touch the question;
  * - memory distillation (the prompt asks for `memoryFacts`): see `distill`;
  * - classification (the prompt asks for `tags` with `userRelation`): see `classify`;
  * - anything else that wants JSON (classification): `{}`.
@@ -212,7 +216,8 @@ export function reply(messages, body = {}) {
   const all = messages.map((message) => text(message.content));
   const last = all.at(-1) ?? "";
   const wantsJson = body.response_format !== undefined || /\bjson\b/iu.test(all[0]?.slice(0, 2000) ?? "");
-  const evidence = blocksOf(last);
+  // In an answer request the question comes last; context that a memory integration added ends its message.
+  const evidence = CONTEXT.test(last) ? [] : blocksOf(last);
   if (evidence.length > 0) {
     const question = last.match(/(?:问题：|Question:)([\s\S]*)$/u)?.[1] ?? last;
     const first = evidence[0][1].split("\n").find((line) => line.trim() !== "" && !META.test(line.trim()) && !line.startsWith("#"));
@@ -221,13 +226,12 @@ export function reply(messages, body = {}) {
   if (all[0]?.includes('"memoryFacts"') === true) return distill(last);
   if (all[0]?.includes('"userRelation"') === true && all[0].includes('"tags"')) return classify(last);
   if (wantsJson) return "{}";
-  const context = all.find((value) => value.includes("<mirabase_context>"));
   const userTurns = messages.filter((message) => message.role === "user").map((message) => text(message.content));
-  const question = userTurns.at(-1) ?? last;
-  if (context !== undefined) {
-    const found = bestSentence(blocksOf(context), question);
-    if (found !== undefined) return `From your notes: ${found}`;
-  }
+  const question = (userTurns.at(-1) ?? last).replace(CONTEXT, "");
+  // The newest context first: of two sentences that fit equally well, it has the one to quote.
+  const context = all.flatMap((value) => CONTEXT.exec(value)?.[0] ?? []).reverse();
+  const found = bestSentence(context.flatMap(blocksOf), question);
+  if (found !== undefined) return `From your notes: ${found}`;
   return "I have nothing on that yet.";
 }
 

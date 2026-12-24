@@ -10,7 +10,7 @@ files with it.
 - Mirabase answers (`POST /v2/retrieval/answer`): it quotes the evidence sentence that shares the most words with the
   question, cited as `[cN]`. Citations, versions and streaming are real; the wording is not.
 - Chat with Mirabase context (the memory middleware): it quotes the best-matching sentence of the
-  `<mirabase_context>` block, or says it has nothing yet.
+  `<mirabase_context>` blocks, or says it has nothing yet.
 - Classification: a conversation is the user's own (`personal`), anything else is external material, so memories are
   distilled from conversations only.
   `STUB_MODEL_DOCUMENTS=on` (set by `compose.quickstart.yml`) also treats saved files as the user's notes: the first

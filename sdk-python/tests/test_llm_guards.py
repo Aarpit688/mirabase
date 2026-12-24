@@ -18,7 +18,7 @@ from fake_server import api_error
 from mirabase import MirabaseConfigError, MirabaseError, wrap_anthropic, wrap_openai
 from mirabase._llm_providers import without_citation_marks
 from mirabase._llm_proxy import is_async_callable
-from test_llm import CONTEXT, INGEST, RECEIPT, Base, FakeAnthropic, FakeOpenAI, StubBackend, ask, chat_reply, chunk, pack
+from test_llm import CONTEXT, INGEST, RECEIPT, Base, FakeAnthropic, FakeOpenAI, StubBackend, ask, chat_reply, chunk, pack, told
 
 EVENTS = [chunk("Fri"), chunk("day [c1]."), chunk()]
 
@@ -120,7 +120,7 @@ class AsyncClientsFromTheRealSdks(Base):
         self.assertEqual(reply, chat_reply("Friday [c1]."))
         # The context fetch ran on a worker thread: the event loop kept turning meanwhile.
         self.assertGreater(ticks, 5)
-        self.assertEqual(len(fake.calls[0]["messages"]), 2)
+        self.assertEqual(fake.calls[0]["messages"], [told()])
         self.settle()
         self.assertEqual([[message["content"] for message in body["messages"]] for body in backend.saved], [["When do we ship?", "Friday."]])
         self.assertEqual(self.errors, [])
@@ -219,7 +219,7 @@ class AToolLoopKeepsOnePromptPrefix(Base):
         # The first call went without context, so the second does too: adding it midway would break the provider's
         # cached prefix.
         self.assertEqual(len(self.sent(CONTEXT)), 1)
-        self.assertEqual([len(call["messages"]) for call in fake.completions.calls], [1, 3])
+        self.assertEqual([call["messages"] for call in fake.completions.calls], [[ask()], self.LOOP])
         self.assertEqual(self.error_codes(), [("recall", "validation_error")])
         openai.chat.completions.create(model="m", messages=[*self.LOOP, {"role": "assistant", "content": "Friday."}, ask("And then?")])
         self.assertEqual(len(self.sent(CONTEXT)), 2)
@@ -395,7 +395,7 @@ class Review1117(Base):
         fake = FakeOpenAI()
         openai = self.openai(fake, retain=False)
         openai.chat.completions.create(model="m", messages=[ask()])
-        block = fake.completions.calls[0]["messages"][0]["content"]
+        block = fake.completions.calls[0]["messages"][0]["content"].removeprefix("When do we ship?\n\n")
         # The block has exactly one pair of tags, one opening and one closing; those inside the content became `&lt;`.
         self.assertEqual(re.findall(r"<\s*/?\s*mirabase_context", block, re.IGNORECASE), ["<mirabase_context", "</mirabase_context"])
         self.assertTrue(block.startswith("<mirabase_context>\n") and block.endswith("\n</mirabase_context>"))

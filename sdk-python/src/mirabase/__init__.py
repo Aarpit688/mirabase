@@ -35,6 +35,7 @@ from ._http import DEFAULT_BASE_URL, Paginator, RawResponse, RequestOptions
 from ._knowledge import SearchHits, SearchMemories
 from ._processing import AsyncProcessing, Processing
 from ._llm import AutoMemory, MemoryCall, MemoryHandle, auto_memory, wrap_anthropic, wrap_openai
+from ._llm_context import SavedContext
 from ._simple import RecallCitation, Recalled, Remembered
 from ._meta import RateLimitInfo, ResponseMeta, TokenUsage, response_meta
 from ._stream import AnswerStream
@@ -81,6 +82,7 @@ __all__ = [
     "RequestOptions",
     "ResponseMeta",
     "TokenUsage",
+    "SavedContext",
     "SearchHits",
     "SearchMemories",
     "__version__",

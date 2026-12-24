@@ -185,7 +185,7 @@ describe("where context is read from", () => {
     const { client, calls } = fakeOpenAI();
     await wrapOpenAI(client, memory({ retain: false })).chat.completions.create({ model: "m", messages: [ask()] });
     expect(errors).toEqual([]);
-    expect((calls[0]?.messages as unknown[]).length).toBe(2);
+    expect(JSON.stringify(calls[0]?.messages)).toContain("<mirabase_context>");
   });
 });
 
@@ -214,7 +214,7 @@ describe("a tool loop keeps one prompt prefix", () => {
     // The first call had no context, so the second has none either: adding it midway would break the vendor's cached
     // prompt prefix.
     expect(sent(CONTEXT)).toHaveLength(1);
-    expect(calls.map((params) => (params.messages as unknown[]).length)).toEqual([1, 3]);
+    expect(calls.map((params) => params.messages)).toEqual([[ask()], loop]);
     expect(codes()).toEqual(["recall:validation_error"]);
     await openai.chat.completions.create({ model: "m", messages: [...loop, { role: "assistant", content: "Friday." }, ask("And then?")] });
     expect(sent(CONTEXT)).toHaveLength(2);

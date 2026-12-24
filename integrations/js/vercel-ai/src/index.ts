@@ -18,4 +18,5 @@ export { type AnswerModelOptions, mirabaseAnswerModel, sourceOf } from "./answer
 export { type MemoryOptions, type MemoryStage, type MirabaseMemoryMiddleware, mirabaseMemory } from "./memory.js";
 export { type MirabaseTools, mirabaseTools } from "./tools.js";
 export { type CitedPassage, mirabaseToolSpecs, passageOf, type ToolName, type ToolOptions, type ToolSpec } from "./shared/tools.js";
+export type { SavedContext } from "./shared/context-turns.js";
 export { contextBlock, withoutCitationMarks } from "./shared/memory-core.js";

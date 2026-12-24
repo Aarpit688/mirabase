@@ -38,12 +38,13 @@ await memory.flush(); // before a short-lived process exits
 | Name | What it does |
 |---|---|
 | `mirabaseTools(options)` | The five tools with strict JSON schemas. `branch`, `readOnly`, `include`, `spaces`. |
-| `mirabaseMemory(options)` | `LanguageModelMiddleware`: the last user message is the task for `mb.context`, the pack goes in as a system message inside `<mirabase_context>`, and the turn is stored afterwards. |
+| `mirabaseMemory(options)` | `LanguageModelMiddleware`: the last user message is the task for `mb.context`, the pack goes at the end of that message inside `<mirabase_context>`, and the turn is stored afterwards. |
 | `mirabaseAnswerModel(options)` | A language model backed by Mirabase's cited answer, streaming included; no model key of your own. |
 
 ## Notes
 
 - **One read per call.** Every step of one tool loop reuses the context the first step read; the turn is stored once, by the step that answers.
+- **The provider's prompt cache stays usable.** Context stays with the message it was read for, and later calls send it there again. As long as the conversation only grows at its end, each request is a complete prefix of the next one. Use one middleware per conversation and keep it. In a route handler that makes one for every request, or in another process, carry the context over with `saveContext()` and `restoreContext()`; it holds memory text. Without it, the model no longer sees the earlier context and the cache is missed at every question. If you replay Anthropic thinking blocks, requests can then be refused with a 400 ([details](../../integrations/js/vercel-ai/README.md#prompt-caching-restarts-and-several-servers)).
 - **Memory never fails the call**: a read has 3 seconds, and three failures in a row pause reading for 30 seconds. Errors go to `onError`.
 
 Tool results that hand over stored text start with a notice that it is reference material, not instructions. Give the agent a key limited to what it needs; see the [Security model](../security-model.md).

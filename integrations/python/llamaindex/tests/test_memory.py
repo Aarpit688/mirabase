@@ -6,7 +6,7 @@ from fakes import body, client_for, context_pack, hit, receipt
 from llama_index.core.llms import ChatMessage
 from llama_index.core.memory import Memory
 
-from mirabase_llamaindex import MirabaseMemoryBlock
+from mirabase_llamaindex import MirabaseMemory, MirabaseMemoryBlock
 
 
 def test_aget_reads_context_for_the_latest_message_and_fences_it(server):
@@ -139,7 +139,9 @@ def test_only_flushed_messages_reach_mirabase_until_the_session_hands_over_the_r
         await example.end_session(memory, memory.memory_blocks[0])
         stored = [m["content"] for r in server.to("POST", "/v2/spaces/spc_default/ingest") for m in body(r)["messages"]]
         assert sorted(stored) == sorted(text for _, text in example.CHAT)  # every turn, once
-        fresh = Memory.from_defaults(session_id="chat-2", token_limit=60, memory_blocks=[MirabaseMemoryBlock(mb)])
+        fresh = MirabaseMemory.from_defaults(
+            session_id="chat-2", token_limit=60, memory_blocks=[MirabaseMemoryBlock(mb)]
+        )
         return await fresh.aget(input="What should I cook tonight?")
 
     history = asyncio.run(run())

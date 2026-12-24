@@ -146,7 +146,7 @@ def recall(
     options: RequestOptions | None = None,
 ) -> Recalled:
     space = one_space(space, space_id)
-    from ._llm import _context_of
+    from ._llm_context import context_of
 
     pack = mb.context(
         query[-_QUERY_MAX:],
@@ -156,7 +156,7 @@ def recall(
         budget_tokens=budget_tokens or _RECALL_BUDGET_TOKENS,
         options=options,
     )
-    kept = _context_of(pack)
+    kept = context_of(pack)
     if kept.block is None:
         return {"text": "", "citations": [], "tokens": 0, "pack": pack}
     citations: list[RecallCitation] = []

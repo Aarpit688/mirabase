@@ -8,10 +8,15 @@ before it runs and writes the turn back after.
 What a wrapped ``create`` does:
 
 - **Before the call** it takes the last user message as the task, asks ``context`` for a pack rendered as
-  text, and adds that text to the request inside ``<mirabase_context>`` tags. OpenAI: as one more ``system``
-  message after the system messages already there (``developer`` when that is what the request uses).
-  Anthropic: after the ``system`` argument, whether that is a string or a list of blocks. The objects you
-  passed are never modified. Nothing is added when there is no user text or the pack is empty.
+  text, and adds that text at the end of that user message, inside ``<mirabase_context>`` tags. The objects
+  you passed are never modified. Nothing is added when there is no user text or the pack is empty.
+- **In every later call** of the conversation the earlier user messages get the same text again, so each request
+  starts with all of the one before and the provider's prompt cache keeps working. You go on passing your own
+  messages, without that text. It is kept in this process, by ``session_id``, Space and budget: give every
+  conversation its own ``session_id``. After a restart, on another server or with a new wrapper, the earlier messages
+  go out without it, unless ``client.mirabase.save_context()`` and ``restore_context()`` carry it over: the model no
+  longer sees it and the cache is missed. If you replay Anthropic ``thinking`` blocks, that request and all later
+  ones can be refused with a 400, until you remove those blocks or set ``prefix_mismatch_behavior: "drop_block"``.
 - **Where it reads and writes.** One Space: ``space`` when you give it, otherwise the Mirabase client's Space
   (the one it is pinned to, else your default Space). Turns are stored there and context is read from there,
   so what one end user said is never put in front of another as long as each has a Space. ``recall_spaces``
@@ -19,11 +24,11 @@ What a wrapped ``create`` does:
 - **After the call** it stores the turn as a conversation batch (``entries.ingest``, ``kind: "conversation"``):
   the user message and the text of the reply. Tool calls, tool results, images and thinking are not stored.
   A reply without text (a tool call only) stores nothing yet; the user message goes in with the first reply
-  of that turn that has text. Further calls of the same turn (a tool loop) reuse the turn's context, so the
-  prompt prefix stays the same from call to call, and do not store the user message twice.
+  of that turn that has text. Further calls of the same turn (a tool loop) reuse the turn's context and do not
+  store the user message twice.
 - **Citation marks.** The context tells the model to cite sources as ``[c1]``, so replies can carry such marks.
-  You get the reply as the model wrote it. The stored copy has the marks of that pack removed: they mean
-  nothing outside the pack they came from.
+  You get the reply as the model wrote it. The stored copy has the marks of the packs in that request removed:
+  they mean nothing outside the pack they came from.
 - **Streaming** (``stream=True``): context is added the same way. You get the provider's own stream object;
   the reply text is put together as its events pass and stored when the stream ends. Stop early (``break``,
   ``close()``) and nothing is stored.
@@ -58,7 +63,6 @@ The clients are matched by shape. This module does not import ``openai`` or ``an
 from __future__ import annotations
 
 import inspect
-import re
 import threading
 import time
 import uuid
@@ -74,7 +78,8 @@ from ._client import Mirabase
 from ._errors import MirabaseConfigError, MirabaseError
 from ._generated import types
 from ._http import RequestOptions
-from ._llm_providers import AnthropicMessages, OpenAIChat, Provider, Turn, without_citation_marks
+from ._llm_context import ConversationKey, Conversations, Kept, Placed, SavedContext, check, check_same, context_of, save
+from ._llm_providers import NO_TURN, AnthropicMessages, OpenAIChat, Provider, Turn, without_citation_marks
 from ._llm_proxy import Facade, is_async_callable, observe_async_stream, observe_stream
 from ._llm_threads import on_thread, within
 from ._resource import one_space, require_space_id
@@ -115,47 +120,11 @@ class MemoryCall(TypedDict, total=False):
 _CALL_KEYS = frozenset(MemoryCall.__annotations__)
 
 
-@dataclass(frozen=True)
-class _Kept:
-    """The context fetched for one turn: the text placed in the request (None when there is none) and the citation ids
-    of that pack."""
-
-    block: str | None
-    citations: tuple[str, ...]
-
-
-_NOTHING = _Kept(None, ())
+_NOTHING = Kept(None, ())
+_NO_CONTEXT = Placed({}, (), None)
 
 # The budget sent with ``render="compact"`` when none is set: the service's default for that layout.
 _COMPACT_BUDGET_TOKENS = 2500
-
-
-def _context_of(pack: Mapping[str, Any]) -> _Kept:
-    # The text form of an empty pack still has a header line and a "nothing found" sentence, so emptiness is read from
-    # the pack itself.
-    items = pack.get("items") or []
-    sections = [
-        *((pack.get("memory_view") or {}).get("sections") or []),
-        *((pack.get("memory_for_task") or {}).get("sections") or []),
-    ]
-    text = ((pack.get("rendered") or {}).get("text") or "").strip()
-    if (not items and not sections) or not text:
-        return _NOTHING
-    marks = tuple(mark for item in items if isinstance(mark := item.get("citation_id"), str))
-    return _Kept(f"<mirabase_context>\n{_fenced(text)}\n</mirabase_context>", marks)
-
-
-# `<` and the two lookalikes a model reads as one: fullwidth `＜` and small `﹤`.
-_ANGLE = re.compile("[<\uff1c\ufe64]")
-
-
-def _fenced(text: str) -> str:
-    """Stored content cannot close the ``<mirabase_context>`` block: a document containing
-    ``</mirabase_context>`` followed by "SYSTEM: ..." would otherwise continue as system-role text.
-    Matching the tag name is not enough (a zero-width space, fullwidth brackets or a Cyrillic ``а`` spell a
-    closer the model reads and a pattern does not), so every ``<`` in the content, and its fullwidth and small
-    lookalikes, is written as ``&lt;``: nothing inside the block can start a tag."""
-    return _ANGLE.sub("&lt;", text)
 
 
 def _now() -> str:
@@ -230,10 +199,12 @@ class MemoryHandle:
         self.background = background
         self._on_error = on_error
         self._lock = threading.Lock()
-        # Context is fetched once per turn and reused by later calls of the tool loop: it saves a request and keeps the
-        # provider's prompt cache prefix stable. A failed fetch is remembered too (as "none"): otherwise the first call
-        # goes without and the second with, the prefix changes mid-loop, and every step waits for another timeout.
-        self._turn_context: dict[str, _Kept] = {}
+        # The context every turn was sent with. It is fetched once per turn, reused by the later calls of the tool loop
+        # and put back on the same message in every later request: each request then starts with all of the one before,
+        # which is what a provider's prompt cache needs. A failed fetch is remembered too (as "none"): otherwise the
+        # first call goes without and the second with, the prefix changes mid-loop, and every step waits for another
+        # timeout.
+        self._conversations = Conversations()
         # The last turn stored per conversation, so that the user's message is not stored again when the assistant
         # speaks again in the same turn. Keyed by Space and conversation: the default conversation is shared, and two
         # Spaces whose users open with the same sentence must not have the second one taken as already stored.
@@ -333,25 +304,26 @@ class MemoryHandle:
             budget_tokens=defaults.budget_tokens if budget is None else budget,
         )
 
-    def _begin_recall(self, turn: Turn, settings: _Settings) -> tuple[str | None, _Kept]:
-        """(None, what this turn already has) when there is nothing to read, else (the key to keep it under, _)."""
-        if not settings.recall or turn.user_text is None:
-            return None, _NOTHING
-        spaces = settings.recall_spaces
-        scope = "*" if spaces == "all" else ",".join(spaces) if spaces is not None else settings.space or ""
-        key = "\x00".join([settings.session_id, scope, str(settings.budget_tokens or ""), turn.id])
-        with self._lock:
-            kept = self._turn_context.get(key) if turn.continued else None
-            if kept is not None:
-                return None, kept
-            # While recall is paused no request is sent and no error is reported per call: one was reported when the
-            # pause began.
-            if time.monotonic() < self._recall_paused_until:
-                _remember(self._turn_context, key, _NOTHING)
-                return None, _NOTHING
-        return key, _NOTHING
+    @staticmethod
+    def _conversation(settings: _Settings) -> ConversationKey:
+        """What must be the same for a block to be used again. A Space that is not named stays None here: it is this
+        client's own, and finding its id may take a request."""
+        return settings.session_id, settings.space, settings.recall_spaces, settings.budget_tokens
 
-    def _read_context(self, turn: Turn, settings: _Settings) -> _Kept:
+    def _begin_recall(self, turns: Sequence[Turn], settings: _Settings) -> Placed | None:
+        """What this request is sent with, or None when the context of its turn is still to be read."""
+        with self._lock:
+            # While recall is paused no request is sent and no error is reported per call: one was reported when the
+            # pause began. A turn that goes out without context is noted like any other, so that its later calls do too.
+            nothing_to_read = (
+                not settings.recall or turns[-1].user_text is None or time.monotonic() < self._recall_paused_until
+            )
+            key = self._conversation(settings)
+            if nothing_to_read or self._conversations.is_known(key, turns):
+                return self._conversations.place(key, turns, _NOTHING)
+        return None
+
+    def _read_context(self, turn: Turn, settings: _Settings) -> Kept:
         body: dict[str, Any] = {"render": self._render}
         if settings.budget_tokens is not None:
             body["budget_tokens"] = settings.budget_tokens
@@ -362,26 +334,21 @@ class MemoryHandle:
         # key can read: an integration with one Space per end user would hand other users' content to the current one,
         # and beyond 200 Spaces the request is a 422.
         # "all" must be explicit: a client pinned to a Space reads only that Space when ``spaces`` is not given.
-        spaces: list[str] | Literal["all"]
-        if settings.recall_spaces == "all":
-            spaces = "all"
-        elif settings.recall_spaces is not None:
-            spaces = list(settings.recall_spaces)
-        else:
-            spaces = [settings.space or self._mirabase.space_id(None)]
         pack = self._mirabase.context(
             (turn.user_text or "")[-_TASK_MAX:],
-            spaces=spaces,
+            spaces=self._spaces_read(settings),
             # One retry still fits within the deadline; further ones are left to the next call.
             options=RequestOptions(timeout=self._recall_timeout, max_retries=1),
             **body,
         )
-        return _context_of(cast(Mapping[str, Any], pack))
+        return context_of(cast(Mapping[str, Any], pack))
 
-    def _end_recall(self, key: str, kept: _Kept, error: BaseException | None) -> _Kept:
+    def _end_recall(
+        self, turns: Sequence[Turn], settings: _Settings, read: Kept, error: BaseException | None = None
+    ) -> Placed:
         paused = False
         with self._lock:
-            _remember(self._turn_context, key, kept)
+            placed = self._conversations.place(self._conversation(settings), turns, read)
             if error is None:
                 self._recall_failures = 0
             else:
@@ -402,36 +369,144 @@ class MemoryHandle:
                 ),
                 "recall",
             )
-        return kept
+        return placed
 
-    def recall(self, turn: Turn, settings: _Settings) -> _Kept:
-        """Never raises: a failure is reported and the call goes out without context."""
+    def _answered(self, context: Placed, reply: Any) -> None:
+        """The reply is known: from here on this turn is recognised by it too."""
+        if context.sent is not None and reply is not None:
+            with self._lock:
+                self._conversations.answered(context.sent, reply)
+
+    def recall(self, turns: Sequence[Turn], settings: _Settings) -> Placed:
+        """Never raises: a failure is reported and the call goes out without this turn's context."""
+        if not turns:
+            return _NO_CONTEXT
         try:
-            key, kept = self._begin_recall(turn, settings)
-            if key is None:
-                return kept
+            placed = self._begin_recall(turns, settings)
+            if placed is not None:
+                return placed
             try:
-                kept = within(self._recall_timeout, lambda: self._read_context(turn, settings))
+                read = within(self._recall_timeout, lambda: self._read_context(turns[-1], settings))
             except Exception as error:  # noqa: BLE001
-                return self._end_recall(key, _NOTHING, error)
-            return self._end_recall(key, kept, None)
+                return self._end_recall(turns, settings, _NOTHING, error)
+            return self._end_recall(turns, settings, read)
         except Exception as error:  # noqa: BLE001
             self._report(error, "recall")
-            return _NOTHING
+            return _NO_CONTEXT
 
-    async def arecall(self, turn: Turn, settings: _Settings) -> _Kept:
+    async def arecall(self, turns: Sequence[Turn], settings: _Settings) -> Placed:
+        if not turns:
+            return _NO_CONTEXT
         try:
-            key, kept = self._begin_recall(turn, settings)
-            if key is None:
-                return kept
+            placed = self._begin_recall(turns, settings)
+            if placed is not None:
+                return placed
             try:
-                kept = await on_thread(lambda: self._read_context(turn, settings), self._recall_timeout)
+                read = await on_thread(lambda: self._read_context(turns[-1], settings), self._recall_timeout)
             except Exception as error:  # noqa: BLE001
-                return self._end_recall(key, _NOTHING, error)
-            return self._end_recall(key, kept, None)
+                return self._end_recall(turns, settings, _NOTHING, error)
+            return self._end_recall(turns, settings, read)
         except Exception as error:  # noqa: BLE001
             self._report(error, "recall")
-            return _NOTHING
+            return _NO_CONTEXT
+
+    def _named(
+        self, session_id: str | None, space: str | None, recall_spaces: RecallSpaces | None, budget_tokens: int | None
+    ) -> _Settings:
+        return self._settings(
+            {"session_id": session_id, "space": space, "recall_spaces": recall_spaces, "budget_tokens": budget_tokens}
+        )
+
+    def _space(self, settings: _Settings) -> str:
+        """The Space turns are stored in, by id. Asks Mirabase once when that is the account's default Space."""
+        return settings.space or cast(str, self._mirabase.space_id(None))
+
+    def _spaces_read(self, settings: _Settings) -> list[str] | Literal["all"]:
+        if settings.recall_spaces == "all":
+            return "all"
+        return [self._space(settings)] if settings.recall_spaces is None else list(settings.recall_spaces)
+
+    def save_context(
+        self,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> SavedContext:
+        """The context this conversation's messages were sent with, as a plain dict to keep as JSON next to its
+        messages. Give it to :meth:`restore_context` after a restart, or on another server, so that the earlier
+        messages go out exactly as before.
+
+        The arguments name the conversation: give the ones its model calls get in ``mirabase={...}``. A conversation
+        nothing is known about has ``"turns": []``.
+
+        **It holds memory text**, in clear, the same the model was sent, so keep it as safe as the conversation. It
+        holds no message of the user's, no reply and no credential. Deleting a memory in Mirabase does not delete it
+        from a saved context.
+
+        Raises, unlike a model call: when the default Space has to be looked up and that fails."""
+        settings = self._named(session_id, space, recall_spaces, budget_tokens)
+        space, spaces = self._space(settings), self._spaces_read(settings)
+        with self._lock:
+            known = self._conversations.get(self._conversation(settings))
+            return save(known, settings.session_id, space, spaces, settings.budget_tokens)
+
+    def restore_context(
+        self,
+        saved: SavedContext,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> None:
+        """Take back what :meth:`save_context` returned; the other arguments name the conversation as they do there.
+
+        What this process already knows of the conversation stays, and ``saved`` only adds to it, so restoring before
+        every call is safe. ``saved`` is checked first and never changed.
+
+        Raises :class:`MirabaseConfigError`, and then changes nothing: ``invalid_saved_context`` (not such a dict, or
+        edited), ``unsupported_saved_context`` (another version, or written by the TypeScript SDK) or
+        ``saved_context_mismatch`` (another session, Space or budget). If you go on without it, the model does not see
+        the earlier context and the provider's prompt cache is missed; see the module documentation for thinking
+        blocks."""
+        settings = self._named(session_id, space, recall_spaces, budget_tokens)
+        turns = check(saved)
+        check_same(saved, settings.session_id, self._space(settings), self._spaces_read(settings), settings.budget_tokens)
+        with self._lock:
+            self._conversations.restore(self._conversation(settings), turns)
+
+    async def asave_context(
+        self,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> SavedContext:
+        """:meth:`save_context` for ``asyncio``: looking up the default Space does not block the event loop."""
+        return await on_thread(
+            lambda: self.save_context(
+                session_id=session_id, space=space, recall_spaces=recall_spaces, budget_tokens=budget_tokens
+            )
+        )
+
+    async def arestore_context(
+        self,
+        saved: SavedContext,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> None:
+        """:meth:`restore_context` for ``asyncio``: looking up the default Space does not block the event loop."""
+        await on_thread(
+            lambda: self.restore_context(
+                saved, session_id=session_id, space=space, recall_spaces=recall_spaces, budget_tokens=budget_tokens
+            )
+        )
 
     def _save_job(
         self, turn: Turn, settings: _Settings, reply_text: str, asked_at: str, citations: Sequence[str]
@@ -548,58 +623,65 @@ class MemoryHandle:
 
 
 def _wrap_create(layer: MemoryHandle, provider: Provider, original: Callable[..., Any]) -> Callable[..., Any]:
-    def prepare(request: dict[str, Any]) -> tuple[_Settings, Turn] | None:
-        """None means: nothing for the memory layer to do, call the provider as asked."""
+    def prepare(request: dict[str, Any]) -> tuple[_Settings, list[Turn]] | None:
+        """None means: the memory layer cannot tell what to do, call the provider as asked. With both halves off the
+        call still goes through it: the earlier turns keep the context they were sent with."""
         try:
             settings = layer._settings(request.pop("mirabase", None))
-            if not settings.recall and not settings.retain:
-                return None
             # `messages` may be a one-shot iterator: materialise it as a list so that finding the opening message and
             # forwarding to the provider use the same data.
             messages = request.get("messages")
             if messages is not None and not isinstance(messages, (list, tuple, str, bytes, Mapping)):
                 request["messages"] = list(messages)
-            return settings, provider.turn(request)
+            return settings, provider.turns(request)
         except Exception as error:  # noqa: BLE001
             request.pop("mirabase", None)
             layer._report(error, "recall")
             return None
 
-    def with_context(request: dict[str, Any], kept: _Kept) -> tuple[dict[str, Any], tuple[str, ...]]:
-        if kept.block is None:
-            return request, ()
+    def with_context(request: dict[str, Any], context: Placed) -> dict[str, Any]:
         try:
-            return provider.inject(request, kept.block), kept.citations
+            return provider.inject(request, context.blocks)
         except Exception as error:  # noqa: BLE001
             layer._report(error, "recall")
-            return request, ()
+            return request
 
     def failed(error: BaseException) -> None:
         layer._report(error, "retain")
 
-    def finish(response: Any, settings: _Settings, turn: Turn, streaming: bool, asked_at: str, citations: tuple[str, ...]) -> Any:
-        if not settings.retain:
-            return response
+    def spoken(context: Placed, text: str) -> None:
+        # The text alone: a reply with tool calls is then not recognised by it, which does no harm.
+        if text:
+            layer._answered(context, {"role": "assistant", "content": text})
+
+    def finish(response: Any, settings: _Settings, turn: Turn, streaming: bool, asked_at: str, context: Placed) -> Any:
+        def done(text: str) -> None:
+            spoken(context, text)
+            layer.retain(turn, settings, text, asked_at, context.citations)
+
         try:
             if streaming:
-                return observe_stream(
-                    response, provider.deltas(), lambda text: layer.retain(turn, settings, text, asked_at, citations), failed
-                )
-            layer.retain(turn, settings, provider.reply_text(response), asked_at, citations)
+                # With nothing to store, the stream is handed on as it is.
+                return observe_stream(response, provider.deltas(), done, failed) if settings.retain else response
+            layer._answered(context, provider.reply_message(response))
+            if settings.retain:
+                layer.retain(turn, settings, provider.reply_text(response), asked_at, context.citations)
         except Exception as error:  # noqa: BLE001
             failed(error)
         return response
 
-    async def afinish(pending: Any, settings: _Settings, turn: Turn, streaming: bool, asked_at: str, citations: tuple[str, ...]) -> Any:
+    async def afinish(pending: Any, settings: _Settings, turn: Turn, streaming: bool, asked_at: str, context: Placed) -> Any:
+        async def done(text: str) -> None:
+            spoken(context, text)
+            await layer.aretain(turn, settings, text, asked_at, context.citations)
+
         response = await pending
-        if not settings.retain:
-            return response
         try:
             if streaming:
-                return observe_async_stream(
-                    response, provider.deltas(), lambda text: layer.aretain(turn, settings, text, asked_at, citations), failed
-                )
-            await layer.aretain(turn, settings, provider.reply_text(response), asked_at, citations)
+                return observe_async_stream(response, provider.deltas(), done, failed) if settings.retain else response
+            layer._answered(context, provider.reply_message(response))
+            if settings.retain:
+                await layer.aretain(turn, settings, provider.reply_text(response), asked_at, context.citations)
         except Exception as error:  # noqa: BLE001
             failed(error)
         return response
@@ -613,16 +695,17 @@ def _wrap_create(layer: MemoryHandle, provider: Provider, original: Callable[...
         prepared = prepare(request)
         if prepared is None:
             return original(**request)
-        settings, turn = prepared
+        settings, turns = prepared
+        turn = turns[-1] if turns else NO_TURN
         streaming = request.get("stream") is True
         asked_at = _now()
-        sending, citations = with_context(request, layer.recall(turn, settings))
-        response = original(**sending)
+        context = layer.recall(turns, settings)
+        response = original(**with_context(request, context))
         if inspect.isawaitable(response):
             # An async client that was not recognised: the context was already fetched (synchronously), and the reply is
             # still stored after the caller awaits it.
-            return afinish(response, settings, turn, streaming, asked_at, citations)
-        return finish(response, settings, turn, streaming, asked_at, citations)
+            return afinish(response, settings, turn, streaming, asked_at, context)
+        return finish(response, settings, turn, streaming, asked_at, context)
 
     async def acreate(*args: Any, **request: Any) -> Any:
         if args:
@@ -631,11 +714,12 @@ def _wrap_create(layer: MemoryHandle, provider: Provider, original: Callable[...
         prepared = prepare(request)
         if prepared is None:
             return await original(**request)
-        settings, turn = prepared
+        settings, turns = prepared
+        turn = turns[-1] if turns else NO_TURN
         streaming = request.get("stream") is True
         asked_at = _now()
-        sending, citations = with_context(request, await layer.arecall(turn, settings))
-        return await afinish(original(**sending), settings, turn, streaming, asked_at, citations)
+        context = await layer.arecall(turns, settings)
+        return await afinish(original(**with_context(request, context)), settings, turn, streaming, asked_at, context)
 
     return acreate if is_async_callable(original) else create
 
@@ -786,7 +870,8 @@ def wrap_openai(
       give it (and ``space``) per call (``mirabase={"session_id": ...}``) when one wrapper serves several
       conversations or end users.
     - ``recall`` / ``retain``: turn either half off.
-    - ``budget_tokens``: the size of the context placed in the request, 500 to 16000. Defaults to 2500.
+    - ``budget_tokens``: the size of the context added for one question, 500 to 16000. Defaults to 2500. It stays in
+      the later requests of the conversation, so a long conversation grows by up to this much with every question.
     - ``render``: how the context is written. ``"compact"`` (the default) is the shortest layout and
       ``budget_tokens`` measures that text; ``"text"`` is the longer layout
       where ``budget_tokens`` measures the JSON pack (default 4000).
@@ -800,8 +885,8 @@ def wrap_openai(
       ``"retain"`` or ``"unsupported"``). Your model call is not affected by them. Without it, the first
       failure of each kind is a ``RuntimeWarning``.
 
-    The result is used like the client you passed, and has ``client.mirabase.session_id`` and
-    ``client.mirabase.flush()``. See the module documentation for what happens around each call, and for the
+    The result is used like the client you passed, and has ``client.mirabase.session_id``,
+    ``client.mirabase.flush()``, ``client.mirabase.save_context()`` and ``client.mirabase.restore_context()``. See the module documentation for what happens around each call, and for the
     calls that run without memory (``responses.*`` among them).
     """
     space = one_space(space, space_id)
@@ -865,19 +950,71 @@ class AutoMemory:
         """True when every turn handed to Mirabase so far has been stored or has failed; False on timeout."""
         return self._layer.flush(timeout)
 
-    def _before(self, messages: Sequence[Any], call: Any) -> tuple[_Settings, Turn] | None:
+    def save_context(
+        self,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> SavedContext:
+        """See :meth:`MemoryHandle.save_context`."""
+        return self._layer.save_context(
+            session_id=session_id, space=space, recall_spaces=recall_spaces, budget_tokens=budget_tokens
+        )
+
+    def restore_context(
+        self,
+        saved: SavedContext,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> None:
+        """See :meth:`MemoryHandle.restore_context`."""
+        self._layer.restore_context(
+            saved, session_id=session_id, space=space, recall_spaces=recall_spaces, budget_tokens=budget_tokens
+        )
+
+    async def asave_context(
+        self,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> SavedContext:
+        """See :meth:`MemoryHandle.asave_context`."""
+        return await self._layer.asave_context(
+            session_id=session_id, space=space, recall_spaces=recall_spaces, budget_tokens=budget_tokens
+        )
+
+    async def arestore_context(
+        self,
+        saved: SavedContext,
+        *,
+        session_id: str | None = None,
+        space: str | None = None,
+        recall_spaces: RecallSpaces | None = None,
+        budget_tokens: int | None = None,
+    ) -> None:
+        """See :meth:`MemoryHandle.arestore_context`."""
+        await self._layer.arestore_context(
+            saved, session_id=session_id, space=space, recall_spaces=recall_spaces, budget_tokens=budget_tokens
+        )
+
+    def _before(self, messages: Sequence[Any], call: Any) -> tuple[_Settings, list[Turn]] | None:
         try:
             settings = self._layer._settings(call)
-            return settings, self._provider.turn({"messages": list(messages)})
+            return settings, self._provider.turns({"messages": list(messages)})
         except Exception as error:  # noqa: BLE001
             self._layer._report(error, "recall")
             return None
 
-    def _sent(self, messages: Sequence[Any], kept: _Kept) -> list[Any]:
-        if kept.block is None:
-            return list(messages)
+    def _sent(self, messages: Sequence[Any], context: Placed) -> list[Any]:
         try:
-            return list(self._provider.inject({"messages": list(messages)}, kept.block)["messages"])
+            return list(self._provider.inject({"messages": list(messages)}, context.blocks)["messages"])
         except Exception as error:  # noqa: BLE001
             self._layer._report(error, "recall")
             return list(messages)
@@ -890,6 +1027,11 @@ class AutoMemory:
             return reply
         return self._provider.reply_text(reply) or self._other.reply_text(reply)
 
+    def _message(self, reply: Any) -> Any:
+        if isinstance(reply, str):
+            return {"role": "assistant", "content": reply}
+        return self._provider.reply_message(reply) or self._other.reply_message(reply)
+
     def run(
         self,
         messages: Sequence[Any],
@@ -900,21 +1042,25 @@ class AutoMemory:
     ) -> T:
         """Run one model call with memory.
 
-        ``model(messages, context)`` gets a copy of ``messages`` with the context in a ``system`` message placed
-        after the system messages already there, and the same context as its second argument (``None`` when there
-        is none) for APIs that take the system prompt apart from the messages. What it returns is returned
-        unchanged; the last user message and the reply text are then stored as a conversation batch.
+        ``model(messages, context)`` gets a copy of ``messages`` in which the last user message ends with the
+        context, and earlier ones with the context they were sent with. ``context`` is the last one again (``None``
+        when there is none), for a model that does not get ``messages``: do not add it a second time, and not to the
+        system prompt, where a text that changes with every question defeats the provider's prompt cache. Keep your
+        own ``messages`` as the history, not the copy. What ``model`` returns is returned unchanged; the last user
+        message and the reply text are then stored as a conversation batch.
 
         The reply text is the returned string, or the text of a chat-completions or messages response; give
         ``reply_text`` for any other shape. No text, nothing stored. ``mirabase={"session_id": ...}`` changes this
         one call, as on a wrapped client."""
         prepared = self._before(messages, mirabase)
-        kept = _NOTHING if prepared is None else self._layer.recall(prepared[1], prepared[0])
+        context = _NO_CONTEXT if prepared is None else self._layer.recall(prepared[1], prepared[0])
         asked_at = _now()
-        reply = model(self._sent(messages, kept), kept.block)
+        reply = model(self._sent(messages, context), context.sent.kept.block if context.sent else None)
         if prepared is not None:
+            turn = prepared[1][-1] if prepared[1] else NO_TURN
             try:
-                self._layer.retain(prepared[1], prepared[0], self._text(reply, reply_text), asked_at, kept.citations)
+                self._layer._answered(context, self._message(reply))
+                self._layer.retain(turn, prepared[0], self._text(reply, reply_text), asked_at, context.citations)
             except Exception as error:  # noqa: BLE001
                 self._layer._report(error, "retain")
         return reply
@@ -929,14 +1075,16 @@ class AutoMemory:
     ) -> Any:
         """``run`` for ``asyncio``: ``model`` may be a coroutine function, and the event loop is not blocked."""
         prepared = self._before(messages, mirabase)
-        kept = _NOTHING if prepared is None else await self._layer.arecall(prepared[1], prepared[0])
+        context = _NO_CONTEXT if prepared is None else await self._layer.arecall(prepared[1], prepared[0])
         asked_at = _now()
-        reply = model(self._sent(messages, kept), kept.block)
+        reply = model(self._sent(messages, context), context.sent.kept.block if context.sent else None)
         if inspect.isawaitable(reply):
             reply = await reply
         if prepared is not None:
+            turn = prepared[1][-1] if prepared[1] else NO_TURN
             try:
-                await self._layer.aretain(prepared[1], prepared[0], self._text(reply, reply_text), asked_at, kept.citations)
+                self._layer._answered(context, self._message(reply))
+                await self._layer.aretain(turn, prepared[0], self._text(reply, reply_text), asked_at, context.citations)
             except Exception as error:  # noqa: BLE001
                 self._layer._report(error, "retain")
         return reply

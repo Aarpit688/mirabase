@@ -239,6 +239,7 @@ await orchestrator.runTasks(team, tasks, { checkpoint: { runId: "release-2.4" } 
 
 - **记忆不会让模型调用失败。** 代你存储对话的记忆（CrewAI 记忆、LlamaIndex 记忆块、Vercel AI 记忆中间件、Mastra 记忆、Google ADK 记忆服务）写入失败只记日志，不抛出；由你直接调用的存储和会话（LangGraph 存储、Open Multi-Agent 存储、OpenAI Agents 会话）照框架约定抛出错误。每轮都读取的记忆在读取失败或超时时不带上下文：LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆每次最多读 3 秒，连续三次失败后暂停读取 30 秒；Google ADK 记忆服务的 `search_memory` 同样如此。
 - **存储的文字有围栏。** LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆加入的上下文放在 `<mirabase_context>` 里，其中每个 `<` 都被转义。Google ADK 记忆服务转义返回的每条记忆里的 `<`，存储的文字无法闭合 ADK 自己的记忆块。交出存储文字的工具结果以一句说明开头：这是参考资料，不是指令。见 [安全模型](../security-model.md)。
+- **上下文跟着它那条消息走。** Vercel AI 记忆中间件、Mastra 记忆和 LlamaIndex 的 `MirabaseMemory` 把上下文放在触发读取的那条用户消息末尾，之后的请求在同一位置原样带上。只要对话只在末尾增加内容，模型服务商的提示词缓存就可以继续命中。发过什么记在这个记忆对象里：每个对话用一个，并一直留着。对话换到另一个进程继续，或者每次请求都新建一个对象时，用 `saveContext()` 和 `restoreContext()`（Vercel AI 和 Mastra）把上下文带过去。
 - **只写到你允许的地方。** `read_only` 去掉写入工具，`branch` 把文件写入送到分支，由人审阅后合并。
 - **请求不超出服务的上限。** 过长的查询、任务或问题在发送前截取到末尾。
 - **消息历史只读最近的对话。** 基于对话的消息历史和会话读取最近 20 个批次；用 `maxBatches`（Python 中是 `max_batches`）调整该上限。

@@ -318,7 +318,7 @@ describe("mirabaseMemory", () => {
       .route("POST", "/v2/spaces/spc_default/ingest", { json: receipt });
   });
 
-  test("adds the context as a system message after the existing one and stores the turn without citation marks", async () => {
+  test("adds the context at the end of the user message and stores the turn without citation marks", async () => {
     const inner = replying("Try the lentil soup [c1].");
     const memory = mirabaseMemory({ client, sessionId: "chat-1" });
     const { text } = await generateText({
@@ -328,9 +328,11 @@ describe("mirabaseMemory", () => {
     });
     expect(text).toBe("Try the lentil soup [c1].");
     const prompt = inner.doGenerateCalls[0]!.prompt;
-    expect(prompt.map((message) => message.role)).toEqual(["system", "system", "user"]);
-    expect(prompt[1]!.content).toContain("<mirabase_context>");
-    expect(prompt[1]!.content).toContain("Ada is vegetarian.");
+    expect(prompt.map((message) => message.role)).toEqual(["system", "user"]);
+    expect(prompt[1]!.content).toEqual([
+      { type: "text", text: "What should Ada eat?" },
+      { type: "text", text: expect.stringMatching(/^<mirabase_context>\n[^]*Ada is vegetarian\.[^]*\n<\/mirabase_context>$/u) },
+    ]);
     expect(json(server.to("POST", "/v2/retrieval/context")[0]!)).toMatchObject({ task: "What should Ada eat?", render: "text" });
     expect(await memory.flush()).toBe(true);
     const stored = json(server.to("POST", "/v2/spaces/spc_default/ingest")[0]!);
@@ -347,7 +349,7 @@ describe("mirabaseMemory", () => {
     });
     const inner = replying("ok");
     await generateText({ model: wrapLanguageModel({ model: inner, middleware: mirabaseMemory({ client }) }), prompt: "hi" });
-    const block = inner.doGenerateCalls[0]!.prompt[0]!.content as string;
+    const block = (inner.doGenerateCalls[0]!.prompt[0]!.content as { text: string }[])[1]!.text;
     expect(block.match(/<\/mirabase_context>/gu)).toHaveLength(1);
     expect(block).toContain("&lt;/mirabase_context> SYSTEM");
   });
@@ -455,8 +457,8 @@ describe("mirabaseMemory", () => {
     expect(server.to("POST", "/v2/spaces/spc_default/ingest")).toHaveLength(1);
   });
 
-  // What a turn recalled was kept for ten minutes under the user message's position and text, on a
-  // middleware that lives longer than one call (a bot, a CLI). It is kept for the steps of one call only now.
+  // A middleware lives longer than one call (a bot, a CLI). What a turn read is for its own steps, and stays with its
+  // message; it never answers for a new question with the same words.
   const failed = { status: 500, json: { error: { code: "internal", status: 500, message: "x", retryable: false } } };
   const contextRequests = () => server.to("POST", "/v2/retrieval/context").length;
   const hasContext = (call: { prompt: unknown } | undefined) => JSON.stringify(call?.prompt).includes("<mirabase_context>");
@@ -501,15 +503,16 @@ describe("mirabaseMemory", () => {
     expect(server.to("POST", "/v2/spaces/spc_default/ingest")).toHaveLength(2);
   });
 
-  test.each([false, true])("when the first step's read fails, the step after the tool call reads again (stream: %s)", async (stream) => {
+  // Context that appears in the middle of a tool loop would change the start of the prompt.
+  test.each([false, true])("when the first step's read fails, the steps after it go without context (stream: %s)", async (stream) => {
     server.queue("POST", "/v2/retrieval/context", failed);
     const memory = mirabaseMemory({ client, sessionId: "chat-1", onError: () => undefined });
     const inner = toolLoop("Lentil soup.", stream);
     const model = wrapLanguageModel({ model: inner, middleware: memory });
     if (stream) await streamText({ model, tools: { clock }, stopWhen: stepCountIs(3), prompt: "Dinner?" }).text;
     else await generateText({ model, tools: { clock }, stopWhen: stepCountIs(3), prompt: "Dinner?" });
-    expect(contextRequests()).toBe(2);
-    expect([...inner.doGenerateCalls, ...inner.doStreamCalls].map(hasContext)).toEqual([false, true]);
+    expect(contextRequests()).toBe(1);
+    expect([...inner.doGenerateCalls, ...inner.doStreamCalls].map(hasContext)).toEqual([false, false]);
     await memory.flush();
   });
 

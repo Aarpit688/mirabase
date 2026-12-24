@@ -54,7 +54,7 @@ describe("MirabaseMemoryProcessor", () => {
       .route("POST", "/v2/spaces/spc_default/ingest", { json: receipt });
   });
 
-  test("an agent gets the context as a system message, and the turn is stored", async () => {
+  test("an agent gets the context at the end of the user message, and the turn is stored", async () => {
     const model = replying("Lentil soup [c1].") as MockLanguageModelV3;
     const memory = mirabaseMemory({ client, sessionId: "chat-1" });
     const agent = new Agent({
@@ -67,9 +67,12 @@ describe("MirabaseMemoryProcessor", () => {
     });
     const result = await agent.generate("What should Ada eat?");
     expect(result.text).toBe("Lentil soup [c1].");
-    const prompt = JSON.stringify(model.doGenerateCalls[0]?.prompt ?? model.doStreamCalls[0]?.prompt);
-    expect(prompt).toContain("<mirabase_context>");
-    expect(prompt).toContain("Ada is vegetarian.");
+    const prompt = model.doGenerateCalls[0]?.prompt ?? model.doStreamCalls[0]?.prompt ?? [];
+    expect(prompt.map((message) => message.role)).toEqual(["system", "user"]);
+    expect(prompt[1]?.content).toMatchObject([
+      { type: "text", text: "What should Ada eat?" },
+      { type: "text", text: expect.stringMatching(/^<mirabase_context>\n[^]*Ada is vegetarian\.[^]*\n<\/mirabase_context>$/u) },
+    ]);
     await eventually(() => server.to("POST", "/v2/spaces/spc_default/ingest").length === 1);
     expect(await memory.flush()).toBe(true);
     const stored = json(server.to("POST", "/v2/spaces/spc_default/ingest")[0]!);

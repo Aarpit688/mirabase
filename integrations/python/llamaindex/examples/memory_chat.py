@@ -1,4 +1,4 @@
-"""LlamaIndex ``Memory`` with Mirabase as its long-term memory block: what one process learns, a fresh one recalls.
+"""LlamaIndex ``Memory`` with Mirabase as its long-term memory: what one process learns, a fresh one recalls.
 
     export MIRABASE_API_KEY=...          # and MIRABASE_API_URL for a local stack
     uv run --python 3.13 python examples/memory_chat.py session ada     # a short chat, then the flush
@@ -16,11 +16,10 @@ import asyncio
 import sys
 
 from llama_index.core.llms import ChatMessage
-from llama_index.core.memory import Memory
 from llama_index.core.storage.chat_store.base_db import MessageStatus
 from mirabase import Mirabase
 
-from mirabase_llamaindex import MirabaseMemoryBlock
+from mirabase_llamaindex import MirabaseMemory, MirabaseMemoryBlock
 
 CHAT = [
     ("user", "Hi, I'm Ada. I am vegetarian and I don't eat mushrooms."),
@@ -32,15 +31,15 @@ CHAT = [
 ]
 
 
-def memory_for(user: str, session_id: str) -> tuple[Memory, MirabaseMemoryBlock]:
+def memory_for(user: str, session_id: str) -> tuple[MirabaseMemory, MirabaseMemoryBlock]:
     # One Space per end user: nothing one user says is read back for another.
     block = MirabaseMemoryBlock(Mirabase().space_for(f"llamaindex-demo-{user}"), budget_tokens=800)
     # A small buffer, so this short chat overflows it: the oldest turns are flushed to the block as it goes.
-    memory = Memory.from_defaults(session_id=session_id, token_limit=60, memory_blocks=[block])
+    memory = MirabaseMemory.from_defaults(session_id=session_id, token_limit=60, memory_blocks=[block])
     return memory, block
 
 
-async def end_session(memory: Memory, block: MirabaseMemoryBlock) -> None:
+async def end_session(memory: MirabaseMemory, block: MirabaseMemoryBlock) -> None:
     """Hand the turns still in the short-term buffer to Mirabase: ``Memory`` only flushes what overflows it."""
     remaining = await memory.aget_all(status=MessageStatus.ACTIVE)
     await block.aput(remaining, session_id=memory.session_id)

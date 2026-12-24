@@ -226,8 +226,8 @@ class Simple(unittest.TestCase):
             return "Friday [c1]."
 
         self.assertEqual(memory.run(MESSAGES, model), "Friday [c1].")
-        self.assertEqual([m["role"] for m in seen["messages"]], ["system", "system", "user"])
-        self.assertEqual(seen["messages"][1]["content"], seen["context"])
+        self.assertEqual([m["role"] for m in seen["messages"]], ["system", "user"])
+        self.assertEqual(seen["messages"][1]["content"], f"When do we ship?\n\n{seen['context']}")
         self.assertIn("<mirabase_context>", seen["context"])
         self.assertEqual(len(MESSAGES), 2)
         self.assertTrue(memory.flush(5))
@@ -268,9 +268,9 @@ class Simple(unittest.TestCase):
         self.assertEqual(self.server.to("POST", INGEST), [])
 
         async def model(messages: list[Any], context: str | None) -> str:
-            return f"{len(messages)}"
+            return f"{'<mirabase_context>' in messages[-1]['content']}"
 
-        self.assertEqual(asyncio.run(memory.arun(MESSAGES, model, mirabase={"session_id": "s2"})), "3")
+        self.assertEqual(asyncio.run(memory.arun(MESSAGES, model, mirabase={"session_id": "s2"})), "True")
         self.assertEqual(self.body(INGEST)["session_id"], "s2")
 
 

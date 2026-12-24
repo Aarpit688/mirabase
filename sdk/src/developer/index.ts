@@ -65,11 +65,13 @@ export {
   type SearchOptions,
   type SearchResource,
 } from "./knowledge.js";
+export type { ConversationIdentity, SavedContext } from "./context-turns.js";
 export {
   type AnthropicLike,
   type AutoMemory,
   autoMemory,
   type ChatMessage,
+  type ConversationOptions,
   type MemoryBackend,
   type MemoryCallOptions,
   type MemoryHandle,

@@ -64,9 +64,32 @@ Template for each release. Keep the headings in this order and leave out the emp
   `GET /v2/billing/balance`, Mirabase Cloud only) are now `pro`, `growth` and `business` instead of `starter`, `builder`
   and `scale`. Code that compares these ids needs the new values; the field is still a string. Paid plans had not opened
   when the ids changed, so no account was on an old one.
+- Memory around model calls: context goes at the end of the user message it was read for, not into the system prompt, and
+  later requests of the conversation send it there again. This is `wrapOpenAI`, `wrapAnthropic` and `autoMemory`
+  (TypeScript), `wrap_openai`, `wrap_anthropic` and `auto_memory` (Python), `@mirabase/vercel-ai` and `@mirabase/mastra`.
+  As long as a conversation only grows at its end, each request is now a complete prefix of the next one, so the model
+  provider's prompt cache stays usable; before, every question changed the start of the prompt. There is no option to
+  set. Earlier context stays in the request, so a long conversation has more input tokens than before; without the
+  provider's cache it costs more. To migrate:
+  - Code or tests that look for `<mirabase_context>` in the system prompt find it in the user messages.
+  - `autoMemory` and `auto_memory`: the second argument of your function is this question's context. It is already in the
+    messages; do not put it into the system prompt too.
+  - Give each conversation its own `sessionId` (`session_id`), and keep the wrapper, middleware or processor. If every
+    request makes a new one, or the conversation can move to another server, use `saveContext()` and `restoreContext()`
+    (`save_context()` and `restore_context()`). Without that, earlier messages go out without their context, and
+    Anthropic can refuse a request that replays thinking blocks (400).
+  - `@mirabase/vercel-ai`: when the read of a tool loop's first step fails, the later steps no longer read again.
+  - `@mirabase/mastra`: the context is added in `processLLMRequest`; `processInput` is gone.
+  - Update the SDK and the integration packages together: the integrations of 0.11 accept only an SDK of 0.11.
 
 ### Added
 
+- TypeScript SDK, `@mirabase/vercel-ai` and `@mirabase/mastra`: `saveContext()` and `restoreContext()` carry the context sent
+  so far in a conversation over a restart or to another server, as plain JSON that holds memory text. The Python SDK has
+  the same as `save_context()` and `restore_context()`, and `asave_context()` and `arestore_context()` for `asyncio`. A
+  state can be restored only by the SDK that wrote it.
+- `mirabase-llamaindex`: `MirabaseMemory`, LlamaIndex's `Memory` that puts the context of a `MirabaseMemoryBlock` at the
+  end of the user message it was read for and keeps it there in later requests.
 - Search hits and context items have an optional `index_failed` (only `true`, next to `freshness: "pending_index"`):
   indexing that version failed, and it is found by its words only. `fields` on a search accepts the name, and the
   TypeScript, Python and Go SDKs have it.

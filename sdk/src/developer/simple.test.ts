@@ -209,8 +209,7 @@ describe("autoMemory", () => {
       return "Friday [c1].";
     });
     expect(reply).toBe("Friday [c1].");
-    expect(seen.map((message) => message.role)).toEqual(["system", "system", "user"]);
-    expect(seen[1]?.content).toBe(context);
+    expect(seen).toEqual([messages[0], { role: "user", content: `When do we ship?\n\n${String(context)}` }]);
     expect(context).toContain("<mirabase_context>");
     expect(messages).toHaveLength(2);
     expect(await memory.flush()).toBe(true);

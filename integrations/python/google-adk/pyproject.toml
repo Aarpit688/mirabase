@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Mirabase" }]
 requires-python = ">=3.11"
-dependencies = ["mirabase>=0.11.8,<0.12", "google-adk>=2.16,<3"]
+dependencies = ["mirabase>=0.11.8,<0.13", "google-adk>=2.16,<3"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",

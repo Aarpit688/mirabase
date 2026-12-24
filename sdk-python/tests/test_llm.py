@@ -42,6 +42,15 @@ def ask(text: str = "When do we ship?") -> dict[str, Any]:
     return {"role": "user", "content": text}
 
 
+def told(text: str = "When do we ship?", block: str = BLOCK) -> dict[str, Any]:
+    """The same message as the model gets it: with the context at its end."""
+    return {"role": "user", "content": f"{text}\n\n{block}"}
+
+
+def told_claude(text: str = "When do we ship?", block: str = BLOCK) -> dict[str, Any]:
+    return {"role": "user", "content": [{"type": "text", "text": text}, {"type": "text", "text": block}]}
+
+
 def chat_reply(content: str | None, **extra: Any) -> dict[str, Any]:
     return {"id": "chatcmpl_1", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content, **extra}}]}
 
@@ -227,7 +236,7 @@ class Base(unittest.TestCase):
 
 
 class OpenAIContext(Base):
-    def test_adds_one_system_message_after_the_callers_and_leaves_their_objects_alone(self) -> None:
+    def test_adds_context_at_the_end_of_the_last_user_message_and_leaves_the_callers_objects_alone(self) -> None:
         fake = FakeOpenAI()
         openai = self.openai(fake)
         messages = [
@@ -242,23 +251,21 @@ class OpenAIContext(Base):
         self.assertEqual(reply, chat_reply("Friday."))
         self.assertEqual(self.sent(CONTEXT), [{"task": "When do we ship?", "render": "compact", "budget_tokens": 2500, "space_ids": ["spc_default"]}])
         forwarded = fake.completions.calls[0]
-        self.assertEqual(forwarded["messages"], [before[0], {"role": "system", "content": BLOCK}, *before[1:]])
+        last = {"role": "user", "content": [*before[3]["content"], {"type": "text", "text": BLOCK}]}
+        self.assertEqual(forwarded["messages"], [*before[:3], last])
         # Other parameters are forwarded unchanged, without the overrides or anything of the wrapper's.
         self.assertEqual({key: value for key, value in forwarded.items() if key != "messages"}, {"model": "gpt-test", "timeout": 5})
         # The caller's list and the dicts inside it are untouched.
         self.assertEqual(messages, before)
         self.assertIsNot(forwarded["messages"], messages)
 
-    def test_goes_first_without_a_system_message_and_follows_developer(self) -> None:
+    def test_leaves_system_and_developer_messages_as_they_are(self) -> None:
         fake = FakeOpenAI()
         openai = self.openai(fake, retain=False)
         openai.chat.completions.create(model="m", messages=[ask()])
         openai.chat.completions.create(model="m", messages=({"role": "developer", "content": "Rules."}, ask()))
-        self.assertEqual(fake.completions.calls[0]["messages"], [{"role": "system", "content": BLOCK}, ask()])
-        self.assertEqual(
-            fake.completions.calls[1]["messages"],
-            [{"role": "developer", "content": "Rules."}, {"role": "developer", "content": BLOCK}, ask()],
-        )
+        self.assertEqual(fake.completions.calls[0]["messages"], [told()])
+        self.assertEqual(fake.completions.calls[1]["messages"], [{"role": "developer", "content": "Rules."}, told()])
 
     def test_adds_nothing_without_user_text_or_when_the_pack_is_empty(self) -> None:
         fake = FakeOpenAI()
@@ -284,7 +291,7 @@ class OpenAIContext(Base):
         self.server.queue("POST", CONTEXT, {"json": pack(items=[], memory_view=view)})
         long = "前" * 1500 + "😀" + "x" * 10
         openai.chat.completions.create(model="m", messages=[ask(long)])
-        self.assertEqual(len(fake.completions.calls[0]["messages"]), 2)
+        self.assertEqual(fake.completions.calls[0]["messages"], [told(long)])
         task = self.sent(CONTEXT)[0]["task"]
         self.assertEqual(len(task), 1000)
         self.assertTrue(task.endswith("😀" + "x" * 10))
@@ -295,7 +302,7 @@ class OpenAIContext(Base):
         for_task = {"sections": [{"kind": "fact", "text": "Severely allergic to peanuts."}]}
         self.server.queue("POST", CONTEXT, {"json": pack(items=[], memory_for_task=for_task)})
         openai.chat.completions.create(model="m", messages=[ask()])
-        self.assertEqual(len(fake.completions.calls[0]["messages"]), 2)
+        self.assertEqual(fake.completions.calls[0]["messages"], [told()])
 
     def test_messages_given_as_a_one_shot_iterator_reach_the_provider_whole(self) -> None:
         fake = FakeOpenAI()
@@ -303,7 +310,7 @@ class OpenAIContext(Base):
         openai.chat.completions.create(model="m", messages=iter([{"role": "system", "content": "Be brief."}, ask()]))
         self.assertEqual(
             fake.completions.calls[0]["messages"],
-            [{"role": "system", "content": "Be brief."}, {"role": "system", "content": BLOCK}, ask()],
+            [{"role": "system", "content": "Be brief."}, told()],
         )
 
     def test_messages_and_replies_may_be_sdk_objects(self) -> None:
@@ -396,7 +403,7 @@ class OpenAIRetain(Base):
         # prefix stable.
         self.assertEqual(len(self.sent(CONTEXT)), 1)
         for call in fake.completions.calls:
-            self.assertEqual(call["messages"][0], {"role": "system", "content": BLOCK})
+            self.assertEqual(call["messages"][0], told())
         # The tool-only call stores nothing; the user's message is stored once with the first text reply, then only the
         # assistant's. Tool inputs and outputs are never stored.
         self.assertEqual(
@@ -601,7 +608,7 @@ class OpenAIStreaming(Base):
         fake = FakeOpenAI(lambda _request: source)
         openai = self.openai(fake)
         stream = openai.chat.completions.create(model="m", stream=True, messages=[ask()])
-        self.assertEqual(fake.completions.calls[0]["messages"][0], {"role": "system", "content": BLOCK})
+        self.assertEqual(fake.completions.calls[0]["messages"], [told()])
         self.assertIs(fake.completions.calls[0]["stream"], True)
         # Everything else on the stream still works.
         self.assertEqual(stream.response, "raw response")
@@ -697,34 +704,23 @@ class BehavesLikeTheOriginal(Base):
 
 
 class Anthropic(Base):
-    def test_appends_to_a_system_string_to_system_blocks_and_sets_it_when_absent(self) -> None:
+    def test_adds_context_to_the_user_message_and_never_touches_system(self) -> None:
         fake = FakeAnthropic()
         anthropic = self.anthropic(fake, retain=False)
         base = {"model": "claude-test", "max_tokens": 100, "messages": [ask()]}
+        sent = {**base, "messages": [told_claude()]}
 
         anthropic.messages.create(**base, system="Be brief.")
-        self.assertEqual(fake.messages.calls[0], {**base, "system": f"Be brief.\n\n{BLOCK}"})
+        self.assertEqual(fake.messages.calls[0], {**sent, "system": "Be brief."})
 
         blocks = [{"type": "text", "text": "Be brief."}, {"type": "text", "text": "Long reference.", "cache_control": {"type": "ephemeral"}}]
-        before = copy.deepcopy(blocks)
         anthropic.messages.create(**base, system=blocks)
-        # Appended last: the caller's blocks with cache breakpoints stay in front unchanged, and the caller's list does
-        # not grow.
-        self.assertEqual(fake.messages.calls[1]["system"], [*before, {"type": "text", "text": BLOCK}])
-        self.assertEqual(blocks, before)
+        self.assertEqual(fake.messages.calls[1], {**sent, "system": blocks})
+        self.assertIs(fake.messages.calls[1]["system"], blocks)
 
         anthropic.messages.create(**base)
-        self.assertEqual(fake.messages.calls[2], {**base, "system": BLOCK})
-
-        class NotGiven:
-            """The SDK's marker for an argument that was not given: falsy, and not None."""
-
-            def __bool__(self) -> bool:
-                return False
-
-        anthropic.messages.create(**base, system=NotGiven())
-        self.assertEqual(fake.messages.calls[3]["system"], BLOCK)
-        self.assertEqual(len(self.sent(CONTEXT)), 4)
+        self.assertEqual(fake.messages.calls[2], sent)
+        self.assertEqual(len(self.sent(CONTEXT)), 3)
         self.assertEqual(base["messages"], [ask()])
 
     def test_the_task_is_the_users_text_not_a_tool_result_and_only_reply_text_is_stored(self) -> None:
@@ -757,7 +753,10 @@ class Anthropic(Base):
             ],
         )
         self.assertEqual(self.sent(CONTEXT), [{"task": "When do we ship?", "render": "compact", "budget_tokens": 2500, "space_ids": ["spc_default"]}])
-        self.assertEqual(fake.messages.calls[1]["system"], BLOCK)
+        with_context = {"role": "user", "content": [*opening["content"], {"type": "text", "text": BLOCK}]}
+        self.assertEqual([call["messages"][0] for call in fake.messages.calls], [with_context, with_context])
+        # Tool results are `user` messages too, and get nothing.
+        self.assertEqual(fake.messages.calls[1]["messages"][2]["content"], [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "tool output"}])
         self.assertEqual(
             self.stored(), [["user: When do we ship?", "assistant: I'll look that up."], ["assistant: It ships on Friday."]]
         )
@@ -793,7 +792,8 @@ class Anthropic(Base):
             fake = FakeAnthropic(lambda _request, shape=shape: FakeStream(shape))
             anthropic = self.anthropic(fake)
             stream = anthropic.messages.create(model="c", max_tokens=100, stream=True, system="Be brief.", messages=[ask()])
-            self.assertEqual(fake.messages.calls[0]["system"], f"Be brief.\n\n{BLOCK}")
+            self.assertEqual(fake.messages.calls[0]["system"], "Be brief.")
+            self.assertEqual(fake.messages.calls[0]["messages"], [told_claude()])
             seen = list(stream)
             self.assertEqual(len(seen), len(shape))
             for got, expected in zip(seen, shape):
@@ -821,7 +821,7 @@ class AsyncClients(Base):
             return await openai.chat.completions.create(model="m", messages=[ask()], mirabase={"session_id": "sess-9"})
 
         self.assertEqual(asyncio.run(run()), chat_reply("Friday."))
-        self.assertEqual(fake.completions.calls[0], {"model": "m", "messages": [{"role": "system", "content": BLOCK}, ask()]})
+        self.assertEqual(fake.completions.calls[0], {"model": "m", "messages": [told()]})
         self.assertEqual(self.stored(), [["user: When do we ship?", "assistant: Friday."]])
         self.assertEqual(self.sent(INGEST)[0]["session_id"], "sess-9")
 
@@ -835,7 +835,8 @@ class AsyncClients(Base):
             return await anthropic.messages.create(model="c", max_tokens=100, system="Be brief.", messages=[ask()])
 
         self.assertEqual(asyncio.run(run()), claude_reply("Friday."))
-        self.assertEqual(fake.messages.calls[0]["system"], f"Be brief.\n\n{BLOCK}")
+        self.assertEqual(fake.messages.calls[0]["system"], "Be brief.")
+        self.assertEqual(fake.messages.calls[0]["messages"], [told_claude()])
         self.assertEqual(self.stored(), [["user: When do we ship?", "assistant: Friday."]])
 
     def test_async_streaming_passes_events_through_and_stores_at_the_end(self) -> None:

@@ -15,7 +15,7 @@ requires-python = ">=3.11,<3.14"
 # jinja2: `import crewai` imports it (crewai.flow.visualization), but CrewAI 1.15.53 stopped installing it: it came with
 # instructor, which that release moved to the `litellm` extra. Declared here so that the package installs and imports
 # with CrewAI 1.15.53 and later; with earlier releases instructor already brings the same versions.
-dependencies = ["mirabase>=0.11.8,<0.12", "crewai>=1.15.42,<2", "jinja2>=3.1.4,<4"]
+dependencies = ["mirabase>=0.11.8,<0.13", "crewai>=1.15.42,<2", "jinja2>=3.1.4,<4"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",

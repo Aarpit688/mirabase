@@ -13,7 +13,7 @@ license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Mirabase" }]
 requires-python = ">=3.11"
 # Hermes itself is not a dependency: it loads this package into its own environment.
-dependencies = ["mirabase>=0.11.8,<0.12"]
+dependencies = ["mirabase>=0.11.8,<0.13"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",

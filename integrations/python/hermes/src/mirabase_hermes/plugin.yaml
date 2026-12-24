@@ -3,4 +3,4 @@ name: mirabase
 version: 0.11.8
 description: Long-term memory from Mirabase, shared with your other agents and with a source for each fact.
 python_dependencies:
-  - mirabase>=0.11.8,<0.12
+  - mirabase>=0.11.8,<0.13

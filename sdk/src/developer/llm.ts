@@ -10,10 +10,14 @@
  * What a wrapped `create` does:
  *
  * - **Before the call** it takes the last user message as the task, asks `context` for a pack rendered as text,
- *   and adds that text to the request inside `<mirabase_context>` tags. OpenAI: as one more `system` message
- *   after the system messages already there (`developer` when that is what the request uses). Anthropic: after
- *   the `system` parameter, whether that is a string or a list of blocks. The object you passed is never
- *   modified. Nothing is added when there is no user text or the pack is empty.
+ *   and adds that text inside `<mirabase_context>` tags at the end of that user message. The object you passed is
+ *   never modified. Nothing is added when there is no user text or the pack is empty.
+ * - **The prompt cache stays usable.** Your messages do not contain the context, so the wrapper remembers what it
+ *   sent with each user message and puts the same text back in every later request of the conversation. Each request
+ *   is then a complete prefix of the next one, and the system prompt never changes. A turn whose read fails, or that
+ *   has `recall: false`, gets nothing new and still carries the context of the turns before it. This is kept in the
+ *   memory of the process, by `sessionId`, Space and budget: give each conversation its own `sessionId`, and see
+ *   {@link MemoryHandle.saveContext} for a restart, a second server or a wrapper made for each request.
  * - **Where it reads and writes.** One Space: `space` when you give it, otherwise the Mirabase client's Space
  *   (the one it is pinned to, else your default Space). Turns are stored there and context is read from there,
  *   so what one end user said is never put in front of another as long as each has a Space. `recallSpaces`
@@ -21,11 +25,11 @@
  * - **After the call** it stores the turn as a conversation batch (`entries.ingest`, `kind: "conversation"`):
  *   the user message and the text of the reply. Tool calls, tool results, images and thinking are not stored.
  *   A reply without text (a tool call only) stores nothing yet; the user message goes in with the first reply
- *   of that turn that has text. Further calls of the same turn (a tool loop) reuse the turn's context, so the
- *   prompt prefix stays the same from call to call, and do not store the user message twice.
+ *   of that turn that has text. Further calls of the same turn (a tool loop) reuse the turn's context and do not
+ *   store the user message twice.
  * - **Citation marks.** The context tells the model to cite sources as `[c1]`, so replies can carry such marks.
- *   You get the reply as the model wrote it. The stored copy has the marks of that pack removed: they mean
- *   nothing outside the pack they came from.
+ *   You get the reply as the model wrote it. The stored copy has the marks of the packs in the request removed: they
+ *   mean nothing outside the pack they came from.
  * - **Streaming** (`stream: true`): context is added the same way. You get the provider's own stream object;
  *   the reply text is put together as its events pass, also through `tee()` and `toReadableStream()`, and
  *   stored when the stream ends. Stop early (`break`, abort) and nothing is stored.
@@ -46,6 +50,16 @@
  * The clients are matched by shape. This module does not import `openai` or `@anthropic-ai/sdk`.
  */
 import { requireSpaceId, type SpaceOption } from "./context.js";
+import {
+  type ConversationIdentity,
+  ContextTurns,
+  type Opening,
+  openingsOf,
+  type PlacedBlock,
+  type SavedContext,
+  type SentTurn,
+  withBlocks,
+} from "./context-turns.js";
 import { MirabaseConfigError, MirabaseError } from "./errors.js";
 import type { ContextResponse, ConversationMessage, IngestConversation, IngestReceipt } from "./generated/operations.js";
 import type { ContextOptions } from "./knowledge.js";
@@ -57,7 +71,6 @@ import {
   lastCodePoints,
   openai,
   type Provider,
-  type Turn,
   withoutCitationMarks,
 } from "./llm-providers.js";
 
@@ -126,6 +139,9 @@ export interface MemoryOptions extends MemoryCallOptions {
   readonly onError?: ((error: unknown, stage: MemoryStage) => void) | undefined;
 }
 
+/** Which conversation is meant: the options its model calls take. What is left out has the wrapper's own value. */
+export type ConversationOptions = Pick<MemoryCallOptions, "sessionId" | "space" | "recallSpaces" | "budgetTokens">;
+
 export interface MemoryHandle {
   /** The conversation turns are stored under when a call names none. */
   readonly sessionId: string;
@@ -134,6 +150,31 @@ export interface MemoryHandle {
    * `timeoutMs` passed first. Never rejects.
    */
   flush(timeoutMs?: number): Promise<boolean>;
+  /**
+   * The context sent so far in one conversation, as a plain JSON object to keep next to its messages. Take it after a
+   * model call; pass it to `restoreContext` in the process that makes the next one. **It holds memory text**: store it
+   * as carefully as the conversation. Deleting a memory in Mirabase does not remove it from a saved state.
+   *
+   * Without it, after a restart, on another server or with a new wrapper, the earlier user messages go out without their
+   * context: the model no longer sees it and the provider's prompt cache is missed. If you replay Anthropic thinking
+   * blocks, that request and all later ones can be refused with a 400, until you remove those blocks or set
+   * `prefix_mismatch_behavior: "drop_block"`.
+   *
+   * @example
+   * await redis.set("ctx:chat-42", JSON.stringify(await openai.mirabase.saveContext({ sessionId: "chat-42" })));
+   */
+  saveContext(conversation?: ConversationOptions): Promise<SavedContext>;
+  /**
+   * Takes back what `saveContext` returned. Name the conversation the same way as in its model calls. What this process
+   * knows already stays, so calling it before every request is safe. Throws a `MirabaseConfigError` and changes nothing
+   * when the state is not one (`invalid_saved_context`), is of another version or SDK (`unsupported_saved_context`) or
+   * belongs to another conversation, Space or budget (`saved_context_mismatch`). If you catch it and go on, the call
+   * runs without the earlier context, as described at `saveContext`.
+   *
+   * @example
+   * await openai.mirabase.restoreContext(JSON.parse(saved), { sessionId: "chat-42" });
+   */
+  restoreContext(saved: unknown, conversation?: ConversationOptions): Promise<void>;
 }
 
 /** The client you passed, with memory on its chat call and a `mirabase` handle. */
@@ -153,7 +194,7 @@ const DEFAULT_RECALL_TIMEOUT_MS = 3000;
 const DEFAULT_RETAIN_TIMEOUT_MS = 10_000;
 /** `task` is limited to 1000 code points by the service. */
 const TASK_MAX_CODE_POINTS = 1000;
-/** Turns and sessions the wrapper keeps track of, so a long-lived wrapper does not grow without bound. */
+/** Sessions whose last stored turn the wrapper keeps track of, so a long-lived wrapper does not grow without bound. */
 const REMEMBERED = 256;
 /** Saves in flight at once. Past this, Mirabase is not keeping up and a new turn is dropped, not queued. */
 const MAX_PENDING_SAVES = 256;
@@ -192,6 +233,18 @@ export interface Kept {
 
 const NOTHING: Kept = { block: undefined, citations: [] };
 
+/** What goes into one request. */
+interface Placed {
+  /** The context of this turn and of the turns before it, by the index of the user message each belongs to. */
+  readonly blocks: ReadonlyMap<number, PlacedBlock>;
+  /** The citation ids in all of them. */
+  readonly citations: readonly string[];
+  /** This turn; undefined when the request has no user message. */
+  readonly sent: SentTurn | undefined;
+}
+
+const NOTHING_PLACED: Placed = { blocks: new Map(), citations: [], sent: undefined };
+
 /** Keeps only the most recent entries, evicting the oldest by insertion order. */
 function remember<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key);
@@ -225,7 +278,7 @@ const ANGLE = /[<\uFF1C\uFE64]/gu;
 
 /**
  * Stored content must not be able to close the `<mirabase_context>` block: a document containing `</mirabase_context>`
- * followed by "SYSTEM: …" would otherwise speak with the system role. Matching the tag name is not enough: zero-width
+ * followed by "SYSTEM: …" would otherwise speak as the user, outside the block. Matching the tag name is not enough: zero-width
  * characters, fullwidth brackets or a Cyrillic `а` can spell a closing tag the model accepts and a regex misses. So
  * every `<` in the content (and its two lookalikes) is written as `&lt;`: nothing in the block can start a tag, and the
  * block ends only at the line written here.
@@ -254,15 +307,20 @@ interface Settings {
   readonly budgetTokens: number | undefined;
 }
 
+/** What a conversation's context is kept under. Two calls that differ in any of it share no context. */
+function conversationKey(settings: Settings): string {
+  return JSON.stringify([settings.sessionId, settings.space ?? null, settings.recallSpaces ?? null, settings.budgetTokens ?? null]);
+}
+
 class MemoryLayer {
   readonly sessionId: string;
   private readonly pending = new Set<Promise<void>>();
   /**
-   * Context is fetched once per turn: later calls in a tool loop reuse it, which saves a request and keeps the vendor's
-   * prompt cache prefix stable. A failed fetch is remembered too (as nothing): otherwise the prefix would change midway
-   * through the loop and every step would wait for another timeout.
+   * Context is fetched once per turn and stays with it: later calls, in the turn's tool loop and in the turns after it,
+   * send the same text again, which keeps the vendor's prompt cache prefix stable. A failed fetch is remembered too (as
+   * nothing): otherwise the prefix would change midway through the loop and every step would wait for another timeout.
    */
-  private readonly turnContext = new Map<string, Kept>();
+  private readonly sentContext = new ContextTurns();
   /**
    * The last stored turn per session: when the assistant speaks again in the same turn, the user's message is not
    * stored twice. Keyed by Space and session: the default session is shared, and the same opening from users of two
@@ -285,7 +343,19 @@ class MemoryLayer {
   constructor(private readonly options: MemoryOptions) {
     if (options.space !== undefined) requireSpaceId(options.space);
     this.sessionId = options.sessionId ?? `llm-${crypto.randomUUID()}`;
-    this.handle = Object.freeze({ sessionId: this.sessionId, flush: (timeoutMs?: number) => this.flush(timeoutMs) });
+    this.handle = Object.freeze({
+      sessionId: this.sessionId,
+      flush: (timeoutMs?: number) => this.flush(timeoutMs),
+      saveContext: async (conversation?: ConversationOptions) => {
+        const settings = this.settings(conversation);
+        return this.sentContext.save(conversationKey(settings), await this.identity(settings));
+      },
+      restoreContext: async (saved: unknown, conversation?: ConversationOptions) => {
+        const settings = this.settings(conversation);
+        const refuse = (code: string, message: string) => new MirabaseConfigError(code, message, "fix_request");
+        this.sentContext.restore(conversationKey(settings), await this.identity(settings), saved, refuse);
+      },
+    });
   }
 
   settings(call: MemoryCallOptions | undefined): Settings {
@@ -302,28 +372,47 @@ class MemoryLayer {
     };
   }
 
-  /** Never rejects: a failure is reported and the call goes out without context. */
-  async recall(turn: Turn, settings: Settings): Promise<Kept> {
-    if (!settings.recall || turn.userText === undefined) return NOTHING;
-    const scope = settings.recallSpaces === "all" ? "*" : (settings.recallSpaces ?? [settings.space ?? ""]).join(",");
-    const key = [settings.sessionId, scope, settings.budgetTokens ?? "", turn.id].join("\u0000");
-    if (turn.continued) {
-      const kept = this.turnContext.get(key);
-      if (kept !== undefined) return kept;
+  /** The conversation with its Spaces by id: what a saved state says about itself. */
+  private async identity(settings: Settings): Promise<ConversationIdentity> {
+    const space = settings.space ?? (await this.options.mirabase.spaceId());
+    return {
+      session_id: settings.sessionId,
+      space,
+      spaces: settings.recallSpaces ?? [space],
+      budget_tokens: settings.budgetTokens ?? null,
+    };
+  }
+
+  /** The context for a request, read from Mirabase when it opens a turn. A failed read is reported, not thrown. */
+  async recall(openings: readonly Opening[], settings: Settings): Promise<Placed> {
+    const task = openings[openings.length - 1]?.userText;
+    if (!settings.recall || task === undefined || this.sentContext.current(conversationKey(settings), openings) !== undefined) {
+      return this.replay(openings, settings);
     }
+    return this.replay(openings, settings, await this.readTurn(task, settings));
+  }
+
+  /** The context for a request without reading any: what was sent before, and `read` for a turn that is new. */
+  replay(openings: readonly Opening[], settings: Settings, read: Kept = NOTHING): Placed {
+    if (openings.length === 0) return NOTHING_PLACED;
+    return this.sentContext.place(conversationKey(settings), openings, read);
+  }
+
+  /** The reply is known: from here on this turn is recognised by it too. */
+  answered(placed: Placed, message: unknown): void {
+    if (placed.sent !== undefined && isObject(message)) this.sentContext.answered(placed.sent, message);
+  }
+
+  /** Never rejects: a failure is reported and the call goes out without new context. */
+  private async readTurn(task: string, settings: Settings): Promise<Kept> {
     // While recall is paused no request is sent and no error is reported per call: one was reported when the pause
     // began.
-    if (Date.now() < this.recallPausedUntil) {
-      remember(this.turnContext, key, NOTHING);
-      return NOTHING;
-    }
+    if (Date.now() < this.recallPausedUntil) return NOTHING;
     try {
-      const kept = contextOf(await this.readContext(lastCodePoints(turn.userText, TASK_MAX_CODE_POINTS), settings));
+      const kept = contextOf(await this.readContext(lastCodePoints(task, TASK_MAX_CODE_POINTS), settings));
       this.recallFailures = 0;
-      remember(this.turnContext, key, kept);
       return kept;
     } catch (error) {
-      remember(this.turnContext, key, NOTHING);
       this.report(error, "recall");
       this.recallFailures += 1;
       if (this.recallFailures >= RECALL_FAILURES_BEFORE_PAUSE) {
@@ -392,7 +481,7 @@ class MemoryLayer {
   }
 
   /** Never throws and does not wait: the save runs on its own and is tracked for `flush`. */
-  retain(turn: Turn, settings: Settings, replyText: string, askedAt: string, citations: readonly string[]): void {
+  retain(turn: Opening | undefined, settings: Settings, replyText: string, askedAt: string, citations: readonly string[]): void {
     try {
       if (!settings.retain) return;
       const reply = withoutCitationMarks(replyText, citations).trim();
@@ -413,7 +502,7 @@ class MemoryLayer {
       const session = settings.sessionId;
       const storedKey = `${settings.space ?? ""}\u0000${session}`;
       let opening = false;
-      if (turn.userText !== undefined) {
+      if (turn?.userText !== undefined) {
         opening = !(turn.continued && this.storedOpening.get(storedKey) === turn.id);
         if (opening) messages.push({ role: "user", content: turn.userText, timestamp: askedAt });
         remember(this.storedOpening, storedKey, turn.id);
@@ -441,7 +530,7 @@ class MemoryLayer {
           () => undefined,
           (error: unknown) => {
             // The user's message was not stored: the next reply of this turn must carry it again.
-            if (opening && this.storedOpening.get(storedKey) === turn.id) this.storedOpening.delete(storedKey);
+            if (opening && this.storedOpening.get(storedKey) === turn?.id) this.storedOpening.delete(storedKey);
             this.report(error, "retain");
           },
         )
@@ -513,7 +602,7 @@ function wrapCreate(layer: MemoryLayer, provider: Provider, owner: object, origi
     const params = args[0];
     if (!isObject(params)) return Reflect.apply(original, owner, args);
     let settings: Settings;
-    let turn: Turn;
+    let openings: readonly Opening[];
     // The spread is a copy and the overrides are removed from the copy; the caller's object is not touched from here
     // on.
     const base: Fields = { ...params };
@@ -521,25 +610,28 @@ function wrapCreate(layer: MemoryLayer, provider: Provider, owner: object, origi
     delete base[CALL_OPTIONS];
     try {
       settings = layer.settings(isObject(call) ? (call as MemoryCallOptions) : undefined);
-      turn = provider.turn(base);
+      openings = openingsOf(Array.isArray(base.messages) ? base.messages : [], provider.asParts);
+      if (!settings.recall && !settings.retain) {
+        // Nothing to read and nothing to store, but the earlier turns keep their context.
+        const request = provider.inject(base, layer.replay(openings, settings).blocks);
+        return Reflect.apply(original, owner, [request, ...args.slice(1)]);
+      }
     } catch (error) {
       layer.report(error, "recall");
       return Reflect.apply(original, owner, [base, ...args.slice(1)]);
     }
-    if (!settings.recall && !settings.retain) return Reflect.apply(original, owner, [base, ...args.slice(1)]);
 
+    const turn = openings[openings.length - 1];
     const askedAt = new Date().toISOString();
-    let citations: readonly string[] = [];
+    let placed = NOTHING_PLACED;
     const started = (async () => {
-      const context = await layer.recall(turn, settings);
       let request = base;
-      if (context.block !== undefined) {
-        try {
-          request = provider.inject(base, context.block);
-          citations = context.citations;
-        } catch (error) {
-          layer.report(error, "recall");
-        }
+      try {
+        const context = await layer.recall(openings, settings);
+        request = provider.inject(base, context.blocks);
+        placed = context;
+      } catch (error) {
+        layer.report(error, "recall");
       }
       return { call: Reflect.apply(original, owner, [request, ...args.slice(1)]) as unknown };
     })();
@@ -550,18 +642,23 @@ function wrapCreate(layer: MemoryLayer, provider: Provider, owner: object, origi
       if (finished !== undefined) return finished.value;
       let value = response;
       try {
-        if (!settings.retain) {
-        } else if (base.stream === true) {
-          if (isAsyncIterable(response)) {
+        if (base.stream === true) {
+          // With nothing to store, the stream is handed on as it is.
+          if (settings.retain && isAsyncIterable(response)) {
             value = observeStream(
               response,
               provider.deltas,
-              (text) => layer.retain(turn, settings, text, askedAt, citations),
+              (text) => {
+                // The text alone: a reply with tool calls is then not recognised by it, which does no harm.
+                if (text !== "") layer.answered(placed, { role: "assistant", content: text });
+                layer.retain(turn, settings, text, askedAt, placed.citations);
+              },
               (error) => layer.report(error, "retain"),
             );
           }
         } else {
-          layer.retain(turn, settings, provider.replyText(response), askedAt, citations);
+          layer.answered(placed, provider.replyMessage(response));
+          layer.retain(turn, settings, provider.replyText(response), askedAt, placed.citations);
         }
       } catch (error) {
         layer.report(error, "retain");
@@ -698,13 +795,15 @@ export function wrapAnthropic<T extends AnthropicLike>(client: T, options: Memor
   return withMemory(client, new MemoryLayer(options), anthropicMembers);
 }
 
-/** What {@link autoMemory} returns: `run` around any model call, plus the handle's `sessionId` and `flush`. */
+/** What {@link autoMemory} returns: `run` around any model call, plus what is on {@link MemoryHandle}. */
 export interface AutoMemory extends MemoryHandle {
   /**
-   * Runs one model call with memory. `model` gets a copy of `messages` with the context in a `system` message placed
-   * after the system messages already there, and the same context as its second argument (undefined when there is
-   * none) for APIs that take the system prompt apart from the messages. What it returns is returned unchanged; the
-   * last user message and the reply text are then stored as a conversation batch, without waiting.
+   * Runs one model call with memory. `model` gets a copy of `messages` with the context at the end of the user message
+   * it belongs to, for this turn and the turns before it. Send that copy and keep your own list for the next call: the
+   * copy is made again each time. The second argument is the context that is new in this turn (undefined when there is
+   * none); it is already in the messages, and putting it into the system prompt as well would undo the prompt cache.
+   * What `model` returns is returned unchanged; the last user message and the reply text are then stored as a
+   * conversation batch, without waiting.
    *
    * The reply text is the returned string, or the text of a chat-completions or messages response object; give
    * `replyText` for any other shape. No text, nothing stored.
@@ -741,39 +840,36 @@ export function autoMemory(options: MemoryOptions): AutoMemory {
     if (typeof reply === "string") return reply;
     return openai.replyText(reply) || anthropic.replyText(reply);
   };
+  const messageOf = (reply: unknown): unknown =>
+    typeof reply === "string" ? { role: "assistant", content: reply } : (openai.replyMessage(reply) ?? anthropic.replyMessage(reply));
   return Object.freeze({
-    sessionId: layer.sessionId,
-    flush: (timeoutMs?: number) => layer.flush(timeoutMs),
+    ...layer.handle,
     async run<R>(
       messages: readonly ChatMessage[],
       model: (messages: ChatMessage[], context: string | undefined) => R | Promise<R>,
       call?: MemoryCallOptions & { readonly replyText?: ((reply: R) => string) | undefined },
     ): Promise<R> {
-      const base: Fields = { messages: [...messages] };
-      let sent = base.messages as ChatMessage[];
-      let block: string | undefined;
-      let citations: readonly string[] = [];
+      let sent = [...messages];
+      let placed = NOTHING_PLACED;
       let settings: Settings | undefined;
-      let turn: Turn | undefined;
+      let turn: Opening | undefined;
       // Nothing the memory layer does may fail the model call: on any error here the call goes out as it came in.
       try {
         settings = layer.settings(call);
-        turn = openai.turn(base);
-        const context = await layer.recall(turn, settings);
-        if (context.block !== undefined) {
-          sent = openai.inject(base, context.block).messages as ChatMessage[];
-          block = context.block;
-          citations = context.citations;
-        }
+        const openings = openingsOf(sent);
+        turn = openings[openings.length - 1];
+        placed = await layer.recall(openings, settings);
+        sent = withBlocks(sent, placed.blocks) as ChatMessage[];
       } catch (error) {
         layer.report(error, "recall");
       }
       const askedAt = new Date().toISOString();
-      const reply = await model(sent, block);
+      const reply = await model(sent, placed.sent?.block);
       if (settings !== undefined && turn !== undefined) {
         try {
+          layer.answered(placed, messageOf(reply));
           const text = call?.replyText === undefined ? textOf(reply) : call.replyText(reply);
-          layer.retain(turn, settings, typeof text === "string" ? text : "", askedAt, citations);
+          layer.retain(turn, settings, typeof text === "string" ? text : "", askedAt, placed.citations);
         } catch (error) {
           layer.report(error, "retain");
         }
