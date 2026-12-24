@@ -11,6 +11,8 @@
 # Ports default to 54379 / 63379 / 9379 so that the stack does not collide with the test stack (54329 / 63339) or with a
 # PostgreSQL or Qdrant you already run. Override them with MIRABASE_DEV_PG_PORT, MIRABASE_DEV_QDRANT_PORT and
 # MIRABASE_DEV_S3_PORT; the script reads the same variables.
+name: mirabase-dev
+
 services:
   postgres:
     image: ${MIRABASE_DEV_PG_IMAGE:-pgvector/pgvector:pg17}
@@ -77,8 +79,8 @@ services:
       - "127.0.0.1:${MIRABASE_DEV_S3_PORT:-9379}:8333"
     mem_limit: 512m
     volumes:
-      - ./.devcerts:/certs:ro
-      - ./scripts/dev/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+      - ../../.devcerts:/certs:ro
+      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
       - objects:/data
     healthcheck:
       # Busybox wget cannot verify our certificate, so this only asks whether the TLS listener answers (an anonymous

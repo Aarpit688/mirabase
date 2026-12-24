@@ -7,8 +7,8 @@ Prefer correctness, tenant isolation and public API compatibility. Explain the c
 - Resolve tenant, user and principal identity on the server. Check tenant context on SQL and row-level security for new tenant tables.
 - Authorize retrieved candidates through `rehydrateAuthorizedRecallCandidates`. Parse uploaded or fetched content in the isolated extraction workers. Route file writes through `PathWriter` or `openPathWriter` and preserve existing versions.
 - Add remediation guidance for new `/v2` errors. Each MCP tool maps to one `/v2` request. Keep generated SDK types aligned with OpenAPI.
-- Place new engine directories in `architecture.modules.json`, respect import boundaries and preserve released migrations. Register new configuration in `docs/environment-variables.json` and run `pnpm env:reference`.
-- Flag credentials in source or logs without quoting their values. Refer sensitive reports to `SECURITY.md`. Public API and data model changes follow `GOVERNANCE.md`.
+- Place new engine directories in `scripts/architecture/modules.json`, respect import boundaries and preserve released migrations. Register new configuration in `docs/environment-variables.json` and run `pnpm env:reference`.
+- Flag credentials in source or logs without quoting their values. Refer sensitive reports to `SECURITY.md`. Public API and data model changes follow `.github/GOVERNANCE.md`.
 - For issues, suggest one existing `type/*` and the applicable `area/*` labels. Ask for missing details when needed. A maintainer decides labels and priority.
 
 ## Installation

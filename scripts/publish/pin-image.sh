@@ -40,7 +40,7 @@ DIGEST=${2:-}
 REPOSITORY=${MIRABASE_IMAGE_REPOSITORY:-ghcr.io/mirabase/mirabase-engine}
 FILES=(compose.quickstart.yml docker-compose.yml)
 HUB_REPOSITORY=${MIRABASE_HUB_REPOSITORY:-docker.io/mirabase/mirabase-engine}
-HUB_FILES=(README*.md docs/troubleshooting.md)
+HUB_FILES=(README.md docs/i18n/README.*.md docs/troubleshooting.md)
 
 usage() {
   echo "usage: scripts/publish/pin-image.sh --tag-only <X.Y.Z>" >&2
@@ -147,7 +147,7 @@ fi
 
 # The clone lines, for a final version only: a release candidate's image is not what a new user should start.
 if [ "${VERSION#*-}" = "$VERSION" ]; then
-  for file in README*.md docs/*.md docs/*/*.md; do
+  for file in README.md docs/*.md docs/*/*.md; do
     grep -Eq 'git clone --branch v[0-9]+\.[0-9]+\.[0-9]+' "$file" || continue
     next=$(mktemp)
     sed -E "s/(git clone --branch )v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?/\1v$VERSION/g" "$file" >"$next"
@@ -165,7 +165,7 @@ version_re=$(printf '%s' "${VERSION%%-*}" | sed 's/\./\\./g')
 # English, then the phrases the translated README files use for "the first release", "no image is published yet" and
 # "release candidate". `@next` installs the last candidate after the final release (that goes to `latest`).
 grep -n -i -E "builds? (the|it) (engine )?image|until the first release|first start builds|mirabase-engine:local|pull_policy|$version_re|first release|pre-release|not published|@next|release candidate|primera versión|todavía no hay una imagen|versión candidata|最初のリリース|まだ公開されていない|リリース候補|첫 릴리스|아직 배포된|릴리스 후보|ersten Release|noch kein Engine-Image|première version publiée|aucune image|version candidate|首个正式版本|尚未发布|候选版本" \
-  "${FILES[@]}" README*.md AGENTS.md CONTRIBUTING.md SECURITY.md docs/*.md scripts/install.sh scripts/self-host.sh \
+  "${FILES[@]}" README.md docs/i18n/README.*.md AGENTS.md CONTRIBUTING.md SECURITY.md docs/*.md scripts/install.sh scripts/self-host.sh \
   sdk/README.md sdk-python/README.md sdk-go/README.md integrations/README.md integrations/*/README.md \
   integrations/js/*/README.md integrations/python/*/README.md clients/mirabase-cli/README.md \
   clients/mirabase-cli/packaging/npm/root/README.md \

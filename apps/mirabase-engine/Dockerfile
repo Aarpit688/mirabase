@@ -78,8 +78,8 @@ COPY packages/lexical/tsconfig.json packages/lexical/README.md packages/lexical/
 COPY packages/lexical/src packages/lexical/src
 COPY apps/mirabase-engine/tsconfig.json apps/mirabase-engine/
 COPY apps/mirabase-engine/src apps/mirabase-engine/src
-COPY architecture.modules.json ./
-COPY scripts/architecture/check-module-boundaries.mjs scripts/architecture/engine-upward-edges.json scripts/architecture/
+COPY scripts/architecture/check-module-boundaries.mjs scripts/architecture/modules.json \
+     scripts/architecture/engine-upward-edges.json scripts/architecture/
 RUN node scripts/architecture/check-module-boundaries.mjs && pnpm -C apps/mirabase-engine build
 
 # The digest of the engine sources this image is built from. The starter compares it with the checkout next to

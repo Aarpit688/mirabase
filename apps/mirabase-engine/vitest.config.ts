@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config"
 
 // Tests run against a real PostgreSQL. Start it with:
-//   docker compose -f docker-compose.test.yml -p mirabase-test up -d
+//   docker compose -f scripts/dev/docker-compose.test.yml -p mirabase-test up -d
 // An unreachable database fails immediately and prints this command; there is no fallback to an embedded database.
 //
 // globalSetup does what must precede every suite: it recreates the test database and installs the extensions into the

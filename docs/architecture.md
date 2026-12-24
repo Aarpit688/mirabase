@@ -176,7 +176,7 @@ what is planned for it.
 
 ### Layers and the dependency rule
 
-`architecture.modules.json` (`featureReport.layers`) assigns every directory of the engine to one layer, and
+`scripts/architecture/modules.json` (`featureReport.layers`) assigns every directory of the engine to one layer, and
 `pnpm check:boundaries` enforces three rules:
 
 1. **Every directory is placed.** A new directory under `apps/mirabase-engine/src/` fails the check until it is added

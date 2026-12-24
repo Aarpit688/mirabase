@@ -444,17 +444,17 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      # The test database and vector index of docker-compose.test.yml, the file a contributor starts locally, and not
-      # `services:` of this job: a service container cannot be given a command, so PostgreSQL ran with its defaults
+      # The test database and vector index of scripts/dev/docker-compose.test.yml, the file a contributor starts locally,
+      # and not `services:` of this job: a service container cannot be given a command, so PostgreSQL ran with its defaults
       # (100 connections, hence a lock table a quarter of the local one: "out of shared memory" when suites drop
       # their schemas together; fsync on; 128 MB of shared buffers).
-      - name: Test database and vector index (docker-compose.test.yml)
-        run: docker compose -f docker-compose.test.yml up -d --wait
+      - name: Test database and vector index (scripts/dev/docker-compose.test.yml)
+        run: docker compose -f scripts/dev/docker-compose.test.yml up -d --wait
       - name: Object store for the S3 adapter tests (SeaweedFS with a self-signed certificate)
         run: |
           ./scripts/dev-certs.sh
-          docker compose -f docker-compose.object-store-test.yml up -d --wait objects
-          docker compose -f docker-compose.object-store-test.yml run --rm bucket
+          docker compose -f scripts/dev/docker-compose.object-store-test.yml up -d --wait objects
+          docker compose -f scripts/dev/docker-compose.object-store-test.yml run --rm bucket
       - name: Media tools used by some engine tests
         timeout-minutes: 15
         run: *install-media
@@ -463,7 +463,8 @@ jobs:
         run: pnpm --filter @mirabase/engine test --retry=2 --shard=${{ matrix.shard }}/4
         env:
           CI: "1"
-          # SeaweedFS does not check a signed checksum or region on presigned PUTs (docker-compose.object-store-test.yml).
+          # SeaweedFS does not check a signed checksum or region on presigned PUTs
+          # (scripts/dev/docker-compose.object-store-test.yml).
           MIRABASE_TEST_S3_LENIENT_STORE: "1"
 
   # The required check "Engine integration (PostgreSQL and vector index)": passes only when every shard passed.

@@ -51,7 +51,8 @@ PYPI_PROJECT = "mirabase"
 # The texts that tell a reader what to install. The package READMEs ship inside the npm and PyPI packages, so a stale
 # line there is published with the version and cannot be changed afterwards.
 INSTALL_TEXT = (
-    "README*.md",
+    "README.md",
+    "docs/i18n/README.*.md",
     "docs/sdks.md",
     "sdk/README.md",
     "sdk-python/README.md",

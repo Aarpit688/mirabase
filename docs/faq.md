@@ -28,7 +28,7 @@ Yes. Forgetting a memory hides it immediately, and by default you can restore it
 
 ### Is Mirabase open source?
 
-Yes. The engine, the TypeScript, Python and Go SDKs, the CLI and the framework integrations are under the [Apache License 2.0](../LICENSE). The license does not cover the Mirabase name and logo; see [TRADEMARKS.md](../TRADEMARKS.md).
+Yes. The engine, the TypeScript, Python and Go SDKs, the CLI and the framework integrations are under the [Apache License 2.0](../LICENSE). The license does not cover the Mirabase name and logo; see [TRADEMARKS.md](../.github/TRADEMARKS.md).
 
 ### Can I self-host Mirabase?
 

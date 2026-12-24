@@ -15,8 +15,8 @@ import {
 } from "./vector-storage.js"
 
 /**
- * Vector placement against a **real Qdrant** (the version in `docker-compose.test.yml`). The same file passes against the
- * older version: `MIRABASE_TEST_QDRANT_URL=<a 1.12.5 instance>`. Both versions must accept the bodies, report them back
+ * Vector placement against a **real Qdrant** (the version in `scripts/dev/docker-compose.test.yml`). The same file
+ * passes against the older version: `MIRABASE_TEST_QDRANT_URL=<a 1.12.5 instance>`. Both versions must accept the bodies, report them back
  * in a shape `collectionStorageDrift` reads, and answer rescored searches.
  */
 

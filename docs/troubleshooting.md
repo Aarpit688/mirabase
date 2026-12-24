@@ -7,7 +7,7 @@ Common errors and what to do about them.
 | `pnpm: command not found` | Run `corepack enable pnpm`. Node.js 25 and newer no longer include Corepack: `npm install -g corepack` first. |
 | `Unsupported engine` or odd build errors | Use Node.js 24 (`.nvmrc`). |
 | `port ... is already in use` from `pnpm dev:stack` | Another service holds the port. Set `MIRABASE_DEV_ENGINE_PORT`, `MIRABASE_DEV_PG_PORT`, `MIRABASE_DEV_QDRANT_PORT` or `MIRABASE_DEV_S3_PORT`. |
-| `containers did not become healthy` from `pnpm dev:stack` | Check that Docker is running and has enough memory; `docker compose -f docker-compose.dev.yml -p mirabase-dev logs`. |
+| `containers did not become healthy` from `pnpm dev:stack` | Check that Docker is running and has enough memory; `docker compose -f scripts/dev/docker-compose.dev.yml -p mirabase-dev logs`. |
 | Defunct `ssl_client` processes accumulate in the local `objects` container | Update the checkout and run `pnpm dev:stack` again. Compose recreates the container with an init process that reaps the HTTPS health check helpers. The named volume keeps your data. |
 | `developer-bootstrap failed` on a second run of `pnpm dev:stack` | The tenant exists but `.dev-stack/bootstrap.json` was removed. Restore the file if you have a copy; otherwise `pnpm dev:stack:down` and start again; this deletes the source stack's containers, volumes and `.dev-stack/`, so its data and key are gone. |
 | `unable to select packages` while building the engine image | Alpine removed a package revision the Dockerfile pins (it does when it ships a security update). Pull the latest checkout; if it still fails, report it with the package name from the error. |

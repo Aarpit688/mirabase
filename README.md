@@ -109,7 +109,7 @@ Claude Code moves the release from Friday to Monday in `launch.md`. Once Mirabas
 </details>
 <!-- badges:end -->
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="docs/i18n/README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.fr.md">Français</a></p>
 
 <p align="center"><a href="https://mirabase.io">Website</a> · <a href="https://mirabase.io/developers">Docs</a> · <a href="https://mirabase.io/compare">Compare</a> · <a href="https://mirabase.io/pricing">Pricing</a> · <a href="https://mirabase.io/roadmap">Roadmap</a> · <a href="https://mirabase.io/roadmap/overview">Engineering Overview</a></p>
 
@@ -486,7 +486,7 @@ Stop the starter with `docker compose -f compose.quickstart.yml down` (add `-v` 
   - [License](#license)
 - **More**
   - [Docs](docs/README.md)
-  - [Roadmap](ROADMAP.md)
+  - [Roadmap](docs/roadmap.md)
   - [Engineering Overview](https://mirabase.io/roadmap/overview)
 
 > [!NOTE]
@@ -939,7 +939,7 @@ The [Engineering Overview](https://mirabase.io/roadmap/overview) maps each compo
 
 - **Request a feature:** open a [feature request](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml). Describe the problem you are trying to solve first, then what you would like Mirabase to do.
 - **Still an open question?** Start a discussion in [Ideas](https://github.com/mirabase/mirabase/discussions/categories/ideas).
-- Changes to the public API or the data model go through the `rfc` process in [GOVERNANCE.md](GOVERNANCE.md).
+- Changes to the public API or the data model go through the `rfc` process in [GOVERNANCE.md](.github/GOVERNANCE.md).
 
 </details>
 
@@ -961,7 +961,7 @@ Every approved pull request lands on `main` in a commit that credits you with a 
 - Bugs and feature requests: [Issues](https://github.com/mirabase/mirabase/issues)
 - Security reports: [SECURITY.md](SECURITY.md), never a public issue; what stored content can do to an agent: [docs/security-model.md](docs/security-model.md)
 - Design tokens, components and the style guide of mirabase.io and the console: [mirabase/design-system](https://github.com/mirabase/design-system)
-- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Governance](GOVERNANCE.md)
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · [Code of Conduct](.github/CODE_OF_CONDUCT.md) · [Governance](.github/GOVERNANCE.md)
 - Star the repository to help more developers find Mirabase
 
 <a href="https://star-history.com/#mirabase/mirabase&Date">
@@ -973,4 +973,4 @@ Every approved pull request lands on `main` in a commit that credits you with a 
 
 ## License
 
-[Apache License 2.0](LICENSE). See also [NOTICE](NOTICE). The license does not cover the Mirabase name and logo: see [TRADEMARKS.md](TRADEMARKS.md).
+[Apache License 2.0](LICENSE). See also [NOTICE](NOTICE). The license does not cover the Mirabase name and logo: see [TRADEMARKS.md](.github/TRADEMARKS.md).

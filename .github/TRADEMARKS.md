@@ -1,6 +1,6 @@
 # Trademarks
 
-The code in this repository is licensed under the [Apache License 2.0](LICENSE). The license covers the code only: as
+The code in this repository is licensed under the [Apache License 2.0](../LICENSE). The license covers the code only: as
 its section 6 says, it grants no rights to the Mirabase name, the Mirabase logo or other marks of the project. This page
 says how you may use them.
 

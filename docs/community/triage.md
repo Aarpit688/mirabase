@@ -2,7 +2,7 @@
 
 What happens after you open an issue or a pull request, how long it usually takes, and what each status label means.
 How to contribute is in [CONTRIBUTING.md](../../CONTRIBUTING.md); who the maintainers are is in
-[MAINTAINERS.md](../../MAINTAINERS.md).
+[MAINTAINERS.md](../../.github/MAINTAINERS.md).
 
 ## Where to go
 
@@ -16,7 +16,7 @@ How to contribute is in [CONTRIBUTING.md](../../CONTRIBUTING.md); who the mainta
 | A question about using or deploying Mirabase | [Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a) |
 | A vulnerability | [SECURITY.md](../../SECURITY.md), privately. Never in a public issue |
 | A problem with your Mirabase Cloud account or bill | support@mirabase.io ([contact page](https://mirabase.io/developers/contact)). This repository covers the open-source code only |
-| A Code of Conduct concern | conduct@mirabase.io ([CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md)) |
+| A Code of Conduct concern | conduct@mirabase.io ([CODE_OF_CONDUCT.md](../../.github/CODE_OF_CONDUCT.md)) |
 
 Questions opened as issues are moved to Discussions, so the answer is easy to find for the next person.
 
@@ -55,7 +55,7 @@ The repository agent can post preliminary label suggestions. A maintainer gives 
      or of [Not planned](../roadmap.md#not-planned).
    - **`blocked`**: it waits on another issue, a decision or a release, named in a comment.
    - **`rfc`**: a change to the public API, the data model, the license or governance; it stays open for comment for
-     at least 7 days ([GOVERNANCE.md](../../GOVERNANCE.md)).
+     at least 7 days ([GOVERNANCE.md](../../.github/GOVERNANCE.md)).
 3. **Work.** Whoever works on it says so in the issue; the maintainer adds `claimed`
    ([Claiming an issue](../../CONTRIBUTING.md#claiming-an-issue)).
 4. **Done.** The issue is closed when the fix reaches `main`, with a link to the commit, and the fix ships in the next
@@ -68,7 +68,7 @@ the maintainers stays open however old it is.
 
 1. **Opened.** The `DCO` check looks for a sign-off on every commit, and CI runs. For an outside contributor, both wait
    until a maintainer has looked at the change and approved the runs.
-2. **Review.** A maintainer reviews it ([MAINTAINERS.md](../../MAINTAINERS.md)). A pull request for anything
+2. **Review.** A maintainer reviews it ([MAINTAINERS.md](../../.github/MAINTAINERS.md)). A pull request for anything
    larger than a small fix needs an `accepted` issue first; without one, the review starts with the approach.
 3. **Changes requested.** The pull request gets `needs-info` and waits on its author. When the author comments in the
    conversation, `needs-info` comes off by itself and the pull request waits on the maintainers again. A push does the

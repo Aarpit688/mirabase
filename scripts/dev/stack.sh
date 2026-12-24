@@ -7,9 +7,9 @@
 #   scripts/dev/stack.sh status | env
 #
 # `up` does, in order: check the tools; install and build if needed; generate a self-signed certificate (`.devcerts/`);
-# start PostgreSQL, the vector index and an S3-compatible object store (docker-compose.dev.yml); create the bucket and a
-# runtime database role; migrate; open a tenant with a root API key (first run only); start the engine in developer mode
-# on the host; call `/v2/whoami` with the key; print the key and a curl you can paste.
+# start PostgreSQL, the vector index and an S3-compatible object store (docker-compose.dev.yml here); create the
+# bucket and a runtime database role; migrate; open a tenant with a root API key (first run only); start the engine in
+# developer mode on the host; call `/v2/whoami` with the key; print the key and a curl you can paste.
 #
 # State lives in `.dev-stack/` (gitignored): engine.env (0600, the engine's whole environment), bootstrap.json (0600, the
 # key in plain text, printed only once by the engine), engine.log, engine.pid. Running `up` again reuses the data, the
@@ -24,7 +24,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ENGINE="$ROOT/apps/mirabase-engine"
 STATE="$ROOT/.dev-stack"
-COMPOSE_FILE="$ROOT/docker-compose.dev.yml"
+COMPOSE_FILE="$ROOT/scripts/dev/docker-compose.dev.yml"
 PROJECT=${MIRABASE_DEV_PROJECT:-mirabase-dev}
 PG_PORT=${MIRABASE_DEV_PG_PORT:-54379}
 QDRANT_PORT=${MIRABASE_DEV_QDRANT_PORT:-63379}

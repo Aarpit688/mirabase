@@ -179,7 +179,7 @@ function checkLayers(repoRoot, module, name, errors) {
   }
   const report = layerReport(featureDependencyReport(module.dir, module.featureReport), layers, baseline);
   for (const feature of report.unassigned) {
-    errors.push(`${name}: feature ${feature} is not in any layer; add it to featureReport.layers in architecture.modules.json`);
+    errors.push(`${name}: feature ${feature} is not in any layer; add it to featureReport.layers in scripts/architecture/modules.json`);
   }
   for (const feature of report.duplicates) errors.push(`${name}: feature ${feature} is in more than one layer`);
   for (const edge of report.added) {
@@ -280,7 +280,7 @@ export function checkModules(repoRoot, configuration) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const configuration = readJson(resolve(root, 'architecture.modules.json'));
+  const configuration = readJson(resolve(root, 'scripts/architecture/modules.json'));
   if (process.argv.includes('--update-upward-edges')) {
     // Rewrites each baseline to the upward edges the tree has now. Review the diff: an added line is a new upward
     // dependency, which the gate exists to stop.

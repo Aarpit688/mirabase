@@ -9,7 +9,7 @@ Please report vulnerabilities privately. Do not open a public issue, discussion 
 - Use GitHub's private vulnerability reporting ("Report a vulnerability" on the Security tab), or
 - email **security@mirabase.io**.
 
-Both channels reach the project lead listed in [MAINTAINERS.md](MAINTAINERS.md#contacts).
+Both channels reach the project lead listed in [MAINTAINERS.md](.github/MAINTAINERS.md#contacts).
 
 Include the affected version or commit, the component (engine, MCP server, SDK, CLI, or the agent plugin and skills), steps to reproduce, and the impact you observed. Remove real API keys and personal data from anything you send.
 

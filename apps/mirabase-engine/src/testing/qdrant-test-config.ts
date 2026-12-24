@@ -12,14 +12,14 @@ import type { QdrantTransport } from "../search-projection/qdrant/transport.js"
  */
 
 /**
- * Address of the test instance. Defaults to the port in `docker-compose.test.yml`, deliberately not 6333, where another
- * Qdrant on the host may be running.
+ * Address of the test instance. Defaults to the port in `scripts/dev/docker-compose.test.yml`, deliberately not
+ * 6333, where another Qdrant on the host may be running.
  */
 export const TEST_QDRANT_URL =
   process.env["MIRABASE_TEST_QDRANT_URL"]?.trim() || "http://127.0.0.1:63339"
 
 const START_COMMAND =
-  "  docker compose -f docker-compose.test.yml -p mirabase-test up -d\n"
+  "  docker compose -f scripts/dev/docker-compose.test.yml -p mirabase-test up -d\n"
   + "Set MIRABASE_TEST_QDRANT_URL for another address. There is no fallback to a simulator: a pass against one would prove nothing."
 
 /**

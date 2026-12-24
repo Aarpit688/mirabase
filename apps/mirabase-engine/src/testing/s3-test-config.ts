@@ -8,7 +8,7 @@ import { TenantIdSchema } from "../access/auth/model.js"
 import { createS3ObjectStore, type S3ObjectStore, type S3ObjectStoreOptions } from "../object-store/index.js"
 
 /**
- * Test infrastructure for a real S3-compatible object store (`docker-compose.object-store-test.yml`).
+ * Test infrastructure for a real S3-compatible object store (`scripts/dev/docker-compose.object-store-test.yml`).
  *
  * This directory is test-only: `tsconfig.json` excludes `src/testing/**` from the production build.
  *
@@ -18,8 +18,8 @@ import { createS3ObjectStore, type S3ObjectStore, type S3ObjectStoreOptions } fr
  */
 
 /**
- * Address of the test instance. Defaults to the port in `docker-compose.object-store-test.yml`, deliberately not 9000,
- * where another S3-compatible instance on the host may be running. HTTPS is required by the adapter (see
+ * Address of the test instance. Defaults to the port in `scripts/dev/docker-compose.object-store-test.yml`, deliberately
+ * not 9000, where another S3-compatible instance on the host may be running. HTTPS is required by the adapter (see
  * `s3-support.ts`); `scripts/dev-certs.sh` generates the certificate.
  */
 export const TEST_S3_ENDPOINT = process.env["MIRABASE_TEST_S3_ENDPOINT"]?.trim() || "https://127.0.0.1:19100"
@@ -34,7 +34,7 @@ const DEV_CERT_PATH = resolve(import.meta.dirname, "../../../../.devcerts/public
 
 const START_COMMAND =
   "  ./scripts/dev-certs.sh\n"
-  + "  docker compose -f docker-compose.object-store-test.yml -p mirabase-object-store-test up -d --wait\n"
+  + "  docker compose -f scripts/dev/docker-compose.object-store-test.yml -p mirabase-object-store-test up -d --wait\n"
   + "Set MIRABASE_TEST_S3_ENDPOINT for another address. There is no fallback to a simulator: a pass against one would prove nothing."
 
 function readDevCert(): Buffer {

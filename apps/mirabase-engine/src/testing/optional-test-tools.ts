@@ -7,11 +7,11 @@ import { resolve } from "node:path"
  * Optional host tools and services for the test suite.
  *
  * Some tests need things that are not part of the default local stack
- * (`docker-compose.test.yml` only starts the main database and the vector index):
+ * (`scripts/dev/docker-compose.test.yml` only starts the main database and the vector index):
  *
  * - `ffmpeg` / `ffprobe` on PATH (media probing and native-note image validation);
  * - the object-store test container plus its self-signed certificate
- *   (`docker-compose.object-store-test.yml`, `scripts/dev-certs.sh`).
+ *   (`scripts/dev/docker-compose.object-store-test.yml`, `scripts/dev-certs.sh`).
  *
  * Policy: **absent locally means skipped with a stated reason, absent in CI means red.**
  * A skip is only allowed when nothing asked for the dependency:
@@ -93,7 +93,7 @@ function portOpen(host: string, port: number): Promise<boolean> {
 export async function objectStoreSkipReason(endpoint: string): Promise<string | undefined> {
   if (OBJECT_STORE_REQUIRED) return undefined
   const hint =
-    "run ./scripts/dev-certs.sh and `docker compose -f docker-compose.object-store-test.yml up -d --wait` "
+    "run ./scripts/dev-certs.sh and `docker compose -f scripts/dev/docker-compose.object-store-test.yml up -d --wait` "
     + "(set MIRABASE_TEST_REQUIRE_OBJECT_STORE=1 to fail instead of skipping)"
   if (!existsSync(DEV_CERT_PATH)) return `object-store test certificate .devcerts/public.crt is missing; ${hint}`
   const url = new URL(endpoint)

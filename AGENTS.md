@@ -144,11 +144,11 @@ integrations/              separate pnpm workspace: framework integrations (js/,
 examples/                  runnable examples, and a stand-in for a model for demos and tests (stub-model/)
 deploy/                    Helm chart (helm/), AWS template (aws/), Caddy TLS proxy (caddy/), embedding model
                            setup (embeddings/), starter database init (quickstart/)
-docs/                      user, operator and contributor documentation
-scripts/                   dev stack and setup (dev/), boundary checks (architecture/), quality checks (quality/),
-                           Git hooks (hooks/), release publishing (publish/)
+docs/                      user, operator and contributor documentation; i18n/ has the README in other languages
+scripts/                   dev and test stacks and setup (dev/), module boundaries and the engine's layers (architecture/,
+                           enforced by pnpm check:boundaries), quality checks (quality/), Git hooks (hooks/),
+                           release publishing (publish/)
 compose.quickstart.yml     the starter; docker-compose.yml is the one-machine deployment
-architecture.modules.json  module boundaries and the engine's layers, enforced by pnpm check:boundaries
 ```
 
 Inside `apps/mirabase-engine/src/`, the main directories have a short `README.md` (entry points and invariants):
@@ -189,7 +189,7 @@ Notes:
 - `pnpm test:unit` runs the engine test files that never open a database. Which files those are is decided
   mechanically (`src/testing/unit-tier.ts`); the unit tier installs a database driver that throws, so a misclassified
   test fails loudly instead of connecting to whatever is running.
-- The test stack is `docker-compose.test.yml` (PostgreSQL on port 54329; `MIRABASE_TEST_PG_URL` and
+- The test stack is `scripts/dev/docker-compose.test.yml` (PostgreSQL on port 54329; `MIRABASE_TEST_PG_URL` and
   `MIRABASE_TEST_QDRANT_URL` point elsewhere). One test database serves one run at a time.
 - Some integration tests need `ffmpeg`, `ffprobe`, LibreOffice or an S3-compatible store; without them those cases
   are skipped with a reason (outside CI).
@@ -224,7 +224,7 @@ and security issues are fixed before merge; nits and pre-existing issues can be 
 
 The rules below are enforced by tests or checks; the check is named so you can run it.
 
-**Layers and boundaries.** Every engine directory belongs to one layer in `architecture.modules.json`
+**Layers and boundaries.** Every engine directory belongs to one layer in `scripts/architecture/modules.json`
 (`featureReport.layers`): kernel < platform < providers < engine < domain < pipelines < delivery < composition. A new
 directory fails `pnpm check:boundaries` until it is placed. A new import from an inner layer to an outer one fails
 unless it is listed in `scripts/architecture/engine-upward-edges.json`; fix the import instead of adding to the list.
@@ -293,7 +293,7 @@ When one of these fails, the surface changed: update the description on purpose,
 
 Authentication, permissions, tenancy, migrations, `paths/normalize.ts` (its results are stored: changing it changes
 which stored paths match), the public API and the data model. These need a maintainer from the start, and changes to
-the public API or the data model follow the `rfc` process in [GOVERNANCE.md](GOVERNANCE.md).
+the public API or the data model follow the `rfc` process in [GOVERNANCE.md](.github/GOVERNANCE.md).
 
 ## Recipes
 

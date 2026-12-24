@@ -124,7 +124,7 @@ const AVAILABILITY = ['both', 'open-source', 'cloud']
 
 /**
  * Checks `docs/components.json` under `root` against the repository: ids, both languages, the area/* labels of
- * `.github/labels.yml`, the code paths, the module map `architecture.modules.json` and the guide links. Returns a list
+ * `.github/labels.yml`, the code paths, the module map `scripts/architecture/modules.json` and the guide links. Returns a list
  * of messages, empty when all is well. `alsoIn` lists other copies of the repository root where a path may live
  * instead, as for `checkDocs`.
  */
@@ -140,7 +140,7 @@ export function checkComponents(root, { alsoIn = [] } = {}) {
   const labelsFile = locate('.github/labels.yml')
   const areaLabels = labelsFile ? [...readFileSync(labelsFile, 'utf8').matchAll(/^- name: (area\/\S+)$/gmu)].map((match) => match[1]) : []
   if (areaLabels.length === 0) errors.push(`${file}: .github/labels.yml lists no area/* label to check against`)
-  const modulesFile = locate('architecture.modules.json')
+  const modulesFile = locate('scripts/architecture/modules.json')
   const moduleMap = modulesFile ? JSON.parse(readFileSync(modulesFile, 'utf8')) : { modules: [], standalonePackages: [] }
   const engine = moduleMap.modules.find((module) => module.featureReport)
   const engineSource = engine ? `${engine.path}/${engine.featureReport.sourceRoot}/` : null
@@ -195,7 +195,7 @@ export function checkComponents(root, { alsoIn = [] } = {}) {
       // A directory of the engine must be one the module map places in a layer, so this list and the map agree.
       if (engineSource && path.startsWith(engineSource)) {
         const feature = path.slice(engineSource.length).split('/')[0]
-        if (!engineFeatures.has(feature)) errors.push(`${where}: ${path} is not a directory that architecture.modules.json places in a layer`)
+        if (!engineFeatures.has(feature)) errors.push(`${where}: ${path} is not a directory that scripts/architecture/modules.json places in a layer`)
       }
     }
     if (typeof component.docs !== 'string' || !/^docs\/[^#]+\.md(?:#.+)?$/u.test(component.docs)) { errors.push(`${where}: docs must be a page under docs/, with an optional heading id`); continue }
@@ -219,7 +219,7 @@ export function checkComponents(root, { alsoIn = [] } = {}) {
   const covers = (path) => components.filter((component) => (component.code ?? []).some((entry) => entry === path || entry.startsWith(`${path}/`)))
   for (const module of [...moduleMap.modules.map((entry) => entry.path), ...(moduleMap.standalonePackages ?? [])]) {
     const owners = covers(module)
-    if (owners.length === 0) errors.push(`${file}: ${module} (architecture.modules.json) belongs to no component`)
+    if (owners.length === 0) errors.push(`${file}: ${module} (scripts/architecture/modules.json) belongs to no component`)
     else if (owners.length > 1 && module !== engine?.path) errors.push(`${file}: ${module} belongs to more than one component: ${owners.map((owner) => owner.id).join(', ')}`)
   }
   return errors
@@ -228,7 +228,8 @@ export function checkComponents(root, { alsoIn = [] } = {}) {
 // The localized copy can change independently. The badge images, install payloads and their targets
 // should stay in sync. Perform this check offline so a registry outage cannot block a pull request.
 function checkReadmeBadges(root) {
-  const files = readdirSync(root).filter((name) => /^README(?:\.[\w-]+)?\.md$/u.test(name)).sort((a, b) => a.length - b.length)
+  const translations = readdirSync(join(root, 'docs/i18n')).filter((name) => /^README\.[\w-]+\.md$/u.test(name)).sort()
+  const files = ['README.md', ...translations.map((name) => `docs/i18n/${name}`)]
   const errors = []
   let reference
   for (const file of files) {

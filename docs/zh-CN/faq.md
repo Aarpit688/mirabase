@@ -36,7 +36,7 @@ Mirabase 提供为 Agent 准备更好上下文所需的一切：一个面向 AI 
 <a id="is-mirabase-open-source"></a>
 ### Mirabase 是开源的吗？
 
-是。引擎，TypeScript、Python 和 Go SDK，CLI 以及各框架集成均采用 [Apache License 2.0](../../LICENSE)。许可证不涵盖 Mirabase 的名称和标志，见 [TRADEMARKS.md](../../TRADEMARKS.md)。
+是。引擎，TypeScript、Python 和 Go SDK，CLI 以及各框架集成均采用 [Apache License 2.0](../../LICENSE)。许可证不涵盖 Mirabase 的名称和标志，见 [TRADEMARKS.md](../../.github/TRADEMARKS.md)。
 
 <a id="can-i-self-host-mirabase"></a>
 ### 可以自托管 Mirabase 吗？

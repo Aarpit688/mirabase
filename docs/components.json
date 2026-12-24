@@ -1,5 +1,5 @@
 {
-  "$comment": "The components of Mirabase: the source of the Engineering Overview at https://mirabase.io/roadmap/overview. One row per component: its name, one sentence, where its code is, its area/* labels and its guide. No version numbers, counts or status here: the page takes the release from the tag it is built from, and plans from the roadmap. `node scripts/docs/check.mjs` checks this file; how the code is layered is in docs/architecture.md and architecture.modules.json.",
+  "$comment": "The components of Mirabase: the source of the Engineering Overview at https://mirabase.io/roadmap/overview. One row per component: its name, one sentence, where its code is, its area/* labels and its guide. No version numbers, counts or status here: the page takes the release from the tag it is built from, and plans from the roadmap. `node scripts/docs/check.mjs` checks this file; how the code is layered is in docs/architecture.md and scripts/architecture/modules.json.",
   "groups": [
     { "id": "layers", "name": { "en": "Three Layers and the Context Compiler", "zh": "三层与上下文组装" } },
     { "id": "interfaces", "name": { "en": "Interfaces", "zh": "接口" } },

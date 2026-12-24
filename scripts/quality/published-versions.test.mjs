@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { compareVersions, defaultEngineImages, driftProblems, hubDocImages, sdkLowerBounds } from './published-versions.mjs'
+import { fileURLToPath } from 'node:url'
+import { compareVersions, defaultEngineImages, driftProblems, hubDocImages, readmeFiles, sdkLowerBounds } from './published-versions.mjs'
 
 const digest = `sha256:${'c'.repeat(64)}`
 
@@ -97,7 +98,8 @@ test('finds the default images and the SDK lower bounds of this repository', () 
   const files = ['compose.quickstart.yml', 'docker-compose.yml', 'deploy/aws/mirabase.yaml', 'deploy/helm/mirabase/Chart.yaml', 'deploy/all-in-one/Dockerfile']
   assert.equal(defaultEngineImages(Object.fromEntries(files.map((f) => [f, read(f)]))).length, files.length)
   // Per README the starter's engine image twice and the all-in-one image once; the engine image once in troubleshooting.
-  const readmes = readdirSync(root).filter((name) => /^README.*\.md$/u.test(name))
+  const readmes = readmeFiles(fileURLToPath(root))
+  assert.equal(readmes.length, 7)
   assert.equal(hubDocImages(Object.fromEntries([...readmes, 'docs/troubleshooting.md'].map((f) => [f, read(f)]))).length, readmes.length * 3 + 1)
   const python = readdirSync(new URL('integrations/python/', root), { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))

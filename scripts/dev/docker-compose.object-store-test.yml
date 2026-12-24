@@ -8,10 +8,10 @@
 # `scripts/dev-certs.sh` writes the self-signed certificate to `.devcerts/` (gitignored); run it first.
 #
 #   ./scripts/dev-certs.sh
-#   docker compose -f docker-compose.object-store-test.yml up -d --wait objects
-#   docker compose -f docker-compose.object-store-test.yml run --rm bucket
+#   docker compose -f scripts/dev/docker-compose.object-store-test.yml up -d --wait objects
+#   docker compose -f scripts/dev/docker-compose.object-store-test.yml run --rm bucket
 #   MIRABASE_TEST_S3_LENIENT_STORE=1 pnpm --filter @mirabase/engine test src/object-store/s3-live.test.ts
-#   docker compose -f docker-compose.object-store-test.yml down -v
+#   docker compose -f scripts/dev/docker-compose.object-store-test.yml down -v
 #
 # SeaweedFS accepts a presigned PUT whose body does not match the signed x-amz-checksum-sha256, or that was signed for
 # another region, so those two cases are skipped against it (MIRABASE_TEST_S3_LENIENT_STORE=1); run them against a
@@ -44,7 +44,7 @@ services:
       - source: s3-identities
         target: /etc/seaweedfs/s3.json
     volumes:
-      - ./.devcerts:/certs:ro
+      - ../../.devcerts:/certs:ro
     ports:
       # Not 8333 or 9000, which another object store on the host may use: a clash is then a configuration error, not
       # writes into someone else's bucket.
@@ -66,7 +66,7 @@ services:
       objects: { condition: service_healthy }
     network_mode: "service:objects"
     volumes:
-      - ./.devcerts/public.crt:/certs/public.crt:ro
+      - ../../.devcerts/public.crt:/certs/public.crt:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |

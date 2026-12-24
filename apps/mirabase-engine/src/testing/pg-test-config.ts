@@ -10,8 +10,8 @@ import { Client } from "pg"
 import { configurePgTypeParsers } from "../db/db-pg.js"
 
 /**
- * Connection string of the test database. Defaults to the port in `docker-compose.test.yml`, deliberately not 5432,
- * which another service on the host may occupy.
+ * Connection string of the test database. Defaults to the port in `scripts/dev/docker-compose.test.yml`, deliberately not
+ * 5432, which another service on the host may occupy.
  */
 export const TEST_PG_URL =
   process.env["MIRABASE_TEST_PG_URL"]?.trim() || "postgres://mirabase:mirabase@127.0.0.1:54329/mirabase_test"
@@ -19,7 +19,7 @@ export const TEST_PG_URL =
 /**
  * Role the suites run as, instead of the one in the connection string.
  *
- * The `mirabase` role in `docker-compose.test.yml` is a superuser, and a superuser bypasses RLS even under
+ * The `mirabase` role in `scripts/dev/docker-compose.test.yml` is a superuser, and a superuser bypasses RLS even under
  * `FORCE ROW LEVEL SECURITY`. Tests run as it would prove nothing about the policies created by migration 0031.
  *
  * globalSetup therefore creates a `NOSUPERUSER NOBYPASSRLS` role that creates the suite schemas, owns the tables and

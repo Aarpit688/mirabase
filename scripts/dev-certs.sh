@@ -1,8 +1,8 @@
 #!/bin/sh
 # Generates the self-signed TLS certificate used on your machine, in `.devcerts/` (gitignored).
 #
-# Two things use it: the object store of the local stack (docker-compose.dev.yml) and the engine tests that talk to a
-# real S3-compatible store. The engine's S3 driver only accepts HTTPS endpoints, because S3 signing sends credentials;
+# Two things use it: the object store of the local stack (scripts/dev/docker-compose.dev.yml) and the engine tests
+# that talk to a real S3-compatible store. The engine's S3 driver only accepts HTTPS endpoints, because S3 signing sends credentials;
 # the local answer is to give the object store a certificate, not to let the driver speak plain HTTP.
 #
 # Idempotent: when the certificate exists, nothing happens. To make a new one, delete `.devcerts/` first.

@@ -10,6 +10,8 @@
 #   - max_connections is 400: suites isolate as one schema and one connection each, and the default 100 runs out
 #     under vitest parallelism ("too many clients" looks like a random failure).
 # Do not use this compose file for anything but tests.
+name: mirabase-test
+
 services:
   postgres:
     # The official pgvector image is stock Postgres plus the pgvector extension. The tag follows the production platform

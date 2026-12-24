@@ -203,6 +203,11 @@ async function readState(images) {
   return { ghcr, release, hub, published }
 }
 
+/** The README in every language: README.md at the root, its translations in docs/i18n/. */
+export function readmeFiles(root) {
+  return ['README.md', ...filesUnder(root, 'docs/i18n', (path) => /\/README\.[\w-]+\.md$/u.test(path)).sort()]
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2)
   const reportFile = args.includes('--report') ? args[args.indexOf('--report') + 1] : undefined
@@ -213,7 +218,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...filesUnder(root, 'integrations/python', (path) => path.endsWith('/pyproject.toml')),
     ...filesUnder(root, 'integrations', (path) => path.endsWith('/package.json') && !path.startsWith('integrations/python/')),
   ]))
-  const hubDocs = hubDocImages(read([...readdirSync(root).filter((name) => /^README.*\.md$/u.test(name)), 'docs/troubleshooting.md']))
+  const hubDocs = hubDocImages(read([...readmeFiles(root), 'docs/troubleshooting.md']))
   let state
   try {
     state = await readState(images)

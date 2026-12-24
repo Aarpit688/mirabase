@@ -129,10 +129,10 @@ A release published while the repository has immutable releases on also carries 
 
 0. Before the version change, read the pins by hand: the action SHAs in `.github/workflows/` (here and in
    `mirabase/skills`), the scanner versions and checksums in `release-image.yml` and `scripts/publish/`, the base
-   image digest in the Dockerfile, and the third-party images of the Compose files at the root (`docker-compose.yml`,
-   `compose.quickstart.yml`, `docker-compose.object-store-test.yml`, `docker-compose.test.yml`,
-   `docker-compose.dev.yml`), with the copies of them in `.github/workflows/ci.yml` and in the chart's `embeddings`
-   values. Dependabot proposes the actions, the npm, uv and Go dependencies, the base images and the Compose images
+   image digest in the Dockerfile, and the third-party images of the Compose files (`docker-compose.yml`,
+   `compose.quickstart.yml`, `scripts/dev/docker-compose.object-store-test.yml`, `scripts/dev/docker-compose.test.yml`,
+   `scripts/dev/docker-compose.dev.yml`), with the copies of them in `.github/workflows/ci.yml` and in
+   the chart's `embeddings` values. Dependabot proposes the actions, the npm, uv and Go dependencies, the base images and the Compose images
    every week (`.github/dependabot.yml`), and `.github/workflows/apk-pins-refresh.yml` the Alpine package revisions
    every day: merge or close their open pull requests first. Nothing proposes the scanner versions and checksums, so
    read those by hand. If `.github/workflows/published-versions.yml` has an issue open, read it: it says which

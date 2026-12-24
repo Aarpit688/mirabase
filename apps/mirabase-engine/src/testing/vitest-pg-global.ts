@@ -48,7 +48,7 @@ async function connectMaintenance(url: string): Promise<Client> {
   } catch (error) {
     throw new Error(
       `cannot reach the test Postgres (${TEST_PG_URL}); start it first:\n`
-        + "  docker compose -f docker-compose.test.yml -p mirabase-test up -d\n"
+        + "  docker compose -f scripts/dev/docker-compose.test.yml -p mirabase-test up -d\n"
         + "Set MIRABASE_TEST_PG_URL for another address. There is no fallback to PGlite: a pass against it would prove nothing.",
       { cause: error },
     )

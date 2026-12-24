@@ -12,5 +12,5 @@ The project has one maintainer for now, who reviews every pull request. Changes 
 
 | Address | Read by |
 |---|---|
-| security@mirabase.io, and GitHub private vulnerability reporting | The project lead ([SECURITY.md](SECURITY.md)) |
+| security@mirabase.io, and GitHub private vulnerability reporting | The project lead ([SECURITY.md](../SECURITY.md)) |
 | conduct@mirabase.io | The project lead; reports that involve the project lead go to GitHub instead, see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md#enforcement) |

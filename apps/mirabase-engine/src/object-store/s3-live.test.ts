@@ -9,7 +9,7 @@ import type { S3ObjectStore } from "./s3.js"
 import { MULTIPART_PART_SIZE_BYTES } from "./validation.js"
 
 /**
- * Protocol acceptance against a live S3-compatible object store (`docker-compose.object-store-test.yml`).
+ * Protocol acceptance against a live S3-compatible object store (`scripts/dev/docker-compose.object-store-test.yml`).
  *
  * `object-store.test.ts` holds wire-level unit tests (fast, no Docker, checks the shape of the requests sent); this
  * file checks that an S3-compatible endpoint really responds as expected. Both are needed; see
@@ -275,7 +275,7 @@ test.skipIf(!STRICT_STORE)("a checksum mismatch is rejected by the store at PUT 
 })
 
 test.skipIf(!STRICT_STORE)("a wrong region produces a signature the store rejects, not a silently-accepted write", async () => {
-  // The test store signs and checks for us-east-1 (docker-compose.object-store-test.yml);
+  // The test store signs and checks for us-east-1 (scripts/dev/docker-compose.object-store-test.yml);
   // anything else produces a credential scope the server does not recognize as valid.
   const wrongRegionStore = createTestS3Store({ region: "eu-west-1" })
   const body = Buffer.from("wrong region probe", "utf8")

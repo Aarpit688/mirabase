@@ -198,10 +198,10 @@ updates:
       prefix: build
     labels: ["type/chore"]
 
-  # The third-party images of the Compose files at the root: the one-machine stack, the starter, and the test and
-  # source stacks. One grouped pull request at a time.
+  # The third-party images of the Compose files: the one-machine stack and the starter at the root, the test and source
+  # stacks in scripts/dev. One grouped pull request at a time.
   - package-ecosystem: docker-compose
-    directory: /
+    directories: [/, /scripts/dev]
     schedule:
       interval: weekly
       day: monday

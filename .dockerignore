@@ -13,8 +13,8 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.base.json
-!architecture.modules.json
 !scripts/architecture/check-module-boundaries.mjs
+!scripts/architecture/modules.json
 !scripts/architecture/engine-upward-edges.json
 !apps/mirabase-engine/package.json
 !apps/mirabase-engine/tsconfig.json
