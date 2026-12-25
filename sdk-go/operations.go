@@ -18,6 +18,7 @@ var (
 	opFilesDelete   = &operation{id: "Files_delete", method: "DELETE", path: "/v2/spaces/{space_id}/files"}
 	opFilesVersions = &operation{id: "Files_versions", method: "GET", path: "/v2/spaces/{space_id}/files/versions"}
 	opTreeList      = &operation{id: "Tree_list", method: "GET", path: "/v2/spaces/{space_id}/tree"}
+	opChangesList   = &operation{id: "Changes_list", method: "GET", path: "/v2/spaces/{space_id}/changes"}
 
 	opUploadsCreate   = &operation{id: "Uploads_create", method: "POST", path: "/v2/spaces/{space_id}/uploads", idempotencyKey: true}
 	opUploadsParts    = &operation{id: "Uploads_parts", method: "POST", path: "/v2/uploads/{upload_id}/parts"}
@@ -60,7 +61,7 @@ var (
 // allOperations lists every operation above, for the specification check.
 var allOperations = []*operation{
 	opWhoami, opSpacesList, opSpacesRead, opSpacesCreate, opSpacesEnsure, opSpacesDelete, opSpacesUpdate,
-	opFilesWrite, opFilesRead, opFilesHead, opFilesDelete, opFilesVersions, opTreeList,
+	opFilesWrite, opFilesRead, opFilesHead, opFilesDelete, opFilesVersions, opTreeList, opChangesList,
 	opUploadsCreate, opUploadsParts, opUploadsComplete, opUploadsAbort,
 	opEntriesList, opEntriesRead, opEntriesDelete, opEntriesRestore, opEntriesRevert, opEntriesListVersions, opIngest,
 	opSearch, opContext, opContextFeedback, opAnswer,

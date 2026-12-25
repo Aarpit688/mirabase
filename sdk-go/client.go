@@ -96,6 +96,8 @@ type Client struct {
 	Files *FilesService
 	// Tree lists directories.
 	Tree *TreeService
+	// Changes reads and follows a Space's change feed.
+	Changes *ChangesService
 	// Spaces manages Spaces.
 	Spaces *SpacesService
 	// Entries lists and reads Entries (files, conversations, ingested pages).
@@ -198,6 +200,7 @@ func newClient(t *transport, pinned string, def *defaultSpace) *Client {
 	c := &Client{t: t, pinned: pinned, defSpace: def}
 	c.Files = &FilesService{c: c}
 	c.Tree = &TreeService{c: c}
+	c.Changes = &ChangesService{c: c}
 	c.Spaces = &SpacesService{c: c}
 	c.Entries = &EntriesService{c: c}
 	c.Conversations = &ConversationsService{c: c}
