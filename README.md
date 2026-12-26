@@ -976,7 +976,7 @@ Pull requests are welcome: pick a task from [Start here](https://github.com/mira
 
 <details><summary>How contributions are reviewed, and where to start</summary>
 
-Every approved pull request lands on `main` in a commit that credits you with a `Co-authored-by` line, and the release notes of the next version list you; the pull request is then labeled `landed` and closed with a link to that commit ([how it reaches main](CONTRIBUTING.md#how-approved-pull-requests-reach-main-for-now)). Read [CONTRIBUTING.md](CONTRIBUTING.md) for [where help is most wanted](CONTRIBUTING.md#where-help-is-most-wanted), what we do not accept, setup, tests to run, and how changes are reviewed; [triage.md](docs/community/triage.md) says how quickly issues and pull requests get an answer. If you use Claude Code or Codex, it reads [AGENTS.md](AGENTS.md): tell it what you want to build, and it starts with this repository's layout, commands, and rules.
+A maintainer squash-merges every approved pull request into `main`, the commit keeps you as the author, and the release notes of the next version list you ([how it reaches main](CONTRIBUTING.md#how-approved-pull-requests-reach-main)). Read [CONTRIBUTING.md](CONTRIBUTING.md) for [where help is most wanted](CONTRIBUTING.md#where-help-is-most-wanted), what we do not accept, setup, tests to run, and how changes are reviewed; [triage.md](docs/community/triage.md) says how quickly issues and pull requests get an answer. If you use Claude Code or Codex, it reads [AGENTS.md](AGENTS.md): tell it what you want to build, and it starts with this repository's layout, commands, and rules.
 
 </details>
 
