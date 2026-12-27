@@ -320,6 +320,38 @@ func (s *FilesService) Versions(path string, params *FileVersionsParams, opts ..
 	})
 }
 
+// FileDiffParams adjust a version diff by path.
+type FileDiffParams struct {
+	Space string
+	// To is the version id to compare to; empty compares to the latest version.
+	To string
+}
+
+// Diff compares two versions of the file at path, from to params.To (or the latest version when params is nil or
+// To is empty): Entries.Diff by path instead of Entry id. Main only; a branch has no versions. params may be nil.
+func (s *FilesService) Diff(ctx context.Context, path, from string, params *FileDiffParams, opts ...RequestOption) (*VersionDiff, error) {
+	p := FileDiffParams{}
+	if params != nil {
+		p = *params
+	}
+	spaceID, err := s.c.spaceID(ctx, p.Space)
+	if err != nil {
+		return nil, err
+	}
+	out := &VersionDiff{}
+	r := &request{
+		op:         opFilesDiff,
+		pathParams: map[string]string{"space_id": spaceID},
+		query:      urlValues(map[string]string{"path": path, "from": from, "to": p.To}),
+	}
+	meta, err := s.c.t.call(ctx, r, nil, out, opts)
+	if err != nil {
+		return nil, err
+	}
+	out.Meta = meta
+	return out, nil
+}
+
 // FileDeleteParams adjust a delete.
 type FileDeleteParams struct {
 	Space string

@@ -291,6 +291,110 @@ func TestEntryVersionsRevertAndRestore(t *testing.T) {
 	}
 }
 
+func TestEntriesDiff(t *testing.T) {
+	f := newFakeServer(t)
+	const path = "/v2/entries/ent_1/diff"
+	f.queue("GET", path, jsonReply(200, `{"entry_id":"ent_1","from_version_id":"ver_1","to_version_id":"ver_3","identical":false,"basis":"original","unified_diff":"@@ -1 +1 @@\n-old\n+new\n"}`, "X-Request-Id", "req_diff_1"))
+	f.queue("GET", path, jsonReply(200, `{"entry_id":"ent_1","from_version_id":"ver_1","to_version_id":"ver_2","identical":true,"basis":"original","unified_diff":""}`))
+	f.queue("GET", path, jsonReply(200, `{"entry_id":"ent_1","from_version_id":"ver_1","to_version_id":"ver_4","identical":false,"basis":"text","diff_omitted":"content_not_ready"}`))
+	c, _ := newTestClient(t, f)
+	ctx := context.Background()
+
+	normal, err := c.Entries.Diff(ctx, "ent_1", "ver_1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if normal.EntryID != "ent_1" || normal.FromVersionID != "ver_1" || normal.ToVersionID != "ver_3" ||
+		normal.Identical || normal.Basis != "original" || normal.UnifiedDiff != "@@ -1 +1 @@\n-old\n+new\n" ||
+		normal.DiffOmitted != "" || normal.Meta.RequestID != "req_diff_1" {
+		t.Fatalf("normal diff %+v", normal)
+	}
+	if q := f.requests[0].Query; strings.Join(q["from"], ",") != "ver_1" || q["to"] != nil {
+		t.Fatalf("omitted to query %v", q)
+	}
+
+	identical, err := c.Entries.Diff(ctx, "ent_1", "ver_1", "ver_2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !identical.Identical || identical.ToVersionID != "ver_2" || identical.UnifiedDiff != "" || identical.DiffOmitted != "" {
+		t.Fatalf("identical diff %+v", identical)
+	}
+	if q := f.requests[1].Query; strings.Join(q["from"], ",") != "ver_1" || strings.Join(q["to"], ",") != "ver_2" {
+		t.Fatalf("explicit to query %v", q)
+	}
+
+	omitted, err := c.Entries.Diff(ctx, "ent_1", "ver_1", "ver_4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if omitted.Identical || omitted.Basis != "text" || omitted.UnifiedDiff != "" || omitted.DiffOmitted != "content_not_ready" {
+		t.Fatalf("omitted diff %+v", omitted)
+	}
+}
+
+func TestFilesDiffByPath(t *testing.T) {
+	f := newFakeServer(t).withDefaultSpace()
+	const defaultDiff = "/v2/spaces/spc_default/files/diff"
+	const userDiff = "/v2/spaces/spc_user/files/diff"
+	f.route("GET", defaultDiff, jsonReply(200, `{"entry_id":"ent_1","from_version_id":"ver_1","to_version_id":"ver_3","identical":false,"basis":"original","unified_diff":"@@ -1 +1 @@\n-a\n+b\n"}`, "X-Request-Id", "req_file_diff"))
+	f.queue("GET", userDiff, jsonReply(200, `{"entry_id":"ent_2","from_version_id":"ver_1","to_version_id":"ver_2","identical":true,"basis":"original","unified_diff":""}`))
+	f.queue("GET", userDiff, jsonReply(200, `{"entry_id":"ent_2","from_version_id":"ver_1","to_version_id":"ver_3","identical":false,"basis":"text","diff_omitted":"too_large"}`))
+	c, _ := newTestClient(t, f)
+	ctx := context.Background()
+
+	normal, err := c.Files.Diff(ctx, "/notes/plan.md", "ver_1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if normal.EntryID != "ent_1" || normal.FromVersionID != "ver_1" || normal.ToVersionID != "ver_3" ||
+		normal.Identical || normal.Basis != "original" || normal.UnifiedDiff != "@@ -1 +1 @@\n-a\n+b\n" ||
+		normal.DiffOmitted != "" || normal.Meta.RequestID != "req_file_diff" {
+		t.Fatalf("normal diff %+v", normal)
+	}
+	defaultReqs := f.to("GET", defaultDiff)
+	if len(defaultReqs) != 1 {
+		t.Fatalf("expected 1 default Space diff request, got %d", len(defaultReqs))
+	}
+	if q := defaultReqs[0].Query; strings.Join(q["path"], ",") != "/notes/plan.md" || strings.Join(q["from"], ",") != "ver_1" || q["to"] != nil {
+		t.Fatalf("default diff query %v", q)
+	}
+
+	identical, err := c.Files.Diff(ctx, "/notes/plan.md", "ver_1", &FileDiffParams{Space: "spc_user", To: "ver_2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !identical.Identical || identical.ToVersionID != "ver_2" || identical.UnifiedDiff != "" || identical.DiffOmitted != "" {
+		t.Fatalf("identical diff %+v", identical)
+	}
+
+	omitted, err := c.Space("spc_user").Files.Diff(ctx, "/notes/plan.md", "ver_1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if omitted.Identical || omitted.Basis != "text" || omitted.UnifiedDiff != "" || omitted.DiffOmitted != "too_large" {
+		t.Fatalf("omitted diff %+v", omitted)
+	}
+
+	userReqs := f.to("GET", userDiff)
+	if len(userReqs) != 2 {
+		t.Fatalf("expected 2 user Space diff requests, got %d", len(userReqs))
+	}
+	if q := userReqs[0].Query; strings.Join(q["path"], ",") != "/notes/plan.md" || strings.Join(q["from"], ",") != "ver_1" || strings.Join(q["to"], ",") != "ver_2" {
+		t.Fatalf("explicit space+to query %v", q)
+	}
+	if q := userReqs[1].Query; strings.Join(q["path"], ",") != "/notes/plan.md" || strings.Join(q["from"], ",") != "ver_1" || q["to"] != nil {
+		t.Fatalf("pinned space query %v", q)
+	}
+
+	before := len(f.requests)
+	_, err = c.Files.Diff(ctx, "/notes/plan.md", "ver_1", &FileDiffParams{Space: "  "})
+	assertInvalidSpaceID(t, "Files.Diff", err)
+	if len(f.requests) != before {
+		t.Fatalf("whitespace Space sent a request")
+	}
+}
+
 func TestUploadSendsPartsWithoutTheKey(t *testing.T) {
 	f := newFakeServer(t)
 	content := []byte("abcdefghij") // part_size 4: parts abcd, efgh, ij

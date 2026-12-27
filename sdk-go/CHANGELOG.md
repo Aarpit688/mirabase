@@ -2,6 +2,11 @@
 
 All notable changes to the Mirabase Go SDK. The version follows the TypeScript and Python SDKs of the same release.
 
+## Unreleased
+
+- `Entries.Diff` and `Files.Diff` compare two versions of a file (`GET /v2/entries/{entry_id}/diff` and
+  `GET /v2/spaces/{space_id}/files/diff`), returning a `VersionDiff`.
+
 ## 0.12.0
 
 - `Memory.Author` says who wrote a project memory, and `Memory.Similar` on a memory that was just created lists close project memories that also count. `SearchHit`, `SearchMemory` and `ContextItem` have `Author` too.
