@@ -168,11 +168,15 @@ is sent.
 the window is `Truncated`, read on from its `NextOffset`, with `Version` set to the first window's `VersionID` so a
 file changed halfway through can't mix two versions.
 
-Not in the Go SDK yet (the TypeScript and Python SDKs have them): branches and proposals (and their diffs), reading
-one version, edits and batch writes, snapshots, webhooks (managing them: create, list, rotate, deliveries), the change
-activity summary and the change feed of a branch, key creation and rotation, billing alerts and controls, memory
-review, correction and undo, and the LLM client wrappers. Except for the wrappers, which are SDK code, each of these
-is an operation of the HTTP API: call it with `net/http` meanwhile.
+Not in the Go SDK yet (the TypeScript and Python SDKs have them): branches and proposals (and their diffs); reading
+one version and editing its message; edits, batch writes and reverting a file by path; updating an Entry, reading its
+content, card or dossier, download links, reprocessing and purging; moving, creating and removing folders, and emptying
+the trash; snapshots; webhooks (managing them: create, list, rotate, deliveries); the change activity summary and the
+change feed of a branch; processing status and the ingest queue; compiled knowledge; export and import; Space profiles
+and members; creating, listing, reading and updating principals; creating, revealing, rotating and revoking keys; the
+audit log and request logs; billing alerts and controls; memory update, review, correction, undo, provenance,
+relations, settings, dreams, proposals and forget requests; and the LLM client wrappers. Except for the wrappers, which
+are SDK code, each of these is an operation of the HTTP API: call it with `net/http` meanwhile.
 
 ## Streaming answers
 
